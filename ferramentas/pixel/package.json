@@ -1,0 +1,9 @@
+{
+  "name": "marcados-backup-pixel",
+  "private": true,
+  "description": "Dependências do backup no Pixel (~/marcados). No PC, o repositório já tem tudo.",
+  "type": "module",
+  "dependencies": {
+    "firebase-admin": "^14.7.0"
+  }
+}

@@ -9,16 +9,20 @@
     "emuladores": "npx -y firebase-tools@13.35.1 emulators:start --only firestore,auth --project demo-marcadosui",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
+    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p ferramentas/pixel/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:regras": "npx -y firebase-tools@13.35.1 emulators:exec --only firestore --project demo-marcadosui \"npx vitest run src/lib/regras-firestore.test.ts\""
+    "test:regras": "npx -y firebase-tools@13.35.1 emulators:exec --only firestore --project demo-marcadosui \"npx vitest run src/lib/regras-firestore.test.ts\"",
+    "pixel:build": "vite build --config ferramentas/pixel/vite.config.ts",
+    "test:backup": "npm run pixel:build && npx -y firebase-tools@13.35.1 emulators:exec --only firestore,auth --project demo-marcadosui \"node ferramentas/pixel/teste-ida-e-volta.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tsconfig/svelte": "^5.0.9",
     "@types/node": "^26.6.12",
+    "age-encryption": "^0.3.1",
+    "firebase-admin": "^14.7.0",
     "firebase-tools": "^15.40.0",
     "svelte": "^5.61.0",
     "svelte-check": "^4.8.0",

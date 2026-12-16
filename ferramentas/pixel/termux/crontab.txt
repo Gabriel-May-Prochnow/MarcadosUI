@@ -1,0 +1,5 @@
+# Tarefas do Pixel (instalar com: crontab ~/marcados/crontab.txt)
+# Horário de São Paulo, mesmo que o Termux esteja em UTC.
+CRON_TZ=America/Sao_Paulo
+# Backup diário das fichas às 4h.
+0 4 * * * $HOME/marcados/rodar-backup.sh

@@ -1,0 +1,6 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# ~/.termux/boot/start-ssh: roda quando o Pixel liga (Termux:Boot).
+termux-wake-lock
+pgrep -x dropbear >/dev/null || dropbear -s -p 8022
+# Agendador de tarefas (backup diário das fichas, ver ~/marcados/crontab.txt).
+pgrep -x crond >/dev/null || crond

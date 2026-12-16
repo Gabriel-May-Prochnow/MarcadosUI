@@ -50,6 +50,18 @@ Cada etapa é uma sessão separada do Claude Code aberta nesta pasta (o `CLAUDE.
 
 Objetivo: cobrir o que o plano Spark não tem (backup e tarefas agendadas) usando o Pixel 7a, servidor 24/7 do usuário (ver `D:\Projetos Claude\Pixel7a\CONTEXTO-PIXEL7A.md`), sem pôr em risco os dados do grupo. **Confirmar com o usuário antes de mexer no Pixel.**
 
+### Situação (em andamento, branch `claude/etapa45-pixel-2d2e8b`)
+- Feito no PC (16/12/2026): `ferramentas/pixel/` com backup, restauração, tarefa do Windows, instalação no Pixel e `LEIA-ME.md`. Testes: `npm test` (unidade) e `npm run test:backup` (ida e volta nos emuladores, passou). Tarefa do Windows testada no PC com backup de teste (confere e avisa backup velho).
+- Mudanças em relação ao plano: a cifragem usa a biblioteca oficial do age em JavaScript (`age-encryption`, mesmo formato do `age`), então o Pixel não precisa do pacote `age`. O relatório semanal com nomes é gerado **no PC** (`restaurar-backup.mjs --relatorio`, pela tarefa do Windows), a partir do backup decifrado em memória; no Pixel fica só a contagem de problemas em `ultimo-backup.json`, sem nomes. Assim o Pixel não guarda dados pessoais abertos. Para "e-mails que nunca entraram", a conta de serviço precisa também do papel *Firebase Authentication Viewer*; sem ele, essa parte do relatório fica de fora.
+
+### Pendências do usuário
+- [x] Decisões: backup às 4h; retenção de 30 diários + 12 mensais; aviso pelo ntfy (sim, tópico já inscrito no app; o nome fica só no `config.json` do Pixel, fora do git, porque o repositório é público).
+- [ ] Conta de serviço `backup-pixel` com *Cloud Datastore Viewer* (e, opcional, *Firebase Authentication Viewer*) e chave JSON baixada pelo usuário (Claude não lê o arquivo).
+- [ ] Levar a chave ao Pixel (`scp` + `chmod 600`, comando no LEIA-ME), feito pelo usuário.
+- [ ] Chaves do age no PC (`node ferramentas/pixel/gerar-chaves.mjs` ou `age-keygen`) e segunda cópia da privada em pendrive ou papel.
+- [ ] Autorizar a instalação no Pixel (`pkg install nodejs cronie`, scripts em `~/marcados/`, `start-ssh` iniciando o `crond`).
+- [ ] Depois do merge na `main`: registrar a tarefa do Windows (`registrar-tarefa-windows.ps1`), que aponta para o checkout principal.
+
 ### Princípios
 - **O Firebase continua sendo a base.** O Pixel não hospeda o site, as imagens nem o banco, e nunca tem credencial de escrita: ele está sem PIN, então quem pegar o aparelho tem acesso a tudo que está nele.
 - **Só leitura:** conta de serviço do Google Cloud com o papel *Cloud Datastore Viewer* (`roles/datastore.viewer`), só para o backup. A chave fica no Pixel com `chmod 600`. Se o aparelho sumir: revogar a chave no console (passo a passo escrito em `ferramentas/pixel/LEIA-ME.md`).
@@ -65,7 +77,7 @@ Objetivo: cobrir o que o plano Spark não tem (backup e tarefas agendadas) usand
    - Desenvolvido e testado **no PC contra os emuladores** (o Admin SDK respeita `FIRESTORE_EMULATOR_HOST`), com teste de ida e volta: semear → backup → decifrar → importar → comparar.
 2. **Script de restauração** (`ferramentas/pixel/restaurar-backup.mjs`, só no PC): decifra com a chave privada e gera `backup-cris/restaurado/AAAA-MM-DD/*.json`, prontos para importar. Opção `--emulador` para repovoar os emuladores e conferir.
 3. **No Pixel (Termux):**
-   - `pkg install nodejs age cronie`;
+   - `pkg install nodejs cronie` (o `age` não é necessário, ver Situação);
    - scripts em `~/marcados/`;
    - tarefa diária às 4h no `crond`, que o `~/.termux/boot/start-ssh` passa a iniciar junto com o Dropbear;
    - retenção de 30 diários e 12 mensais, poucos MB no total.

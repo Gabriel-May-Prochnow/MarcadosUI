@@ -7,6 +7,6 @@ export default defineConfig({
   plugins: [svelte()],
   test: {
     // Só os testes deste checkout: as cópias em .claude/worktrees (sessões paralelas) ficam de fora.
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'ferramentas/**/*.test.ts'],
   },
 })

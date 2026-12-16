@@ -15,7 +15,8 @@ npm run dev      # http://localhost:5173
 npm test         # Vitest (src/lib/*.test.ts)
 npm run test:regras  # firestore.rules no emulador (firebase-tools 13, roda com Java 17; o emulador às vezes fica vivo no Windows: feche o java na porta 8080)
 npx firebase deploy --only firestore:rules   # publica as regras (precisa de `npx firebase login` feito pelo usuário)
-npm run check    # svelte-check + tsc
+npm run check    # svelte-check + tsc (inclui ferramentas/pixel)
+npm run test:backup  # backup do Pixel: ida e volta nos emuladores (gera antes o pixel:build)
 npm run build
 npm run emuladores   # emuladores do Firestore e do login (projeto demo-marcadosui, Java 17)
 npm run dev:emulador # site usando os emuladores (nada vai para o projeto real); login de teste pelo console:
@@ -62,6 +63,14 @@ npm run dev:emulador # site usando os emuladores (nada vai para o projeto real);
 - Cópia entre os modos (`src/lib/sincronizacao.ts`, painel na lista, visível para quem está logado nos dois modos): "Enviar deste aparelho para a conta" e "Trazer da conta para este aparelho", mais um botão de enviar em cada ficha do modo local. O que passar do limite de 5 aparece na confirmação como "não cabe". Sempre mostram antes a tela "Você tem certeza?" com o plano. Regra: a origem vence, menos quando a versão do destino tem `updatedAt` mais novo; fichas só do destino não são tocadas; no envio, fichas de outros que não posso editar ficam de fora.
 - A ficha aberta fixa o modo ao montar (a última gravação nunca vai para o outro modo); quem não pode editar vê "Somente leitura" e nada é gravado. Na conta, a ficha aberta acompanha gravações de fora (`observar`, ex.: o mestre mudando PV pelo Escudo); a alteração local pendente vence.
 - Campanha: o mestre cria em "Campanhas", copia o link de convite (`#/convite/:id/:codigo`; "Gerar link novo" invalida o antigo) e manda aos jogadores; quem abre escolhe qual ficha sua vai jogar. Numa ficha de campanha (ou na página da campanha) as rolagens vão para o log da campanha, ao vivo para todos (`onSnapshot`); fora dela, ou no modo local, o log continua neste aparelho. O mestre pode marcar "Rolagem secreta". O Escudo do Mestre mostra PV/SAN/PE (ou PD) atuais e máximos, defesa, bloqueio, esquiva, resistências e condições; o mestre ajusta os recursos só nas fichas com "Mestre pode editar".
+
+## Backup do Firestore no Pixel 7a (`ferramentas/pixel/`)
+
+- Detalhes, instalação, restauração e revogação: `ferramentas/pixel/LEIA-ME.md`. O Pixel (Termux, `ssh pixel-casa` / `ssh pixel`, sem PIN) só **lê** o banco com uma conta de serviço *Cloud Datastore Viewer* e grava `marcados-AAAA-MM-DD.tar.gz.age` às 4h (crond). Nunca pôr credencial de escrita, o site, imagens soltas ou dados abertos no Pixel. **Confirmar com o usuário antes de mexer no Pixel.**
+- Código em `ferramentas/pixel/fonte/*.ts`, empacotado com o código do site (`nuvemMapeamento.ts`, `importacao.ts`, `acesso.ts`) em `gerado/compartilhado.mjs` por `npm run pixel:build` (fora do git). Os scripts `.mjs` importam esse arquivo. Ao mudar o formato do documento da ficha, rodar `npm run test:backup` e reenviar ao Pixel (`enviar-para-pixel.ps1`).
+- Cifragem com `age-encryption` (formato padrão do age). Chave privada só no PC, em `%USERPROFILE%\.marcados\chave-age.txt`; Claude não lê chaves (nem a da conta de serviço, nem a privada do age).
+- PC: `restaurar-backup.mjs` (fichas prontas para importar em `backup-cris/restaurado/`, `--verificar`, `--relatorio`, `--emulador`); `puxar-backups.ps1` (tarefa do Windows: puxa para `backup-cris/firestore/`, confere, relatório semanal, avisa se o último tiver mais de 2 dias).
+- O tópico do ntfy fica só no `config.json` do Pixel (o repositório é público).
 
 ## Contexto do projeto
 

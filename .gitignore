@@ -25,3 +25,9 @@ dist-ssr
 
 # Fichas baixadas do C.R.I.S. (dados pessoais do grupo)
 backup-cris/
+
+# Scripts do Pixel: código gerado (npm run pixel:build), configuração e chaves locais
+ferramentas/pixel/gerado/
+ferramentas/pixel/config.json
+ferramentas/pixel/chave*.json
+ferramentas/pixel/*.txt
