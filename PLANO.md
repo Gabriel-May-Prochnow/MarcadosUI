@@ -18,7 +18,7 @@ Cada etapa é uma sessão separada do Claude Code aberta nesta pasta (o `CLAUDE.
 
 ## Etapa 2: ajustes após revisão
 
-- O usuário importa `backup-cris/com-imagens/*.json` no próprio navegador (`npm run dev`, `localhost:5173`) e compara com o C.R.I.S.
+- O usuário importa `backup-cris/fichas/*.json` no próprio navegador (`npm run dev`, `localhost:5173`) e compara com o C.R.I.S.
 - Corrigir o que estiver diferente no conversor ou na ficha. Pode rodar junto com a etapa 1.
 
 ## Etapa 3: base da versão online

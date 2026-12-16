@@ -32,7 +32,7 @@ npm run build
 - `src/componentes/`: genéricos (Modal, Card recolhível, Icone, CampoNumero, CampoImagem, Avisos, LogRolagens).
 - `src/lib/cris.ts`: conversor de fichas do C.R.I.S. (ver seção abaixo). `src/lib/imagens.ts`: reduz imagens (canvas → WebP/JPEG).
 - `ferramentas/`: `extrair-ficha-cris.js` (roda no navegador, na página do C.R.I.S.) e `processar-backup.mjs` (Node, embute as imagens).
-- `backup-cris/` (fora do git): `raw/` fichas originais, `imagens/` imagens baixadas, `com-imagens/` fichas prontas para importar.
+- `backup-cris/` (fora do git): `raw/` fichas originais, `imagens/` imagens baixadas, `fichas/` fichas prontas para importar.
 
 ## Convenções
 
@@ -60,7 +60,7 @@ npm run build
 1. Usuário logado, ficha aberta em `crisordemparanormal.com/agente/<id>`. A conta de um jogador consegue abrir fichas de outros jogadores pelo link; a conta do mestre só é necessária para fichas privadas e dados da campanha/log.
 2. Rodar `ferramentas/extrair-ficha-cris.js` no console da página (ou pela ferramenta de JavaScript do navegador). Ele acha o componente Vue `SheetHeader` a partir de `#app._vnode`, pega `props.character` e baixa `cris-<id>.json` em **Downloads** (POST para localhost não funciona: bloqueio de rede privada).
 3. Mover o arquivo para `backup-cris/raw/`.
-4. `node ferramentas/processar-backup.mjs`: baixa as imagens `firebasestorage.googleapis.com` para `backup-cris/imagens/` (pula as já baixadas) e grava `backup-cris/com-imagens/<arquivo>.json` com as imagens embutidas como data URL. **É este arquivo que se importa no site** (as URLs do Firebase vão morrer com o C.R.I.S.).
+4. `node ferramentas/processar-backup.mjs`: baixa as imagens `firebasestorage.googleapis.com` para `backup-cris/imagens/` (pula as já baixadas) e grava `backup-cris/fichas/<arquivo>.json` com as imagens embutidas como data URL. **É este arquivo que se importa no site** (as URLs do Firebase vão morrer com o C.R.I.S.).
 5. `npm test`: a suíte "backup real" em `src/lib/cris.test.ts` converte todo `backup-cris/raw/*.json` (via `import.meta.glob`, só roda se houver arquivos) e confere PV/SAN/PE máximos e as contagens.
 
 Fichas já salvas: Roberto Córdova (`Xm9yuRMo1fclnO7fszIy`, jogador May) e Obá Occean (`f0FxhyO4gOkPdnK1Le4G`, jogador André Fontes).

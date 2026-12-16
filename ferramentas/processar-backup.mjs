@@ -4,7 +4,7 @@
 // Lê cada JSON em backup-cris/raw/ (fichas baixadas do C.R.I.S.) e:
 //   - baixa as imagens do Firebase Storage referenciadas (fotos enviadas pelos usuários)
 //     para backup-cris/imagens/ (as imagens somem quando o site fechar);
-//   - grava backup-cris/com-imagens/<arquivo>.json, cópia com as imagens embutidas (data URL),
+//   - grava backup-cris/fichas/<arquivo>.json, cópia com as imagens embutidas (data URL),
 //     pronta para importar no site.
 // Imagens já baixadas não são baixadas de novo. Os arquivos de raw/ nunca são alterados.
 
@@ -55,7 +55,7 @@ async function baixarImagem(url) {
 }
 
 await mkdir(join(RAIZ, 'imagens'), { recursive: true })
-await mkdir(join(RAIZ, 'com-imagens'), { recursive: true })
+await mkdir(join(RAIZ, 'fichas'), { recursive: true })
 
 const arquivos = (await readdir(join(RAIZ, 'raw'))).filter((a) => a.endsWith('.json'))
 if (!arquivos.length) console.log('Nenhum JSON em backup-cris/raw/.')
@@ -71,6 +71,6 @@ for (const arquivo of arquivos) {
       falhas.push(e.message)
     }
   }
-  await writeFile(join(RAIZ, 'com-imagens', arquivo), JSON.stringify(trocarUrls(ficha, mapa)))
+  await writeFile(join(RAIZ, 'fichas', arquivo), JSON.stringify(trocarUrls(ficha, mapa)))
   console.log(`${ficha.name ?? arquivo}: ${mapa.size} imagem(ns)` + (falhas.length ? `, ${falhas.length} falha(s): ${falhas.join('; ')}` : ''))
 }
