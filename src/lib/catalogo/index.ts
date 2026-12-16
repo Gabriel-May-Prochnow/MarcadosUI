@@ -1,13 +1,14 @@
 // Conversão das entradas do catálogo para o formato do agente (esquema.ts).
 // A descrição sempre começa vazia: o texto fica com quem joga.
 
-import { habilidadeSchema, itemSchema, ritualSchema, type Habilidade, type Item, type Ritual } from '../esquema'
-import { LIVROS, type Fonte, type ItemCatalogo, type PoderCatalogo, type RitualCatalogo } from './tipos'
+import { habilidadeSchema, itemSchema, modificacaoSchema, ritualSchema, type Habilidade, type Item, type Modificacao, type Ritual } from '../esquema'
+import { LIVROS, type Fonte, type ItemCatalogo, type ModificacaoCatalogo, type PoderCatalogo, type RitualCatalogo } from './tipos'
 import { PODERES_OFICIAIS } from './poderes'
 import { PODERES_HOMEBREW } from './poderes-homebrew'
 
 export { RITUAIS } from './rituais'
 export { ITENS } from './itens'
+export { MODIFICACOES } from './modificacoes'
 export { PODERES_OFICIAIS, PODERES_HOMEBREW }
 /** Poderes dos livros oficiais e do homebrew (fonte 'homebrew'). */
 export const PODERES: PoderCatalogo[] = [...PODERES_OFICIAIS, ...PODERES_HOMEBREW]
@@ -100,4 +101,21 @@ export function habilidadeDoCatalogo(p: PoderCatalogo): Habilidade {
       .filter(Boolean)
       .join(' · '),
   })
+}
+
+export function modificacaoDoCatalogo(m: ModificacaoCatalogo): Modificacao {
+  return modificacaoSchema.parse({
+    name: m.nome,
+    kind: m.tipo,
+    element: m.elemento ?? '',
+    catalogId: m.id,
+    reference: textoFonte(m.fonte),
+  })
+}
+
+/** Aumento de categoria das modificações e maldições: +I por modificação; maldições +II a primeira e +I as seguintes. */
+export function aumentoDeCategoria(mods: { kind: string }[]): number {
+  const nMods = mods.filter((m) => m.kind === 'modificacao').length
+  const nMald = mods.filter((m) => m.kind === 'maldicao').length
+  return nMods + (nMald ? nMald + 1 : 0)
 }

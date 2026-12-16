@@ -82,3 +82,66 @@ export interface PoderCatalogo {
   automacao?: { target: AlvoAutomacao; perNex?: number; flat?: number }[]
   fonte: Fonte
 }
+
+/** Onde a modificação ou maldição pode ser aplicada. */
+export const ALVOS_MODIFICACAO = [
+  { chave: 'arma', nome: 'Armas' },
+  { chave: 'municao', nome: 'Munições' },
+  { chave: 'protecao', nome: 'Proteções' },
+  { chave: 'acessorio', nome: 'Acessórios' },
+] as const
+export type AlvoModificacao = (typeof ALVOS_MODIFICACAO)[number]['chave']
+
+/** Números fixos de uma modificação ou maldição (ausente = não altera). */
+export interface EfeitosModificacao {
+  /** Bônus em testes de ataque. */
+  ataque?: number
+  /** Bônus fixo nas rolagens de dano. */
+  dano?: number
+  /** Dados de dano adicionais (ex.: "1d8"). */
+  danoExtra?: string
+  /** Tipo do dano adicional, quando diferente do da arma. */
+  tipoDano?: string
+  /** Aumento da margem de ameaça (a margem 20 vira 18 com +2). */
+  margem?: number
+  /** Aumento do multiplicador de crítico. */
+  multiplicador?: number
+  /** Bônus na Defesa. */
+  defesa?: number
+  /** Mudança nos espaços ocupados. */
+  espacos?: number
+  /** Resistência a dano fornecida. */
+  rd?: number
+  /** Resistência (a um elemento ou mental). */
+  resistencia?: number
+  atributo?: [atributo: 'AGI' | 'FOR' | 'INT' | 'PRE' | 'VIG', valor: number]
+  pv?: number
+  pe?: number
+  /** Bônus na DT de habilidades, poderes e rituais. */
+  dt?: number
+  /** Custo em PE do efeito ativável. */
+  custoPE?: number
+}
+
+export interface ModificacaoCatalogo {
+  id: string
+  nome: string
+  tipo: 'modificacao' | 'maldicao'
+  alvo: AlvoModificacao
+  /** Elemento da maldição. */
+  elemento?: string
+  /** Aumento de categoria: modificação +I; maldição +II (a primeira do item; as seguintes +I). */
+  categoria: number
+  /** A que tipo de item se restringe dentro do alvo (ex.: "Armas de fogo"). */
+  restricao?: string
+  efeitos?: EfeitosModificacao
+  /** Ids de entradas que não podem estar no mesmo item. */
+  incompativel?: string[]
+  /** Só vale com uma regra opcional (ex.: contagem de munição). */
+  regraOpcional?: boolean
+  /** Modificação paranormal (não é maldição, mas é do Outro Lado). */
+  paranormal?: boolean
+  /** Etiqueta mecânica curta (não é o texto do livro). */
+  resumo: string
+  fonte: Fonte
+}
