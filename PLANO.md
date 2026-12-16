@@ -54,11 +54,14 @@ Objetivo: cobrir o que o plano Spark não tem (backup e tarefas agendadas) usand
 - Feito no PC (16/12/2026): `ferramentas/pixel/` com backup, restauração, tarefa do Windows, instalação no Pixel e `LEIA-ME.md`. Testes: `npm test` (unidade) e `npm run test:backup` (ida e volta nos emuladores, passou). Tarefa do Windows testada no PC com backup de teste (confere e avisa backup velho).
 - Mudanças em relação ao plano: a cifragem usa a biblioteca oficial do age em JavaScript (`age-encryption`, mesmo formato do `age`), então o Pixel não precisa do pacote `age`. O relatório semanal com nomes é gerado **no PC** (`restaurar-backup.mjs --relatorio`, pela tarefa do Windows), a partir do backup decifrado em memória; no Pixel fica só a contagem de problemas em `ultimo-backup.json`, sem nomes. Assim o Pixel não guarda dados pessoais abertos. Para "e-mails que nunca entraram", a conta de serviço precisa também do papel *Firebase Authentication Viewer*; sem ele, essa parte do relatório fica de fora.
 
+- 16/12/2026, 19h26: primeiro backup real no Pixel ok (1 ficha, 16 imagens, 1 campanha, 269 KB, 5 s, 25 leituras); o PC puxou e decifrou (`puxar-backups.ps1 -Pasta`); a ficha restaurada (Roberto Córdova) tem a mesma impressão digital (SHA-256 do JSON) da que está no Firestore.
+- Falta para fechar: 2 noites seguidas de backup automático (17 e 18/12, às 4h); importar a ficha restaurada no site e conferir; merge na `main` (quando o usuário pedir) e registrar a tarefa do Windows.
+
 ### Pendências do usuário
 - [x] Decisões: backup às 4h; retenção: **só os últimos 3 meses do calendário** (no Pixel e no PC; quando entra um 4º mês, sai o mais antigo); aviso pelo ntfy (sim, tópico já inscrito no app; o nome fica só no `config.json` do Pixel, fora do git, porque o repositório é público).
-- [ ] Conta de serviço `backup-pixel` com *Cloud Datastore Viewer* (e, opcional, *Firebase Authentication Viewer*) e chave JSON baixada pelo usuário (Claude não lê o arquivo).
-- [ ] Levar as chaves ao Pixel com `enviar-chave.ps1` (o `scp` do Windows não funciona com o Dropbear), feito pelo usuário.
-- [ ] Chaves do age no PC (`node ferramentas/pixel/gerar-chaves.mjs` ou `age-keygen`) e segunda cópia da privada em pendrive ou papel.
+- [x] Conta de serviço `backup-pixel` com *Cloud Datastore Viewer* e *Firebase Authentication Viewer*, chave JSON baixada pelo usuário (Claude não leu o arquivo). Escrita testada no Pixel: recusada (`PERMISSION_DENIED`).
+- [x] Chaves levadas ao Pixel pelo usuário com `enviar-chave.ps1` (o `scp` do Windows não funciona com o Dropbear); backup das 4h agendado.
+- [x] Chaves do age geradas no PC (`gerar-chaves.mjs`); cópias da privada em outro disco e num pendrive.
 - [x] Autorizar a instalação no Pixel. Feito em 16/12/2026: `nodejs` e `cronie`, scripts em `~/marcados/`, `start-ssh` iniciando o `crond`, notificação de teste do ntfy (chegou no celular do usuário). O agendamento das 4h liga sozinho quando as chaves chegam (`enviar-chave.ps1`).
 - [ ] Depois do merge na `main`: registrar a tarefa do Windows (`registrar-tarefa-windows.ps1`), que aponta para o checkout principal.
 

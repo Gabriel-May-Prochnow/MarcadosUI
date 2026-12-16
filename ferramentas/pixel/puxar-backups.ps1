@@ -4,16 +4,17 @@
 #   3. uma vez por semana, grava o relatório de problemas (relatorio-AAAA-MM-DD.md, na mesma pasta);
 #   4. guarda só os últimos 3 meses do calendário, como no Pixel;
 #   5. avisa numa janela se o último backup tiver mais de 2 dias ou tiver falhado.
-#   powershell -ExecutionPolicy Bypass -File ferramentas\pixel\puxar-backups.ps1 [-Relatorio] [-SemJanela]
+#   powershell -ExecutionPolicy Bypass -File ferramentas\pixel\puxar-backups.ps1 [-Relatorio] [-SemJanela] [-Pasta pasta]
 param(
   [switch]$Relatorio,
   [switch]$SemJanela,
-  [string[]]$Hosts = @('pixel-casa', 'pixel')
+  [string[]]$Hosts = @('pixel-casa', 'pixel'),
+  [string]$Pasta = ''
 )
 $ErrorActionPreference = 'Continue'
 $aqui = $PSScriptRoot
 $raiz = Split-Path (Split-Path $aqui)
-$pasta = Join-Path $raiz 'backup-cris\firestore'
+$pasta = if ($Pasta) { $Pasta } else { Join-Path $raiz 'backup-cris\firestore' }
 New-Item -ItemType Directory -Force $pasta | Out-Null
 $log = Join-Path $pasta 'puxar.log'
 $avisos = @()
