@@ -8,6 +8,8 @@
   import Modal from '../componentes/Modal.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import CampoImagem from '../componentes/CampoImagem.svelte'
+  import Catalogo, { type AbaCatalogo } from '../componentes/Catalogo.svelte'
+  import { PODERES, etiquetaPoder, habilidadeDoCatalogo, type PoderCatalogo } from '../lib/catalogo'
 
   const agente = $derived(ficha.agente!)
   let filtro = $state('')
@@ -26,6 +28,50 @@
     if (a.perNex) partes.push(`${a.perNex > 0 ? '+' : ''}${a.perNex} por NEX`)
     if (a.flat) partes.push(`${a.flat > 0 ? '+' : ''}${a.flat}`)
     return `${nomeAlvo(a.target)}: ${partes.join(' e ') || '0'}`
+  }
+
+  // ---------- Catálogo ----------
+  let catalogoAberto = $state(false)
+  const naFicha = $derived(new Set(agente.abilities.map((h) => h.catalogId).filter(Boolean)))
+
+  function abaDeClasse(classe: string, nomePoderes: string): AbaCatalogo<PoderCatalogo> {
+    const daClasse = PODERES.filter((p) => p.classe === classe)
+    const trilhas = [...new Set(daClasse.filter((p) => p.trilha).map((p) => p.trilha!))]
+    const chips = [
+      { nome: nomePoderes, filtro: (p: PoderCatalogo) => p.tipo === 'classe' },
+      { nome: 'Habilidades de classe', filtro: (p: PoderCatalogo) => p.tipo === 'habilidade' },
+      ...trilhas.map((t) => ({ nome: t, filtro: (p: PoderCatalogo) => p.trilha === t })),
+    ].filter((c) => daClasse.some(c.filtro))
+    return { nome: classe, filtro: (p) => p.classe === classe, chips }
+  }
+
+  const ELEMENTOS_PODER = ['Conhecimento', 'Energia', 'Morte', 'Sangue', 'Varia']
+  const abasCatalogo: AbaCatalogo<PoderCatalogo>[] = [
+    abaDeClasse('Combatente', 'Poderes de Combatente'),
+    abaDeClasse('Especialista', 'Poderes de Especialista'),
+    abaDeClasse('Ocultista', 'Poderes de Ocultista'),
+    abaDeClasse('Sobrevivente', 'Poderes de Sobrevivente'),
+    // Classes do Homebrews 1.1 (não oficial): só aparecem com esse livro ligado.
+    abaDeClasse('Arcano', 'Poderes de Arcano'),
+    abaDeClasse('Holista', 'Poderes de Holista'),
+    { nome: 'Origens', filtro: (p) => p.tipo === 'origem' },
+    {
+      nome: 'Poderes Paranormais',
+      filtro: (p) => p.tipo === 'paranormal',
+      chips: ELEMENTOS_PODER.map((el) => ({ nome: el, filtro: (p: PoderCatalogo) => !!p.elemento?.includes(el) })),
+    },
+    { nome: 'Poderes Gerais', filtro: (p) => p.tipo === 'geral' },
+  ]
+
+  /** Poderes primeiro (por nome); depois as trilhas, cada uma em ordem de NEX/estágio. */
+  const ordemPoder = (p: PoderCatalogo) =>
+    p.trilha ? `1 ${p.trilha} ${String(p.nex ?? p.estagio ?? 0).padStart(2, '0')}` : `0 ${p.nome}`
+
+  /** Abre o formulário de criação já preenchido com os números do catálogo. */
+  function usarDoCatalogo(p: PoderCatalogo) {
+    rascunho = habilidadeDoCatalogo(p)
+    editandoId = null
+    catalogoAberto = false
   }
 
   // ---------- Formulário ----------
@@ -59,8 +105,30 @@
 
 <div class="barra-ferramentas">
   <input class="filtro" type="search" placeholder="Filtrar habilidades" bind:value={filtro} />
+  <button onclick={() => (catalogoAberto = true)}><Icone nome="livro" tamanho={14} /> Adicionar do catálogo</button>
   <button class="botao-primario" onclick={abrirNovo}><Icone nome="mais" tamanho={14} /> Nova habilidade</button>
 </div>
+
+<Catalogo
+  aberto={catalogoAberto}
+  titulo="Adicionar habilidade do catálogo"
+  onfechar={() => (catalogoAberto = false)}
+  entradas={PODERES}
+  abas={abasCatalogo}
+  etiqueta={etiquetaPoder}
+  jaAdicionados={naFicha}
+  onadicionar={usarDoCatalogo}
+  ordem={ordemPoder}
+>
+  {#snippet detalhes(p)}
+    <dl>
+      <dt>Tipo</dt><dd>{etiquetaPoder(p)}</dd>
+      {#if p.requisitos}<dt>Pré-requisito</dt><dd>{p.requisitos}</dd>{/if}
+      {#if p.custo}<dt>Custo</dt><dd>{p.custo}</dd>{/if}
+      {#if p.automacao?.length}<dt>Automação</dt><dd>{p.automacao.map((a) => `${nomeAlvo(a.target)} +${a.perNex ?? 0} por NEX`).join(', ')}</dd>{/if}
+    </dl>
+  {/snippet}
+</Catalogo>
 
 <div class="lista">
   {#each habilidades as h (h.id)}
@@ -74,6 +142,7 @@
         {#if h.image}<img class="ilustracao" src={h.image} alt="" />{/if}
         {#if h.element}<span class="tag">{h.element}</span>{/if}
         {#if h.description}<p class="texto">{h.description}</p>{/if}
+        {#if h.reference}<p class="referencia">{h.reference}</p>{/if}
         {#if h.automation.length}
           <ul class="automacoes">
             {#each h.automation as a, i (i)}<li><Icone nome="raio" tamanho={12} /> {descreverAutomacao(a)}</li>{/each}
@@ -108,10 +177,14 @@
           {#each ELEMENTOS as el (el)}<option value={el}></option>{/each}
         </datalist>
       </label>
+      <label>
+        <span class="rotulo">Referência</span>
+        <input bind:value={rascunho.reference} placeholder="Ex.: Livro básico, p. 25" />
+      </label>
       <div class="largo"><CampoImagem bind:valor={rascunho.image} rotulo="Imagem da habilidade" /></div>
       <label class="largo">
         <span class="rotulo">Descrição</span>
-        <textarea rows="6" bind:value={rascunho.description}></textarea>
+        <textarea rows="6" bind:value={rascunho.description} placeholder="Escreva com suas palavras o que a habilidade faz"></textarea>
       </label>
 
       <fieldset class="largo">
@@ -172,6 +245,11 @@
   }
   .texto {
     white-space: pre-wrap;
+  }
+  .referencia {
+    font-size: var(--texto-p);
+    color: var(--texto-fraco);
+    margin: var(--space-1) 0 0;
   }
   .ilustracao {
     float: right;

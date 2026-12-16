@@ -108,6 +108,10 @@ export const habilidadeSchema = z.object({
   /** Imagem (data URL ou link). */
   image: texto(),
   automation: z.array(automacaoSchema).default([]),
+  /** Entrada do catálogo que originou este registro ('' = criado à mão). */
+  catalogId: texto(),
+  /** Referência ao livro, ex.: "Livro básico, p. 124". */
+  reference: texto(),
 })
 
 export const ritualSchema = z.object({
@@ -127,6 +131,10 @@ export const ritualSchema = z.object({
     .object({ normal: texto(), discente: texto(), verdadeiro: texto() })
     .prefault({}),
   extraCost: z.object({ discente: numero(0), verdadeiro: numero(0) }).prefault({}),
+  /** Entrada do catálogo que originou este registro ('' = criado à mão). */
+  catalogId: texto(),
+  /** Referência ao livro, ex.: "Livro básico, p. 124". */
+  reference: texto(),
 })
 
 export const armaSchema = z.object({
@@ -167,6 +175,12 @@ export const itemSchema = z.object({
   image: texto(),
   mods: z.array(modificacaoSchema).default([]),
   weapon: armaSchema.nullable().default(null),
+  /** Bônus na Defesa que a proteção fornece (informativo; a Defesa usa "defense.equip"). */
+  defense: inteiro(0),
+  /** Entrada do catálogo que originou este registro ('' = criado à mão). */
+  catalogId: texto(),
+  /** Referência ao livro, ex.: "Livro básico, p. 124". */
+  reference: texto(),
 })
 
 const marcas = () =>

@@ -16,10 +16,18 @@ Cada etapa é uma sessão separada do Claude Code aberta nesta pasta (o `CLAUDE.
 - Ver também o que der para salvar da campanha: dados do Escudo do Mestre e estrutura do log compartilhado (provavelmente exige a conta do mestre). Guardar o JSON bruto mesmo que o site ainda não use.
 - Um modelo mais barato serve: o trabalho é mecânico.
 
-## Etapa 2: ajustes após revisão
+## Etapa 2: ajustes após revisão (feita em 16/12/2026)
 
-- O usuário importa `backup-cris/fichas/*.json` no próprio navegador (`npm run dev`, `localhost:5173`) e compara com o C.R.I.S.
-- Corrigir o que estiver diferente no conversor ou na ficha. Pode rodar junto com a etapa 1.
+- O usuário importou `backup-cris/fichas/*.json` no próprio navegador (`npm run dev`, `localhost:5173`) e comparou com o C.R.I.S.: nenhuma diferença nas funções padrão das fichas de Roberto Córdova e Obá Occean.
+- Fichas novas da etapa 1 que falharem na conversão: ver `backup-cris/problemas.md`.
+
+## Etapa 2b: catálogo de poderes, itens e rituais (feita em 16/12/2026)
+
+- Hoje cada habilidade, item e ritual é digitado na mão. Falta um catálogo para escolher e adicionar à ficha (livro básico e suplemento; o usuário tem os PDFs).
+- **Direitos autorais**: o repositório é público e o site vai ser publicado. O catálogo leva só dados de regra (nome, círculo, elemento, execução, alcance, alvo, duração, resistência, custo, dano, categoria, espaço, pré-requisitos) e uma referência ao livro/página. **Não copiar as descrições dos livros** nem a base do C.R.I.S.; o texto descritivo fica com quem joga (campo editável na ficha).
+- Feito: `src/lib/catalogo/` com 98 rituais, 181 itens e ~300 poderes do livro de regras v1.3 e do Sobrevivendo ao Horror, mais as classes Arcano e Holista do Homebrews 1.1 (marcado como **não oficial**, desligado por padrão na janela). Botão "Adicionar do catálogo" nas abas Habilidades, Rituais e Inventário: escolha de livros, abas, chips de filtro e busca sem acentos; a entrada abre no formulário de criação já preenchida, com a referência (livro e página) e a descrição em branco.
+- Os custos em PE dos poderes foram extraídos do texto do PDF de forma heurística: conferir na mesa e corrigir no catálogo quando aparecer erro.
+- Pendências: modificações/maldições de itens no catálogo; as classes do homebrew ainda não têm PV/PE/SAN próprios em `regras.ts` (`NOMES_CLASSES`).
 
 ## Etapa 3: base da versão online
 

@@ -25,6 +25,8 @@
   import Modal from '../componentes/Modal.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import CampoImagem from '../componentes/CampoImagem.svelte'
+  import Catalogo, { type AbaCatalogo } from '../componentes/Catalogo.svelte'
+  import { ITENS, itemDoCatalogo, type ItemCatalogo } from '../lib/catalogo'
 
   const agente = $derived(ficha.agente!)
   const calc = $derived(ficha.calc!)
@@ -85,6 +87,48 @@
       item.equipped = true
       if (item.weapon) agente.attacks.push(ataqueDaArma($state.snapshot(item) as Item))
     }
+  }
+
+  // ---------- Catálogo ----------
+  let catalogoAberto = $state(false)
+  const naFicha = $derived(new Set(inv.items.map((i) => i.catalogId).filter(Boolean)))
+
+  /** Chips a partir de um campo das entradas que passam no filtro da aba. */
+  function chipsPor(filtro: (i: ItemCatalogo) => boolean, campo: (i: ItemCatalogo) => string | undefined) {
+    const valores = [...new Set(ITENS.filter(filtro).map(campo).filter((v): v is string => !!v))]
+    return valores.map((v) => ({ nome: v, filtro: (i: ItemCatalogo) => campo(i) === v }))
+  }
+  const ehArma = (i: ItemCatalogo) => i.tipo === 'arma'
+  const ehGeral = (i: ItemCatalogo) => i.tipo === 'geral' && i.grupo !== 'Itens paranormais'
+  const ehParanormal = (i: ItemCatalogo) => i.tipo === 'geral' && i.grupo === 'Itens paranormais'
+  const ehAmaldicoado = (i: ItemCatalogo) => i.tipo === 'amaldicoado'
+  const abasCatalogo: AbaCatalogo<ItemCatalogo>[] = [
+    {
+      nome: 'Armas',
+      filtro: ehArma,
+      chips: [
+        ...['Armas simples', 'Armas táticas', 'Armas pesadas'].map((g) => ({ nome: g, filtro: (i: ItemCatalogo) => i.grupo === g })),
+        ...TIPOS_ARMA.map((t) => ({ nome: t, filtro: (i: ItemCatalogo) => i.arma?.tipoArma === t })),
+      ],
+    },
+    { nome: 'Munições', filtro: (i) => i.tipo === 'municao' },
+    { nome: 'Proteções', filtro: (i) => i.tipo === 'protecao' },
+    { nome: 'Equipamento geral', filtro: ehGeral, chips: chipsPor(ehGeral, (i) => i.grupo) },
+    { nome: 'Itens paranormais', filtro: ehParanormal },
+    { nome: 'Amaldiçoados', filtro: ehAmaldicoado, chips: chipsPor(ehAmaldicoado, (i) => i.elemento) },
+  ]
+  function etiquetaItem(i: ItemCatalogo) {
+    const partes = [`Cat. ${CATEGORIAS[i.categoria]}`]
+    if (i.arma) partes.unshift(i.arma.dano)
+    if (i.defesa) partes.unshift(`Defesa +${i.defesa}`)
+    if (i.elemento) partes.unshift(i.elemento)
+    return partes.join(' · ')
+  }
+
+  function usarDoCatalogo(i: ItemCatalogo) {
+    rascunho = itemDoCatalogo(i)
+    editandoId = null
+    catalogoAberto = false
   }
 
   // ---------- Formulário ----------
@@ -205,11 +249,42 @@
 </table>
 
 <div class="novo">
+  <button class="botao-primario" onclick={() => (catalogoAberto = true)}>
+    <Icone nome="livro" tamanho={12} /> Adicionar do catálogo
+  </button>
   <span class="rotulo">Novo</span>
   {#each TIPOS_ITEM as t (t.chave)}
     <button onclick={() => abrirNovo(t.chave)}><Icone nome="mais" tamanho={12} /> {t.nome}</button>
   {/each}
 </div>
+
+<Catalogo
+  aberto={catalogoAberto}
+  titulo="Adicionar item do catálogo"
+  onfechar={() => (catalogoAberto = false)}
+  entradas={ITENS}
+  abas={abasCatalogo}
+  etiqueta={etiquetaItem}
+  jaAdicionados={naFicha}
+  onadicionar={usarDoCatalogo}
+>
+  {#snippet detalhes(i)}
+    <dl>
+      <dt>Grupo</dt><dd>{i.grupo}</dd>
+      <dt>Categoria</dt><dd>{CATEGORIAS[i.categoria]}</dd>
+      <dt>Espaços</dt><dd>{i.espacos}</dd>
+      {#if i.elemento}<dt>Elemento</dt><dd>{i.elemento}</dd>{/if}
+      {#if i.defesa}<dt>Defesa</dt><dd>+{i.defesa}</dd>{/if}
+      {#if i.arma}
+        <dt>Arma</dt><dd>{i.arma.proficiencia} · {i.arma.tipoArma} · {i.arma.empunhadura}</dd>
+        <dt>Dano</dt><dd>{i.arma.dano}{i.arma.danoSecundario ? ` / ${i.arma.danoSecundario}` : ''} {i.arma.tipoDano}</dd>
+        <dt>Crítico</dt><dd>{i.arma.critico[0]} / x{i.arma.critico[1]}</dd>
+        <dt>Alcance</dt><dd>{i.arma.alcance}</dd>
+        {#if i.arma.municao}<dt>Munição</dt><dd>{i.arma.municao}</dd>{/if}
+      {/if}
+    </dl>
+  {/snippet}
+</Catalogo>
 
 <input class="filtro" type="search" placeholder="Filtrar itens" bind:value={filtro} />
 
@@ -236,6 +311,7 @@
         <dl>
           <dt>Tipo</dt><dd>{nomeTipo(item.kind)}{item.type ? ` · ${item.type}` : ''}</dd>
           {#if item.group}<dt>Grupo</dt><dd>{item.group}</dd>{/if}
+          {#if item.defense}<dt>Defesa</dt><dd>+{item.defense}</dd>{/if}
           {#if item.weapon}
             <dt>Arma</dt>
             <dd>{item.weapon.proficiency} · {item.weapon.weaponType} · {item.weapon.grip}</dd>
@@ -251,6 +327,7 @@
         </dl>
         {#if item.image}<img class="ilustracao" src={item.image} alt="" />{/if}
         {#if item.description}<p class="texto">{item.description}</p>{/if}
+        {#if item.reference}<p class="referencia">{item.reference}</p>{/if}
         {#if item.mods.length}
           <ul class="mods">
             {#each item.mods as m (m.id)}
@@ -307,6 +384,13 @@
       </label>
       <label><span class="rotulo">Grupo</span><input bind:value={rascunho.group} placeholder="Ex.: Armas simples" /></label>
       <label><span class="rotulo">Subtipo</span><input bind:value={rascunho.type} /></label>
+      {#if rascunho.kind === 'protecao'}
+        <label>
+          <span class="rotulo">Bônus na Defesa</span>
+          <CampoNumero bind:valor={rascunho.defense} min={0} />
+        </label>
+      {/if}
+      <label><span class="rotulo">Referência</span><input bind:value={rascunho.reference} placeholder="Ex.: Livro básico, p. 56" /></label>
 
       {#if rascunho.weapon}
         {@const w = rascunho.weapon}
@@ -374,7 +458,7 @@
       <div class="largo"><CampoImagem bind:valor={rascunho.image} rotulo="Imagem do item" /></div>
       <label class="largo">
         <span class="rotulo">Descrição</span>
-        <textarea rows="5" bind:value={rascunho.description}></textarea>
+        <textarea rows="5" bind:value={rascunho.description} placeholder="Escreva com suas palavras o que o item faz"></textarea>
       </label>
 
       <fieldset class="largo editor-mods">
@@ -484,6 +568,9 @@
     gap: 2px;
     font-size: var(--texto-p);
   }
+  .novo .botao-primario {
+    margin-right: var(--space-3);
+  }
   .filtro {
     margin-bottom: var(--space-3);
   }
@@ -524,6 +611,11 @@
   }
   .texto {
     white-space: pre-wrap;
+  }
+  .referencia {
+    font-size: var(--texto-p);
+    color: var(--texto-fraco);
+    margin: var(--space-1) 0 0;
   }
   .ilustracao {
     float: right;

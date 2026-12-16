@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest'
+import {
+  ITENS,
+  LIVROS,
+  PODERES,
+  RITUAIS,
+  TIPOS_PODER,
+  habilidadeDoCatalogo,
+  itemDoCatalogo,
+  ritualDoCatalogo,
+} from './catalogo'
+import { agenteSchema, habilidadeSchema, itemSchema, ritualSchema } from './esquema'
+import { expressaoValida } from './dados'
+import {
+  ALCANCES_ATAQUE,
+  CHAVES_TIPOS_ITEM,
+  ELEMENTOS,
+  EMPUNHADURAS,
+  EXECUCOES,
+  PROFICIENCIAS_ARMA,
+  TIPOS_ARMA,
+  TIPOS_DANO,
+} from './regras'
+
+const LIVROS_VALIDOS: string[] = LIVROS.map((l) => l.chave)
+
+function idsUnicos(lista: { id: string }[]) {
+  const ids = lista.map((x) => x.id)
+  expect(new Set(ids).size).toBe(ids.length)
+  for (const id of ids) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+}
+
+/** Garante que o catálogo não carrega texto corrido (descrições dos livros). */
+function semTextoLongo(valor: unknown, caminho = ''): void {
+  if (typeof valor === 'string') {
+    expect(valor.length, `${caminho} longo demais`).toBeLessThanOrEqual(60)
+  } else if (Array.isArray(valor)) {
+    valor.forEach((v, i) => semTextoLongo(v, `${caminho}[${i}]`))
+  } else if (valor && typeof valor === 'object') {
+    for (const [k, v] of Object.entries(valor)) semTextoLongo(v, `${caminho}.${k}`)
+  }
+}
+
+function fonteValida([livro, pagina]: [string, number]) {
+  expect(LIVROS_VALIDOS).toContain(livro)
+  expect(Number.isInteger(pagina) && pagina > 0).toBe(true)
+}
+
+describe('catálogo de rituais', () => {
+  it('tem os rituais dos dois livros', () => {
+    expect(RITUAIS.filter((r) => r.fonte[0] === 'base')).toHaveLength(82)
+    expect(RITUAIS.filter((r) => r.fonte[0] === 'sah')).toHaveLength(16)
+  })
+
+  it('tem entradas com a forma esperada', () => {
+    idsUnicos(RITUAIS)
+    for (const r of RITUAIS) {
+      expect(r.nome.trim()).not.toBe('')
+      expect(ELEMENTOS).toContain(r.elemento)
+      expect([1, 2, 3, 4]).toContain(r.circulo)
+      expect(EXECUCOES).toContain(r.execucao)
+      for (const f of r.formas ?? []) if (f) expect(expressaoValida(f), `${r.nome}: ${f}`).toBe(true)
+      for (const c of r.custoExtra ?? []) expect(c).toBeGreaterThanOrEqual(0)
+      fonteValida(r.fonte)
+      semTextoLongo(r, r.id)
+    }
+  })
+
+  it('converte para o esquema do agente com descrição vazia', () => {
+    for (const r of RITUAIS) {
+      const ritual = ritualDoCatalogo(r)
+      expect(ritualSchema.parse(ritual)).toEqual(ritual)
+      expect(ritual.description).toBe('')
+      expect(ritual.catalogId).toBe(r.id)
+    }
+    const cicatrizacao = ritualDoCatalogo(RITUAIS.find((r) => r.id === 'cicatrizacao')!)
+    expect(cicatrizacao.forms).toEqual({ normal: '3d8+3', discente: '5d8+5', verdadeiro: '7d8+7' })
+    expect(cicatrizacao.extraCost).toEqual({ discente: 2, verdadeiro: 9 })
+    expect(cicatrizacao.reference).toBe('Livro básico, p. 126')
+  })
+})
+
+describe('catálogo de itens', () => {
+  it('tem entradas com a forma esperada', () => {
+    idsUnicos(ITENS)
+    expect(ITENS.length).toBeGreaterThan(150)
+    for (const i of ITENS) {
+      expect(CHAVES_TIPOS_ITEM).toContain(i.tipo)
+      expect(i.categoria).toBeGreaterThanOrEqual(0)
+      expect(i.categoria).toBeLessThanOrEqual(4)
+      expect(i.espacos).toBeGreaterThanOrEqual(0)
+      expect(i.tipo === 'arma').toBe(i.arma !== undefined)
+      if (i.elemento) expect(ELEMENTOS).toContain(i.elemento)
+      if (i.arma) {
+        expect(expressaoValida(i.arma.dano), i.nome).toBe(true)
+        if (i.arma.danoSecundario) expect(expressaoValida(i.arma.danoSecundario)).toBe(true)
+        expect(TIPOS_DANO).toContain(i.arma.tipoDano)
+        expect(ALCANCES_ATAQUE).toContain(i.arma.alcance)
+        expect(PROFICIENCIAS_ARMA).toContain(i.arma.proficiencia)
+        expect(TIPOS_ARMA).toContain(i.arma.tipoArma)
+        expect(EMPUNHADURAS).toContain(i.arma.empunhadura)
+        const [margem, mult] = i.arma.critico
+        expect(margem).toBeGreaterThanOrEqual(18)
+        expect(mult).toBeGreaterThanOrEqual(2)
+      }
+      fonteValida(i.fonte)
+      semTextoLongo(i, i.id)
+    }
+  })
+
+  it('converte para o esquema do agente', () => {
+    for (const i of ITENS) {
+      const item = itemDoCatalogo(i)
+      expect(itemSchema.parse(item)).toEqual(item)
+      expect(item.description).toBe('')
+    }
+    const revolver = itemDoCatalogo(ITENS.find((i) => i.id === 'revolver')!)
+    expect(revolver.weapon).toMatchObject({ damage: '2d6', critMargin: 19, critMult: 3, skill: 'pontaria', damageAttr: null })
+    const faca = itemDoCatalogo(ITENS.find((i) => i.id === 'faca')!)
+    expect(faca.weapon).toMatchObject({ skill: 'luta', damageAttr: 'FOR', range: 'Curto' })
+    expect(itemDoCatalogo(ITENS.find((i) => i.id === 'protecao-pesada')!).defense).toBe(10)
+  })
+})
+
+describe('catálogo de poderes', () => {
+  it('tem entradas com a forma esperada', () => {
+    idsUnicos(PODERES)
+    expect(PODERES.length).toBeGreaterThan(250)
+    for (const p of PODERES) {
+      expect(TIPOS_PODER).toContain(p.tipo)
+      if (p.tipo === 'trilha') expect(p.trilha).toBeTruthy()
+      if (p.tipo === 'classe' || p.tipo === 'trilha') expect(p.classe).toBeTruthy()
+      if (p.tipo === 'origem') expect(p.origem).toBeTruthy()
+      if (p.tipo === 'paranormal') for (const el of p.elemento!.split(' e ')) expect(ELEMENTOS).toContain(el)
+      if (p.custo) expect(p.custo).toMatch(/^\d+ PE$/)
+      fonteValida(p.fonte)
+      semTextoLongo(p, p.id)
+    }
+    // Cada trilha tem quatro habilidades (NEX 10, 40, 65 e 99) ou duas (sobrevivente).
+    const trilhas = new Map<string, number>()
+    for (const p of PODERES) {
+      if (p.trilha) trilhas.set(`${p.classe}/${p.trilha}`, (trilhas.get(`${p.classe}/${p.trilha}`) ?? 0) + 1)
+    }
+    for (const [trilha, n] of trilhas) expect([2, 4], trilha).toContain(n)
+  })
+
+  it('converte para o esquema do agente, com automação conhecida', () => {
+    for (const p of PODERES) {
+      const h = habilidadeDoCatalogo(p)
+      expect(habilidadeSchema.parse(h)).toEqual(h)
+      expect(h.description).toBe('')
+    }
+    const sangue = habilidadeDoCatalogo(PODERES.find((p) => p.id === 'sangue-de-ferro')!)
+    expect(sangue.automation).toEqual([{ target: 'pv.max', perNex: 2, flat: 0 }])
+    expect(sangue.element).toBe('Sangue')
+  })
+
+  it('agentes antigos ganham os campos novos com padrão', () => {
+    const a = agenteSchema.parse({
+      abilities: [{ title: 'x' }],
+      rituals: { list: [{ name: 'y' }] },
+      inventory: { items: [{ name: 'z' }] },
+    })
+    expect(a.abilities[0]).toMatchObject({ catalogId: '', reference: '' })
+    expect(a.rituals.list[0]).toMatchObject({ catalogId: '', reference: '' })
+    expect(a.inventory.items[0]).toMatchObject({ catalogId: '', reference: '', defense: 0 })
+  })
+})
+
+describe('homebrew (não oficial)', () => {
+  it('fica separado dos livros oficiais', () => {
+    const hb = LIVROS.find((l) => l.chave === 'homebrew')!
+    expect(hb.oficial).toBe(false)
+    expect(LIVROS.filter((l) => l.oficial).map((l) => l.chave)).toEqual(['base', 'sah'])
+    const doHomebrew = PODERES.filter((p) => p.fonte[0] === 'homebrew')
+    expect(doHomebrew.length).toBeGreaterThan(50)
+    for (const p of doHomebrew) expect(p.id.startsWith('hb-')).toBe(true)
+    // Nenhuma entrada oficial usa a fonte do homebrew, e vice-versa.
+    for (const p of PODERES) expect(p.id.startsWith('hb-')).toBe(p.fonte[0] === 'homebrew')
+    expect(habilidadeDoCatalogo(doHomebrew[0]).reference).toContain('não oficial')
+  })
+})

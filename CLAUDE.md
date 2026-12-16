@@ -30,6 +30,7 @@ npm run build
 - `src/paginas/`: `ListaAgentes` (lista, novo, importar/exportar, duplicar, apagar) e `Ficha` (layout + salvamento automático com debounce de 400 ms).
 - `src/ficha/`: seções da ficha e as cinco abas.
 - `src/componentes/`: genéricos (Modal, Card recolhível, Icone, CampoNumero, CampoImagem, Avisos, LogRolagens).
+- `src/lib/catalogo/`: catálogo de rituais, itens e poderes (só dados de regra + livro/página, **nunca** texto dos livros) e conversão para o esquema (`ritualDoCatalogo` etc.). Material homebrew fica em arquivo próprio com fonte `homebrew` (`oficial: false` em `LIVROS`). A janela é `src/componentes/Catalogo.svelte`.
 - `src/lib/cris.ts`: conversor de fichas do C.R.I.S. (ver seção abaixo). `src/lib/imagens.ts`: reduz imagens (canvas → WebP/JPEG).
 - `ferramentas/`: `extrair-ficha-cris.js` (roda no navegador, na página do C.R.I.S.) e `processar-backup.mjs` (Node, embute as imagens).
 - `backup-cris/` (fora do git): `raw/` fichas originais, `imagens/` imagens baixadas, `fichas/` fichas prontas para importar.

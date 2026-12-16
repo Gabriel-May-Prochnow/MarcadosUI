@@ -9,6 +9,8 @@
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
+  import Catalogo, { type AbaCatalogo } from '../componentes/Catalogo.svelte'
+  import { RITUAIS, ritualDoCatalogo, type RitualCatalogo } from '../lib/catalogo'
 
   const agente = $derived(ficha.agente!)
   const calc = $derived(ficha.calc!)
@@ -28,6 +30,32 @@
     const v = Math.trunc(valor)
     agente.rituals.dt = v === calc.dtRituaisCalculada ? null : v
   }
+
+  // ---------- Catálogo ----------
+  let catalogoAberto = $state(false)
+  const naFicha = $derived(new Set(agente.rituals.list.map((r) => r.catalogId).filter(Boolean)))
+  const CIRCULOS = [1, 2, 3, 4].map((c) => ({ nome: `${c}º círculo`, filtro: (r: RitualCatalogo) => r.circulo === c }))
+  // "Varia" (ex.: Amaldiçoar Arma) aparece em todos os elementos exceto Medo.
+  const doElemento = (el: string) => (r: RitualCatalogo) =>
+    r.elemento === el || (r.elemento === 'Varia' && el !== 'Medo')
+  const abasCatalogo: AbaCatalogo<RitualCatalogo>[] = [
+    { nome: 'Todos', filtro: () => true, chips: CIRCULOS },
+    ...['Conhecimento', 'Energia', 'Morte', 'Sangue', 'Medo'].map((el) => ({
+      nome: el,
+      filtro: doElemento(el),
+      chips: CIRCULOS,
+    })),
+  ]
+  const etiquetaRitual = (r: RitualCatalogo) => `${r.elemento} ${r.circulo}`
+
+  function usarDoCatalogo(r: RitualCatalogo) {
+    rascunho = ritualDoCatalogo(r)
+    editandoId = null
+    catalogoAberto = false
+  }
+
+  /** Opções de um select, incluindo o valor atual se ele não estiver na lista. */
+  const comAtual = (lista: string[], atual: string) => (atual && !lista.includes(atual) ? [...lista, atual] : lista)
 
   // ---------- Formulário ----------
   let rascunho = $state<Ritual | null>(null)
@@ -81,8 +109,38 @@
 
 <div class="barra-ferramentas">
   <input class="filtro" type="search" placeholder="Filtrar rituais" bind:value={filtro} />
+  <button onclick={() => (catalogoAberto = true)}><Icone nome="livro" tamanho={14} /> Adicionar do catálogo</button>
   <button class="botao-primario" onclick={abrirNovo}><Icone nome="mais" tamanho={14} /> Novo ritual</button>
 </div>
+
+<Catalogo
+  aberto={catalogoAberto}
+  titulo="Adicionar ritual do catálogo"
+  onfechar={() => (catalogoAberto = false)}
+  entradas={RITUAIS}
+  abas={abasCatalogo}
+  etiqueta={etiquetaRitual}
+  jaAdicionados={naFicha}
+  onadicionar={usarDoCatalogo}
+>
+  {#snippet detalhes(r)}
+    {@const formas = r.formas ?? ['', '', '']}
+    {@const extra = r.custoExtra ?? [0, 0]}
+    <dl>
+      <dt>Custo</dt><dd>{CUSTO_CIRCULO[r.circulo]} PE</dd>
+      <dt>Execução</dt><dd>{r.execucao}</dd>
+      <dt>Alcance</dt><dd>{r.alcance}</dd>
+      {#if r.alvo}<dt>Alvo</dt><dd>{r.alvo}</dd>{/if}
+      {#if r.area}<dt>Área</dt><dd>{r.area}</dd>{/if}
+      {#if r.efeito}<dt>Efeito</dt><dd>{r.efeito}</dd>{/if}
+      {#if r.duracao}<dt>Duração</dt><dd>{r.duracao}</dd>{/if}
+      {#if r.resistencia}<dt>Resistência</dt><dd>{r.resistencia}</dd>{/if}
+      {#if formas[0]}<dt>Dados</dt><dd>{formas[0]}</dd>{/if}
+      {#if extra[0]}<dt>Discente</dt><dd>+{extra[0]} PE{formas[1] ? ` · ${formas[1]}` : ''}</dd>{/if}
+      {#if extra[1]}<dt>Verdadeiro</dt><dd>+{extra[1]} PE{formas[2] ? ` · ${formas[2]}` : ''}</dd>{/if}
+    </dl>
+  {/snippet}
+</Catalogo>
 
 <div class="lista">
   {#each rituais as r (r.id)}
@@ -111,6 +169,7 @@
           {#if r.effect}<dt>Efeito</dt><dd>{r.effect}</dd>{/if}
         </dl>
         {#if r.description}<p class="texto">{r.description}</p>{/if}
+        {#if r.reference}<p class="referencia">{r.reference}</p>{/if}
         {#if r.extraCost.discente}<p><strong>Discente (+{r.extraCost.discente} PE)</strong></p>{/if}
         {#if r.extraCost.verdadeiro}<p><strong>Verdadeiro (+{r.extraCost.verdadeiro} PE)</strong></p>{/if}
       {/snippet}
@@ -151,13 +210,13 @@
       <label>
         <span class="rotulo">Execução</span>
         <select bind:value={rascunho.execution}>
-          {#each EXECUCOES as ex (ex)}<option>{ex}</option>{/each}
+          {#each comAtual(EXECUCOES, rascunho.execution) as ex (ex)}<option>{ex}</option>{/each}
         </select>
       </label>
       <label>
         <span class="rotulo">Alcance</span>
         <select bind:value={rascunho.range}>
-          {#each ALCANCES_RITUAL as a (a)}<option>{a}</option>{/each}
+          {#each comAtual(ALCANCES_RITUAL, rascunho.range) as a (a)}<option>{a}</option>{/each}
         </select>
       </label>
       <label><span class="rotulo">Alvo</span><input bind:value={rascunho.target} /></label>
@@ -184,8 +243,12 @@
         <CampoNumero bind:valor={rascunho.extraCost.verdadeiro} min={0} />
       </label>
       <label class="largo">
+        <span class="rotulo">Referência</span>
+        <input bind:value={rascunho.reference} placeholder="Ex.: Livro básico, p. 124" />
+      </label>
+      <label class="largo">
         <span class="rotulo">Descrição</span>
-        <textarea rows="6" bind:value={rascunho.description}></textarea>
+        <textarea rows="6" bind:value={rascunho.description} placeholder="Escreva com suas palavras o que o ritual faz"></textarea>
       </label>
       {#if !formasValidas}
         <p class="largo erro">Use expressões como 3d8+3 nos campos de dados.</p>
@@ -271,6 +334,11 @@
   }
   .texto {
     white-space: pre-wrap;
+  }
+  .referencia {
+    font-size: var(--texto-p);
+    color: var(--texto-fraco);
+    margin: var(--space-1) 0 0;
   }
   .invalido {
     border-color: var(--perigo);

@@ -71,6 +71,8 @@
           {
             "name": "Revólver",
             "kind": "arma",
+            "catalogId": "revolver",
+            "reference": "Livro básico, p. 56",
             "category": 1,
             "spaces": 1,
             "group": "Armas táticas - Fogo",

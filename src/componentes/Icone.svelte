@@ -17,6 +17,8 @@
     | 'raio'
     | 'chevron'
     | 'reset'
+    | 'lupa'
+    | 'livro'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -68,5 +70,9 @@
     <path d="M6 9l6 6 6-6" />
   {:else if nome === 'reset'}
     <path d="M4 12a8 8 0 1 0 2.4-5.7 M4 4v4.5h4.5" />
+  {:else if nome === 'lupa'}
+    <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.2 15.2 20 20" />
+  {:else if nome === 'livro'}
+    <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3 M9 7h6" />
   {/if}
 </svg>
