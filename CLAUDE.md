@@ -4,7 +4,7 @@ Este arquivo orienta o Claude Code ao trabalhar neste repositório.
 
 ## Visão geral
 
-Site próprio de ficha de agente para o RPG Ordem Paranormal. SPA estática em **Vite + Svelte 5 (runas) + TypeScript**, sem backend: as fichas ficam no IndexedDB do navegador. A referência funcional é o `Contexto.md` (estudo da ficha do site C.R.I.S.). **Nunca copiar logo, imagens, textos ou código daquele site**; ícones e o pentágono são SVGs próprios, e textos descritivos dos livros (rituais, habilidades) não entram no projeto.
+Site próprio de ficha de agente para o RPG Ordem Paranormal. SPA estática em **Vite + Svelte 5 (runas) + TypeScript**. As fichas ficam no IndexedDB do navegador (modo local, sem login) ou no **Firebase** (modo nuvem: login com Google + Firestore), sem servidor próprio. A referência funcional é o `Contexto.md` (estudo da ficha do site C.R.I.S.). **Nunca copiar logo, imagens, textos ou código daquele site**; ícones e o pentágono são SVGs próprios, e textos descritivos dos livros (rituais, habilidades) não entram no projeto.
 
 Código, comentários, textos da interface e mensagens de commit em **português (pt-BR)**. As chaves do JSON do agente são em inglês (formato público de importação/exportação); não renomeie sem migração.
 
@@ -13,8 +13,14 @@ Código, comentários, textos da interface e mensagens de commit em **português
 ```powershell
 npm run dev      # http://localhost:5173
 npm test         # Vitest (src/lib/*.test.ts)
+npm run test:regras  # firestore.rules no emulador (firebase-tools 13, roda com Java 17; o emulador às vezes fica vivo no Windows: feche o java na porta 8080)
+npx firebase deploy --only firestore:rules   # publica as regras (precisa de `npx firebase login` feito pelo usuário)
 npm run check    # svelte-check + tsc
 npm run build
+npm run emuladores   # emuladores do Firestore e do login (projeto demo-marcadosui, Java 17)
+npm run dev:emulador # site usando os emuladores (nada vai para o projeto real); login de teste pelo console:
+                     # signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({sub, email, email_verified: true, name})))
+                     # e-mails de teste entram em permitidos com PATCH no REST do emulador ("Authorization: Bearer owner")
 ```
 
 ## Estrutura
@@ -24,12 +30,14 @@ npm run build
 - `src/lib/calculos.ts`: funções puras com todos os valores derivados (`calcular(agente)`). **Valores derivados nunca são salvos**; quando o jogador força um número, grava-se um `*Override` (null = usar o calculado).
 - `src/lib/dados.ts`: motor de dados (expressões `XdY+Z`, teste com pool de d20, ataque com crítico). Aleatório injetável para testes.
 - `src/lib/importacao.ts`: leitura/validação de JSON, cópia, exportação e download.
-- `src/lib/armazenamento.ts`: IndexedDB (`idb`): stores `agentes` e `rolagens` (log limitado a 300).
-- `src/lib/estado.svelte.ts`: estado global com runas: rota por hash (`#/`, `#/agente/:id`), `ficha` (agente aberto + `calc` derivado), avisos (toasts) e log.
+- `src/lib/armazenamento.ts`: camada trocável `ArmazenamentoAgentes` (`listarAgentes`, `obterAgente`, `salvarAgente`, `apagarAgente` delegam ao modo atual). Modo local = IndexedDB (`idb`), stores `agentes` e `rolagens` (log limitado a 300; o log continua local).
+- `src/lib/armazenamentoNuvem.ts`: modo nuvem (Firestore). `src/lib/nuvemMapeamento.ts`: agente ↔ documento (puro, testado). `src/lib/acesso.ts`: regras de acesso em TS puro, espelho de `firestore.rules`. `src/lib/conta.svelte.ts`: login, lista de permitidos, campanhas da pessoa (`conta.campanhas`, `mestreDe`, `jogadorDe`) e escolha do modo. `src/lib/firebase.ts` (SDK, import dinâmico) e `firebaseConfiguracao.ts` (lê `.env.local`).
+- `src/lib/estado.svelte.ts`: estado global com runas: rota por hash (`#/`, `#/agente/:id`, `#/campanhas`, `#/campanha/:id`, `#/convite/:id/:codigo`), `ficha` (agente aberto + `calc` derivado), avisos (toasts) e log (deste aparelho ou, com `log.campanha`, o da campanha).
+- Campanhas: `src/lib/campanhas.ts` (Firestore: criar, convite, entrar/sair, log ao vivo, Escudo, `alterarFicha` em transação), `campanhaMapeamento.ts` (puro: código/link do convite, rolagem ↔ documento), `escudo.ts` (puro: resumo de cada ficha no Escudo), `campanhaAtiva.svelte.ts` (campanha em uso: liga o log da campanha e manda as rolagens para lá). Páginas `src/paginas/Campanhas.svelte`, `Campanha.svelte` (Escudo do Mestre para o mestre, escolha de ficha para o jogador, log ao vivo) e `Convite.svelte`; peças em `src/campanha/`.
 - `src/lib/rolagens.ts`: ações de rolar a partir da ficha aberta (registram aviso + log).
 - `src/paginas/`: `ListaAgentes` (lista, novo, importar/exportar, duplicar, apagar) e `Ficha` (layout + salvamento automático com debounce de 400 ms).
 - `src/ficha/`: seções da ficha e as cinco abas.
-- `src/componentes/`: genéricos (Modal, Card recolhível, Icone, CampoNumero, CampoImagem, Avisos, LogRolagens).
+- `src/componentes/`: genéricos (Modal, Card recolhível, Icone, CampoNumero, CampoImagem, Avisos, LogRolagens = gaveta, LogLista = lista de rolagens).
 - `src/lib/catalogo/`: catálogo de rituais, itens e poderes (só dados de regra + livro/página, **nunca** texto dos livros) e conversão para o esquema (`ritualDoCatalogo` etc.). Material homebrew fica em arquivo próprio com fonte `homebrew` (`oficial: false` em `LIVROS`). A janela é `src/componentes/Catalogo.svelte`.
 - `src/lib/cris.ts`: conversor de fichas do C.R.I.S. (ver seção abaixo). `src/lib/imagens.ts`: reduz imagens (canvas → WebP/JPEG).
 - `ferramentas/`: `extrair-ficha-cris.js` (roda no navegador, na página do C.R.I.S.) e `processar-backup.mjs` (Node, embute as imagens).
@@ -41,14 +49,25 @@ npm run build
 - Inputs numéricos ligados ao agente usam `CampoNumero` (ou `valueAsNumber` com checagem), para nunca gravar `NaN`/`null` onde o esquema espera número.
 - Formulários de criação/edição trabalham num rascunho (`structuredClone($state.snapshot(...))`) e só gravam ao salvar.
 - Listas (ataques, habilidades, rituais, itens) são exibidas em ordem alfabética do nome, com filtro sem acentos (`contemTexto`).
+- Textos da interface para quem não é da área de tecnologia: "Na conta" / "Neste aparelho" (não "nuvem", "navegador", "JSON"), botões com rótulo de ação ("Abrir arquivo", "Baixar cópia"). Erros do Firebase passam por `mensagemAmigavel` (`src/lib/mensagens.ts`).
 - Estilos usam os tokens de `src/app.css` (`--space-*`, `--raio*`, cores). Tema escuro com destaque verde-azulado (`--destaque`), propositalmente diferente do roxo do C.R.I.S.
 - Ao mudar o formato do agente: atualizar o esquema com valor padrão (fichas antigas são normalizadas ao carregar), os testes e o `exemplos/agente-exemplo.json`.
+
+## Versão online (Firebase)
+
+- Projeto `marcadosui` (plano Spark, sem cartão), Firestore em São Paulo. Chaves públicas em `.env.local` (`VITE_FIREBASE_*`, ignorado pelo git). Sem elas, o site roda só no modo local.
+- Firestore: `agentes/{id}` = `{ json, name, ownerName, updatedAt, version, ownerId, campaignId, private, gmCanEdit, anyoneCanEdit }`. O agente vai inteiro como JSON (formato do esquema Zod); os campos de controle no primeiro nível são a verdade e sobrescrevem os do JSON ao ler. Imagens embutidas (data URL) vão para `agentes/{id}/imagens/{hash}` `{ dados }` (limite de 1 MiB por documento); só a foto pequena (≤ 120 KB) fica no JSON. Campanhas: `campanhas/{id}` = `{ name, gmUid, gmName, members: [uids], createdAt }`; `campanhas/{id}/privado/convite` = `{ codigo }` (só o mestre lê); `campanhas/{id}/membros/{uid}` = `{ name, convite, joinedAt }`; `campanhas/{id}/rolagens` (log, todos da campanha leem) e `secretas` (só o mestre); `mestres/{uid}` = `{ campanhas: [ids], alterada }` para o **limite de 3 campanhas por mestre** (`LIMITE_CAMPANHAS`, `limiteCampanhas()`), no mesmo padrão de `usuarios`. O log guarda as **200 rolagens** mais recentes (`LIMITE_LOG`): o site do mestre apaga as mais antigas (não há Cloud Functions no Spark). `usuarios/{uid}` = `{ fichas: [ids], alterada }`: as fichas de que a pessoa é dona, para o **limite de 5 fichas por pessoa** (`LIMITE_FICHAS` em `acesso.ts`, `limiteFichas()` nas regras); criar e apagar ficha vão num lote junto com a atualização dessa lista. `permitidos/{email}` = lista do grupo, editada só pelo console.
+- Regras (`firestore.rules`): só e-mails em `permitidos`; ver = dono, mestre da campanha da ficha ou ficha não privada; editar = dono, mestre se `gmCanEdit`, qualquer um do grupo se `anyoneCanEdit` e não privada; só o dono muda compartilhamento/campanha e apaga; a ficha só entra numa campanha de que o dono participa (mestre ou jogador). Campanha: entrar = lote que se inclui em `members` e cria `membros/{uid}` com o código do convite; sair/retirar = lote inverso (a pessoa ou o mestre); o mestre não põe ninguém em `members`; apagar = o mestre, limpando as subcoleções antes e saindo de `mestres/{uid}` no lote. Ao mudar, atualizar `acesso.ts` e os dois testes (`acesso.test.ts`, `regras-firestore.test.ts`).
+- O dono da ficha é `ownerId` (campo do esquema). `source.ownerUid` é o dono no C.R.I.S., não confundir.
+- Cópia entre os modos (`src/lib/sincronizacao.ts`, painel na lista, visível para quem está logado nos dois modos): "Enviar deste aparelho para a conta" e "Trazer da conta para este aparelho", mais um botão de enviar em cada ficha do modo local. O que passar do limite de 5 aparece na confirmação como "não cabe". Sempre mostram antes a tela "Você tem certeza?" com o plano. Regra: a origem vence, menos quando a versão do destino tem `updatedAt` mais novo; fichas só do destino não são tocadas; no envio, fichas de outros que não posso editar ficam de fora.
+- A ficha aberta fixa o modo ao montar (a última gravação nunca vai para o outro modo); quem não pode editar vê "Somente leitura" e nada é gravado. Na conta, a ficha aberta acompanha gravações de fora (`observar`, ex.: o mestre mudando PV pelo Escudo); a alteração local pendente vence.
+- Campanha: o mestre cria em "Campanhas", copia o link de convite (`#/convite/:id/:codigo`; "Gerar link novo" invalida o antigo) e manda aos jogadores; quem abre escolhe qual ficha sua vai jogar. Numa ficha de campanha (ou na página da campanha) as rolagens vão para o log da campanha, ao vivo para todos (`onSnapshot`); fora dela, ou no modo local, o log continua neste aparelho. O mestre pode marcar "Rolagem secreta". O Escudo do Mestre mostra PV/SAN/PE (ou PD) atuais e máximos, defesa, bloqueio, esquiva, resistências e condições; o mestre ajusta os recursos só nas fichas com "Mestre pode editar".
 
 ## Contexto do projeto
 
 - O grupo tem 11 pessoas (10 jogadores + 1 mestre) e usava o C.R.I.S., que anunciou o fechamento em dezembro de 2026 **sem exportação de dados**. Objetivo: (1) salvar todas as fichas do grupo antes do fechamento; (2) ter um site próprio com as mesmas funções, incluindo **Escudo do Mestre** e **log de rolagens compartilhado** da campanha.
 - Plano por sessões e situação de cada etapa: ver `PLANO.md`.
-- Hoje o site é só local (IndexedDB, por navegador). Cada pessoa precisa importar os JSON no próprio navegador até existir a versão online.
+- Versão online em andamento (Etapas 3 e 4 feitas, deploy na 5). Até o deploy, quem não estiver no dev server usa o modo local e importa os JSON no próprio navegador.
 
 ## Regras com o C.R.I.S.
 

@@ -4,6 +4,11 @@
   import Ficha from './paginas/Ficha.svelte'
   import Avisos from './componentes/Avisos.svelte'
   import LogRolagens from './componentes/LogRolagens.svelte'
+  import Conta from './componentes/Conta.svelte'
+  import Campanhas from './paginas/Campanhas.svelte'
+  import Campanha from './paginas/Campanha.svelte'
+  import Convite from './paginas/Convite.svelte'
+  import { conta } from './lib/conta.svelte'
 </script>
 
 <header class="topo">
@@ -21,17 +26,42 @@
     <span>Ficha de Agente</span>
   </a>
   <nav>
-    <a href="#/" class:ativo={navegacao.rota.pagina === 'lista'}>Agentes</a>
+    <a href="#/" class:ativo={navegacao.rota.pagina === 'lista' || navegacao.rota.pagina === 'ficha'}>Agentes</a>
+    {#if conta.disponivel}
+      <a
+        href="#/campanhas"
+        class:ativo={navegacao.rota.pagina === 'campanhas' || navegacao.rota.pagina === 'campanha' || navegacao.rota.pagina === 'convite'}
+        >Campanhas</a
+      >
+    {/if}
   </nav>
+  <Conta />
 </header>
 
 <main>
-  {#if navegacao.rota.pagina === 'ficha'}
-    {#key navegacao.rota.id}
-      <Ficha id={navegacao.rota.id} />
-    {/key}
+  {#if conta.carregando}
+    <p class="vazio">Conectando…</p>
   {:else}
-    <ListaAgentes />
+    <!-- Recria as páginas quando muda a conta ou o modo (local ↔ nuvem). -->
+    {#key conta.versao}
+      {#if navegacao.rota.pagina === 'ficha'}
+        {#key navegacao.rota.id}
+          <Ficha id={navegacao.rota.id} />
+        {/key}
+      {:else if navegacao.rota.pagina === 'campanhas'}
+        <Campanhas />
+      {:else if navegacao.rota.pagina === 'campanha'}
+        {#key navegacao.rota.id}
+          <Campanha id={navegacao.rota.id} />
+        {/key}
+      {:else if navegacao.rota.pagina === 'convite'}
+        {#key navegacao.rota.id + navegacao.rota.codigo}
+          <Convite id={navegacao.rota.id} codigo={navegacao.rota.codigo} />
+        {/key}
+      {:else}
+        <ListaAgentes />
+      {/if}
+    {/key}
   {/if}
 </main>
 
@@ -58,6 +88,10 @@
   }
   .marca span {
     color: var(--texto);
+  }
+  nav {
+    display: flex;
+    gap: var(--space-1);
   }
   nav a {
     color: var(--texto-suave);

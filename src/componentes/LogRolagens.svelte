@@ -1,39 +1,45 @@
 <script lang="ts">
-  import { apagarLog, carregarLog, log } from '../lib/estado.svelte'
+  import { apagarLog, avisar, carregarLog, log } from '../lib/estado.svelte'
+  import { campanhaAtiva, limparLogDaCampanha } from '../lib/campanhaAtiva.svelte'
+  import { mensagemAmigavel } from '../lib/mensagens'
   import Icone from './Icone.svelte'
-
-  let lista: HTMLElement | undefined = $state()
+  import LogLista from './LogLista.svelte'
 
   $effect(() => {
-    if (log.aberto) carregarLog()
+    if (log.aberto && !log.campanha) carregarLog()
   })
 
-  // Rola para o fim quando chega uma rolagem nova.
-  $effect(() => {
-    if (log.aberto && log.rolagens.length && lista) {
-      queueMicrotask(() => lista?.scrollTo({ top: lista.scrollHeight }))
-    }
-  })
-
-  const formatoData = new Intl.DateTimeFormat('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  const podeLimpar = $derived(log.campanha ? log.campanha.mestre && log.campanha.rolagens.length > 0 : log.rolagens.length > 0)
 
   async function limpar() {
-    if (confirm('Apagar todo o histórico de rolagens deste navegador?')) await apagarLog()
+    try {
+      if (log.campanha) {
+        if (confirm(`Apagar todas as rolagens da campanha "${log.campanha.titulo}"? Some para todos os jogadores.`)) {
+          await limparLogDaCampanha()
+        }
+      } else if (confirm('Apagar todo o histórico de rolagens deste aparelho?')) {
+        await apagarLog()
+      }
+    } catch (e) {
+      avisar({ tipo: 'erro', titulo: 'Não foi possível limpar', texto: mensagemAmigavel(e) })
+    }
   }
 </script>
 
 {#if log.aberto}
   <aside class="gaveta" aria-label="Resultados das rolagens">
     <header>
-      <h2>Resultados</h2>
+      <div class="titulo">
+        <h2>Resultados</h2>
+        <small>{log.campanha ? `Campanha: ${log.campanha.titulo} · ao vivo` : 'Só neste aparelho'}</small>
+      </div>
       <div>
-        <button class="botao-icone" onclick={limpar} title="Limpar histórico" disabled={!log.rolagens.length}>
+        <button
+          class="botao-icone"
+          onclick={limpar}
+          title={log.campanha ? 'Apagar o log da campanha' : 'Limpar histórico'}
+          disabled={!podeLimpar}
+        >
           <Icone nome="lixeira" />
         </button>
         <button class="botao-icone" onclick={() => (log.aberto = false)} aria-label="Fechar resultados">
@@ -41,32 +47,17 @@
         </button>
       </div>
     </header>
-    <ol bind:this={lista}>
-      {#each log.rolagens as r (r.id)}
-        <li class:critico={r.critical}>
-          <div class="meta">
-            <span>{r.characterName}</span>
-            <time>{formatoData.format(new Date(r.createdAt))}</time>
-          </div>
-          <div class="cartao">
-            <strong><Icone nome="d20" tamanho={14} /> {r.label}</strong>
-            {#if r.kind === 'attack'}
-              <div class="ataque">
-                <span><small>ATAQUE</small>{r.attack}</span>
-                <span><small>DANO</small>{r.damage}</span>
-              </div>
-            {:else}
-              <div class="linha">
-                <code>{r.detail.split(' = ')[0]}</code>
-                <span class="total">{r.total}</span>
-              </div>
-            {/if}
-          </div>
-        </li>
-      {:else}
-        <li class="vazio">Nenhuma rolagem ainda.</li>
-      {/each}
-    </ol>
+    {#if log.campanha?.mestre}
+      <label class="secreta">
+        <input type="checkbox" bind:checked={campanhaAtiva.secreta} />
+        <span><Icone nome="olho-fechado" tamanho={14} /> Rolagem secreta <small>(só você vê o resultado)</small></span>
+      </label>
+    {/if}
+    {#if log.campanha}
+      <LogLista rolagens={log.campanha.rolagens} carregando={log.campanha.carregando} />
+    {:else}
+      <LogLista rolagens={log.rolagens} />
+    {/if}
   </aside>
 {/if}
 
@@ -91,79 +82,36 @@
     padding: var(--space-3) var(--space-4);
     border-bottom: 1px solid var(--borda);
   }
+  .titulo {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .titulo small {
+    color: var(--texto-fraco);
+    font-size: var(--texto-p);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   h2 {
     font-size: var(--texto-g);
   }
-  ol {
-    list-style: none;
-    margin: 0;
-    padding: var(--space-3);
-    overflow-y: auto;
-    flex: 1;
+  .secreta {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-  .meta {
-    display: flex;
-    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    border-bottom: 1px solid var(--borda);
     font-size: var(--texto-p);
-    color: var(--texto-fraco);
-    margin-bottom: var(--space-1);
-  }
-  .meta span {
     color: var(--texto-suave);
-    font-weight: 600;
   }
-  .cartao {
-    background: var(--bg-campo);
-    border: 1px solid var(--borda);
-    border-left: 3px solid var(--destaque);
-    border-radius: var(--raio);
-    padding: var(--space-2) var(--space-3);
-  }
-  .critico .cartao {
-    border-left-color: var(--sucesso);
-  }
-  strong {
-    display: flex;
+  .secreta span {
+    display: inline-flex;
     align-items: center;
     gap: var(--space-1);
   }
-  .linha {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: var(--space-2);
-  }
-  code {
-    font-family: var(--fonte-mono);
-    font-size: var(--texto-p);
-    color: var(--texto-suave);
-    overflow-wrap: anywhere;
-  }
-  .total {
-    font-size: 22px;
-    font-weight: 700;
-  }
-  .ataque {
-    display: flex;
-    gap: var(--space-5);
-    font-size: 22px;
-    font-weight: 700;
-  }
-  .ataque span {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.1;
-  }
-  .ataque small {
-    font-size: var(--texto-p);
-    font-weight: 400;
+  .secreta small {
     color: var(--texto-fraco);
-  }
-  .critico .total,
-  .critico .ataque span {
-    color: var(--sucesso);
   }
 </style>

@@ -1,0 +1,157 @@
+<script lang="ts">
+  import { untrack } from 'svelte'
+  import { LIMITE_CAMPANHAS } from '../lib/acesso'
+  import { apiCampanhas, conta, quemSou, recarregarCampanhas } from '../lib/conta.svelte'
+  import { avisar, enderecoDa, irPara } from '../lib/estado.svelte'
+  import { mensagemAmigavel } from '../lib/mensagens'
+  import Icone from '../componentes/Icone.svelte'
+  import AvisoConta from '../campanha/AvisoConta.svelte'
+
+  let nome = $state('')
+  let ocupado = $state(false)
+
+  const comoMestre = $derived(conta.campanhas.filter((c) => c.gmUid === conta.usuario?.uid))
+  const comoJogador = $derived(conta.campanhas.filter((c) => c.gmUid !== conta.usuario?.uid))
+  const noLimite = $derived(comoMestre.length >= LIMITE_CAMPANHAS)
+
+  // Ao abrir a página, relê a lista (alguém pode ter entrado ou saído das suas campanhas).
+  $effect(() => {
+    if (conta.usuario && conta.permitido) untrack(() => recarregarCampanhas())
+  })
+
+  async function criar(e: SubmitEvent) {
+    e.preventDefault()
+    if (!nome.trim()) return
+    ocupado = true
+    try {
+      const { db, criarCampanha } = await apiCampanhas()
+      const c = await criarCampanha(db, quemSou(), nome)
+      nome = ''
+      await recarregarCampanhas()
+      irPara({ pagina: 'campanha', id: c.id })
+    } catch (erro) {
+      console.error(erro)
+      avisar({ tipo: 'erro', titulo: 'Não foi possível criar a campanha', texto: mensagemAmigavel(erro) })
+    } finally {
+      ocupado = false
+    }
+  }
+</script>
+
+<svelte:head><title>Campanhas · Ficha de Agente</title></svelte:head>
+
+<div class="pagina">
+  <h1>Campanhas</h1>
+
+  {#if !conta.usuario || !conta.permitido}
+    <AvisoConta acao="ver e criar campanhas" />
+  {:else}
+    <section class="painel">
+      <h2 class="titulo-secao">Você é o mestre</h2>
+      {#each comoMestre as c (c.id)}
+        <a class="campanha" href={enderecoDa({ pagina: 'campanha', id: c.id })}>
+          <Icone nome="escudo" />
+          <span class="nome">{c.name}</span>
+          <span class="fraco">{c.members.length} {c.members.length === 1 ? 'jogador' : 'jogadores'}</span>
+        </a>
+      {:else}
+        <p class="fraco">Você ainda não mestra nenhuma campanha.</p>
+      {/each}
+
+      <form class="criar" onsubmit={criar}>
+        <input
+          bind:value={nome}
+          maxlength="80"
+          placeholder="Nome da nova campanha"
+          aria-label="Nome da nova campanha"
+          disabled={noLimite || ocupado}
+        />
+        <button class="botao-primario" disabled={noLimite || ocupado || !nome.trim()}>
+          <Icone nome="mais" tamanho={16} /> Criar campanha
+        </button>
+      </form>
+      <p class="fraco pequeno">
+        {#if noLimite}
+          Você já mestra {LIMITE_CAMPANHAS} campanhas, que é o máximo. Apague uma para criar outra.
+        {:else}
+          Cada pessoa pode mestrar até {LIMITE_CAMPANHAS} campanhas ({comoMestre.length} de {LIMITE_CAMPANHAS}).
+        {/if}
+      </p>
+    </section>
+
+    <section class="painel">
+      <h2 class="titulo-secao">Você joga</h2>
+      {#each comoJogador as c (c.id)}
+        <a class="campanha" href={enderecoDa({ pagina: 'campanha', id: c.id })}>
+          <Icone nome="pessoas" />
+          <span class="nome">{c.name}</span>
+          <span class="fraco">Mestre: {c.gmName || 'sem nome'}</span>
+        </a>
+      {:else}
+        <p class="fraco">Você ainda não entrou em nenhuma campanha.</p>
+      {/each}
+      <p class="fraco pequeno">Para entrar na campanha de alguém, abra o link de convite que o mestre mandar.</p>
+    </section>
+  {/if}
+</div>
+
+<style>
+  .pagina {
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  h1 {
+    font-size: 22px;
+  }
+  .campanha {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    background: var(--bg-campo);
+    color: var(--texto);
+    text-decoration: none;
+    margin-bottom: var(--space-2);
+  }
+  .campanha:hover {
+    border-color: var(--destaque);
+  }
+  .campanha :global(svg) {
+    color: var(--destaque);
+    flex: none;
+  }
+  .nome {
+    font-weight: 600;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fraco {
+    color: var(--texto-fraco);
+  }
+  .pequeno {
+    font-size: var(--texto-p);
+    margin: var(--space-2) 0 0;
+  }
+  .criar {
+    display: flex;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+  .criar input {
+    flex: 1;
+  }
+  .criar button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    white-space: nowrap;
+  }
+</style>

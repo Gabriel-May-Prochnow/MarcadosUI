@@ -1,4 +1,9 @@
-// Persistência local no navegador (IndexedDB).
+// Persistência das fichas e do log de rolagens.
+//
+// As fichas passam por uma camada trocável (`ArmazenamentoAgentes`): o modo local (IndexedDB, sem
+// login, sempre disponível) e o modo nuvem (Firestore, em `armazenamentoNuvem.ts`). O resto do site
+// chama `listarAgentes`, `obterAgente` etc. e não sabe qual está em uso. O log de rolagens continua
+// neste aparelho; numa campanha, as rolagens vão para o log compartilhado (`campanhas.ts`).
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { agenteSchema, type Agente } from './esquema'
@@ -11,7 +16,12 @@ export interface DadoRolado {
 
 /** Uma entrada do log de rolagens. */
 export interface Rolagem {
-  id?: number
+  /** Número no log deste aparelho; id do documento no log da campanha. */
+  id?: number | string
+  /** Só no log da campanha: quem rolou (uid e nome da conta) e se é rolagem secreta do mestre. */
+  uid?: string
+  playerName?: string
+  secret?: boolean
   sheetId: string
   characterName: string
   createdAt: string
@@ -52,23 +62,56 @@ function normalizar(bruto: Agente): Agente {
   return r.success ? r.data : bruto
 }
 
-export async function listarAgentes(): Promise<Agente[]> {
-  const todos = await (await banco()).getAll('agentes')
-  return todos.map(normalizar)
+/** O que um modo de armazenamento de fichas precisa oferecer. */
+export interface ArmazenamentoAgentes {
+  readonly tipo: 'local' | 'nuvem'
+  listar(): Promise<Agente[]>
+  obter(id: string): Promise<Agente | undefined>
+  salvar(agente: Agente): Promise<void>
+  apagar(id: string): Promise<void>
+  /**
+   * Acompanha a ficha ao vivo (só na conta online): chama `aoMudar` a cada gravação de outra pessoa
+   * ou aba (mestre ajustando PV, por exemplo). Devolve a função que para de acompanhar.
+   */
+  observar?(id: string, aoMudar: (agente: Agente) => void): () => void
+  /** Quantas fichas a pessoa tem e o máximo permitido (só na conta online). */
+  cota?(): Promise<{ usadas: number; maximo: number }>
 }
 
-export async function obterAgente(id: string): Promise<Agente | undefined> {
-  const a = await (await banco()).get('agentes', id)
-  return a && normalizar(a)
+/** Fichas no IndexedDB deste navegador. */
+export const armazenamentoLocal: ArmazenamentoAgentes = {
+  tipo: 'local',
+  async listar() {
+    const todos = await (await banco()).getAll('agentes')
+    return todos.map(normalizar)
+  },
+  async obter(id) {
+    const a = await (await banco()).get('agentes', id)
+    return a && normalizar(a)
+  },
+  async salvar(agente) {
+    await (await banco()).put('agentes', agente)
+  },
+  async apagar(id) {
+    await (await banco()).delete('agentes', id)
+  },
 }
 
-export async function salvarAgente(agente: Agente): Promise<void> {
-  await (await banco()).put('agentes', agente)
+let atual: ArmazenamentoAgentes = armazenamentoLocal
+
+/** Troca o modo em uso (chamado por `conta.svelte.ts` ao entrar, sair ou trocar de modo). */
+export function usarArmazenamento(novo: ArmazenamentoAgentes) {
+  atual = novo
 }
 
-export async function apagarAgente(id: string): Promise<void> {
-  await (await banco()).delete('agentes', id)
+export function armazenamentoAtual(): ArmazenamentoAgentes {
+  return atual
 }
+
+export const listarAgentes = () => atual.listar()
+export const obterAgente = (id: string) => atual.obter(id)
+export const salvarAgente = (agente: Agente) => atual.salvar(agente)
+export const apagarAgente = (id: string) => atual.apagar(id)
 
 export async function adicionarRolagem(rolagem: Rolagem): Promise<Rolagem> {
   const db = await banco()

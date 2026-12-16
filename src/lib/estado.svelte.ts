@@ -7,11 +7,22 @@ import { adicionarRolagem, limparRolagens, listarRolagens, type Rolagem } from '
 
 // ---------- Rota (hash) ----------
 
-export type Rota = { pagina: 'lista' } | { pagina: 'ficha'; id: string }
+export type Rota =
+  | { pagina: 'lista' }
+  | { pagina: 'ficha'; id: string }
+  | { pagina: 'campanhas' }
+  | { pagina: 'campanha'; id: string }
+  | { pagina: 'convite'; id: string; codigo: string }
 
-function lerRota(): Rota {
-  const m = location.hash.match(/^#\/agente\/([^/?#]+)/)
-  return m ? { pagina: 'ficha', id: decodeURIComponent(m[1]) } : { pagina: 'lista' }
+export function lerRota(hash = location.hash): Rota {
+  let m = hash.match(/^#\/agente\/([^/?#]+)/)
+  if (m) return { pagina: 'ficha', id: decodeURIComponent(m[1]) }
+  m = hash.match(/^#\/campanha\/([^/?#]+)/)
+  if (m) return { pagina: 'campanha', id: decodeURIComponent(m[1]) }
+  m = hash.match(/^#\/convite\/([^/?#]+)\/([^/?#]+)/)
+  if (m) return { pagina: 'convite', id: decodeURIComponent(m[1]), codigo: decodeURIComponent(m[2]) }
+  if (/^#\/campanhas\/?$/.test(hash)) return { pagina: 'campanhas' }
+  return { pagina: 'lista' }
 }
 
 export const navegacao = $state({ rota: lerRota() })
@@ -19,8 +30,23 @@ window.addEventListener('hashchange', () => {
   navegacao.rota = lerRota()
 })
 
+export function enderecoDa(rota: Rota): string {
+  switch (rota.pagina) {
+    case 'ficha':
+      return `#/agente/${encodeURIComponent(rota.id)}`
+    case 'campanhas':
+      return '#/campanhas'
+    case 'campanha':
+      return `#/campanha/${encodeURIComponent(rota.id)}`
+    case 'convite':
+      return `#/convite/${encodeURIComponent(rota.id)}/${encodeURIComponent(rota.codigo)}`
+    default:
+      return '#/'
+  }
+}
+
 export function irPara(rota: Rota) {
-  location.hash = rota.pagina === 'ficha' ? `#/agente/${encodeURIComponent(rota.id)}` : '#/'
+  location.hash = enderecoDa(rota)
 }
 
 // ---------- Ficha aberta ----------
@@ -59,7 +85,36 @@ export function fecharAviso(id: number) {
 
 // ---------- Log de rolagens ----------
 
-export const log = $state({ aberto: false, carregado: false, rolagens: [] as Rolagem[] })
+/** Log da campanha em uso (ficha de campanha ou página da campanha abertas), lido ao vivo do Firestore. */
+export interface LogCampanha {
+  titulo: string
+  rolagens: Rolagem[]
+  carregando: boolean
+  /** Quem vê é o mestre (pode rolar em segredo e limpar o log). */
+  mestre: boolean
+}
+
+export const log = $state({
+  aberto: false,
+  carregado: false,
+  /** Log deste aparelho. */
+  rolagens: [] as Rolagem[],
+  /** Log da campanha, quando há uma em uso: substitui o deste aparelho na tela e nas rolagens novas. */
+  campanha: null as LogCampanha | null,
+})
+
+/** Para onde vão as rolagens novas quando há campanha em uso (definido em `campanhaAtiva.svelte.ts`). */
+export interface DestinoLog {
+  /** Nome usado quando se rola sem ficha aberta (rolagem livre do mestre na página da campanha). */
+  nomeSemFicha: string
+  registrar(r: Rolagem): Promise<void>
+}
+
+let destino: DestinoLog | null = null
+
+export function usarDestinoLog(d: DestinoLog | null) {
+  destino = d
+}
 
 export async function carregarLog() {
   if (log.carregado) return
@@ -72,10 +127,19 @@ export async function registrarRolagem(rolagem: Omit<Rolagem, 'createdAt' | 'she
   const completa: Rolagem = {
     ...rolagem,
     sheetId: agente?.id ?? '',
-    characterName: agente?.info.name || 'Agente sem nome',
+    characterName: agente ? agente.info.name || 'Agente sem nome' : (destino?.nomeSemFicha ?? 'Rolagem livre'),
     createdAt: new Date().toISOString(),
   }
   avisar({ tipo: 'rolagem', titulo: completa.label, rolagem: completa })
+  if (destino) {
+    try {
+      await destino.registrar(completa)
+    } catch (e) {
+      console.error('Falha ao enviar rolagem para a campanha', e)
+      avisar({ tipo: 'erro', titulo: 'A rolagem não foi para a campanha', texto: 'Confira a conexão com a internet.' })
+    }
+    return
+  }
   try {
     const salva = await adicionarRolagem(completa)
     if (log.carregado) {

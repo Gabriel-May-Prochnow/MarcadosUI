@@ -1,7 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { Agente } from '../lib/esquema'
-  import { apagarAgente, listarAgentes, salvarAgente } from '../lib/armazenamento'
+  import {
+    apagarAgente,
+    armazenamentoLocal,
+    listarAgentes,
+    obterAgente,
+    salvarAgente,
+  } from '../lib/armazenamento'
+  import { armazenamentoNuvemDaConta, conta, usuarioAcesso } from '../lib/conta.svelte'
+  import { limitarNovas, planejarSincronizacao, type PlanoSincronizacao } from '../lib/sincronizacao'
+  import { mensagemAmigavel } from '../lib/mensagens'
+  import { LIMITE_FICHAS, podeAdministrar, podeEditar } from '../lib/acesso'
+  import { metaDoAgente } from '../lib/nuvemMapeamento'
   import { contemTexto, criarAgente, ordenarPorNome } from '../lib/agentes'
   import {
     baixarArquivo,
@@ -30,35 +41,76 @@
 
   const formatoData = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })
 
+  const naNuvem = $derived(conta.modo === 'nuvem')
+  const logadoNoGrupo = $derived(!!conta.usuario && conta.permitido)
+  /** Quantas fichas a pessoa tem na conta online (limite de LIMITE_FICHAS). */
+  let minhasNaConta = $state<number | null>(null)
+  const contaCheia = $derived(minhasNaConta !== null && minhasNaConta >= LIMITE_FICHAS)
+
   async function recarregar() {
-    agentes = await listarAgentes()
+    try {
+      agentes = await listarAgentes()
+      if (logadoNoGrupo) minhasNaConta = (await (await armazenamentoNuvemDaConta()).cota?.())?.usadas ?? null
+    } catch (e) {
+      console.error(e)
+      avisar({ tipo: 'erro', titulo: 'Não foi possível carregar as fichas', texto: mensagemAmigavel(e) })
+    }
     carregando = false
+  }
+
+  /** Na nuvem, a lista vem sem as imagens (só a foto): exportar e duplicar buscam a ficha completa. */
+  async function completo(agente: Agente): Promise<Agente> {
+    if (!naNuvem) return $state.snapshot(agente) as Agente
+    return (await obterAgente(agente.id)) ?? ($state.snapshot(agente) as Agente)
+  }
+
+  function ehMinha(agente: Agente) {
+    return !naNuvem || podeAdministrar(metaDoAgente(agente), usuarioAcesso())
+  }
+
+  async function tentar(titulo: string, acao: () => Promise<void>) {
+    try {
+      await acao()
+    } catch (e) {
+      console.error(e)
+      avisar({ tipo: 'erro', titulo, texto: mensagemAmigavel(e) }, 10000)
+    }
   }
 
   onMount(recarregar)
 
   async function novo() {
-    const agente = criarAgente()
-    await salvarAgente(agente)
-    irPara({ pagina: 'ficha', id: agente.id })
+    await tentar('Não foi possível criar a ficha', async () => {
+      const agente = criarAgente()
+      await salvarAgente(agente)
+      irPara({ pagina: 'ficha', id: agente.id })
+    })
   }
 
   async function duplicar(agente: Agente) {
-    await salvarAgente(copiarAgente($state.snapshot(agente) as Agente))
-    await recarregar()
+    await tentar('Não foi possível duplicar', async () => {
+      await salvarAgente(copiarAgente(await completo(agente)))
+      await recarregar()
+    })
   }
 
   async function apagar(agente: Agente) {
     const nome = agente.info.name || 'Agente sem nome'
-    if (!confirm(`Apagar "${nome}"? Isso não pode ser desfeito.\nDica: exporte o JSON antes, se quiser guardar uma cópia.`)) return
-    await apagarAgente(agente.id)
-    await recarregar()
+    const onde = naNuvem ? 'da sua conta online' : 'deste aparelho'
+    if (!confirm(`Apagar "${nome}" ${onde}? Isso não pode ser desfeito.\nDica: antes, use "Baixar arquivo" para guardar uma cópia.`)) return
+    await tentar('Não foi possível apagar', async () => {
+      await apagarAgente(agente.id)
+      await recarregar()
+    })
   }
 
-  function exportar(lista: Agente[]) {
+  async function exportar(lista: Agente[]) {
     if (!lista.length) return
-    const dados = lista.map((a) => $state.snapshot(a) as Agente)
-    baixarArquivo(nomeArquivoExportacao(dados), gerarJsonExportacao(dados))
+    await tentar('Não foi possível baixar o arquivo', async () => {
+      const dados: Agente[] = []
+      for (const a of lista) dados.push(await completo(a))
+      baixarArquivo(nomeArquivoExportacao(dados), gerarJsonExportacao(dados))
+    })
   }
 
   // ---------- Importação ----------
@@ -79,17 +131,135 @@
     for (const i of agente.inventory.items) i.image = await reduzirSeGrande(i.image, 160)
   }
 
-  let importacao = $state<{ aberta: boolean; pendentes: Pendente[]; erros: ErroImportacao[] }>({
+  let importacao = $state<{
+    aberta: boolean
+    titulo: string
+    pendentes: Pendente[]
+    erros: ErroImportacao[]
+  }>({
     aberta: false,
+    titulo: 'Abrir arquivo de ficha',
     pendentes: [],
     erros: [],
   })
 
-  async function lerArquivos(arquivos: FileList | null) {
-    if (!arquivos?.length) return
+  function montarPendentes(lista: { agente: Agente; avisos: string[] }[]): Pendente[] {
     const existentes = new Map(agentes.map((a) => [a.id, a]))
     const vistos = new Set<string>()
-    const pendentes: Pendente[] = []
+    return lista.map(({ agente, avisos }) => {
+      const conflito = existentes.get(agente.id) ?? null
+      const repetido = vistos.has(agente.id)
+      vistos.add(agente.id)
+      return { agente, conflito, repetido, acao: conflito || repetido ? 'copia' : 'novo', avisos }
+    })
+  }
+
+  // ---------- Cópia em bloco entre navegador e nuvem (com confirmação) ----------
+
+  type Direcao = 'baixar' | 'enviar'
+  let copia = $state<{
+    aberta: boolean
+    direcao: Direcao
+    preparando: boolean
+    executando: boolean
+    plano: PlanoSincronizacao | null
+    semPermissao: Agente[]
+    naoCabem: Agente[]
+  }>({
+    aberta: false,
+    direcao: 'baixar',
+    preparando: false,
+    executando: false,
+    plano: null,
+    semPermissao: [],
+    naoCabem: [],
+  })
+
+  const nomes = (lista: Agente[]) => lista.map((a) => a.info.name || 'Agente sem nome').join(', ')
+
+  /**
+   * Monta o plano e abre a tela "Você tem certeza?"; nada é gravado até confirmar.
+   * `apenas`: enviar só estas fichas deste aparelho (botão em cada ficha).
+   */
+  async function prepararCopia(direcao: Direcao, apenas?: Agente[]) {
+    copia = {
+      aberta: false,
+      direcao,
+      preparando: true,
+      executando: false,
+      plano: null,
+      semPermissao: [],
+      naoCabem: [],
+    }
+    await tentar('Não foi possível comparar as fichas', async () => {
+      const nuvem = await armazenamentoNuvemDaConta()
+      const naNuvemResumo = await nuvem.listar()
+      const todosLocais = await armazenamentoLocal.listar()
+      const ids = apenas && new Set(apenas.map((a) => a.id))
+      const locais = ids ? todosLocais.filter((a) => ids.has(a.id)) : todosLocais
+      if (direcao === 'baixar') {
+        copia.plano = planejarSincronizacao(naNuvemResumo, locais)
+      } else {
+        // Na nuvem, só entra o que eu posso gravar: fichas novas (ficam minhas) ou que posso editar.
+        const porId = new Map(naNuvemResumo.map((a) => [a.id, a]))
+        const u = usuarioAcesso()
+        const permitidas: Agente[] = []
+        for (const a of locais) {
+          const remota = porId.get(a.id)
+          if (remota && !podeEditar(metaDoAgente(remota), u)) copia.semPermissao.push(a)
+          else permitidas.push(a)
+        }
+        // Limite de fichas por pessoa na conta: só entram as novas que couberem.
+        const usadas = (await nuvem.cota?.())?.usadas ?? 0
+        const limitado = limitarNovas(planejarSincronizacao(permitidas, naNuvemResumo), LIMITE_FICHAS - usadas)
+        copia.plano = limitado.plano
+        copia.naoCabem = limitado.naoCabem
+      }
+      copia.aberta = true
+    })
+    copia.preparando = false
+  }
+
+  async function executarCopia() {
+    const plano = copia.plano
+    if (!plano) return
+    copia.executando = true
+    const falhas: string[] = []
+    try {
+      const nuvem = await armazenamentoNuvemDaConta()
+      for (const a of plano.gravar) {
+        try {
+          if (copia.direcao === 'baixar') {
+            // A lista da nuvem vem sem as imagens: busca a ficha completa antes de guardar.
+            await armazenamentoLocal.salvar((await nuvem.obter(a.id)) ?? (a as Agente))
+          } else {
+            const agente = $state.snapshot(a) as Agente
+            await reduzirImagensDoAgente(agente)
+            await nuvem.salvar(agente)
+          }
+        } catch (e) {
+          console.error(e)
+          falhas.push(`${a.info.name || 'Agente sem nome'}: ${mensagemAmigavel(e)}`)
+        }
+      }
+    } catch (e) {
+      falhas.push(mensagemAmigavel(e))
+    }
+    const total = plano.gravar.length - falhas.length
+    copia.aberta = false
+    copia.executando = false
+    await recarregar()
+    avisar({
+      tipo: 'info',
+      titulo: copia.direcao === 'baixar' ? 'Fichas trazidas para este aparelho' : 'Fichas enviadas para a sua conta',
+      texto: `${total} ficha(s) gravada(s).`,
+    })
+    if (falhas.length) avisar({ tipo: 'erro', titulo: 'Algumas fichas não foram gravadas', texto: falhas.join('\n') }, 12000)
+  }
+
+  async function lerArquivos(arquivos: FileList | null) {
+    if (!arquivos?.length) return
+    const lidos: { agente: Agente; avisos: string[] }[] = []
     const erros: ErroImportacao[] = []
 
     for (const arquivo of arquivos) {
@@ -97,34 +267,31 @@
       erros.push(...r.erros)
       for (const agente of r.agentes) {
         await reduzirImagensDoAgente(agente)
-        const avisos = r.avisos.filter((a) => a.id === agente.id).flatMap((a) => a.mensagens)
-        const conflito = existentes.get(agente.id) ?? null
-        const repetido = vistos.has(agente.id)
-        vistos.add(agente.id)
-        pendentes.push({
-          agente,
-          conflito,
-          repetido,
-          acao: conflito || repetido ? 'copia' : 'novo',
-          avisos,
-        })
+        lidos.push({ agente, avisos: r.avisos.filter((a) => a.id === agente.id).flatMap((a) => a.mensagens) })
       }
     }
-    importacao = { aberta: true, pendentes, erros }
+    importacao = { aberta: true, titulo: 'Abrir arquivo de ficha', pendentes: montarPendentes(lidos), erros }
     if (entradaArquivo) entradaArquivo.value = ''
   }
 
   async function confirmarImportacao() {
     let total = 0
+    const falhas: string[] = []
     for (const p of importacao.pendentes) {
       if (p.acao === 'ignorar') continue
       const agente = $state.snapshot(p.agente) as Agente
-      await salvarAgente(p.acao === 'copia' ? copiarAgente(agente, ' (importado)') : agente)
-      total++
+      try {
+        await salvarAgente(p.acao === 'copia' ? copiarAgente(agente, ' (importado)') : agente)
+        total++
+      } catch (e) {
+        console.error(e)
+        falhas.push(`${agente.info.name || 'Agente sem nome'}: ${mensagemAmigavel(e)}`)
+      }
     }
     importacao.aberta = false
     await recarregar()
-    if (total) avisar({ tipo: 'info', titulo: 'Importação concluída', texto: `${total} agente(s) importado(s).` })
+    if (total) avisar({ tipo: 'info', titulo: 'Pronto', texto: `${total} ficha(s) aberta(s) do arquivo.` })
+    if (falhas.length) avisar({ tipo: 'erro', titulo: 'Algumas fichas não foram salvas', texto: falhas.join('\n') }, 12000)
   }
 
   const totalAImportar = $derived(importacao.pendentes.filter((p) => p.acao !== 'ignorar').length)
@@ -133,24 +300,73 @@
 <section class="cabecalho">
   <div>
     <h1>Agentes</h1>
-    <p class="sub">{agentes.length} {agentes.length === 1 ? 'ficha salva' : 'fichas salvas'} neste navegador</p>
+    <p class="sub">
+      {#if naNuvem}
+        Sua conta online: {minhasNaConta ?? '…'} de {LIMITE_FICHAS} fichas suas{agentes.length > (minhasNaConta ?? 0)
+          ? ` · ${agentes.length - (minhasNaConta ?? 0)} de outras pessoas do grupo`
+          : ''}
+      {:else}
+        {agentes.length}
+        {agentes.length === 1 ? 'ficha guardada' : 'fichas guardadas'} só neste aparelho
+      {/if}
+    </p>
+    {#if naNuvem && contaCheia}
+      <p class="limite">
+        Você chegou ao limite de {LIMITE_FICHAS} fichas por pessoa. Para criar outra, apague uma das suas.
+      </p>
+    {/if}
   </div>
   <div class="acoes">
-    <button class="botao-primario" onclick={novo}><Icone nome="mais" tamanho={16} /> Novo agente</button>
-    <button onclick={() => entradaArquivo?.click()}><Icone nome="subir" tamanho={16} /> Importar JSON</button>
-    <button onclick={() => exportar(agentes)} disabled={!agentes.length}>
-      <Icone nome="baixar" tamanho={16} /> Exportar todos
+    <button
+      class="botao-primario"
+      onclick={novo}
+      disabled={naNuvem && contaCheia}
+      title={naNuvem && contaCheia ? `Limite de ${LIMITE_FICHAS} fichas por pessoa atingido` : 'Criar uma ficha em branco'}
+    >
+      <Icone nome="mais" tamanho={16} /> Novo agente
     </button>
-    <input
-      bind:this={entradaArquivo}
-      class="sr-only"
-      type="file"
-      accept=".json,application/json"
-      multiple
-      onchange={(e) => lerArquivos(e.currentTarget.files)}
-    />
+    <button onclick={() => entradaArquivo?.click()} title="Abrir uma ficha salva em arquivo (.json), inclusive as do C.R.I.S.">
+      <Icone nome="subir" tamanho={16} /> Abrir arquivo
+    </button>
+    <button onclick={() => exportar(agentes)} disabled={!agentes.length} title="Baixar um arquivo com todas as fichas desta lista">
+      <Icone nome="baixar" tamanho={16} /> Baixar cópia de todas
+    </button>
   </div>
 </section>
+
+{#if logadoNoGrupo}
+  <section class="copias painel">
+    <div>
+      <strong>Passar fichas entre este aparelho e sua conta online</strong>
+      <small>Antes de copiar, aparece um resumo do que vai acontecer para você confirmar.</small>
+    </div>
+    <div class="acoes">
+      <button
+        onclick={() => prepararCopia('enviar')}
+        disabled={copia.preparando}
+        title="Copia as fichas guardadas só neste aparelho para a sua conta online"
+      >
+        <Icone nome="subir" tamanho={16} /> Enviar deste aparelho para a conta
+      </button>
+      <button
+        onclick={() => prepararCopia('baixar')}
+        disabled={copia.preparando}
+        title="Guarda neste aparelho uma cópia das fichas da sua conta online (útil para usar sem internet)"
+      >
+        <Icone nome="baixar" tamanho={16} /> Trazer da conta para este aparelho
+      </button>
+      {#if copia.preparando}<span class="fraco">Comparando…</span>{/if}
+    </div>
+  </section>
+{/if}
+<input
+  bind:this={entradaArquivo}
+  class="sr-only"
+  type="file"
+  accept=".json,application/json"
+  multiple
+  onchange={(e) => lerArquivos(e.currentTarget.files)}
+/>
 
 {#if agentes.length}
   <input class="busca" type="search" placeholder="Buscar por nome, classe ou jogador" bind:value={busca} />
@@ -161,7 +377,7 @@
 {:else if !agentes.length}
   <div class="vazio painel">
     <p>Nenhum agente ainda.</p>
-    <p>Crie uma ficha nova ou importe um arquivo JSON exportado.</p>
+    <p>Crie uma ficha nova ou abra uma ficha salva em arquivo.</p>
   </div>
 {:else}
   <ul class="grade">
@@ -178,18 +394,38 @@
           <h2>{agente.info.name || 'Agente sem nome'}</h2>
           <p>{agente.info.class || agente.info.classCalc} · NEX {agente.nex}%</p>
           <p class="data">Registrado em {formatoData.format(new Date(agente.createdAt))}</p>
+          {#if naNuvem && !ehMinha(agente)}<p class="dono">Ficha de outra pessoa do grupo</p>{/if}
+          {#if naNuvem && agente.sharing.private}<p class="dono">Privada</p>{/if}
         </div>
         <div class="botoes">
           <a class="botao-primario acessar" href="#/agente/{encodeURIComponent(agente.id)}">Acessar ficha</a>
-          <button class="botao-icone" title="Exportar JSON" onclick={() => exportar([agente])}>
+          {#if !naNuvem && logadoNoGrupo}
+            <button
+              class="botao-icone"
+              title="Enviar esta ficha para a sua conta online"
+              aria-label="Enviar esta ficha para a sua conta online"
+              onclick={() => prepararCopia('enviar', [agente])}
+            >
+              <Icone nome="subir" />
+            </button>
+          {/if}
+          <button class="botao-icone" title="Baixar arquivo desta ficha" aria-label="Baixar arquivo desta ficha" onclick={() => exportar([agente])}>
             <Icone nome="baixar" />
           </button>
-          <button class="botao-icone" title="Duplicar" onclick={() => duplicar(agente)}>
+          <button
+            class="botao-icone"
+            title="Fazer uma cópia desta ficha"
+            aria-label="Fazer uma cópia desta ficha"
+            disabled={naNuvem && contaCheia}
+            onclick={() => duplicar(agente)}
+          >
             <Icone nome="copiar" />
           </button>
-          <button class="botao-icone botao-perigo" title="Apagar" onclick={() => apagar(agente)}>
-            <Icone nome="lixeira" />
-          </button>
+          {#if ehMinha(agente)}
+            <button class="botao-icone botao-perigo" title="Apagar esta ficha" aria-label="Apagar esta ficha" onclick={() => apagar(agente)}>
+              <Icone nome="lixeira" />
+            </button>
+          {/if}
         </div>
       </li>
     {:else}
@@ -198,7 +434,71 @@
   </ul>
 {/if}
 
-<Modal aberto={importacao.aberta} titulo="Importar agentes" onfechar={() => (importacao.aberta = false)}>
+<Modal
+  aberto={copia.aberta}
+  titulo="Você tem certeza?"
+  largura="520px"
+  onfechar={() => !copia.executando && (copia.aberta = false)}
+>
+  {#if copia.plano}
+    {@const p = copia.plano}
+    {@const aqui = copia.direcao === 'baixar'}
+    <p class="explica">
+      {#if aqui}
+        Vamos guardar <strong>neste aparelho</strong> uma cópia das fichas da sua conta online. Na conta, nada muda.
+      {:else}
+        Vamos copiar fichas <strong>deste aparelho para a sua conta online</strong>. Elas continuam guardadas aqui também.
+      {/if}
+    </p>
+    <ul class="plano">
+      {#if p.novas}
+        <li>
+          <strong>{p.novas}</strong>
+          {p.novas === 1 ? 'ficha nova vai' : 'fichas novas vão'}
+          {aqui ? 'aparecer neste aparelho' : 'para a sua conta'}: {nomes(p.gravar.filter((a) => !p.listaSubstituidas.some((b) => b.id === a.id)))}.
+        </li>
+      {/if}
+      {#if p.substituidas}
+        <li class="atencao">
+          <strong>{p.substituidas}</strong>
+          {p.substituidas === 1 ? 'ficha vai ser atualizada' : 'fichas vão ser atualizadas'}
+          {aqui ? 'com a versão da conta, que é mais recente' : 'com a versão deste aparelho, que é mais recente'}:
+          {nomes(p.listaSubstituidas)}.
+        </li>
+      {/if}
+      {#if p.iguais}
+        <li><strong>{p.iguais}</strong> {p.iguais === 1 ? 'ficha já está igual' : 'fichas já estão iguais'} nos dois lugares.</li>
+      {/if}
+      {#if p.destinoMaisNovo.length}
+        <li>
+          Não mexemos em {nomes(p.destinoMaisNovo)}, porque {aqui ? 'a versão deste aparelho' : 'a versão da conta'} foi
+          alterada depois. Nada se perde.
+        </li>
+      {/if}
+      {#if copia.naoCabem.length}
+        <li class="atencao">
+          Não {copia.naoCabem.length === 1 ? 'cabe' : 'cabem'} na sua conta: {nomes(copia.naoCabem)}. Cada pessoa pode ter no máximo
+          {LIMITE_FICHAS} fichas online; apague alguma da conta para abrir espaço.
+        </li>
+      {/if}
+      {#if copia.semPermissao.length}
+        <li>Não vão ser enviadas, porque são de outra pessoa e você não pode editá-las: {nomes(copia.semPermissao)}.</li>
+      {/if}
+      <li class="fraco">
+        {aqui ? 'Fichas que só existem neste aparelho continuam aqui.' : 'Fichas que já estão só na sua conta continuam lá.'}
+      </li>
+    </ul>
+    {#if !p.gravar.length}<p class="explica">Não há nada para copiar.</p>{/if}
+  {/if}
+  {#snippet rodape()}
+    <button onclick={() => (copia.aberta = false)} disabled={copia.executando}>Cancelar</button>
+    <button class="botao-primario" onclick={executarCopia} disabled={copia.executando || !copia.plano?.gravar.length}>
+      {#if copia.executando}Copiando…{:else if copia.direcao === 'baixar'}Sim, trazer para este aparelho{:else}Sim, enviar para a conta{/if}
+    </button>
+  {/snippet}
+</Modal>
+
+<Modal aberto={importacao.aberta} titulo={importacao.titulo} onfechar={() => (importacao.aberta = false)}>
   {#if importacao.pendentes.length}
     <h3 class="titulo-secao">Prontos para importar</h3>
     <ul class="importados">
@@ -333,6 +633,51 @@
     font-size: var(--texto-p);
   }
   .info .data {
+    color: var(--texto-fraco);
+  }
+  .info .dono {
+    color: var(--destaque);
+  }
+  .copias {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-4);
+  }
+
+  .copias > div:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .copias small {
+    color: var(--texto-suave);
+  }
+
+  .limite {
+    margin-top: var(--space-2);
+    color: var(--aviso);
+  }
+
+  .explica {
+    color: var(--texto-suave);
+    margin-top: 0;
+  }
+  .plano {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-left: var(--space-4);
+    margin: 0 0 var(--space-3);
+  }
+  .plano .atencao {
+    color: var(--aviso);
+  }
+  .plano .fraco {
     color: var(--texto-fraco);
   }
   .botoes {

@@ -1,0 +1,399 @@
+/// <reference types="node" />
+// Testes de firestore.rules no emulador do Firestore. Só rodam com o emulador ligado:
+//   npm run test:regras   (firebase emulators:exec, precisa de Java)
+// No `npm test` comum ficam pulados.
+
+import { readFileSync } from 'node:fs'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from '@firebase/rules-unit-testing'
+import {
+  addDoc,
+  collection,
+  limit,
+  orderBy,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  type Firestore,
+} from 'firebase/firestore'
+
+const host = process.env.FIRESTORE_EMULATOR_HOST
+const comEmulador = describe.runIf(!!host)
+
+const EMAILS: Record<string, string> = {
+  dono: 'dono@exemplo.com',
+  mestre: 'mestre@exemplo.com',
+  jogador: 'jogador@exemplo.com',
+  estranho: 'estranho@exemplo.com',
+}
+
+const ficha = (m: Record<string, unknown> = {}) => ({
+  version: 1,
+  json: '{}',
+  name: 'Agente',
+  ownerName: 'Dono',
+  updatedAt: '2026-12-16T00:00:00.000Z',
+  ownerId: 'dono',
+  campaignId: 'camp1',
+  private: false,
+  gmCanEdit: true,
+  anyoneCanEdit: false,
+  ...m,
+})
+
+const AGORA = '2026-12-16T00:00:00.000Z'
+const CODIGO = 'codigo-secreto-0123456789'
+
+const campanhaDoc = (m: Record<string, unknown> = {}) => ({
+  name: 'Campanha',
+  gmUid: 'mestre',
+  gmName: 'Mestre',
+  members: [] as string[],
+  createdAt: AGORA,
+  ...m,
+})
+
+const rolagem = (uid: string, m: Record<string, unknown> = {}) => ({
+  uid,
+  playerName: uid,
+  sheetId: 'publica',
+  characterName: 'Agente',
+  createdAt: AGORA,
+  kind: 'free',
+  label: '1d20',
+  detail: '1d20 (12) = 12',
+  dice: [{ value: 12, sides: 20, kept: true }],
+  modifier: 0,
+  total: 12,
+  attack: null,
+  damage: null,
+  critical: false,
+  ...m,
+})
+
+comEmulador('firestore.rules (emulador)', () => {
+  let env: RulesTestEnvironment
+
+  const como = (uid: keyof typeof EMAILS) =>
+    // O pacote de testes tipa o Firestore com a API antiga; na prática é a instância modular.
+    env.authenticatedContext(uid, { email: EMAILS[uid], email_verified: true }).firestore() as unknown as Firestore
+
+  beforeAll(async () => {
+    const [h, p] = host!.split(':')
+    env = await initializeTestEnvironment({
+      projectId: 'demo-marcadosui',
+      firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: h, port: Number(p) },
+    })
+  })
+
+  afterAll(async () => {
+    await env?.cleanup()
+  })
+
+  beforeEach(async () => {
+    await env.clearFirestore()
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore()
+      for (const uid of ['dono', 'mestre', 'jogador']) await setDoc(doc(db, 'permitidos', EMAILS[uid]), {})
+      await setDoc(doc(db, 'campanhas', 'camp1'), campanhaDoc({ members: ['dono'] }))
+      await setDoc(doc(db, 'campanhas', 'camp1', 'privado', 'convite'), { codigo: CODIGO })
+      await setDoc(doc(db, 'campanhas', 'camp1', 'membros', 'dono'), { name: 'Dono', convite: CODIGO, joinedAt: AGORA })
+      await setDoc(doc(db, 'mestres', 'mestre'), { campanhas: ['camp1'], alterada: '' })
+      await setDoc(doc(db, 'agentes', 'publica'), ficha())
+      await setDoc(doc(db, 'agentes', 'privada'), ficha({ private: true }))
+      await setDoc(doc(db, 'agentes', 'privada', 'imagens', 'h1'), { dados: 'data:image/webp;base64,AA' })
+      await setDoc(doc(db, 'usuarios', 'dono'), { fichas: ['publica', 'privada'], alterada: '' })
+      await setDoc(doc(db, 'usuarios', 'jogador'), { fichas: [], alterada: '' })
+    })
+  })
+
+  /** Cria a ficha como o site faz: num lote com a entrada em usuarios/{uid}. */
+  function criarComLista(
+    db: Firestore,
+    uid: string,
+    id: string,
+    lista: string[],
+    dados = ficha({ ownerId: uid, campaignId: null }),
+  ) {
+    const lote = writeBatch(db)
+    lote.set(doc(db, 'agentes', id), dados)
+    lote.set(doc(db, 'usuarios', uid), { fichas: [...lista, id], alterada: id })
+    return lote.commit()
+  }
+
+  it('lista de permitidos: cada um lê só o próprio e-mail; ninguém grava', async () => {
+    await assertSucceeds(getDoc(doc(como('jogador'), 'permitidos', EMAILS.jogador)))
+    await assertFails(getDoc(doc(como('jogador'), 'permitidos', EMAILS.dono)))
+    await assertFails(setDoc(doc(como('estranho'), 'permitidos', EMAILS.estranho), {}))
+  })
+
+  it('ver: ficha pública para o grupo; privada só para dono e mestre; fora da lista, nada', async () => {
+    await assertSucceeds(getDoc(doc(como('jogador'), 'agentes', 'publica')))
+    await assertFails(getDoc(doc(como('jogador'), 'agentes', 'privada')))
+    await assertSucceeds(getDoc(doc(como('dono'), 'agentes', 'privada')))
+    await assertSucceeds(getDoc(doc(como('mestre'), 'agentes', 'privada')))
+    await assertFails(getDoc(doc(como('estranho'), 'agentes', 'publica')))
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'agentes', 'publica')))
+  })
+
+  it('as consultas do site (minhas e públicas) passam; listar tudo não', async () => {
+    const db = como('jogador')
+    await assertSucceeds(getDocs(query(collection(db, 'agentes'), where('ownerId', '==', 'jogador'))))
+    await assertSucceeds(getDocs(query(collection(db, 'agentes'), where('private', '==', false))))
+    await assertFails(getDocs(collection(db, 'agentes')))
+  })
+
+  it('criar: só como dono, com os campos certos e entrando na lista de fichas da pessoa', async () => {
+    const db = como('jogador')
+    await assertSucceeds(criarComLista(db, 'jogador', 'nova', []))
+    await assertFails(criarComLista(db, 'jogador', 'nova2', ['nova'], ficha({ ownerId: 'dono' })))
+    await assertFails(criarComLista(db, 'jogador', 'nova3', ['nova'], { ...ficha({ ownerId: 'jogador' }), extra: 1 } as never))
+    // Sem a entrada na lista, não cria.
+    await assertFails(setDoc(doc(db, 'agentes', 'nova4'), ficha({ ownerId: 'jogador' })))
+    await assertFails(setDoc(doc(como('estranho'), 'agentes', 'nova5'), ficha({ ownerId: 'estranho' })))
+  })
+
+  it('limite de 5 fichas por pessoa', async () => {
+    const db = como('jogador')
+    const lista: string[] = []
+    for (let i = 1; i <= 5; i++) {
+      await assertSucceeds(criarComLista(db, 'jogador', `f${i}`, lista))
+      lista.push(`f${i}`)
+    }
+    await assertFails(criarComLista(db, 'jogador', 'f6', lista))
+    // Tirar da lista uma ficha que ainda existe não é permitido (seria um jeito de burlar o limite).
+    await assertFails(setDoc(doc(db, 'usuarios', 'jogador'), { fichas: lista.slice(1), alterada: 'f1' }))
+    // Apagando uma (no mesmo lote em que sai da lista), abre vaga.
+    const lote = writeBatch(db)
+    lote.delete(doc(db, 'agentes', 'f1'))
+    lote.set(doc(db, 'usuarios', 'jogador'), { fichas: lista.slice(1), alterada: 'f1' })
+    await assertSucceeds(lote.commit())
+    await assertSucceeds(criarComLista(db, 'jogador', 'f6', lista.slice(1)))
+  })
+
+  it('a lista de fichas é só da própria pessoa', async () => {
+    await assertFails(getDoc(doc(como('jogador'), 'usuarios', 'dono')))
+    await assertSucceeds(getDoc(doc(como('jogador'), 'usuarios', 'jogador')))
+    await assertFails(setDoc(doc(como('jogador'), 'usuarios', 'dono'), { fichas: [], alterada: '' }))
+  })
+
+  it('editar: dono sim; mestre com gmCanEdit; jogador só com anyoneCanEdit', async () => {
+    await assertSucceeds(updateDoc(doc(como('dono'), 'agentes', 'publica'), { json: '{"a":1}' }))
+    await assertSucceeds(updateDoc(doc(como('mestre'), 'agentes', 'publica'), { json: '{"a":2}' }))
+    await assertFails(updateDoc(doc(como('jogador'), 'agentes', 'publica'), { json: '{"a":3}' }))
+
+    await env.withSecurityRulesDisabled((ctx) =>
+      updateDoc(doc(ctx.firestore(), 'agentes', 'publica'), { gmCanEdit: false }),
+    )
+    await assertFails(updateDoc(doc(como('mestre'), 'agentes', 'publica'), { json: '{"a":4}' }))
+
+    await env.withSecurityRulesDisabled((ctx) =>
+      updateDoc(doc(ctx.firestore(), 'agentes', 'publica'), { anyoneCanEdit: true }),
+    )
+    await assertSucceeds(updateDoc(doc(como('jogador'), 'agentes', 'publica'), { json: '{"a":5}' }))
+    // Com anyoneCanEdit, o mestre também edita (é do grupo), mesmo sem gmCanEdit.
+    await assertSucceeds(updateDoc(doc(como('mestre'), 'agentes', 'publica'), { json: '{"a":6}' }))
+  })
+
+  it('anyoneCanEdit não vale em ficha privada', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      updateDoc(doc(ctx.firestore(), 'agentes', 'privada'), { anyoneCanEdit: true, gmCanEdit: false }),
+    )
+    await assertFails(updateDoc(doc(como('jogador'), 'agentes', 'privada'), { json: '{}' }))
+    await assertFails(updateDoc(doc(como('mestre'), 'agentes', 'privada'), { json: '{"x":1}' }))
+  })
+
+  it('só o dono mexe no compartilhamento e ninguém troca o dono', async () => {
+    await assertSucceeds(updateDoc(doc(como('dono'), 'agentes', 'publica'), { private: true }))
+    await assertFails(updateDoc(doc(como('dono'), 'agentes', 'publica'), { ownerId: 'jogador' }))
+    await assertFails(updateDoc(doc(como('mestre'), 'agentes', 'publica'), { gmCanEdit: false }))
+    await assertFails(updateDoc(doc(como('mestre'), 'agentes', 'publica'), { ownerName: 'Mestre' }))
+  })
+
+  it('apagar: só o dono', async () => {
+    await assertFails(deleteDoc(doc(como('mestre'), 'agentes', 'publica')))
+    const db = como('dono')
+    const lote = writeBatch(db)
+    lote.delete(doc(db, 'agentes', 'publica'))
+    lote.set(doc(db, 'usuarios', 'dono'), { fichas: ['privada'], alterada: 'publica' })
+    await assertSucceeds(lote.commit())
+  })
+
+  it('imagens seguem a ficha-mãe', async () => {
+    await assertSucceeds(getDoc(doc(como('mestre'), 'agentes', 'privada', 'imagens', 'h1')))
+    await assertFails(getDoc(doc(como('jogador'), 'agentes', 'privada', 'imagens', 'h1')))
+    await assertSucceeds(setDoc(doc(como('dono'), 'agentes', 'privada', 'imagens', 'h2'), { dados: 'x' }))
+    await assertFails(setDoc(doc(como('jogador'), 'agentes', 'publica', 'imagens', 'h3'), { dados: 'x' }))
+    await assertFails(setDoc(doc(como('dono'), 'agentes', 'privada', 'imagens', 'h4'), { dados: 'x', outro: 1 }))
+  })
+
+  /** Cria a campanha como o site faz: campanha + convite + entrada em mestres/{uid}, num lote. */
+  function criarCampanha(db: Firestore, uid: string, id: string, lista: string[] | null, dados = campanhaDoc({ gmUid: uid })) {
+    const lote = writeBatch(db)
+    lote.set(doc(db, 'campanhas', id), dados)
+    lote.set(doc(db, 'campanhas', id, 'privado', 'convite'), { codigo: CODIGO })
+    lote.set(doc(db, 'mestres', uid), { campanhas: [...(lista ?? []), id], alterada: id })
+    return lote.commit()
+  }
+
+  /** Entra na campanha como o site faz: inclui-se em members e cria membros/{uid}, num lote. */
+  function entrar(db: Firestore, uid: string, id: string, membrosAntes: string[], codigo = CODIGO) {
+    const lote = writeBatch(db)
+    lote.update(doc(db, 'campanhas', id), { members: [...membrosAntes, uid] })
+    lote.set(doc(db, 'campanhas', id, 'membros', uid), { name: uid, convite: codigo, joinedAt: AGORA })
+    return lote.commit()
+  }
+
+  it('campanhas: o grupo lê; criar só como mestre, com convite e dentro do limite de 3', async () => {
+    await assertSucceeds(getDoc(doc(como('jogador'), 'campanhas', 'camp1')))
+    await assertFails(getDoc(doc(como('estranho'), 'campanhas', 'camp1')))
+    const db = como('jogador')
+    // Sem a entrada em mestres/{uid}, não cria.
+    await assertFails(setDoc(doc(db, 'campanhas', 'cx'), campanhaDoc({ gmUid: 'jogador' })))
+    // Como outro mestre, não.
+    await assertFails(criarCampanha(db, 'jogador', 'cy', null, campanhaDoc({ gmUid: 'mestre' })))
+    const lista: string[] = []
+    for (let i = 1; i <= 3; i++) {
+      await assertSucceeds(criarCampanha(db, 'jogador', `c${i}`, lista))
+      lista.push(`c${i}`)
+    }
+    await assertFails(criarCampanha(db, 'jogador', 'c4', lista))
+    // Já com jogadores dentro, não.
+    await assertFails(criarCampanha(como('dono'), 'dono', 'cz', null, campanhaDoc({ gmUid: 'dono', members: ['jogador'] })))
+  })
+
+  it('campanhas: só o mestre renomeia; ninguém troca o mestre', async () => {
+    await assertFails(updateDoc(doc(como('jogador'), 'campanhas', 'camp1'), { name: 'Tomada' }))
+    await assertSucceeds(updateDoc(doc(como('mestre'), 'campanhas', 'camp1'), { name: 'Nova' }))
+    await assertFails(updateDoc(doc(como('mestre'), 'campanhas', 'camp1'), { gmUid: 'jogador' }))
+    // O mestre não põe ninguém para dentro: cada um entra pelo convite.
+    await assertFails(updateDoc(doc(como('mestre'), 'campanhas', 'camp1'), { members: ['dono', 'jogador'] }))
+  })
+
+  it('convite: só o mestre lê o código', async () => {
+    await assertSucceeds(getDoc(doc(como('mestre'), 'campanhas', 'camp1', 'privado', 'convite')))
+    await assertFails(getDoc(doc(como('dono'), 'campanhas', 'camp1', 'privado', 'convite')))
+    await assertSucceeds(setDoc(doc(como('mestre'), 'campanhas', 'camp1', 'privado', 'convite'), { codigo: 'outro-codigo-0123456789' }))
+    await assertFails(setDoc(doc(como('jogador'), 'campanhas', 'camp1', 'privado', 'convite'), { codigo: 'meu-codigo-0123456789' }))
+  })
+
+  it('entrar: com o código certo e só a si mesmo', async () => {
+    await assertFails(entrar(como('jogador'), 'jogador', 'camp1', ['dono'], 'codigo-errado-0123456789'))
+    // Sem criar membros/{uid}, não entra.
+    await assertFails(updateDoc(doc(como('jogador'), 'campanhas', 'camp1'), { members: ['dono', 'jogador'] }))
+    // Não põe outra pessoa.
+    const db = como('jogador')
+    const lote = writeBatch(db)
+    lote.update(doc(db, 'campanhas', 'camp1'), { members: ['dono', 'estranho'] })
+    lote.set(doc(db, 'campanhas', 'camp1', 'membros', 'estranho'), { name: 'x', convite: CODIGO, joinedAt: AGORA })
+    await assertFails(lote.commit())
+    await assertSucceeds(entrar(como('jogador'), 'jogador', 'camp1', ['dono']))
+    // Quem está fora da lista do grupo não entra nem com o código.
+    await assertFails(entrar(como('estranho'), 'estranho', 'camp1', ['dono', 'jogador']))
+  })
+
+  it('sair e ser retirado', async () => {
+    await assertSucceeds(entrar(como('jogador'), 'jogador', 'camp1', ['dono']))
+    // O jogador não tira outra pessoa.
+    let db = como('jogador')
+    let lote = writeBatch(db)
+    lote.update(doc(db, 'campanhas', 'camp1'), { members: ['jogador'] })
+    lote.delete(doc(db, 'campanhas', 'camp1', 'membros', 'dono'))
+    await assertFails(lote.commit())
+    // Sai sozinho.
+    lote = writeBatch(db)
+    lote.update(doc(db, 'campanhas', 'camp1'), { members: ['dono'] })
+    lote.delete(doc(db, 'campanhas', 'camp1', 'membros', 'jogador'))
+    await assertSucceeds(lote.commit())
+    // O mestre retira o dono.
+    db = como('mestre')
+    lote = writeBatch(db)
+    lote.update(doc(db, 'campanhas', 'camp1'), { members: [] })
+    lote.delete(doc(db, 'campanhas', 'camp1', 'membros', 'dono'))
+    await assertSucceeds(lote.commit())
+  })
+
+  it('jogadores da campanha veem a lista de jogadores; os outros, não', async () => {
+    await assertSucceeds(getDocs(collection(como('dono'), 'campanhas', 'camp1', 'membros')))
+    await assertSucceeds(getDocs(collection(como('mestre'), 'campanhas', 'camp1', 'membros')))
+    await assertFails(getDocs(collection(como('jogador'), 'campanhas', 'camp1', 'membros')))
+  })
+
+  it('a ficha só entra numa campanha de que o dono participa', async () => {
+    // jogador não está na camp1.
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'agentes', 'dojogador'), ficha({ ownerId: 'jogador', campaignId: null })),
+    )
+    await assertFails(updateDoc(doc(como('jogador'), 'agentes', 'dojogador'), { campaignId: 'camp1' }))
+    // Entrando e vinculando a ficha no mesmo lote, passa.
+    const db = como('jogador')
+    const lote = writeBatch(db)
+    lote.update(doc(db, 'campanhas', 'camp1'), { members: ['dono', 'jogador'] })
+    lote.set(doc(db, 'campanhas', 'camp1', 'membros', 'jogador'), { name: 'j', convite: CODIGO, joinedAt: AGORA })
+    lote.update(doc(db, 'agentes', 'dojogador'), { campaignId: 'camp1' })
+    await assertSucceeds(lote.commit())
+    // Desvincular sempre pode.
+    await assertSucceeds(updateDoc(doc(como('jogador'), 'agentes', 'dojogador'), { campaignId: null }))
+    // Criar já numa campanha alheia, não.
+    await assertFails(criarComLista(como('jogador'), 'jogador', 'nova', [], ficha({ ownerId: 'jogador', campaignId: 'outra' })))
+  })
+
+  it('Escudo do Mestre: o mestre lista as fichas da campanha, inclusive privadas', async () => {
+    const s = await assertSucceeds(getDocs(query(collection(como('mestre'), 'agentes'), where('campaignId', '==', 'camp1'))))
+    if (s.size !== 2) throw new Error(`esperava 2 fichas, veio ${s.size}`)
+    // Quem não é mestre não consegue a mesma consulta (há ficha privada nela).
+    await assertFails(getDocs(query(collection(como('jogador'), 'agentes'), where('campaignId', '==', 'camp1'))))
+  })
+
+  it('log: jogadores e mestre leem e rolam como si mesmos; de fora, não', async () => {
+    await assertSucceeds(addDoc(collection(como('dono'), 'campanhas', 'camp1', 'rolagens'), rolagem('dono')))
+    await assertSucceeds(addDoc(collection(como('mestre'), 'campanhas', 'camp1', 'rolagens'), rolagem('mestre')))
+    await assertFails(addDoc(collection(como('dono'), 'campanhas', 'camp1', 'rolagens'), rolagem('mestre')))
+    await assertFails(addDoc(collection(como('jogador'), 'campanhas', 'camp1', 'rolagens'), rolagem('jogador')))
+    await assertFails(addDoc(collection(como('dono'), 'campanhas', 'camp1', 'rolagens'), rolagem('dono', { extra: 1 })))
+    await assertFails(addDoc(collection(como('dono'), 'campanhas', 'camp1', 'rolagens'), rolagem('dono', { kind: 'outro' })))
+    const q = (db: Firestore) =>
+      getDocs(query(collection(db, 'campanhas', 'camp1', 'rolagens'), orderBy('createdAt', 'desc'), limit(200)))
+    await assertSucceeds(q(como('dono')))
+    await assertSucceeds(q(como('mestre')))
+    await assertFails(q(como('jogador')))
+  })
+
+  it('log: só o mestre apaga; ninguém altera', async () => {
+    const ref = await addDoc(collection(como('dono'), 'campanhas', 'camp1', 'rolagens'), rolagem('dono'))
+    await assertFails(updateDoc(doc(como('dono'), 'campanhas', 'camp1', 'rolagens', ref.id), { total: 20 }))
+    await assertFails(deleteDoc(doc(como('dono'), 'campanhas', 'camp1', 'rolagens', ref.id)))
+    await assertSucceeds(deleteDoc(doc(como('mestre'), 'campanhas', 'camp1', 'rolagens', ref.id)))
+  })
+
+  it('rolagens secretas: só o mestre', async () => {
+    await assertSucceeds(addDoc(collection(como('mestre'), 'campanhas', 'camp1', 'secretas'), rolagem('mestre')))
+    await assertFails(addDoc(collection(como('dono'), 'campanhas', 'camp1', 'secretas'), rolagem('dono')))
+    await assertSucceeds(getDocs(collection(como('mestre'), 'campanhas', 'camp1', 'secretas')))
+    await assertFails(getDocs(collection(como('dono'), 'campanhas', 'camp1', 'secretas')))
+  })
+
+  it('apagar campanha: o mestre, depois de limpar o que há dentro, saindo da lista dele', async () => {
+    const db = como('mestre')
+    await assertFails(deleteDoc(doc(como('dono'), 'campanhas', 'camp1')))
+    await assertSucceeds(deleteDoc(doc(db, 'campanhas', 'camp1', 'privado', 'convite')))
+    // Apagar a entrada de um jogador que ainda está em members, sozinha, não pode.
+    await assertFails(deleteDoc(doc(db, 'campanhas', 'camp1', 'membros', 'dono')))
+    const lote = writeBatch(db)
+    lote.delete(doc(db, 'campanhas', 'camp1'))
+    lote.delete(doc(db, 'campanhas', 'camp1', 'membros', 'dono'))
+    lote.set(doc(db, 'mestres', 'mestre'), { campanhas: [], alterada: 'camp1' })
+    await assertSucceeds(lote.commit())
+  })
+})
