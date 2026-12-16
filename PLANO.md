@@ -59,7 +59,7 @@ Objetivo: cobrir o que o plano Spark não tem (backup e tarefas agendadas) usand
 - [ ] Conta de serviço `backup-pixel` com *Cloud Datastore Viewer* (e, opcional, *Firebase Authentication Viewer*) e chave JSON baixada pelo usuário (Claude não lê o arquivo).
 - [ ] Levar as chaves ao Pixel com `enviar-chave.ps1` (o `scp` do Windows não funciona com o Dropbear), feito pelo usuário.
 - [ ] Chaves do age no PC (`node ferramentas/pixel/gerar-chaves.mjs` ou `age-keygen`) e segunda cópia da privada em pendrive ou papel.
-- [x] Autorizar a instalação no Pixel. Feito em 16/12/2026: `nodejs` e `cronie`, scripts em `~/marcados/`, `start-ssh` iniciando o `crond`, notificação de teste do ntfy. O agendamento das 4h liga sozinho quando as chaves chegam (`enviar-chave.ps1`).
+- [x] Autorizar a instalação no Pixel. Feito em 16/12/2026: `nodejs` e `cronie`, scripts em `~/marcados/`, `start-ssh` iniciando o `crond`, notificação de teste do ntfy (chegou no celular do usuário). O agendamento das 4h liga sozinho quando as chaves chegam (`enviar-chave.ps1`).
 - [ ] Depois do merge na `main`: registrar a tarefa do Windows (`registrar-tarefa-windows.ps1`), que aponta para o checkout principal.
 
 ### Princípios
