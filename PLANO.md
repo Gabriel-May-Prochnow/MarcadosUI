@@ -48,7 +48,8 @@ Cada etapa é uma sessão separada do Claude Code aberta nesta pasta (o `CLAUDE.
 
 - Decisões do usuário: entrada por **link de convite** (quem abre escolhe a ficha); Escudo com PV/SAN/PE atuais e máximos ao vivo, defesa, bloqueio, esquiva e resistências, ajuste pelo mestre só com "Mestre pode editar"; log com as **200** rolagens mais recentes e **rolagem secreta** do mestre; até **3 campanhas** por mestre.
 - Feito: páginas Campanhas, Campanha (Escudo, convite, jogadores, log ao vivo, rolagem livre) e Convite; log da campanha no Firestore com `onSnapshot` (fora de campanha continua local); ficha aberta acompanha mudanças de fora; escolha da campanha na janela de compartilhamento; regras com testes no emulador (`npm run test:regras`, 23 casos) e espelho em `acesso.ts`; modo de teste local com emuladores (`npm run emuladores` + `npm run dev:emulador`), usado para testar mestre e jogador juntos.
-- Pendente: publicar as regras (`npx firebase deploy --only firestore:rules`) e testar com a conta do usuário; sem isso, criar campanha na conta real dá "sem permissão".
+- Regras publicadas (16/12/2026) e testadas na conta do usuário: criar campanha, link de convite, rolagem normal e secreta no log, apagar.
+- Para usar de verdade: os outros jogadores precisam estar em `permitidos` (ver Etapa 3) e ter as fichas na conta; aí o mestre manda o link. A entrada de outra pessoa pelo convite só foi testada nos emuladores (duas contas de teste).
 
 ## Etapa 5: publicação
 
