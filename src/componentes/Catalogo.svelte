@@ -60,22 +60,47 @@
   /** Abas sem nenhuma entrada nos livros ligados ficam escondidas (ex.: classes do homebrew). */
   const abasVisiveis = $derived(abas.filter((a) => dosLivros.some(a.filtro)))
   const aba = $derived(abasVisiveis[abaAtual] ?? abasVisiveis[0] ?? abas[0])
+  /** Com texto na busca, a lista junta todas as abas visíveis (aba e chip deixam de filtrar). */
+  const buscando = $derived(busca.trim() !== '')
+  const achados = $derived(
+    buscando ? dosLivros.filter((e) => contemTexto(`${e.nome} ${etiqueta?.(e) ?? ''}`, busca)) : [],
+  )
+  /** Quantos resultados da busca cada aba visível tem. */
+  const contagens = $derived(abasVisiveis.map((a) => achados.filter(a.filtro).length))
+  /** Abas "de tudo" (que aceitam todas as entradas, ex.: "Todos") não servem de origem. */
+  const abasDeOrigem = $derived(abasVisiveis.filter((a) => !dosLivros.every(a.filtro)))
   const visiveis = $derived.by(() => {
+    if (buscando) {
+      // Cada entrada é filtrada uma vez só: não se repete mesmo valendo para várias abas.
+      return ordenarPorNome(
+        achados.filter((e) => abasVisiveis.some((a) => a.filtro(e))),
+        ordem,
+      )
+    }
     const chip = chipAtual >= 0 ? aba.chips?.[chipAtual] : undefined
     return ordenarPorNome(
-      dosLivros.filter(
-        (e) =>
-          aba.filtro(e) &&
-          (!chip || chip.filtro(e)) &&
-          contemTexto(`${e.nome} ${etiqueta?.(e) ?? ''}`, busca),
-      ),
+      dosLivros.filter((e) => aba.filtro(e) && (!chip || chip.filtro(e))),
       ordem,
     )
   })
 
+  /**
+   * Abas de origem de uma entrada no resultado da busca. Omite as que a etiqueta já mostra
+   * (ex.: o elemento do ritual) e resume quando são muitas.
+   */
+  function origem(e: E): { texto: string; completo: string } | null {
+    const nomes = abasDeOrigem.filter((a) => a.filtro(e)).map((a) => a.nome)
+    const etq = etiqueta?.(e) ?? ''
+    if (!nomes.length || nomes.some((n) => contemTexto(etq, n))) return null
+    const completo = nomes.join(', ')
+    const texto = nomes.length > 2 ? `${nomes.slice(0, 2).join(' · ')} +${nomes.length - 2}` : nomes.join(' · ')
+    return { texto, completo }
+  }
+
   function trocarAba(i: number) {
     abaAtual = i
     chipAtual = -1
+    busca = ''
   }
 </script>
 
@@ -104,27 +129,38 @@
     {#if abasVisiveis.length > 1}
       <nav class="abas" aria-label="Categorias">
         {#each abasVisiveis as a, i (a.nome)}
-          <button type="button" class:ativa={i === abaAtual} onclick={() => trocarAba(i)}>{a.nome}</button>
+          <button
+            type="button"
+            class:ativa={!buscando && i === abaAtual}
+            class:sem-resultado={buscando && !contagens[i]}
+            title={buscando ? 'Limpar a busca e abrir esta aba' : undefined}
+            onclick={() => trocarAba(i)}
+          >
+            {a.nome}
+            <!-- Sempre reservado (invisível sem busca) para as abas não mudarem de largura. -->
+            <span class="contagem" class:oculta={!buscando} aria-hidden={!buscando}>{contagens[i] ?? 0}</span>
+          </button>
         {/each}
       </nav>
     {/if}
 
     {#if aba.chips?.length}
-      <div class="chips">
-        <button type="button" class:ativo={chipAtual === -1} onclick={() => (chipAtual = -1)}>Todos</button>
+      <div class="chips" class:inativos={buscando} title={buscando ? 'A busca procura em todas as abas' : undefined}>
+        <button type="button" disabled={buscando} class:ativo={!buscando && chipAtual === -1} onclick={() => (chipAtual = -1)}>Todos</button>
         {#each aba.chips as c, i (c.nome)}
-          <button type="button" class:ativo={chipAtual === i} onclick={() => (chipAtual = i)}>{c.nome}</button>
+          <button type="button" disabled={buscando} class:ativo={!buscando && chipAtual === i} onclick={() => (chipAtual = i)}>{c.nome}</button>
         {/each}
       </div>
     {/if}
 
     <label class="busca">
       <Icone nome="lupa" />
-      <input type="search" placeholder="Buscar" bind:value={busca} aria-label="Buscar no catálogo" />
+      <input type="search" placeholder="Buscar em todas as abas" bind:value={busca} aria-label="Buscar no catálogo" />
     </label>
 
     <ul class="lista">
       {#each visiveis as e (e.id)}
+        {@const orig = buscando ? origem(e) : null}
         <li class:expandido={abertos[e.id]}>
           <div class="linha">
             <button
@@ -136,6 +172,7 @@
               <span class="seta"><Icone nome="chevron" tamanho={16} /></span>
               <strong>{e.nome}</strong>
               {#if etiqueta}<small>{etiqueta(e)}</small>{/if}
+              {#if orig}<span class="origem" title="Aba: {orig.completo}">{orig.texto}</span>{/if}
               {#if naoOficiais.has(e.fonte[0])}<span class="selo-hb" title="Material não oficial">não oficial</span>{/if}
               {#if jaAdicionados.has(e.id)}
                 <span class="na-ficha" title="Já está na ficha"><Icone nome="check" tamanho={14} /></span>
@@ -159,7 +196,7 @@
           {/if}
         </li>
       {:else}
-        <li class="vazio">Nada encontrado com esses filtros.</li>
+        <li class="vazio">{buscando ? 'Nada encontrado em nenhuma aba.' : 'Nada encontrado com esses filtros.'}</li>
       {/each}
     </ul>
   </div>
@@ -248,6 +285,29 @@
     color: var(--texto);
     border-bottom-color: var(--destaque);
   }
+  .abas button.sem-resultado {
+    color: var(--texto-fraco);
+    opacity: 0.6;
+  }
+  .contagem {
+    display: inline-block;
+    min-width: 3ch;
+    margin-left: var(--space-1);
+    padding: 0 var(--space-1);
+    border-radius: 999px;
+    background: var(--destaque-fundo);
+    color: var(--destaque-forte);
+    font-size: var(--texto-p);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  .sem-resultado .contagem {
+    background: none;
+    color: var(--texto-fraco);
+  }
+  .contagem.oculta {
+    visibility: hidden;
+  }
   .chips {
     display: flex;
     flex-wrap: wrap;
@@ -260,6 +320,10 @@
     background: var(--bg-campo);
     border: 1px solid var(--borda);
     color: var(--texto-suave);
+  }
+  .chips.inativos button {
+    opacity: 0.45;
+    cursor: default;
   }
   .chips button.ativo {
     color: var(--destaque-forte);
@@ -334,6 +398,14 @@
   .alternar small {
     color: var(--texto-fraco);
     font-size: var(--texto-p);
+  }
+  .origem {
+    padding: 0 var(--space-1);
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    color: var(--texto-suave);
+    font-size: var(--texto-p);
+    white-space: nowrap;
   }
   .na-ficha {
     align-self: center;

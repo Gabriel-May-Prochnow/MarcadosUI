@@ -74,8 +74,14 @@ export const CLASSES = {
   Combatente: { pvInicial: 20, pvPorNex: 4, peInicial: 2, pePorNex: 2, sanInicial: 12, sanPorNex: 3 },
   Especialista: { pvInicial: 16, pvPorNex: 3, peInicial: 3, pePorNex: 3, sanInicial: 16, sanPorNex: 4 },
   Ocultista: { pvInicial: 12, pvPorNex: 2, peInicial: 4, pePorNex: 4, sanInicial: 20, sanPorNex: 5 },
+  // Homebrews 1.1 (material de fãs, não oficial).
+  Arcano: { pvInicial: 17, pvPorNex: 4, peInicial: 3, pePorNex: 2, sanInicial: 16, sanPorNex: 4 },
+  Holista: { pvInicial: 14, pvPorNex: 3, peInicial: 3, pePorNex: 3, sanInicial: 18, sanPorNex: 4 },
 } as const
-export const NOMES_CLASSES = ['Combatente', 'Especialista', 'Ocultista'] as const
+export const NOMES_CLASSES_OFICIAIS = ['Combatente', 'Especialista', 'Ocultista'] as const
+/** Classes do Homebrews 1.1 (não oficiais): aparecem num grupo separado no seletor. */
+export const NOMES_CLASSES_HOMEBREW = ['Arcano', 'Holista'] as const
+export const NOMES_CLASSES = [...NOMES_CLASSES_OFICIAIS, ...NOMES_CLASSES_HOMEBREW] as const
 export type ClasseCalculo = (typeof NOMES_CLASSES)[number]
 
 export const PATENTES = [
