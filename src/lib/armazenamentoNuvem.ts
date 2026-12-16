@@ -111,8 +111,12 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
     },
 
     async obter(id) {
-      const s = await getDoc(doc(colecao, id))
-      if (!s.exists()) return undefined
+      // As regras recusam ler ficha inexistente ou invisível para você: para o site, as duas "não existem".
+      const s = await getDoc(doc(colecao, id)).catch((e: { code?: string }) => {
+        if (e.code === 'permission-denied') return null
+        throw e
+      })
+      if (!s?.exists()) return undefined
       const d = s.data() as DocumentoFicha
       lembrar(id, d)
       const hashes = imagensReferenciadas(d.json)

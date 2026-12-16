@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // Testes de firestore.rules no emulador do Firestore. Só rodam com o emulador ligado:
 //   npm run test:regras   (firebase emulators:exec, precisa de Java)
 // No `npm test` comum ficam pulados.

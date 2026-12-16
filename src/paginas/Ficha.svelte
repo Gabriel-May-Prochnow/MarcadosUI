@@ -97,7 +97,7 @@
   <p class="vazio">Carregando ficha…</p>
 {:else if estado === 'inexistente' || !ficha.agente}
   <div class="vazio painel">
-    <p>Esta ficha não existe neste navegador.</p>
+    <p>{naNuvem ? 'Esta ficha não existe na nuvem ou não está visível para você.' : 'Esta ficha não existe neste navegador.'}</p>
     <a href="#/">Voltar para a lista de agentes</a>
   </div>
 {:else}
@@ -113,7 +113,7 @@
       </span>
     {/if}
     {#if dono}
-      <button class="botao-log" onclick={() => (compartilhamentoAberto = true)}>Compartilhamento</button>
+      <button class="botao-compartilhar" onclick={() => (compartilhamentoAberto = true)}>Compartilhamento</button>
     {/if}
     <button class="botao-log" onclick={() => (log.aberto = !log.aberto)}>
       <Icone nome="log" tamanho={16} /> Resultados

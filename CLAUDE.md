@@ -4,7 +4,7 @@ Este arquivo orienta o Claude Code ao trabalhar neste repositório.
 
 ## Visão geral
 
-Site próprio de ficha de agente para o RPG Ordem Paranormal. SPA estática em **Vite + Svelte 5 (runas) + TypeScript**, sem backend: as fichas ficam no IndexedDB do navegador. A referência funcional é o `Contexto.md` (estudo da ficha do site C.R.I.S.). **Nunca copiar logo, imagens, textos ou código daquele site**; ícones e o pentágono são SVGs próprios, e textos descritivos dos livros (rituais, habilidades) não entram no projeto.
+Site próprio de ficha de agente para o RPG Ordem Paranormal. SPA estática em **Vite + Svelte 5 (runas) + TypeScript**. As fichas ficam no IndexedDB do navegador (modo local, sem login) ou no **Firebase** (modo nuvem: login com Google + Firestore), sem servidor próprio. A referência funcional é o `Contexto.md` (estudo da ficha do site C.R.I.S.). **Nunca copiar logo, imagens, textos ou código daquele site**; ícones e o pentágono são SVGs próprios, e textos descritivos dos livros (rituais, habilidades) não entram no projeto.
 
 Código, comentários, textos da interface e mensagens de commit em **português (pt-BR)**. As chaves do JSON do agente são em inglês (formato público de importação/exportação); não renomeie sem migração.
 
@@ -13,6 +13,8 @@ Código, comentários, textos da interface e mensagens de commit em **português
 ```powershell
 npm run dev      # http://localhost:5173
 npm test         # Vitest (src/lib/*.test.ts)
+npm run test:regras  # firestore.rules no emulador (firebase-tools 13, roda com Java 17; o emulador às vezes fica vivo no Windows: feche o java na porta 8080)
+npx firebase deploy --only firestore:rules   # publica as regras (precisa de `npx firebase login` feito pelo usuário)
 npm run check    # svelte-check + tsc
 npm run build
 ```
@@ -24,7 +26,8 @@ npm run build
 - `src/lib/calculos.ts`: funções puras com todos os valores derivados (`calcular(agente)`). **Valores derivados nunca são salvos**; quando o jogador força um número, grava-se um `*Override` (null = usar o calculado).
 - `src/lib/dados.ts`: motor de dados (expressões `XdY+Z`, teste com pool de d20, ataque com crítico). Aleatório injetável para testes.
 - `src/lib/importacao.ts`: leitura/validação de JSON, cópia, exportação e download.
-- `src/lib/armazenamento.ts`: IndexedDB (`idb`): stores `agentes` e `rolagens` (log limitado a 300).
+- `src/lib/armazenamento.ts`: camada trocável `ArmazenamentoAgentes` (`listarAgentes`, `obterAgente`, `salvarAgente`, `apagarAgente` delegam ao modo atual). Modo local = IndexedDB (`idb`), stores `agentes` e `rolagens` (log limitado a 300; o log continua local).
+- `src/lib/armazenamentoNuvem.ts`: modo nuvem (Firestore). `src/lib/nuvemMapeamento.ts`: agente ↔ documento (puro, testado). `src/lib/acesso.ts`: regras de acesso em TS puro, espelho de `firestore.rules`. `src/lib/conta.svelte.ts`: login, lista de permitidos, mestre de quais campanhas e escolha do modo. `src/lib/firebase.ts` (SDK, import dinâmico) e `firebaseConfiguracao.ts` (lê `.env.local`).
 - `src/lib/estado.svelte.ts`: estado global com runas: rota por hash (`#/`, `#/agente/:id`), `ficha` (agente aberto + `calc` derivado), avisos (toasts) e log.
 - `src/lib/rolagens.ts`: ações de rolar a partir da ficha aberta (registram aviso + log).
 - `src/paginas/`: `ListaAgentes` (lista, novo, importar/exportar, duplicar, apagar) e `Ficha` (layout + salvamento automático com debounce de 400 ms).
@@ -44,11 +47,19 @@ npm run build
 - Estilos usam os tokens de `src/app.css` (`--space-*`, `--raio*`, cores). Tema escuro com destaque verde-azulado (`--destaque`), propositalmente diferente do roxo do C.R.I.S.
 - Ao mudar o formato do agente: atualizar o esquema com valor padrão (fichas antigas são normalizadas ao carregar), os testes e o `exemplos/agente-exemplo.json`.
 
+## Versão online (Firebase)
+
+- Projeto `marcadosui` (plano Spark, sem cartão), Firestore em São Paulo. Chaves públicas em `.env.local` (`VITE_FIREBASE_*`, ignorado pelo git). Sem elas, o site roda só no modo local.
+- Firestore: `agentes/{id}` = `{ json, name, ownerName, updatedAt, version, ownerId, campaignId, private, gmCanEdit, anyoneCanEdit }`. O agente vai inteiro como JSON (formato do esquema Zod); os campos de controle no primeiro nível são a verdade e sobrescrevem os do JSON ao ler. Imagens embutidas (data URL) vão para `agentes/{id}/imagens/{hash}` `{ dados }` (limite de 1 MiB por documento); só a foto pequena (≤ 120 KB) fica no JSON. `campanhas/{id}` = `{ name, gmUid }`. `permitidos/{email}` = lista do grupo, editada só pelo console.
+- Regras (`firestore.rules`): só e-mails em `permitidos`; ver = dono, mestre da campanha da ficha ou ficha não privada; editar = dono, mestre se `gmCanEdit`, qualquer um do grupo se `anyoneCanEdit` e não privada; só o dono muda compartilhamento/campanha e apaga. Ao mudar, atualizar `acesso.ts` e os dois testes (`acesso.test.ts`, `regras-firestore.test.ts`).
+- O dono da ficha é `ownerId` (campo do esquema). `source.ownerUid` é o dono no C.R.I.S., não confundir.
+- A ficha aberta fixa o modo ao montar (a última gravação nunca vai para o outro modo); quem não pode editar vê "Somente leitura" e nada é gravado.
+
 ## Contexto do projeto
 
 - O grupo tem 11 pessoas (10 jogadores + 1 mestre) e usava o C.R.I.S., que anunciou o fechamento em dezembro de 2026 **sem exportação de dados**. Objetivo: (1) salvar todas as fichas do grupo antes do fechamento; (2) ter um site próprio com as mesmas funções, incluindo **Escudo do Mestre** e **log de rolagens compartilhado** da campanha.
 - Plano por sessões e situação de cada etapa: ver `PLANO.md`.
-- Hoje o site é só local (IndexedDB, por navegador). Cada pessoa precisa importar os JSON no próprio navegador até existir a versão online.
+- Versão online em andamento (Etapa 3 feita, campanha na Etapa 4, deploy na 5). Até o deploy, quem não estiver no dev server usa o modo local e importa os JSON no próprio navegador.
 
 ## Regras com o C.R.I.S.
 
