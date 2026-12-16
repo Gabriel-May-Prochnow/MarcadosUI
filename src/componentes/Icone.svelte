@@ -1,0 +1,72 @@
+<script lang="ts">
+  // Ícones próprios em SVG (traço simples, 24×24).
+  type Nome =
+    | 'd20'
+    | 'lapis'
+    | 'lixeira'
+    | 'mais'
+    | 'fechar'
+    | 'log'
+    | 'voltar'
+    | 'engrenagem'
+    | 'baixar'
+    | 'subir'
+    | 'copiar'
+    | 'check'
+    | 'escudo'
+    | 'raio'
+    | 'chevron'
+    | 'reset'
+
+  let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
+</script>
+
+<svg
+  width={tamanho}
+  height={tamanho}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.8"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+>
+  {#if nome === 'd20'}
+    <path d="M12 2.5 20.5 7.5v9L12 21.5 3.5 16.5v-9z" />
+    <path d="M12 2.5 7.5 15h9z M3.5 7.5 7.5 15 M20.5 7.5 16.5 15 M7.5 15 12 21.5 16.5 15" />
+  {:else if nome === 'lapis'}
+    <path d="M4 20h4L19 9l-4-4L4 16z M13.5 6.5l4 4" />
+  {:else if nome === 'lixeira'}
+    <path d="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6 M14 11v6" />
+  {:else if nome === 'mais'}
+    <path d="M12 5v14 M5 12h14" />
+  {:else if nome === 'fechar'}
+    <path d="M6 6l12 12 M18 6 6 18" />
+  {:else if nome === 'log'}
+    <path d="M5 4h14v16H5z M8.5 8.5h7 M8.5 12h7 M8.5 15.5h4" />
+  {:else if nome === 'voltar'}
+    <path d="M15 5l-7 7 7 7" />
+  {:else if nome === 'engrenagem'}
+    <circle cx="12" cy="12" r="3" />
+    <path
+      d="M12 2.5v3 M12 18.5v3 M2.5 12h3 M18.5 12h3 M5.3 5.3l2.1 2.1 M16.6 16.6l2.1 2.1 M5.3 18.7l2.1-2.1 M16.6 7.4l2.1-2.1"
+    />
+  {:else if nome === 'baixar'}
+    <path d="M12 4v11 M7 10l5 5 5-5 M5 20h14" />
+  {:else if nome === 'subir'}
+    <path d="M12 15V4 M7 9l5-5 5 5 M5 20h14" />
+  {:else if nome === 'copiar'}
+    <path d="M9 9h11v11H9z M5 15H4V4h11v1" />
+  {:else if nome === 'check'}
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  {:else if nome === 'escudo'}
+    <path d="M12 3 4.5 6v6c0 4.5 3.2 7.8 7.5 9 4.3-1.2 7.5-4.5 7.5-9V6z" />
+  {:else if nome === 'raio'}
+    <path d="M13 3 5 13.5h6L10 21l8-10.5h-6z" />
+  {:else if nome === 'chevron'}
+    <path d="M6 9l6 6 6-6" />
+  {:else if nome === 'reset'}
+    <path d="M4 12a8 8 0 1 0 2.4-5.7 M4 4v4.5h4.5" />
+  {/if}
+</svg>

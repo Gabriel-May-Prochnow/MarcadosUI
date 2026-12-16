@@ -1,0 +1,86 @@
+<script lang="ts">
+  import { navegacao } from './lib/estado.svelte'
+  import ListaAgentes from './paginas/ListaAgentes.svelte'
+  import Ficha from './paginas/Ficha.svelte'
+  import Avisos from './componentes/Avisos.svelte'
+  import LogRolagens from './componentes/LogRolagens.svelte'
+</script>
+
+<header class="topo">
+  <a class="marca" href="#/">
+    <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+      <polygon
+        points="16,4 28,13 23.5,27 8.5,27 4,13"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+        stroke-linejoin="round"
+      />
+      <circle cx="16" cy="17" r="3.5" fill="currentColor" />
+    </svg>
+    <span>Ficha de Agente</span>
+  </a>
+  <nav>
+    <a href="#/" class:ativo={navegacao.rota.pagina === 'lista'}>Agentes</a>
+  </nav>
+</header>
+
+<main>
+  {#if navegacao.rota.pagina === 'ficha'}
+    {#key navegacao.rota.id}
+      <Ficha id={navegacao.rota.id} />
+    {/key}
+  {:else}
+    <ListaAgentes />
+  {/if}
+</main>
+
+<LogRolagens />
+<Avisos />
+
+<style>
+  .topo {
+    display: flex;
+    align-items: center;
+    gap: var(--space-5);
+    padding: var(--space-3) var(--space-5);
+    border-bottom: 1px solid var(--borda);
+    background: var(--bg-elevado);
+  }
+  .marca {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--destaque);
+    text-decoration: none;
+    font-weight: 700;
+    font-size: var(--texto-g);
+  }
+  .marca span {
+    color: var(--texto);
+  }
+  nav a {
+    color: var(--texto-suave);
+    text-decoration: none;
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--raio-p);
+  }
+  nav a.ativo,
+  nav a:hover {
+    color: var(--texto);
+    background: var(--bg-hover);
+  }
+  main {
+    padding: var(--space-4);
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+  @media (max-width: 600px) {
+    .topo {
+      padding: var(--space-3);
+    }
+    main {
+      padding: var(--space-2);
+    }
+  }
+</style>

@@ -1,0 +1,226 @@
+<script lang="ts">
+  import { ficha } from '../lib/estado.svelte'
+  import { novaHabilidade, type Automacao, type Habilidade } from '../lib/esquema'
+  import { contemTexto, ordenarPorNome } from '../lib/agentes'
+  import { ALVOS_AUTOMACAO, ELEMENTOS } from '../lib/regras'
+  import Card from '../componentes/Card.svelte'
+  import Icone from '../componentes/Icone.svelte'
+  import Modal from '../componentes/Modal.svelte'
+  import CampoNumero from '../componentes/CampoNumero.svelte'
+  import CampoImagem from '../componentes/CampoImagem.svelte'
+
+  const agente = $derived(ficha.agente!)
+  let filtro = $state('')
+
+  const habilidades = $derived(
+    ordenarPorNome(
+      agente.abilities.filter((h) => contemTexto(`${h.title} ${h.element} ${h.description}`, filtro)),
+      (h) => h.title,
+    ),
+  )
+
+  const nomeAlvo = (alvo: string) => ALVOS_AUTOMACAO.find((a) => a.chave === alvo)?.nome ?? alvo
+
+  function descreverAutomacao(a: Automacao) {
+    const partes = []
+    if (a.perNex) partes.push(`${a.perNex > 0 ? '+' : ''}${a.perNex} por NEX`)
+    if (a.flat) partes.push(`${a.flat > 0 ? '+' : ''}${a.flat}`)
+    return `${nomeAlvo(a.target)}: ${partes.join(' e ') || '0'}`
+  }
+
+  // ---------- Formulário ----------
+  let rascunho = $state<Habilidade | null>(null)
+  let editandoId = $state<string | null>(null)
+
+  function abrirNovo() {
+    rascunho = novaHabilidade()
+    editandoId = null
+  }
+
+  function abrirEdicao(h: Habilidade) {
+    rascunho = structuredClone($state.snapshot(h)) as Habilidade
+    editandoId = h.id
+  }
+
+  function salvar() {
+    if (!rascunho) return
+    const copia = $state.snapshot(rascunho) as Habilidade
+    const i = agente.abilities.findIndex((h) => h.id === editandoId)
+    if (i >= 0) agente.abilities[i] = copia
+    else agente.abilities.push(copia)
+    rascunho = null
+  }
+
+  function remover(h: Habilidade) {
+    if (!confirm(`Remover a habilidade "${h.title || 'sem nome'}"?`)) return
+    agente.abilities = agente.abilities.filter((x) => x.id !== h.id)
+  }
+</script>
+
+<div class="barra-ferramentas">
+  <input class="filtro" type="search" placeholder="Filtrar habilidades" bind:value={filtro} />
+  <button class="botao-primario" onclick={abrirNovo}><Icone nome="mais" tamanho={14} /> Nova habilidade</button>
+</div>
+
+<div class="lista">
+  {#each habilidades as h (h.id)}
+    <Card titulo={h.title}>
+      {#snippet cabecalho()}
+        {#if h.automation.length}
+          <span class="auto" title="Altera números da ficha automaticamente"><Icone nome="raio" tamanho={16} /></span>
+        {/if}
+      {/snippet}
+      {#snippet detalhes()}
+        {#if h.image}<img class="ilustracao" src={h.image} alt="" />{/if}
+        {#if h.element}<span class="tag">{h.element}</span>{/if}
+        {#if h.description}<p class="texto">{h.description}</p>{/if}
+        {#if h.automation.length}
+          <ul class="automacoes">
+            {#each h.automation as a, i (i)}<li><Icone nome="raio" tamanho={12} /> {descreverAutomacao(a)}</li>{/each}
+          </ul>
+        {/if}
+      {/snippet}
+      {#snippet acoes()}
+        <button onclick={() => abrirEdicao(h)}><Icone nome="lapis" tamanho={14} /> Editar</button>
+        <button class="botao-perigo" onclick={() => remover(h)}><Icone nome="lixeira" tamanho={14} /> Remover</button>
+      {/snippet}
+    </Card>
+  {:else}
+    <p class="vazio">{filtro ? 'Nenhuma habilidade encontrada.' : 'Nenhuma habilidade ainda.'}</p>
+  {/each}
+</div>
+
+<Modal
+  aberto={rascunho !== null}
+  titulo={editandoId ? 'Editar habilidade' : 'Nova habilidade'}
+  onfechar={() => (rascunho = null)}
+>
+  {#if rascunho}
+    <form id="form-habilidade" class="grade-form" onsubmit={(e) => (e.preventDefault(), salvar())}>
+      <label class="largo">
+        <span class="rotulo">Nome</span>
+        <input bind:value={rascunho.title} required placeholder="Dica: prefixos como “NEX 40% - ” ajudam a ordenar" />
+      </label>
+      <label>
+        <span class="rotulo">Elemento / tag</span>
+        <input bind:value={rascunho.element} list="lista-elementos" />
+        <datalist id="lista-elementos">
+          {#each ELEMENTOS as el (el)}<option value={el}></option>{/each}
+        </datalist>
+      </label>
+      <div class="largo"><CampoImagem bind:valor={rascunho.image} rotulo="Imagem da habilidade" /></div>
+      <label class="largo">
+        <span class="rotulo">Descrição</span>
+        <textarea rows="6" bind:value={rascunho.description}></textarea>
+      </label>
+
+      <fieldset class="largo">
+        <legend class="rotulo">Automação</legend>
+        <p class="dica">Soma valores aos números calculados da ficha. Ex.: “+2 PV por NEX”.</p>
+        {#each rascunho.automation as a, i (i)}
+          <div class="linha-auto">
+            <select bind:value={a.target} aria-label="Campo alterado">
+              {#each ALVOS_AUTOMACAO as alvo (alvo.chave)}<option value={alvo.chave}>{alvo.nome}</option>{/each}
+            </select>
+            <label><CampoNumero bind:valor={a.perNex} inteiro={false} aria-label="Por NEX" /> por NEX</label>
+            <label>+ <CampoNumero bind:valor={a.flat} inteiro={false} aria-label="Fixo" /> fixo</label>
+            <button
+              type="button"
+              class="botao-icone botao-perigo"
+              onclick={() => rascunho!.automation.splice(i, 1)}
+              aria-label="Remover automação"
+            >
+              <Icone nome="lixeira" tamanho={14} />
+            </button>
+          </div>
+        {/each}
+        <button type="button" onclick={() => rascunho!.automation.push({ target: 'pv.max', perNex: 0, flat: 0 })}>
+          <Icone nome="mais" tamanho={14} /> Adicionar automação
+        </button>
+      </fieldset>
+    </form>
+  {/if}
+  {#snippet rodape()}
+    <button onclick={() => (rascunho = null)}>Cancelar</button>
+    <button class="botao-primario" type="submit" form="form-habilidade">{editandoId ? 'Salvar' : 'Adicionar'}</button>
+  {/snippet}
+</Modal>
+
+<style>
+  .barra-ferramentas button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .lista {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .auto {
+    color: var(--pe);
+    display: inline-grid;
+  }
+  .tag {
+    display: inline-block;
+    font-size: var(--texto-p);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--destaque);
+    margin-bottom: var(--space-2);
+  }
+  .texto {
+    white-space: pre-wrap;
+  }
+  .ilustracao {
+    float: right;
+    width: 72px;
+    height: 72px;
+    object-fit: cover;
+    border-radius: var(--raio);
+    margin: 0 0 var(--space-2) var(--space-2);
+  }
+  .automacoes {
+    list-style: none;
+    padding: 0;
+    margin: var(--space-2) 0 0;
+    color: var(--pe);
+    font-size: var(--texto-p);
+  }
+  fieldset {
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    padding: var(--space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    align-items: flex-start;
+  }
+  .dica {
+    font-size: var(--texto-p);
+    color: var(--texto-fraco);
+    margin: 0;
+  }
+  .linha-auto {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .linha-auto label {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--texto-suave);
+  }
+  .linha-auto :global(input) {
+    width: 4em;
+  }
+  fieldset > button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+</style>

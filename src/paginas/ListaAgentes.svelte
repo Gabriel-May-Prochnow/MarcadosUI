@@ -1,0 +1,398 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import type { Agente } from '../lib/esquema'
+  import { apagarAgente, listarAgentes, salvarAgente } from '../lib/armazenamento'
+  import { contemTexto, criarAgente, ordenarPorNome } from '../lib/agentes'
+  import {
+    baixarArquivo,
+    copiarAgente,
+    gerarJsonExportacao,
+    lerJson,
+    nomeArquivoExportacao,
+    type ErroImportacao,
+  } from '../lib/importacao'
+  import { avisar, irPara } from '../lib/estado.svelte'
+  import { reduzirSeGrande } from '../lib/imagens'
+  import Icone from '../componentes/Icone.svelte'
+  import Modal from '../componentes/Modal.svelte'
+
+  let agentes = $state<Agente[]>([])
+  let carregando = $state(true)
+  let busca = $state('')
+  let entradaArquivo: HTMLInputElement | undefined = $state()
+
+  const visiveis = $derived(
+    ordenarPorNome(
+      agentes.filter((a) => contemTexto(`${a.info.name} ${a.info.class} ${a.info.player}`, busca)),
+      (a) => a.info.name,
+    ),
+  )
+
+  const formatoData = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })
+
+  async function recarregar() {
+    agentes = await listarAgentes()
+    carregando = false
+  }
+
+  onMount(recarregar)
+
+  async function novo() {
+    const agente = criarAgente()
+    await salvarAgente(agente)
+    irPara({ pagina: 'ficha', id: agente.id })
+  }
+
+  async function duplicar(agente: Agente) {
+    await salvarAgente(copiarAgente($state.snapshot(agente) as Agente))
+    await recarregar()
+  }
+
+  async function apagar(agente: Agente) {
+    const nome = agente.info.name || 'Agente sem nome'
+    if (!confirm(`Apagar "${nome}"? Isso não pode ser desfeito.\nDica: exporte o JSON antes, se quiser guardar uma cópia.`)) return
+    await apagarAgente(agente.id)
+    await recarregar()
+  }
+
+  function exportar(lista: Agente[]) {
+    if (!lista.length) return
+    const dados = lista.map((a) => $state.snapshot(a) as Agente)
+    baixarArquivo(nomeArquivoExportacao(dados), gerarJsonExportacao(dados))
+  }
+
+  // ---------- Importação ----------
+
+  type Acao = 'novo' | 'copia' | 'substituir' | 'ignorar'
+  interface Pendente {
+    agente: Agente
+    conflito: Agente | null
+    repetido: boolean
+    acao: Acao
+    avisos: string[]
+  }
+
+  /** Reduz fotos e imagens embutidas grandes, para a ficha não pesar no navegador. */
+  async function reduzirImagensDoAgente(agente: Agente) {
+    agente.info.photoUrl = await reduzirSeGrande(agente.info.photoUrl, 320)
+    for (const h of agente.abilities) h.image = await reduzirSeGrande(h.image, 160)
+    for (const i of agente.inventory.items) i.image = await reduzirSeGrande(i.image, 160)
+  }
+
+  let importacao = $state<{ aberta: boolean; pendentes: Pendente[]; erros: ErroImportacao[] }>({
+    aberta: false,
+    pendentes: [],
+    erros: [],
+  })
+
+  async function lerArquivos(arquivos: FileList | null) {
+    if (!arquivos?.length) return
+    const existentes = new Map(agentes.map((a) => [a.id, a]))
+    const vistos = new Set<string>()
+    const pendentes: Pendente[] = []
+    const erros: ErroImportacao[] = []
+
+    for (const arquivo of arquivos) {
+      const r = lerJson(await arquivo.text(), arquivo.name)
+      erros.push(...r.erros)
+      for (const agente of r.agentes) {
+        await reduzirImagensDoAgente(agente)
+        const avisos = r.avisos.filter((a) => a.id === agente.id).flatMap((a) => a.mensagens)
+        const conflito = existentes.get(agente.id) ?? null
+        const repetido = vistos.has(agente.id)
+        vistos.add(agente.id)
+        pendentes.push({
+          agente,
+          conflito,
+          repetido,
+          acao: conflito || repetido ? 'copia' : 'novo',
+          avisos,
+        })
+      }
+    }
+    importacao = { aberta: true, pendentes, erros }
+    if (entradaArquivo) entradaArquivo.value = ''
+  }
+
+  async function confirmarImportacao() {
+    let total = 0
+    for (const p of importacao.pendentes) {
+      if (p.acao === 'ignorar') continue
+      const agente = $state.snapshot(p.agente) as Agente
+      await salvarAgente(p.acao === 'copia' ? copiarAgente(agente, ' (importado)') : agente)
+      total++
+    }
+    importacao.aberta = false
+    await recarregar()
+    if (total) avisar({ tipo: 'info', titulo: 'Importação concluída', texto: `${total} agente(s) importado(s).` })
+  }
+
+  const totalAImportar = $derived(importacao.pendentes.filter((p) => p.acao !== 'ignorar').length)
+</script>
+
+<section class="cabecalho">
+  <div>
+    <h1>Agentes</h1>
+    <p class="sub">{agentes.length} {agentes.length === 1 ? 'ficha salva' : 'fichas salvas'} neste navegador</p>
+  </div>
+  <div class="acoes">
+    <button class="botao-primario" onclick={novo}><Icone nome="mais" tamanho={16} /> Novo agente</button>
+    <button onclick={() => entradaArquivo?.click()}><Icone nome="subir" tamanho={16} /> Importar JSON</button>
+    <button onclick={() => exportar(agentes)} disabled={!agentes.length}>
+      <Icone nome="baixar" tamanho={16} /> Exportar todos
+    </button>
+    <input
+      bind:this={entradaArquivo}
+      class="sr-only"
+      type="file"
+      accept=".json,application/json"
+      multiple
+      onchange={(e) => lerArquivos(e.currentTarget.files)}
+    />
+  </div>
+</section>
+
+{#if agentes.length}
+  <input class="busca" type="search" placeholder="Buscar por nome, classe ou jogador" bind:value={busca} />
+{/if}
+
+{#if carregando}
+  <p class="vazio">Carregando…</p>
+{:else if !agentes.length}
+  <div class="vazio painel">
+    <p>Nenhum agente ainda.</p>
+    <p>Crie uma ficha nova ou importe um arquivo JSON exportado.</p>
+  </div>
+{:else}
+  <ul class="grade">
+    {#each visiveis as agente (agente.id)}
+      <li class="cartao">
+        <div class="foto">
+          {#if agente.info.photoUrl}
+            <img src={agente.info.photoUrl} alt="" />
+          {:else}
+            <span>{(agente.info.name || '?').slice(0, 1).toUpperCase()}</span>
+          {/if}
+        </div>
+        <div class="info">
+          <h2>{agente.info.name || 'Agente sem nome'}</h2>
+          <p>{agente.info.class || agente.info.classCalc} · NEX {agente.nex}%</p>
+          <p class="data">Registrado em {formatoData.format(new Date(agente.createdAt))}</p>
+        </div>
+        <div class="botoes">
+          <a class="botao-primario acessar" href="#/agente/{encodeURIComponent(agente.id)}">Acessar ficha</a>
+          <button class="botao-icone" title="Exportar JSON" onclick={() => exportar([agente])}>
+            <Icone nome="baixar" />
+          </button>
+          <button class="botao-icone" title="Duplicar" onclick={() => duplicar(agente)}>
+            <Icone nome="copiar" />
+          </button>
+          <button class="botao-icone botao-perigo" title="Apagar" onclick={() => apagar(agente)}>
+            <Icone nome="lixeira" />
+          </button>
+        </div>
+      </li>
+    {:else}
+      <li class="vazio">Nenhum agente encontrado para "{busca}".</li>
+    {/each}
+  </ul>
+{/if}
+
+<Modal aberto={importacao.aberta} titulo="Importar agentes" onfechar={() => (importacao.aberta = false)}>
+  {#if importacao.pendentes.length}
+    <h3 class="titulo-secao">Prontos para importar</h3>
+    <ul class="importados">
+      {#each importacao.pendentes as p, i (i)}
+        <li>
+          <div>
+            <strong>{p.agente.info.name || 'Agente sem nome'}</strong>
+            <small>{p.agente.info.class || p.agente.info.classCalc} · NEX {p.agente.nex}%</small>
+            {#if p.repetido && !p.conflito}
+              <small class="alerta">Mesmo id de outro agente deste arquivo</small>
+            {/if}
+            {#if p.conflito}
+              <small class="alerta">Já existe uma ficha com este id: "{p.conflito.info.name || 'sem nome'}"</small>
+            {/if}
+            {#each p.avisos as aviso, j (j)}<small class="observacao">{aviso}</small>{/each}
+          </div>
+          <select bind:value={p.acao} aria-label="O que fazer com este agente">
+            {#if !p.conflito && !p.repetido}<option value="novo">Importar</option>{/if}
+            <option value="copia">Importar como cópia</option>
+            {#if p.conflito}<option value="substituir">Substituir a existente</option>{/if}
+            <option value="ignorar">Não importar</option>
+          </select>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if importacao.erros.length}
+    <h3 class="titulo-secao erros-titulo">Com problemas</h3>
+    <ul class="erros">
+      {#each importacao.erros as erro, i (i)}
+        <li>
+          <strong>{erro.mensagem}</strong>
+          <small>Arquivo: {erro.origem}</small>
+          {#if erro.detalhes.length}
+            <ul>
+              {#each erro.detalhes.slice(0, 8) as d, j (j)}<li>{d}</li>{/each}
+              {#if erro.detalhes.length > 8}<li>… e mais {erro.detalhes.length - 8} problema(s).</li>{/if}
+            </ul>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#snippet rodape()}
+    <button onclick={() => (importacao.aberta = false)}>Cancelar</button>
+    <button class="botao-primario" onclick={confirmarImportacao} disabled={!totalAImportar}>
+      Importar {totalAImportar || ''}
+    </button>
+  {/snippet}
+</Modal>
+
+<style>
+  .cabecalho {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+  h1 {
+    font-size: 24px;
+  }
+  .sub {
+    color: var(--texto-fraco);
+    margin: var(--space-1) 0 0;
+  }
+  .acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .acoes button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+  }
+  .busca {
+    width: 100%;
+    max-width: 420px;
+    margin-bottom: var(--space-4);
+    padding: var(--space-2) var(--space-3);
+  }
+  .grade {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: var(--space-3);
+  }
+  .grade > .vazio {
+    grid-column: 1 / -1;
+  }
+  .cartao {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    gap: var(--space-3);
+    background: var(--bg-elevado);
+    border: 1px solid var(--borda);
+    border-radius: var(--raio-g);
+    padding: var(--space-3);
+  }
+  .foto {
+    width: 64px;
+    height: 64px;
+    border-radius: var(--raio);
+    background: var(--bg-campo);
+    border: 1px solid var(--borda);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--destaque);
+  }
+  .foto img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .info h2 {
+    font-size: 16px;
+    overflow-wrap: anywhere;
+  }
+  .info p {
+    margin: var(--space-1) 0 0;
+    color: var(--texto-suave);
+    font-size: var(--texto-p);
+  }
+  .info .data {
+    color: var(--texto-fraco);
+  }
+  .botoes {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
+  }
+  .acessar {
+    flex: 1;
+    text-align: center;
+    text-decoration: none;
+    padding: var(--space-2);
+    border-radius: var(--raio-p);
+  }
+  .importados,
+  .observacao {
+    color: var(--texto-fraco);
+  }
+  .erros {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .importados > li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-3);
+    background: var(--bg-campo);
+    border-radius: var(--raio);
+    padding: var(--space-2) var(--space-3);
+  }
+  .importados div,
+  .erros > li {
+    display: flex;
+    flex-direction: column;
+  }
+  small {
+    color: var(--texto-fraco);
+  }
+  .alerta {
+    color: var(--pe);
+  }
+  .erros-titulo {
+    color: var(--perigo);
+  }
+  .erros > li {
+    background: color-mix(in srgb, var(--perigo) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--perigo) 35%, transparent);
+    border-radius: var(--raio);
+    padding: var(--space-2) var(--space-3);
+  }
+  .erros ul {
+    margin: var(--space-1) 0 0;
+    padding-left: var(--space-4);
+    color: var(--texto-suave);
+    font-size: var(--texto-p);
+  }
+</style>

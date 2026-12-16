@@ -1,0 +1,113 @@
+<script lang="ts">
+  // Card recolhível: cabeçalho sempre visível, detalhes ao clicar em "ver mais".
+  import type { Snippet } from 'svelte'
+  import Icone from './Icone.svelte'
+
+  let {
+    titulo,
+    cabecalho,
+    detalhes,
+    acoes,
+  }: {
+    titulo: string
+    /** Conteúdo extra ao lado do título (ex.: dano, botões de rolar). */
+    cabecalho?: Snippet
+    detalhes?: Snippet
+    /** Botões no fim dos detalhes (editar, remover). */
+    acoes?: Snippet
+  } = $props()
+
+  let aberto = $state(false)
+</script>
+
+<article class="card" class:aberto>
+  <div class="topo">
+    <button
+      class="alternar"
+      type="button"
+      onclick={() => (aberto = !aberto)}
+      aria-expanded={aberto}
+      title={aberto ? 'Ver menos' : 'Ver mais'}
+    >
+      <span class="seta"><Icone nome="chevron" tamanho={16} /></span>
+      <span class="titulo">{titulo || 'Sem nome'}</span>
+    </button>
+    {#if cabecalho}
+      <div class="extra">{@render cabecalho()}</div>
+    {/if}
+  </div>
+  {#if aberto}
+    <div class="detalhes">
+      {#if detalhes}{@render detalhes()}{/if}
+      {#if acoes}
+        <div class="acoes">{@render acoes()}</div>
+      {/if}
+    </div>
+  {/if}
+</article>
+
+<style>
+  .card {
+    background: var(--bg-campo);
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+  }
+  .card.aberto {
+    border-color: var(--borda-forte);
+  }
+  .topo {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    min-height: 40px;
+  }
+  .alternar {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    background: none;
+    border: none;
+    padding: var(--space-1) 0;
+    text-align: left;
+    min-width: 0;
+  }
+  .alternar:hover:not(:disabled) {
+    background: none;
+  }
+  .titulo {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .seta {
+    display: inline-grid;
+    color: var(--texto-fraco);
+    transform: rotate(-90deg);
+    transition: transform 0.15s;
+  }
+  .aberto .seta {
+    transform: none;
+  }
+  .extra {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .detalhes {
+    padding: var(--space-2) var(--space-3) var(--space-3);
+    border-top: 1px solid var(--borda);
+    font-size: var(--texto-m);
+    color: var(--texto-suave);
+  }
+  .acoes {
+    display: flex;
+    gap: var(--space-2);
+    justify-content: flex-end;
+    margin-top: var(--space-3);
+  }
+</style>

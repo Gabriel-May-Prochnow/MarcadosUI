@@ -1,0 +1,183 @@
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte'
+  import { obterAgente, salvarAgente } from '../lib/armazenamento'
+  import type { Agente } from '../lib/esquema'
+  import { ficha, log } from '../lib/estado.svelte'
+  import Icone from '../componentes/Icone.svelte'
+  import Identificacao from '../ficha/Identificacao.svelte'
+  import Atributos from '../ficha/Atributos.svelte'
+  import Status from '../ficha/Status.svelte'
+  import Defesa from '../ficha/Defesa.svelte'
+  import Pericias from '../ficha/Pericias.svelte'
+  import Abas from '../ficha/Abas.svelte'
+
+  let { id }: { id: string } = $props()
+
+  let estado = $state<'carregando' | 'pronto' | 'inexistente'>('carregando')
+  let situacaoSalvamento = $state<'salvo' | 'salvando' | 'erro'>('salvo')
+
+  // O componente é recriado ({#key}) quando o id muda, então basta carregar ao montar.
+  onMount(async () => {
+    const agente = await obterAgente(id)
+    ficha.agente = agente ?? null
+    estado = agente ? 'pronto' : 'inexistente'
+  })
+
+  // Salvamento automático: qualquer alteração no agente agenda uma gravação.
+  let temporizador: ReturnType<typeof setTimeout> | undefined
+  let primeiraLeitura = true
+  let pendente: Agente | null = null
+
+  async function gravar() {
+    if (!pendente) return
+    const agente = pendente
+    pendente = null
+    try {
+      await salvarAgente(agente)
+      situacaoSalvamento = 'salvo'
+    } catch (e) {
+      console.error(e)
+      situacaoSalvamento = 'erro'
+    }
+  }
+
+  $effect(() => {
+    if (!ficha.agente) return
+    const copia = $state.snapshot(ficha.agente) as Agente
+    if (primeiraLeitura) {
+      primeiraLeitura = false
+      return
+    }
+    copia.updatedAt = new Date().toISOString()
+    pendente = copia
+    situacaoSalvamento = 'salvando'
+    clearTimeout(temporizador)
+    temporizador = setTimeout(gravar, 400)
+  })
+
+  onDestroy(() => {
+    clearTimeout(temporizador)
+    gravar()
+    ficha.agente = null
+  })
+
+  const textoSalvamento = { salvo: 'Salvo', salvando: 'Salvando…', erro: 'Erro ao salvar' }
+</script>
+
+<svelte:head>
+  <title>{ficha.agente?.info.name ? `${ficha.agente.info.name} · Ficha de Agente` : 'Ficha de Agente'}</title>
+</svelte:head>
+
+{#if estado === 'carregando'}
+  <p class="vazio">Carregando ficha…</p>
+{:else if estado === 'inexistente' || !ficha.agente}
+  <div class="vazio painel">
+    <p>Esta ficha não existe neste navegador.</p>
+    <a href="#/">Voltar para a lista de agentes</a>
+  </div>
+{:else}
+  <div class="barra">
+    <a class="voltar" href="#/"><Icone nome="voltar" tamanho={16} /> Agentes</a>
+    <span class="salvamento {situacaoSalvamento}">{textoSalvamento[situacaoSalvamento]}</span>
+    <button class="botao-log" onclick={() => (log.aberto = !log.aberto)}>
+      <Icone nome="log" tamanho={16} /> Resultados
+    </button>
+  </div>
+
+  <div class="ficha">
+    <div class="coluna">
+      <Identificacao />
+      <Atributos />
+      <Status />
+      <Defesa />
+    </div>
+    <div class="coluna">
+      <Pericias />
+    </div>
+    <div class="coluna abas">
+      <Abas />
+    </div>
+  </div>
+
+  <button class="flutuante" onclick={() => (log.aberto = !log.aberto)} aria-label="Abrir resultados">
+    <Icone nome="log" tamanho={22} />
+  </button>
+{/if}
+
+<style>
+  .barra {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+  .voltar {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--texto-suave);
+    text-decoration: none;
+  }
+  .voltar:hover {
+    color: var(--texto);
+  }
+  .salvamento {
+    margin-left: auto;
+    font-size: var(--texto-p);
+    color: var(--texto-fraco);
+  }
+  .salvamento.erro {
+    color: var(--perigo);
+  }
+  .botao-log {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .ficha {
+    display: grid;
+    grid-template-columns: minmax(300px, 1fr) minmax(380px, 1.15fr) minmax(380px, 1.3fr);
+    gap: var(--space-3);
+    align-items: start;
+  }
+  .coluna {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .flutuante {
+    display: none;
+  }
+  @media (max-width: 1280px) {
+    .ficha {
+      grid-template-columns: minmax(300px, 1fr) minmax(380px, 1.2fr);
+    }
+    .abas {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 760px) {
+    .ficha {
+      grid-template-columns: 1fr;
+    }
+    .botao-log {
+      display: none;
+    }
+    .flutuante {
+      display: grid;
+      place-items: center;
+      position: fixed;
+      right: var(--space-4);
+      bottom: var(--space-4);
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: var(--destaque);
+      color: #06201b;
+      border: none;
+      box-shadow: var(--sombra);
+      z-index: 30;
+    }
+  }
+</style>

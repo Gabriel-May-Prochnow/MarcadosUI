@@ -1,0 +1,590 @@
+<script lang="ts">
+  import { ficha } from '../lib/estado.svelte'
+  import { novaArma, novaModificacao, novoAtaque, novoItem, type Ataque, type Item } from '../lib/esquema'
+  import { limitesDaPatente } from '../lib/calculos'
+  import { contemTexto, ordenarPorNome } from '../lib/agentes'
+  import { expressaoValida } from '../lib/dados'
+  import { ELEMENTOS } from '../lib/regras'
+  import {
+    ALCANCES_ATAQUE,
+    ATRIBUTOS,
+    CATEGORIAS,
+    EMPUNHADURAS,
+    LIMITES_CREDITO,
+    NOMES_ATRIBUTOS,
+    PATENTES,
+    PERICIAS,
+    PROFICIENCIAS_ARMA,
+    TIPOS_ARMA,
+    TIPOS_DANO,
+    TIPOS_ITEM,
+    type TipoItem,
+  } from '../lib/regras'
+  import Card from '../componentes/Card.svelte'
+  import Icone from '../componentes/Icone.svelte'
+  import Modal from '../componentes/Modal.svelte'
+  import CampoNumero from '../componentes/CampoNumero.svelte'
+  import CampoImagem from '../componentes/CampoImagem.svelte'
+
+  const agente = $derived(ficha.agente!)
+  const calc = $derived(ficha.calc!)
+  const inv = $derived(agente.inventory)
+  let filtro = $state('')
+
+  const ROMANOS = ['I', 'II', 'III', 'IV'] as const
+  const nomeTipo = (k: string) => TIPOS_ITEM.find((t) => t.chave === k)?.nome ?? k
+
+  const itens = $derived(
+    ordenarPorNome(
+      inv.items.filter((i) => contemTexto(`${i.name} ${i.group} ${i.type}`, filtro)),
+      (i) => i.name,
+    ),
+  )
+
+  function mudarPatente(patente: (typeof PATENTES)[number]) {
+    inv.rank = patente
+    const limites = limitesDaPatente(patente)
+    if (limites) {
+      inv.itemLimits.I = limites[0]
+      inv.itemLimits.II = limites[1]
+      inv.itemLimits.III = limites[2]
+      inv.itemLimits.IV = limites[3]
+    }
+  }
+
+  function definirCargaMax(valor: number) {
+    if (!Number.isFinite(valor)) return
+    const v = Math.max(0, Math.trunc(valor))
+    const padrao = agente.attributes.FOR <= 0 ? 2 : agente.attributes.FOR * 5
+    inv.maxLoadOverride = v === padrao ? null : v
+  }
+
+  // ---------- Armas e ataques ----------
+
+  function ataqueDaArma(item: Item, base: Ataque = novoAtaque()): Ataque {
+    const w = item.weapon!
+    return {
+      ...base,
+      name: item.name,
+      skill: w.skill,
+      damage: w.damage,
+      damageAttr: w.damageAttr,
+      damageType: w.damageType,
+      critMargin: w.critMargin,
+      critMult: w.critMult,
+      range: w.range,
+      itemId: item.id,
+    }
+  }
+
+  function alternarEquipar(item: Item) {
+    if (item.equipped) {
+      item.equipped = false
+      agente.attacks = agente.attacks.filter((a) => a.itemId !== item.id)
+    } else {
+      item.equipped = true
+      if (item.weapon) agente.attacks.push(ataqueDaArma($state.snapshot(item) as Item))
+    }
+  }
+
+  // ---------- Formulário ----------
+  let rascunho = $state<Item | null>(null)
+  let editandoId = $state<string | null>(null)
+  const danoValido = $derived(!rascunho?.weapon || expressaoValida(rascunho.weapon.damage))
+
+  function abrirNovo(tipo: TipoItem) {
+    const item = novoItem()
+    item.kind = tipo
+    if (tipo === 'arma') item.weapon = novaArma()
+    rascunho = item
+    editandoId = null
+  }
+
+  function abrirEdicao(item: Item) {
+    rascunho = structuredClone($state.snapshot(item)) as Item
+    editandoId = item.id
+  }
+
+  function mudarTipoArma(tipo: string) {
+    const w = rascunho?.weapon
+    if (!w) return
+    w.weaponType = tipo
+    if (tipo === 'Corpo a Corpo') {
+      w.skill = 'luta'
+      w.damageAttr = 'FOR'
+    } else if (tipo === 'Arremesso') {
+      w.skill = 'pontaria'
+      w.damageAttr = 'FOR'
+    } else {
+      w.skill = 'pontaria'
+      w.damageAttr = null
+    }
+  }
+
+  function mudarCategoriaDeItem(tipo: TipoItem) {
+    if (!rascunho) return
+    rascunho.kind = tipo
+    if (tipo === 'arma' && !rascunho.weapon) rascunho.weapon = novaArma()
+    if (tipo !== 'arma') rascunho.weapon = null
+  }
+
+  function salvar() {
+    if (!rascunho) return
+    const copia = $state.snapshot(rascunho) as Item
+    const i = inv.items.findIndex((x) => x.id === editandoId)
+    if (i >= 0) inv.items[i] = copia
+    else inv.items.push(copia)
+
+    // Mantém o ataque da arma equipada em sincronia com o item.
+    const j = agente.attacks.findIndex((a) => a.itemId === copia.id)
+    if (j >= 0) {
+      if (copia.weapon && copia.equipped) agente.attacks[j] = ataqueDaArma(copia, agente.attacks[j])
+      else agente.attacks.splice(j, 1)
+    }
+    rascunho = null
+  }
+
+  function remover(item: Item) {
+    if (!confirm(`Remover "${item.name || 'item sem nome'}" do inventário?`)) return
+    inv.items = inv.items.filter((x) => x.id !== item.id)
+    agente.attacks = agente.attacks.filter((a) => a.itemId !== item.id)
+  }
+</script>
+
+<div class="grade-topo">
+  <label>
+    <span class="rotulo">Pontos de prestígio</span>
+    <CampoNumero bind:valor={inv.prestige} min={0} />
+  </label>
+  <label>
+    <span class="rotulo">Patente</span>
+    <select value={inv.rank} onchange={(e) => mudarPatente(e.currentTarget.value as (typeof PATENTES)[number])}>
+      {#each PATENTES as p (p)}<option>{p}</option>{/each}
+    </select>
+  </label>
+  <label>
+    <span class="rotulo">Limite de crédito</span>
+    <select bind:value={inv.creditLimit}>
+      {#each LIMITES_CREDITO as c (c)}<option>{c}</option>{/each}
+    </select>
+  </label>
+  <div class="carga" class:excesso={calc.sobrecarregado}>
+    <span class="rotulo">Carga</span>
+    <div>
+      <strong>{calc.cargaAtual}</strong> /
+      <input
+        type="number"
+        value={calc.cargaMax}
+        onchange={(e) => definirCargaMax(e.currentTarget.valueAsNumber)}
+        class:manual={inv.maxLoadOverride !== null}
+        title="Pela regra: FOR × 5 (mínimo 2)"
+        aria-label="Carga máxima"
+      />
+    </div>
+  </div>
+</div>
+
+<table class="limites">
+  <thead>
+    <tr><th></th>{#each ROMANOS as r (r)}<th>{r}</th>{/each}</tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>Limite</th>
+      {#each ROMANOS as r (r)}
+        <td><CampoNumero bind:valor={inv.itemLimits[r]} min={0} aria-label="Limite categoria {r}" /></td>
+      {/each}
+    </tr>
+    <tr>
+      <th>No inventário</th>
+      {#each ROMANOS as r, i (r)}
+        <td class:excesso={calc.itensPorCategoria[i] > inv.itemLimits[r]}>{calc.itensPorCategoria[i]}</td>
+      {/each}
+    </tr>
+  </tbody>
+</table>
+
+<div class="novo">
+  <span class="rotulo">Novo</span>
+  {#each TIPOS_ITEM as t (t.chave)}
+    <button onclick={() => abrirNovo(t.chave)}><Icone nome="mais" tamanho={12} /> {t.nome}</button>
+  {/each}
+</div>
+
+<input class="filtro" type="search" placeholder="Filtrar itens" bind:value={filtro} />
+
+<div class="lista">
+  {#each itens as item (item.id)}
+    <Card titulo={item.qty > 1 ? `${item.name} (x${item.qty})` : item.name}>
+      {#snippet cabecalho()}
+        {#if item.weapon}
+          <span class="resumo">{item.weapon.damage} · x{item.weapon.critMult}</span>
+          <button
+            class="equipar"
+            class:equipado={item.equipped}
+            onclick={() => alternarEquipar(item)}
+            title={item.equipped ? 'Desequipar (remove o ataque do Combate)' : 'Equipar (cria um ataque no Combate)'}
+          >
+            {item.equipped ? 'Equipado' : 'Equipar'}
+          </button>
+        {/if}
+        {#if item.mods.length}<span class="resumo" title="Modificações e maldições">+{item.mods.length} mod.</span>{/if}
+        <span class="resumo">Cat. <strong>{CATEGORIAS[item.category]}</strong></span>
+        <span class="resumo">Esp. <strong>{item.spaces}</strong></span>
+      {/snippet}
+      {#snippet detalhes()}
+        <dl>
+          <dt>Tipo</dt><dd>{nomeTipo(item.kind)}{item.type ? ` · ${item.type}` : ''}</dd>
+          {#if item.group}<dt>Grupo</dt><dd>{item.group}</dd>{/if}
+          {#if item.weapon}
+            <dt>Arma</dt>
+            <dd>{item.weapon.proficiency} · {item.weapon.weaponType} · {item.weapon.grip}</dd>
+            <dt>Dano</dt>
+            <dd>
+              {item.weapon.damage}{item.weapon.secondaryDamage ? ` / ${item.weapon.secondaryDamage}` : ''}
+              {item.weapon.damageType}
+            </dd>
+            <dt>Crítico</dt><dd>{item.weapon.critMargin} / x{item.weapon.critMult}</dd>
+            <dt>Alcance</dt><dd>{item.weapon.range}</dd>
+            {#if item.weapon.ammunition}<dt>Munição</dt><dd>{item.weapon.ammunition}</dd>{/if}
+          {/if}
+        </dl>
+        {#if item.image}<img class="ilustracao" src={item.image} alt="" />{/if}
+        {#if item.description}<p class="texto">{item.description}</p>{/if}
+        {#if item.mods.length}
+          <ul class="mods">
+            {#each item.mods as m (m.id)}
+              <li class:maldicao={m.kind === 'maldicao'}>
+                <strong>{m.name || 'Sem nome'}</strong>
+                <span class="tipo-mod">{m.kind === 'maldicao' ? 'Maldição' : 'Modificação'}{m.element ? ` · ${m.element}` : ''}</span>
+                {#if m.description}<p class="texto">{m.description}</p>{/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/snippet}
+      {#snippet acoes()}
+        <button onclick={() => abrirEdicao(item)}><Icone nome="lapis" tamanho={14} /> Editar</button>
+        <button class="botao-perigo" onclick={() => remover(item)}><Icone nome="lixeira" tamanho={14} /> Remover</button>
+      {/snippet}
+    </Card>
+  {:else}
+    <p class="vazio">{filtro ? 'Nenhum item encontrado.' : 'Inventário vazio.'}</p>
+  {/each}
+</div>
+
+<Modal
+  aberto={rascunho !== null}
+  titulo={editandoId ? 'Editar item' : `Novo item: ${nomeTipo(rascunho?.kind ?? '')}`}
+  onfechar={() => (rascunho = null)}
+  largura="720px"
+>
+  {#if rascunho}
+    <form id="form-item" class="grade-form" onsubmit={(e) => (e.preventDefault(), salvar())}>
+      <label class="largo">
+        <span class="rotulo">Nome</span>
+        <input bind:value={rascunho.name} required />
+      </label>
+      <label>
+        <span class="rotulo">Tipo de item</span>
+        <select value={rascunho.kind} onchange={(e) => mudarCategoriaDeItem(e.currentTarget.value as TipoItem)}>
+          {#each TIPOS_ITEM as t (t.chave)}<option value={t.chave}>{t.nome}</option>{/each}
+        </select>
+      </label>
+      <label>
+        <span class="rotulo">Categoria</span>
+        <select bind:value={rascunho.category}>
+          {#each CATEGORIAS as c, i (c)}<option value={i}>{c}</option>{/each}
+        </select>
+      </label>
+      <label>
+        <span class="rotulo">Espaços</span>
+        <CampoNumero bind:valor={rascunho.spaces} min={0} inteiro={false} step="0.5" />
+      </label>
+      <label>
+        <span class="rotulo">Quantidade</span>
+        <CampoNumero bind:valor={rascunho.qty} min={1} />
+      </label>
+      <label><span class="rotulo">Grupo</span><input bind:value={rascunho.group} placeholder="Ex.: Armas simples" /></label>
+      <label><span class="rotulo">Subtipo</span><input bind:value={rascunho.type} /></label>
+
+      {#if rascunho.weapon}
+        {@const w = rascunho.weapon}
+        <h3 class="largo titulo-secao separador">Arma</h3>
+        <label>
+          <span class="rotulo">Proficiência</span>
+          <select bind:value={w.proficiency}>
+            {#each PROFICIENCIAS_ARMA as p (p)}<option>{p}</option>{/each}
+          </select>
+        </label>
+        <label>
+          <span class="rotulo">Tipo</span>
+          <select value={w.weaponType} onchange={(e) => mudarTipoArma(e.currentTarget.value)}>
+            {#each TIPOS_ARMA as t (t)}<option>{t}</option>{/each}
+          </select>
+        </label>
+        <label>
+          <span class="rotulo">Empunhadura</span>
+          <select bind:value={w.grip}>
+            {#each EMPUNHADURAS as e (e)}<option>{e}</option>{/each}
+          </select>
+        </label>
+        <label>
+          <span class="rotulo">Dano</span>
+          <input bind:value={w.damage} class:invalido={!danoValido} required />
+        </label>
+        <label><span class="rotulo">Dano secundário</span><input bind:value={w.secondaryDamage} /></label>
+        <label>
+          <span class="rotulo">Margem de crítico</span>
+          <CampoNumero bind:valor={w.critMargin} min={1} max={20} />
+        </label>
+        <label>
+          <span class="rotulo">Multiplicador</span>
+          <CampoNumero bind:valor={w.critMult} min={1} max={10} />
+        </label>
+        <label>
+          <span class="rotulo">Tipo de dano</span>
+          <select bind:value={w.damageType}>
+            <option value="">-</option>
+            {#each TIPOS_DANO as t (t)}<option>{t}</option>{/each}
+          </select>
+        </label>
+        <label>
+          <span class="rotulo">Alcance</span>
+          <select bind:value={w.range}>
+            {#each ALCANCES_ATAQUE as a (a)}<option>{a}</option>{/each}
+          </select>
+        </label>
+        <label>
+          <span class="rotulo">Perícia do ataque</span>
+          <select bind:value={w.skill}>
+            {#each PERICIAS as p (p.chave)}<option value={p.chave}>{p.nome}</option>{/each}
+          </select>
+        </label>
+        <label>
+          <span class="rotulo">Atributo de dano</span>
+          <select bind:value={w.damageAttr}>
+            <option value={null}>Nenhum</option>
+            {#each ATRIBUTOS as a (a)}<option value={a}>{NOMES_ATRIBUTOS[a]}</option>{/each}
+          </select>
+        </label>
+        <label><span class="rotulo">Munição</span><input bind:value={w.ammunition} /></label>
+      {/if}
+
+      <div class="largo"><CampoImagem bind:valor={rascunho.image} rotulo="Imagem do item" /></div>
+      <label class="largo">
+        <span class="rotulo">Descrição</span>
+        <textarea rows="5" bind:value={rascunho.description}></textarea>
+      </label>
+
+      <fieldset class="largo editor-mods">
+        <legend class="rotulo">Modificações e maldições</legend>
+        {#each rascunho.mods as m, i (m.id)}
+          <div class="mod">
+            <input bind:value={m.name} placeholder="Nome" aria-label="Nome da modificação {i + 1}" />
+            <select bind:value={m.kind} aria-label="Tipo da modificação {i + 1}">
+              <option value="modificacao">Modificação</option>
+              <option value="maldicao">Maldição</option>
+            </select>
+            <select bind:value={m.element} aria-label="Elemento da modificação {i + 1}">
+              <option value="">-</option>
+              {#each ELEMENTOS as el (el)}<option>{el}</option>{/each}
+            </select>
+            <button
+              type="button"
+              class="botao-icone botao-perigo"
+              onclick={() => rascunho!.mods.splice(i, 1)}
+              aria-label="Remover modificação {i + 1}"
+            >
+              <Icone nome="lixeira" tamanho={14} />
+            </button>
+            <textarea rows="2" bind:value={m.description} placeholder="Efeito" aria-label="Efeito da modificação {i + 1}"></textarea>
+          </div>
+        {/each}
+        <button type="button" onclick={() => rascunho!.mods.push(novaModificacao())}>
+          <Icone nome="mais" tamanho={14} /> Adicionar
+        </button>
+      </fieldset>
+    </form>
+  {/if}
+  {#snippet rodape()}
+    <button onclick={() => (rascunho = null)}>Cancelar</button>
+    <button class="botao-primario" type="submit" form="form-item" disabled={!danoValido}>
+      {editandoId ? 'Salvar' : 'Adicionar'}
+    </button>
+  {/snippet}
+</Modal>
+
+<style>
+  .grade-topo {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+  .grade-topo label,
+  .carga {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .grade-topo :global(input),
+  .grade-topo select {
+    width: 100%;
+  }
+  .carga div {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--texto-g);
+  }
+  .carga input {
+    width: 3.5em;
+  }
+  .excesso,
+  .excesso strong {
+    color: var(--perigo);
+  }
+  .manual {
+    border-color: var(--pe);
+  }
+  .limites {
+    border-collapse: collapse;
+    margin-bottom: var(--space-3);
+  }
+  .limites th {
+    font-size: var(--texto-p);
+    font-weight: 500;
+    color: var(--texto-fraco);
+    text-align: left;
+    padding: 2px var(--space-2) 2px 0;
+  }
+  .limites thead th {
+    text-align: center;
+  }
+  .limites td {
+    text-align: center;
+    padding: 2px var(--space-1);
+    font-weight: 600;
+  }
+  .limites :global(input) {
+    width: 3em;
+    text-align: center;
+  }
+  .novo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    margin-bottom: var(--space-3);
+  }
+  .novo button {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: var(--texto-p);
+  }
+  .filtro {
+    margin-bottom: var(--space-3);
+  }
+  .lista {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .resumo {
+    font-size: var(--texto-p);
+    color: var(--texto-suave);
+    white-space: nowrap;
+  }
+  .resumo strong {
+    color: var(--texto);
+  }
+  .equipar {
+    font-size: var(--texto-p);
+    padding: 2px var(--space-2);
+  }
+  .equipado {
+    background: var(--destaque-fundo);
+    border-color: var(--destaque);
+    color: var(--destaque);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--space-1) var(--space-3);
+    margin: 0 0 var(--space-2);
+  }
+  dt {
+    color: var(--texto-fraco);
+  }
+  dd {
+    margin: 0;
+    color: var(--texto);
+  }
+  .texto {
+    white-space: pre-wrap;
+  }
+  .ilustracao {
+    float: right;
+    width: 72px;
+    height: 72px;
+    object-fit: cover;
+    border-radius: var(--raio);
+    margin: 0 0 var(--space-2) var(--space-2);
+  }
+  .mods {
+    list-style: none;
+    padding: 0;
+    margin: var(--space-2) 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    clear: both;
+  }
+  .mods li {
+    border-left: 3px solid var(--destaque);
+    padding-left: var(--space-2);
+  }
+  .mods li.maldicao {
+    border-left-color: var(--perigo);
+  }
+  .mods .texto {
+    margin: var(--space-1) 0 0;
+  }
+  .tipo-mod {
+    margin-left: var(--space-2);
+    font-size: var(--texto-p);
+    color: var(--texto-fraco);
+  }
+  .editor-mods {
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    padding: var(--space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .mod {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr auto;
+    gap: var(--space-2);
+  }
+  .mod textarea {
+    grid-column: 1 / -1;
+  }
+  .editor-mods > button {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .separador {
+    margin: var(--space-2) 0 0;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--borda);
+  }
+  .invalido {
+    border-color: var(--perigo);
+  }
+</style>

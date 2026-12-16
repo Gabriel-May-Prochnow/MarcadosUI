@@ -1,0 +1,305 @@
+// Formato de dados do agente, validado com Zod.
+// É o mesmo formato usado para salvar no navegador e para importar/exportar JSON.
+// Campo ausente recebe o valor padrão; campo com tipo errado vira erro de validação.
+// Valores derivados (bônus, defesa, máximos etc.) NÃO ficam aqui: veja calculos.ts.
+
+import { z } from 'zod'
+import {
+  ATRIBUTOS,
+  CHAVES_AUTOMACAO,
+  CHAVES_PERICIAS,
+  CHAVES_TIPOS_ITEM,
+  LIMITES_CREDITO,
+  NOMES_CLASSES,
+  OPCOES_NEX,
+  PATENTES,
+  PERICIAS,
+  VALORES_TREINO,
+  type Atributo,
+} from './regras'
+
+z.config(z.locales.ptBR())
+
+export function novoId(): string {
+  return crypto.randomUUID()
+}
+
+const texto = (padrao = '') => z.string().default(padrao)
+const inteiro = (padrao: number) => z.number().int().default(padrao)
+const numero = (padrao: number) => z.number().default(padrao)
+const numeroOuNulo = () => z.number().nullable().default(null)
+const atributo = z.enum(ATRIBUTOS)
+
+/** Aceita a categoria como número (0 a 4) ou algarismo romano ("I" a "IV"). */
+const categoria = z.preprocess(
+  (v) => {
+    if (typeof v !== 'string') return v
+    const romanos: Record<string, number> = { '0': 0, I: 1, II: 2, III: 3, IV: 4 }
+    return romanos[v.trim().toUpperCase()] ?? v
+  },
+  z.number().int().min(0).max(4),
+)
+
+const periciaSchema = (padrao: Atributo) =>
+  z
+    .object({
+      attr: atributo.default(padrao),
+      training: z
+        .number()
+        .int()
+        .refine((v) => VALORES_TREINO.includes(v), 'O treino deve ser 0, 5, 10 ou 15')
+        .default(0),
+      other: inteiro(0),
+    })
+    .prefault({})
+
+const formaPericias = Object.fromEntries(
+  PERICIAS.map((p) => [p.chave, periciaSchema(p.atributo)]),
+) as Record<string, ReturnType<typeof periciaSchema>>
+
+const chavePericia = z
+  .string()
+  .refine((v) => CHAVES_PERICIAS.includes(v), 'Perícia desconhecida')
+
+const recursoSchema = z
+  .object({
+    current: numero(0),
+    /** Quando preenchido, substitui o máximo calculado. */
+    maxOverride: numeroOuNulo(),
+  })
+  .prefault({})
+
+export const automacaoSchema = z.object({
+  target: z.enum(CHAVES_AUTOMACAO),
+  perNex: numero(0),
+  flat: numero(0),
+})
+
+export const danoAdicionalSchema = z.object({
+  id: z.string().min(1).default(novoId),
+  value: texto(),
+  damageType: texto(),
+})
+
+export const ataqueSchema = z.object({
+  id: z.string().min(1).default(novoId),
+  name: texto(),
+  skill: chavePericia.default('luta'),
+  attackBonus: inteiro(0),
+  damage: texto('1d6'),
+  extraDamage: texto(),
+  /** Danos adicionais (ex.: +4d6 de Conhecimento). Não são multiplicados no crítico. */
+  additionalDamage: z.array(danoAdicionalSchema).default([]),
+  damageAttr: atributo.nullable().default(null),
+  damageType: texto(),
+  critMargin: inteiro(20),
+  critMult: inteiro(2),
+  range: texto('-'),
+  notes: texto(),
+  /** Item do inventário que gerou este ataque ao ser equipado. */
+  itemId: z.string().nullable().default(null),
+})
+
+export const habilidadeSchema = z.object({
+  id: z.string().min(1).default(novoId),
+  title: texto(),
+  element: texto(),
+  description: texto(),
+  /** Imagem (data URL ou link). */
+  image: texto(),
+  automation: z.array(automacaoSchema).default([]),
+})
+
+export const ritualSchema = z.object({
+  id: z.string().min(1).default(novoId),
+  name: texto(),
+  element: texto('Conhecimento'),
+  circle: z.number().int().min(1).max(4).default(1),
+  execution: texto('Padrão'),
+  range: texto('Curto'),
+  area: texto(),
+  target: texto(),
+  duration: texto(),
+  effect: texto(),
+  resistance: texto(),
+  description: texto(),
+  forms: z
+    .object({ normal: texto(), discente: texto(), verdadeiro: texto() })
+    .prefault({}),
+  extraCost: z.object({ discente: numero(0), verdadeiro: numero(0) }).prefault({}),
+})
+
+export const armaSchema = z.object({
+  damage: texto('1d6'),
+  secondaryDamage: texto(),
+  critMargin: inteiro(20),
+  critMult: inteiro(2),
+  damageType: texto(),
+  range: texto('-'),
+  proficiency: texto('Simples'),
+  weaponType: texto('Corpo a Corpo'),
+  grip: texto('Uma Mão'),
+  skill: chavePericia.default('luta'),
+  damageAttr: atributo.nullable().default('FOR'),
+  ammunition: texto(),
+})
+
+/** Modificação ou maldição aplicada a um item. */
+export const modificacaoSchema = z.object({
+  id: z.string().min(1).default(novoId),
+  name: texto(),
+  kind: z.enum(['modificacao', 'maldicao']).default('modificacao'),
+  element: texto(),
+  description: texto(),
+})
+
+export const itemSchema = z.object({
+  id: z.string().min(1).default(novoId),
+  name: texto(),
+  qty: z.number().int().min(1).default(1),
+  category: categoria.default(0),
+  spaces: z.number().min(0).default(1),
+  kind: z.enum(CHAVES_TIPOS_ITEM).default('geral'),
+  group: texto(),
+  type: texto(),
+  description: texto(),
+  equipped: z.boolean().default(false),
+  image: texto(),
+  mods: z.array(modificacaoSchema).default([]),
+  weapon: armaSchema.nullable().default(null),
+})
+
+const marcas = () =>
+  z.array(z.boolean()).length(3).default([false, false, false])
+
+export const agenteSchema = z.object({
+  id: z.string().min(1).default(novoId),
+  ownerId: z.string().nullable().default(null),
+  campaignId: z.string().nullable().default(null),
+  ruleVersion: z.enum(['base', 'sobrevivendo']).default('base'),
+  createdAt: z.string().default(() => new Date().toISOString()),
+  updatedAt: z.string().default(() => new Date().toISOString()),
+  info: z
+    .object({
+      name: texto(),
+      player: texto(),
+      origin: texto(),
+      class: texto(),
+      track: texto(),
+      photoUrl: texto(),
+      /** Classe usada nas fórmulas de PV/PE/SAN (separada do texto livre "class"). */
+      classCalc: z.enum(NOMES_CLASSES).default('Combatente'),
+    })
+    .prefault({}),
+  attributes: z
+    .object({ AGI: inteiro(1), FOR: inteiro(1), INT: inteiro(1), PRE: inteiro(1), VIG: inteiro(1) })
+    .prefault({}),
+  nex: z
+    .number()
+    .int()
+    .refine((v) => OPCOES_NEX.includes(v), 'O NEX deve ser múltiplo de 5 entre 5 e 95, ou 99')
+    .default(5),
+  peLimitOverride: numeroOuNulo(),
+  movement: z.object({ meters: numero(9) }).prefault({}),
+  resources: z
+    .object({ pv: recursoSchema, san: recursoSchema, pe: recursoSchema, pd: recursoSchema })
+    .prefault({}),
+  /** Condições: Morrendo / Enlouquecendo, cada uma com 3 marcas. */
+  conditions: z
+    .object({
+      dying: z.boolean().default(false),
+      deathMarks: marcas(),
+      maddening: z.boolean().default(false),
+      madnessMarks: marcas(),
+    })
+    .prefault({}),
+  /** Regras opcionais (Sobrevivendo ao Horror). */
+  optionalRules: z
+    .object({
+      /** Jogando sem Sanidade: troca SAN e PE por Determinação (PD). */
+      determination: z.boolean().default(false),
+      /** NEX & Experiência: nível separado do NEX. Por ora só guardado. */
+      nexLevel: z.boolean().default(false),
+      nexText: texto(),
+    })
+    .prefault({}),
+  /** Preferências de compartilhamento (usadas quando houver versão online). */
+  sharing: z
+    .object({
+      private: z.boolean().default(false),
+      gmCanEdit: z.boolean().default(true),
+      anyoneCanEdit: z.boolean().default(false),
+    })
+    .prefault({}),
+  defense: z
+    .object({
+      equip: inteiro(0),
+      other: inteiro(0),
+      blockOverride: numeroOuNulo(),
+      evadeOverride: numeroOuNulo(),
+    })
+    .prefault({}),
+  protection: texto(),
+  resistances: texto(),
+  proficiencies: texto(),
+  skills: z.object(formaPericias).prefault({}),
+  attacks: z.array(ataqueSchema).default([]),
+  abilities: z.array(habilidadeSchema).default([]),
+  rituals: z
+    .object({ dt: numeroOuNulo(), list: z.array(ritualSchema).default([]) })
+    .prefault({}),
+  inventory: z
+    .object({
+      prestige: inteiro(0),
+      rank: z.enum(PATENTES).default('Recruta'),
+      creditLimit: z.enum(LIMITES_CREDITO).default('Baixo'),
+      itemLimits: z
+        .object({ I: inteiro(2), II: inteiro(0), III: inteiro(0), IV: inteiro(0) })
+        .prefault({}),
+      maxLoadOverride: numeroOuNulo(),
+      items: z.array(itemSchema).default([]),
+    })
+    .prefault({}),
+  description: z
+    .object({
+      notes: texto(),
+      appearance: texto(),
+      personality: texto(),
+      history: texto(),
+      goal: texto(),
+    })
+    .prefault({}),
+  /** De onde a ficha veio, quando importada de outro sistema. */
+  source: z
+    .object({
+      system: texto(),
+      id: texto(),
+      ownerUid: texto(),
+      campaignId: texto(),
+      importedAt: texto(),
+    })
+    .nullable()
+    .default(null),
+  /** Campos de outros sistemas sem equivalente aqui, guardados para não se perderem. */
+  extras: z.record(z.string(), z.unknown()).default({}),
+})
+
+export type Agente = z.output<typeof agenteSchema>
+export type Pericia = Agente['skills'][string]
+export type Ataque = z.output<typeof ataqueSchema>
+export type Habilidade = z.output<typeof habilidadeSchema>
+export type Automacao = z.output<typeof automacaoSchema>
+export type Ritual = z.output<typeof ritualSchema>
+export type Item = z.output<typeof itemSchema>
+export type Arma = z.output<typeof armaSchema>
+export type Modificacao = z.output<typeof modificacaoSchema>
+export type DanoAdicional = z.output<typeof danoAdicionalSchema>
+export type ChaveRecurso = 'pv' | 'san' | 'pe' | 'pd'
+
+export const novoAtaque = (): Ataque => ataqueSchema.parse({})
+export const novaHabilidade = (): Habilidade => habilidadeSchema.parse({})
+export const novoRitual = (): Ritual => ritualSchema.parse({})
+export const novoItem = (): Item => itemSchema.parse({})
+export const novaArma = (): Arma => armaSchema.parse({})
+export const novoDanoAdicional = (): DanoAdicional => danoAdicionalSchema.parse({})
+export const novaModificacao = (): Modificacao => modificacaoSchema.parse({})

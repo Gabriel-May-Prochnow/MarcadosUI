@@ -1,0 +1,170 @@
+<script lang="ts">
+  import { ficha } from '../lib/estado.svelte'
+  import { OPCOES_NEX } from '../lib/regras'
+  import BarraRecurso from './BarraRecurso.svelte'
+
+  const agente = $derived(ficha.agente!)
+  const calc = $derived(ficha.calc!)
+
+  function definirLimitePe(valor: number) {
+    if (!Number.isFinite(valor)) return
+    const v = Math.max(0, Math.trunc(valor))
+    agente.peLimitOverride = v === calc.nivel ? null : v
+  }
+</script>
+
+<section class="painel">
+  <div class="numeros">
+    <label>
+      <span class="rotulo">NEX</span>
+      <select bind:value={agente.nex}>
+        {#each OPCOES_NEX as nex (nex)}<option value={nex}>{nex}%</option>{/each}
+      </select>
+    </label>
+    <label>
+      <span class="rotulo">PE / turno</span>
+      <input
+        type="number"
+        value={calc.limitePe}
+        onchange={(e) => definirLimitePe(e.currentTarget.valueAsNumber)}
+        title="Pela regra: NEX ÷ 5 = {calc.nivel}"
+        class:manual={agente.peLimitOverride !== null}
+      />
+    </label>
+    <div class="deslocamento">
+      <span class="rotulo">Deslocamento</span>
+      <div>
+        <input
+          type="number"
+          step="1.5"
+          min="0"
+          value={agente.movement.meters}
+          oninput={(e) => {
+            const v = e.currentTarget.valueAsNumber
+            if (Number.isFinite(v)) agente.movement.meters = Math.max(0, v)
+          }}
+          aria-label="Deslocamento em metros"
+        />
+        <span>m</span>
+        <span class="quadrados">{calc.deslocamentoQuadrados} q</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="barras">
+    <BarraRecurso chave="pv" rotulo="Vida" cor="var(--pv)" />
+    {#if agente.optionalRules.determination}
+      <BarraRecurso chave="pd" rotulo="Determinação" cor="var(--pd)" />
+    {:else}
+      <BarraRecurso chave="san" rotulo="Sanidade" cor="var(--san)" />
+      <BarraRecurso chave="pe" rotulo="Esforço" cor="var(--pe)" />
+    {/if}
+  </div>
+
+  <div class="condicoes">
+    {#each [{ modo: 'dying', marcas: 'deathMarks', nome: 'Morrendo', cor: 'var(--pv)' }, { modo: 'maddening', marcas: 'madnessMarks', nome: 'Enlouquecendo', cor: 'var(--san)' }] as const as c (c.modo)}
+      <div class="condicao" class:ativa={agente.conditions[c.modo]} style:--cor={c.cor}>
+        <label class="interruptor">
+          <input type="checkbox" bind:checked={agente.conditions[c.modo]} />
+          {c.nome}
+        </label>
+        <div class="marcas" role="group" aria-label="Marcas de {c.nome}">
+          {#each agente.conditions[c.marcas] as _, i (i)}
+            <input
+              type="checkbox"
+              bind:checked={agente.conditions[c.marcas][i]}
+              aria-label="{c.nome}: marca {i + 1}"
+            />
+          {/each}
+        </div>
+      </div>
+    {/each}
+  </div>
+
+  <label class="opcional" title="Regra opcional de Sobrevivendo ao Horror: troca Sanidade e Esforço por Determinação">
+    <input type="checkbox" bind:checked={agente.optionalRules.determination} />
+    Usar Determinação (PD)
+  </label>
+</section>
+
+<style>
+  .numeros {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.4fr;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+  label,
+  .deslocamento {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .numeros input,
+  .numeros select {
+    width: 100%;
+    font-size: var(--texto-g);
+    font-weight: 600;
+  }
+  .deslocamento div {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .deslocamento input {
+    width: 4em;
+  }
+  .quadrados {
+    margin-left: auto;
+    color: var(--texto-suave);
+    font-weight: 600;
+  }
+  .manual {
+    border-color: var(--pe);
+  }
+  .barras {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .condicoes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+  .condicao {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border: 1px solid var(--borda);
+    border-radius: var(--raio-p);
+  }
+  .condicao.ativa {
+    border-color: var(--cor);
+    background: color-mix(in srgb, var(--cor) 12%, transparent);
+  }
+  .interruptor,
+  .opcional {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--texto-p);
+    font-weight: 600;
+  }
+  .marcas {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .marcas input {
+    accent-color: var(--cor);
+    width: 18px;
+    height: 18px;
+  }
+  .opcional {
+    margin-top: var(--space-3);
+    color: var(--texto-fraco);
+    font-weight: 400;
+  }
+</style>

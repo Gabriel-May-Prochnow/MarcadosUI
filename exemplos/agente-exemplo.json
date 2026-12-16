@@ -1,0 +1,100 @@
+{
+  "formato": "ficha-ordem-paranormal",
+  "versao": 1,
+  "agentes": [
+    {
+      "info": {
+        "name": "Iara Vasconcelos",
+        "player": "Exemplo",
+        "origin": "Acadêmica",
+        "class": "Ocultista",
+        "track": "Conduíte",
+        "classCalc": "Ocultista"
+      },
+      "attributes": { "AGI": 1, "FOR": 1, "INT": 3, "PRE": 3, "VIG": 2 },
+      "nex": 35,
+      "movement": { "meters": 9 },
+      "resources": {
+        "pv": { "current": 30 },
+        "san": { "current": 50 },
+        "pe": { "current": 40 }
+      },
+      "defense": { "equip": 2, "other": 0 },
+      "protection": "Jaqueta reforçada",
+      "skills": {
+        "ocultismo": { "training": 10, "other": 2 },
+        "vontade": { "training": 5 },
+        "investigacao": { "training": 5 },
+        "percepcao": { "training": 5 },
+        "luta": { "training": 0 }
+      },
+      "attacks": [
+        {
+          "name": "Bastão",
+          "skill": "luta",
+          "damage": "1d6",
+          "damageAttr": "FOR",
+          "damageType": "Impacto",
+          "critMargin": 20,
+          "critMult": 2,
+          "range": "-"
+        }
+      ],
+      "abilities": [
+        {
+          "title": "NEX 5% - Exemplo de automação",
+          "element": "Conhecimento",
+          "description": "Habilidade fictícia de exemplo: soma +1 PV por NEX ao máximo.",
+          "automation": [{ "target": "pv.max", "perNex": 1 }]
+        }
+      ],
+      "rituals": {
+        "list": [
+          {
+            "name": "Ritual de exemplo",
+            "element": "Conhecimento",
+            "circle": 1,
+            "execution": "Padrão",
+            "range": "Curto",
+            "target": "1 ser",
+            "duration": "Instantânea",
+            "description": "Ritual fictício para testar as rolagens por forma.",
+            "forms": { "normal": "2d6+2", "discente": "3d6+3", "verdadeiro": "5d6+5" },
+            "extraCost": { "discente": 2, "verdadeiro": 5 }
+          }
+        ]
+      },
+      "inventory": {
+        "rank": "Operador",
+        "itemLimits": { "I": 3, "II": 1, "III": 0, "IV": 0 },
+        "items": [
+          {
+            "name": "Revólver",
+            "kind": "arma",
+            "category": 1,
+            "spaces": 1,
+            "group": "Armas táticas - Fogo",
+            "weapon": {
+              "damage": "2d6",
+              "critMargin": 19,
+              "critMult": 3,
+              "damageType": "Balístico",
+              "range": "Curto",
+              "proficiency": "Táticas",
+              "weaponType": "Arma de Fogo",
+              "grip": "Leve",
+              "skill": "pontaria",
+              "damageAttr": null
+            }
+          },
+          { "name": "Lanterna", "kind": "geral", "category": 0, "spaces": 1 },
+          { "name": "Balas curtas", "kind": "municao", "category": 0, "spaces": 1, "qty": 2 }
+        ]
+      },
+      "description": {
+        "notes": "Ficha de exemplo para testar a importação.",
+        "goal": "Entender o que aconteceu na biblioteca."
+      }
+    }
+  ]
+}
