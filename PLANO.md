@@ -31,25 +31,68 @@ Cada etapa é uma sessão separada do Claude Code aberta nesta pasta (o `CLAUDE.
 - Classes Arcano e Holista (Homebrews 1.1) aceitas na ficha, com PV/PE/SAN próprios em `regras.ts` (`NOMES_CLASSES_HOMEBREW`), num grupo "Homebrew (não oficial)" do seletor de classe para cálculo (na `main`).
 - Modificações e maldições: `src/lib/catalogo/modificacoes.ts` (26 modificações de armas, munições, proteções e acessórios; 35 maldições). No formulário de item, botão "Do catálogo" (filtrado pelo tipo do item) que inclui a entrada e ajusta categoria, espaço, Defesa e crítico; ao remover, desfaz. Barra entradas iguais, incompatíveis e maldições de elementos opressores (`ELEMENTO_OPRESSOR` em `regras.ts`). Bônus fixos de ataque e dano (Certeira, Cruel, Lancinante, Erosiva...) entram no ataque da arma equipada; efeitos que custam PE ou dependem de condição não. Conferir na mesa: a categoria da Lente de Revelação (SaH) foi suposta +I.
 
-## Etapa 3: base da versão online (branch `claude/versao-online-5e5074`)
+## Etapa 3: base da versão online (feita em 16/12/2026, na `main`)
 
 - **Backend escolhido (16/12/2026): Firebase** (Auth com Google + Firestore + Hosting na Etapa 5), plano gratuito Spark, sem cartão. Comparado com Supabase (pausa o projeto após 7 dias sem uso; sem hospedagem) e Convex (login exige outro serviço); o PocketBase no Pixel 7a foi descartado como base (dados pessoais num aparelho sem PIN, disponibilidade da internet de casa).
 - Projeto `marcadosui`, Firestore em `southamerica-east1` (São Paulo). Configuração pública em `.env.local` (fora do git).
-- Limites do plano Spark que pesam: documento até 1 MiB (por isso as imagens ficam em subdocumentos), sem Cloud Storage, sem Cloud Functions, **sem backup automático** (ver Etapa 4b).
+- Limites do plano Spark que pesam: documento até 1 MiB (por isso as imagens ficam em subdocumentos), sem Cloud Storage, sem Cloud Functions, **sem backup automático** (ver Etapa 4.5).
 - Feito: login/logout com Google; modo Nuvem / Este navegador; fichas no Firestore com dono; regras de acesso (`firestore.rules`, publicadas com `npx firebase deploy --only firestore:rules`) com testes no emulador; lista de e-mails permitidos (`permitidos/{email}`, editada no console); limite de 5 fichas por pessoa na conta (garantido pelas regras); cópia em bloco nos dois sentidos ("Enviar fichas deste navegador" e "Atualizar com a nuvem", com tela de confirmação e sem sobrescrever versão mais nova); janela de compartilhamento na ficha; importação/exportação JSON e conversão do C.R.I.S. iguais.
 - Pendente: incluir os e-mails dos outros 10 do grupo em `permitidos`.
 
-## Etapa 4b: backup no Pixel 7a (antes da Etapa 5)
-
-- O plano gratuito não tem backup. Script no Termux do Pixel 7a (servidor 24/7 do usuário, ver `D:\Projetos Claude\Pixel7a\CONTEXTO-PIXEL7A.md`) baixa todas as fichas de madrugada no formato de exportação, cifradas com chave pública (a privada fica só no PC), usando credencial só de leitura.
-- O Pixel não hospeda o site, as imagens nem credenciais de escrita (está sem PIN). Confirmar com o usuário antes de mexer nele.
-
-## Etapa 4: campanha (branch `claude/etapa4-campanha-edbcd3`, feita em 16/12/2026)
+## Etapa 4: campanha (feita em 16/12/2026, na `main`)
 
 - Decisões do usuário: entrada por **link de convite** (quem abre escolhe a ficha); Escudo com PV/SAN/PE atuais e máximos ao vivo, defesa, bloqueio, esquiva e resistências, ajuste pelo mestre só com "Mestre pode editar"; log com as **200** rolagens mais recentes e **rolagem secreta** do mestre; até **3 campanhas** por mestre.
 - Feito: páginas Campanhas, Campanha (Escudo, convite, jogadores, log ao vivo, rolagem livre) e Convite; log da campanha no Firestore com `onSnapshot` (fora de campanha continua local); ficha aberta acompanha mudanças de fora; escolha da campanha na janela de compartilhamento; regras com testes no emulador (`npm run test:regras`, 23 casos) e espelho em `acesso.ts`; modo de teste local com emuladores (`npm run emuladores` + `npm run dev:emulador`), usado para testar mestre e jogador juntos.
 - Regras publicadas (16/12/2026) e testadas na conta do usuário: criar campanha, link de convite, rolagem normal e secreta no log, apagar.
 - Para usar de verdade: os outros jogadores precisam estar em `permitidos` (ver Etapa 3) e ter as fichas na conta; aí o mestre manda o link. A entrada de outra pessoa pelo convite só foi testada nos emuladores (duas contas de teste).
+
+## Etapa 4.5: Pixel 7a como ajudante do Firebase (antes ou logo depois da Etapa 5)
+
+Objetivo: cobrir o que o plano Spark não tem (backup e tarefas agendadas) usando o Pixel 7a, servidor 24/7 do usuário (ver `D:\Projetos Claude\Pixel7a\CONTEXTO-PIXEL7A.md`), sem pôr em risco os dados do grupo. **Confirmar com o usuário antes de mexer no Pixel.**
+
+### Princípios
+- **O Firebase continua sendo a base.** O Pixel não hospeda o site, as imagens nem o banco, e nunca tem credencial de escrita: ele está sem PIN, então quem pegar o aparelho tem acesso a tudo que está nele.
+- **Só leitura:** conta de serviço do Google Cloud com o papel *Cloud Datastore Viewer* (`roles/datastore.viewer`), só para o backup. A chave fica no Pixel com `chmod 600`. Se o aparelho sumir: revogar a chave no console (passo a passo escrito em `ferramentas/pixel/LEIA-ME.md`).
+- **Backups cifrados:** com `age` e a chave pública. A chave privada fica só no PC, com uma segunda cópia fora dele (pendrive ou papel). **Sem a chave privada os backups não servem para nada.**
+- **Restaurar = importar no site:** cada ficha sai no mesmo formato da exportação JSON, com as imagens embutidas de volta. Nada de formato novo.
+- **Custo zero:** um backup completo lê cerca de 1–2 mil documentos (55 fichas, subdocumentos de imagem, 3 campanhas × 200 rolagens). A cota grátis é de 50 mil leituras por dia.
+
+### Partes
+1. **Script de backup** (`ferramentas/pixel/backup-firestore.mjs`, Node):
+   - lê `agentes` (com `imagens/`), `campanhas` (com membros e rolagens, sem `privado/convite`) e `usuarios`/`mestres`;
+   - monta um JSON de exportação por ficha e reaproveita o mapeamento de `nuvemMapeamento.ts`, empacotado num arquivo só com o Vite em modo SSR para não duplicar código;
+   - grava `marcados-AAAA-MM-DD.tar.gz.age` e um `ultimo-backup.json` sem dados pessoais (data, contagens, tamanho, erro).
+   - Desenvolvido e testado **no PC contra os emuladores** (o Admin SDK respeita `FIRESTORE_EMULATOR_HOST`), com teste de ida e volta: semear → backup → decifrar → importar → comparar.
+2. **Script de restauração** (`ferramentas/pixel/restaurar-backup.mjs`, só no PC): decifra com a chave privada e gera `backup-cris/restaurado/AAAA-MM-DD/*.json`, prontos para importar. Opção `--emulador` para repovoar os emuladores e conferir.
+3. **No Pixel (Termux):**
+   - `pkg install nodejs age cronie`;
+   - scripts em `~/marcados/`;
+   - tarefa diária às 4h no `crond`, que o `~/.termux/boot/start-ssh` passa a iniciar junto com o Dropbear;
+   - retenção de 30 diários e 12 mensais, poucos MB no total.
+4. **Cópia fora do Pixel:** uma tarefa agendada do Windows no PC, ao entrar e uma vez por semana, puxa os backups novos por `scp` (`ssh pixel-casa`, ou `pixel` pelo Meshnet) para `backup-cris/firestore/`, que fica fora do git. Ela também testa se o último backup decifra, sem gravar nada decifrado.
+5. **Aviso de falha (opcional, decisão do usuário):** notificação no celular pelo ntfy.sh (gratuito), mandando só "backup ok/falhou", sem nenhum dado. Sem ntfy, o aviso aparece apenas na tarefa do PC, se o último backup tiver mais de 2 dias.
+6. **Relatório semanal só de leitura (o "Cloud Functions de pobre"):** o Pixel aponta problemas sem corrigir nada:
+   - imagens órfãs;
+   - fichas sem dono ou de campanha apagada;
+   - pessoas perto do limite de 5 fichas;
+   - log acima de 200;
+   - e-mails de `permitidos` que nunca entraram.
+
+   As correções rodam no PC ou no site, onde existe credencial de escrita.
+
+### Passos que são do usuário
+- Criar a conta de serviço e baixar a chave JSON no console do Google Cloud; Claude guia pelo navegador, mas não lê a chave. O próprio usuário copia a chave para o Pixel.
+- Gerar o par de chaves `age` no PC (`age-keygen`) e guardar a segunda cópia da privada.
+- Decidir: horário, retenção, ntfy sim ou não.
+
+### Pronto quando
+- Backup rodou sozinho no Pixel por 2 noites seguidas.
+- O PC puxou e decifrou.
+- Uma ficha restaurada importou no site igual à original.
+- O procedimento de revogação está escrito.
+
+### Fora desta etapa
+- PocketBase no Pixel como servidor reserva. O plano B real é o modo "Este navegador": com os backups no formato de importação, o site funciona sem backend. PocketBase só se o Firebase deixar de servir.
 
 ## Etapa 5: publicação
 
