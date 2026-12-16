@@ -73,7 +73,7 @@ export const MODIFICACOES: ModificacaoCatalogo[] = [
   mod({ nome: 'Lente de Revelação', alvo: 'acessorio', restricao: 'Câmera de aura paranormal', paranormal: true, resumo: 'Vê seres invisíveis e incorpóreos', fonte: ['sah', 45] }),
 
   // ---------- Maldições para armas (livro básico, p. 145-146) ----------
-  maldicao({ nome: 'Antielemento', alvo: 'arma', elemento: 'Conhecimento', efeitos: { custoPE: 2, danoExtra: '4d8' }, resumo: '2 PE: +4d8 contra criatura de um elemento', fonte: ['base', 145] }),
+  maldicao({ nome: 'Antielemento', alvo: 'arma', elemento: 'Conhecimento', efeitos: { custoPE: 2, danoExtra: '4d8', condicional: true }, resumo: '2 PE: +4d8 contra criatura de um elemento', fonte: ['base', 145] }),
   maldicao({ nome: 'Ritualística', alvo: 'arma', elemento: 'Conhecimento', resumo: 'Armazena um ritual para descarregar no acerto', fonte: ['base', 145] }),
   maldicao({ nome: 'Senciente', alvo: 'arma', elemento: 'Conhecimento', efeitos: { custoPE: 2 }, resumo: '2 PE: a arma flutua e ataca sozinha', fonte: ['base', 146] }),
   maldicao({ nome: 'Empuxo', alvo: 'arma', elemento: 'Energia', restricao: 'Armas corpo a corpo', resumo: 'Arremessável, +1 dado ao arremessar e volta', fonte: ['base', 146] }),
@@ -82,7 +82,7 @@ export const MODIFICACOES: ModificacaoCatalogo[] = [
   maldicao({ nome: 'Consumidora', alvo: 'arma', elemento: 'Morte', efeitos: { custoPE: 2 }, resumo: 'Alvo lento; 2 PE: imóvel por 1 rodada', fonte: ['base', 146] }),
   maldicao({ nome: 'Erosiva', alvo: 'arma', elemento: 'Morte', efeitos: { danoExtra: '1d8', tipoDano: 'Morte', custoPE: 2 }, resumo: '+1d8 de Morte; 2 PE: 2d4 por 2 rodadas', fonte: ['base', 146] }),
   maldicao({ nome: 'Repulsora', alvo: 'arma', elemento: 'Morte', efeitos: { defesa: 2, custoPE: 2 }, resumo: 'Defesa +2; 2 PE no bloqueio: +5', fonte: ['base', 146] }),
-  maldicao({ nome: 'Lancinante', alvo: 'arma', elemento: 'Sangue', efeitos: { danoExtra: '1d8', tipoDano: 'Sangue' }, resumo: '+1d8 de Sangue, multiplicado no crítico', fonte: ['base', 146] }),
+  maldicao({ nome: 'Lancinante', alvo: 'arma', elemento: 'Sangue', efeitos: { danoExtra: '1d8', tipoDano: 'Sangue', multiplicaNoCritico: true }, resumo: '+1d8 de Sangue, multiplicado no crítico', fonte: ['base', 146] }),
   maldicao({ nome: 'Predadora', alvo: 'arma', elemento: 'Sangue', resumo: 'Margem de ameaça dobra; ignora camuflagem leve', fonte: ['base', 146] }),
   maldicao({ nome: 'Sanguinária', alvo: 'arma', elemento: 'Sangue', resumo: 'Causa sangramento; crítico dá 2d10 PV temp.', fonte: ['base', 146] }),
 

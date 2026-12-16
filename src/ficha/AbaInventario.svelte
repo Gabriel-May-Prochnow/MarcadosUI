@@ -32,6 +32,8 @@
     MODIFICACOES,
     alvoDoItem,
     aplicarModificacao,
+    bonusDeAtaque,
+    conflitoModificacao,
     itemDoCatalogo,
     type ItemCatalogo,
     type ModificacaoCatalogo,
@@ -73,10 +75,16 @@
 
   // ---------- Armas e ataques ----------
 
+  /** Ataque da arma equipada. Bônus e danos das modificações do catálogo vêm do item;
+   *  danos adicionais criados à mão no ataque são mantidos. */
   function ataqueDaArma(item: Item, base: Ataque = novoAtaque()): Ataque {
     const w = item.weapon!
+    const bonus = bonusDeAtaque(item.mods)
     return {
       ...base,
+      attackBonus: bonus.attackBonus,
+      extraDamage: bonus.extraDamage,
+      additionalDamage: [...base.additionalDamage.filter((d) => !d.id.startsWith('mod-')), ...bonus.additionalDamage],
       name: item.name,
       skill: w.skill,
       damage: w.damage,
@@ -172,9 +180,8 @@
   }
   function usarModDoCatalogo(m: ModificacaoCatalogo) {
     if (!rascunho) return
-    if (modsNoItem.has(m.id)) return alert(`"${m.nome}" já está no item: modificações e maldições iguais não se acumulam.`)
-    const conflito = m.incompativel?.find((id) => modsNoItem.has(id))
-    if (conflito) return alert(`"${m.nome}" não pode estar no mesmo item que "${modPorId.get(conflito)?.nome}".`)
+    const conflito = conflitoModificacao(rascunho.mods, m)
+    if (conflito) return alert(conflito)
     aplicarModificacao(rascunho, m, 1)
     catalogoModsAberto = false
   }
@@ -551,7 +558,8 @@
         </div>
         <p class="nota-mods">
           Do catálogo, a categoria (+I por modificação; maldição +II a primeira, +I as seguintes) e os números
-          fixos (espaço, Defesa, crítico) são ajustados no item; ao remover, voltam.
+          fixos (espaço, Defesa, crítico) são ajustados no item; ao remover, voltam. Bônus de ataque e de dano
+          entram no ataque da arma equipada. Maldições de elementos opressores não podem ficar juntas.
         </p>
       </fieldset>
     </form>

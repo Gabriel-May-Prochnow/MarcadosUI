@@ -102,6 +102,10 @@ export interface EfeitosModificacao {
   danoExtra?: string
   /** Tipo do dano adicional, quando diferente do da arma. */
   tipoDano?: string
+  /** Os dados extras são multiplicados no crítico (entram no dano principal). */
+  multiplicaNoCritico?: boolean
+  /** O dano extra só vale em certas condições (ex.: gastar PE contra um elemento). */
+  condicional?: boolean
   /** Aumento da margem de ameaça (a margem 20 vira 18 com +2). */
   margem?: number
   /** Aumento do multiplicador de crítico. */

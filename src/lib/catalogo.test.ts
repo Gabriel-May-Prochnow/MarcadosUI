@@ -5,6 +5,8 @@ import {
   MODIFICACOES,
   aumentoDeCategoria,
   aplicarModificacao,
+  bonusDeAtaque,
+  conflitoModificacao,
   alvoDoItem,
   modificacaoDoCatalogo,
   PODERES,
@@ -18,6 +20,7 @@ import { agenteSchema, habilidadeSchema, itemSchema, modificacaoSchema, ritualSc
 import { expressaoValida } from './dados'
 import {
   ALCANCES_ATAQUE,
+  elementosOpressores,
   CHAVES_TIPOS_ITEM,
   ELEMENTOS,
   EMPUNHADURAS,
@@ -241,5 +244,34 @@ describe('aplicar modificação do catálogo', () => {
     aplicarModificacao(leve, MODIFICACOES.find((m) => m.id === 'protecao-reforcada')!, 1)
     expect(leve).toMatchObject({ defense: 7, spaces: 3, category: 2 })
     expect(alvoDoItem('geral')).toBe('acessorio')
+  })
+})
+
+describe('conflitos e bônus de ataque', () => {
+  const pega = (id: string) => MODIFICACOES.find((m) => m.id === id)!
+  const comMods = (...ids: string[]) => ids.map((id) => modificacaoDoCatalogo(pega(id)))
+
+  it('barra iguais, incompatíveis e elementos opressores', () => {
+    expect(conflitoModificacao(comMods('arma-cruel'), pega('arma-cruel'))).toMatch(/não se acumulam/)
+    expect(conflitoModificacao(comMods('protecao-reforcada'), pega('protecao-discreta'))).toMatch(/Reforçada/)
+    // Morte oprime Sangue; Sangue oprime Conhecimento.
+    expect(conflitoModificacao(comMods('arma-erosiva'), pega('arma-lancinante'))).toMatch(/opressores/)
+    expect(conflitoModificacao(comMods('arma-lancinante'), pega('arma-ritualistica'))).toMatch(/opressores/)
+    // Morte e Conhecimento não se oprimem; modificação não tem elemento.
+    expect(conflitoModificacao(comMods('arma-erosiva'), pega('arma-ritualistica'))).toBeNull()
+    expect(conflitoModificacao(comMods('arma-erosiva'), pega('arma-cruel'))).toBeNull()
+    expect(elementosOpressores('Energia', 'Morte')).toBe(true)
+    expect(elementosOpressores('Energia', 'Sangue')).toBe(false)
+  })
+
+  it('soma os bônus fixos das modificações da arma', () => {
+    const b = bonusDeAtaque(comMods('arma-certeira', 'arma-cruel', 'arma-lancinante', 'arma-antielemento'))
+    expect(b.attackBonus).toBe(2)
+    expect(b.extraDamage).toBe('2+1d8')
+    expect(expressaoValida(`1d10+${b.extraDamage}`)).toBe(true)
+    expect(b.additionalDamage).toEqual([])
+    const erosiva = bonusDeAtaque(comMods('arma-erosiva'))
+    expect(erosiva.additionalDamage).toEqual([{ id: 'mod-arma-erosiva', value: '1d8', damageType: 'Morte' }])
+    expect(bonusDeAtaque([{ ...comMods('arma-cruel')[0], catalogId: '' }]).extraDamage).toBe('')
   })
 })
