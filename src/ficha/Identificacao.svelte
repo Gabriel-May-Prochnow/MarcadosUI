@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ficha, avisar } from '../lib/estado.svelte'
-  import { NOMES_CLASSES } from '../lib/regras'
+  import { NOMES_CLASSES_HOMEBREW, NOMES_CLASSES_OFICIAIS } from '../lib/regras'
   import { reduzirImagem } from '../lib/imagens'
 
   const agente = $derived(ficha.agente!)
@@ -73,7 +73,12 @@
     <label class="largo">
       <span class="rotulo">Classe para cálculo de PV, PE e SAN</span>
       <select bind:value={agente.info.classCalc}>
-        {#each NOMES_CLASSES as classe (classe)}<option>{classe}</option>{/each}
+        <optgroup label="Oficiais">
+          {#each NOMES_CLASSES_OFICIAIS as classe (classe)}<option>{classe}</option>{/each}
+        </optgroup>
+        <optgroup label="Homebrew (não oficial)">
+          {#each NOMES_CLASSES_HOMEBREW as classe (classe)}<option value={classe}>{classe} (homebrew)</option>{/each}
+        </optgroup>
       </select>
     </label>
   </div>

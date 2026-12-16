@@ -117,4 +117,26 @@ describe('overrides e regras auxiliares', () => {
     expect(c.pe.max).toBe(3)
     expect(c.san.max).toBe(12)
   })
+
+  describe('classes do Homebrews 1.1', () => {
+    const agente = (classCalc: string, nex: number) =>
+      calcular(agenteSchema.parse({ info: { classCalc }, attributes: { VIG: 2, PRE: 3 }, nex }))
+
+    it.each([
+      // [classe, NEX, PV, PE, SAN]
+      ['Arcano', 5, 19, 6, 16],
+      ['Arcano', 10, 25, 11, 20],
+      ['Arcano', 50, 73, 51, 52],
+      ['Arcano', 99, 133, 101, 92],
+      ['Holista', 5, 16, 6, 18],
+      ['Holista', 10, 21, 12, 22],
+      ['Holista', 50, 61, 60, 54],
+      ['Holista', 99, 111, 120, 94],
+    ] as const)('%s NEX %i%%: PV %i, PE %i, SAN %i', (classe, nex, pv, pe, san) => {
+      const c = agente(classe, nex)
+      expect(c.pv.max).toBe(pv)
+      expect(c.pe.max).toBe(pe)
+      expect(c.san.max).toBe(san)
+    })
+  })
 })
