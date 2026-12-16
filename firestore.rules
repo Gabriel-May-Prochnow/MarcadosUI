@@ -4,7 +4,12 @@ rules_version = '2';
 // testada no Vitest; os testes no emulador ficam em src/lib/regras-firestore.test.ts.
 //
 //   permitidos/{email}            lista de e-mails do grupo (só pelo console do Firebase)
-//   campanhas/{id}                { name, gmUid }: o mestre da campanha
+//   campanhas/{id}                { name, gmUid, gmName, members: [uids], createdAt }
+//   campanhas/{id}/privado/convite { codigo }: código do link de convite (só o mestre lê)
+//   campanhas/{id}/membros/{uid}  { name, convite, joinedAt }: entrada de cada jogador
+//   campanhas/{id}/rolagens/{id}  rolagem do log compartilhado (mestre e jogadores leem)
+//   campanhas/{id}/secretas/{id}  rolagem secreta do mestre (só ele lê)
+//   mestres/{uid}                 { campanhas: [ids], alterada }: campanhas que a pessoa mestra (limite de 3)
 //   agentes/{id}                  ficha: JSON do agente + campos de controle
 //   agentes/{id}/imagens/{hash}   { dados }: imagens da ficha (data URL)
 //   usuarios/{uid}                { fichas: [ids], alterada }: fichas de que a pessoa é dona (limite de 5)
@@ -30,6 +35,24 @@ service cloud.firestore {
       return campaignId != null
         && exists(/databases/$(database)/documents/campanhas/$(campaignId))
         && get(/databases/$(database)/documents/campanhas/$(campaignId)).data.gmUid == request.auth.uid;
+    }
+
+    function campanha(campaignId) {
+      return get(/databases/$(database)/documents/campanhas/$(campaignId)).data;
+    }
+
+    // Mestre ou jogador da campanha, olhando o estado depois da gravação (vale dentro de um lote).
+    function participaDepois(campaignId) {
+      return existsAfter(/databases/$(database)/documents/campanhas/$(campaignId))
+        && (getAfter(/databases/$(database)/documents/campanhas/$(campaignId)).data.gmUid == request.auth.uid
+          || getAfter(/databases/$(database)/documents/campanhas/$(campaignId)).data.members.hasAny([request.auth.uid]));
+    }
+
+    // A ficha só entra numa campanha de que o dono participa (sair dela ou não mudar é sempre permitido).
+    function campanhaDaFichaValida(antes, depois) {
+      return depois.campaignId == null
+        || (antes != null && depois.campaignId == antes.campaignId)
+        || participaDepois(depois.campaignId);
     }
 
     function podeVer(f) {
@@ -106,12 +129,173 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // ---------- Campanhas ----------
+    // Criar campanha vai num lote com a entrada em mestres/{uid} (limite de 3) e o código do convite.
+    // Entrar vai num lote: o jogador se inclui em `members` e cria membros/{uid} com o código certo.
+
+    function limiteCampanhas() {
+      return 3;
+    }
+
+    function caminhoMestre() {
+      return /databases/$(database)/documents/mestres/$(request.auth.uid);
+    }
+
+    function caminhoCampanha(id) {
+      return /databases/$(database)/documents/campanhas/$(id);
+    }
+
+    function caminhoMembro(id, uid) {
+      return /databases/$(database)/documents/campanhas/$(id)/membros/$(uid);
+    }
+
+    function campanhaValida(d) {
+      return d.keys().hasOnly(['name', 'gmUid', 'gmName', 'members', 'createdAt'])
+        && d.keys().hasAll(['name', 'gmUid', 'gmName', 'members', 'createdAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.gmUid is string && d.gmName is string && d.gmName.size() <= 120
+        && d.members is list && d.members.size() <= 30
+        && d.createdAt is string;
+    }
+
+    function ehMestreDaCampanha(c) {
+      return c.gmUid == request.auth.uid;
+    }
+
+    function participa(c) {
+      return ehMestreDaCampanha(c) || c.members.hasAny([request.auth.uid]);
+    }
+
+    match /mestres/{uid} {
+      allow get: if logado() && uid == request.auth.uid;
+      allow create: if permitido() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['campanhas', 'alterada'])
+        && request.resource.data.campanhas is list
+        && request.resource.data.campanhas.size() <= limiteCampanhas()
+        && request.resource.data.campanhas.size() <= 1
+        && (request.resource.data.campanhas.size() == 0
+          || (request.resource.data.campanhas.hasAny([request.resource.data.alterada])
+            && existsAfter(caminhoCampanha(request.resource.data.alterada))));
+      allow update: if permitido() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['campanhas', 'alterada'])
+        && request.resource.data.campanhas is list
+        && (
+          // Entrou uma campanha nova, criada neste mesmo lote, sem passar do limite.
+          (request.resource.data.campanhas.size() == resource.data.campanhas.size() + 1
+            && request.resource.data.campanhas.size() <= limiteCampanhas()
+            && request.resource.data.campanhas.hasAll(resource.data.campanhas)
+            && request.resource.data.campanhas.hasAny([request.resource.data.alterada])
+            && !resource.data.campanhas.hasAny([request.resource.data.alterada])
+            && existsAfter(caminhoCampanha(request.resource.data.alterada)))
+          // Saiu uma campanha que não existe mais.
+          || (request.resource.data.campanhas.size() == resource.data.campanhas.size() - 1
+            && resource.data.campanhas.hasAll(request.resource.data.campanhas)
+            && resource.data.campanhas.hasAny([request.resource.data.alterada])
+            && !request.resource.data.campanhas.hasAny([request.resource.data.alterada])
+            && !existsAfter(caminhoCampanha(request.resource.data.alterada)))
+        );
+      allow delete: if false;
+    }
+
     match /campanhas/{id} {
+      // O nome e o mestre não são segredo dentro do grupo (quem abre o convite vê o nome antes de entrar).
       allow read: if permitido();
-      allow create: if permitido() && request.resource.data.gmUid == request.auth.uid;
-      allow update: if permitido() && resource.data.gmUid == request.auth.uid
-        && request.resource.data.gmUid == request.auth.uid;
-      allow delete: if permitido() && resource.data.gmUid == request.auth.uid;
+
+      allow create: if permitido()
+        && campanhaValida(request.resource.data)
+        && request.resource.data.gmUid == request.auth.uid
+        && request.resource.data.members.size() == 0
+        && getAfter(caminhoMestre()).data.campanhas.hasAny([id])
+        && getAfter(caminhoMestre()).data.campanhas.size() <= limiteCampanhas()
+        && existsAfter(/databases/$(database)/documents/campanhas/$(id)/privado/convite);
+
+      allow update: if permitido() && campanhaValida(request.resource.data)
+        && request.resource.data.gmUid == resource.data.gmUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          // O mestre muda o nome e tira jogadores (cada saída apaga o membros/{uid} no mesmo lote).
+          (ehMestreDaCampanha(resource.data)
+            && resource.data.members.hasAll(request.resource.data.members))
+          // O jogador entra: só se inclui, com membros/{uid} criado no mesmo lote (que confere o código).
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+            && request.resource.data.members.size() == resource.data.members.size() + 1
+            && request.resource.data.members.hasAll(resource.data.members)
+            && request.resource.data.members.hasAny([request.auth.uid])
+            && !resource.data.members.hasAny([request.auth.uid])
+            && existsAfter(caminhoMembro(id, request.auth.uid)))
+          // O jogador sai: só se retira, apagando membros/{uid} no mesmo lote.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+            && request.resource.data.members.size() == resource.data.members.size() - 1
+            && resource.data.members.hasAll(request.resource.data.members)
+            && resource.data.members.hasAny([request.auth.uid])
+            && !request.resource.data.members.hasAny([request.auth.uid])
+            && !existsAfter(caminhoMembro(id, request.auth.uid)))
+        );
+
+      // Apagar: o mestre, num lote que também a tira de mestres/{uid}.
+      allow delete: if permitido() && ehMestreDaCampanha(resource.data)
+        && !getAfter(caminhoMestre()).data.campanhas.hasAny([id]);
+
+      match /privado/{doc} {
+        allow read, delete: if permitido() && ehMestreDaCampanha(campanha(id));
+        allow create, update: if permitido() && doc == 'convite'
+          && getAfter(caminhoCampanha(id)).data.gmUid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['codigo'])
+          && request.resource.data.codigo is string
+          && request.resource.data.codigo.size() >= 16;
+      }
+
+      match /membros/{uid} {
+        allow read: if permitido() && participa(campanha(id));
+        // Entrar: a própria pessoa, com o código do convite, incluindo-se em `members` no mesmo lote.
+        allow create: if permitido() && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['name', 'convite', 'joinedAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 120
+          && request.resource.data.joinedAt is string
+          && request.resource.data.convite
+            == get(/databases/$(database)/documents/campanhas/$(id)/privado/convite).data.codigo
+          && getAfter(caminhoCampanha(id)).data.members.hasAny([uid]);
+        allow update: if false;
+        // Sair ou ser retirado: a própria pessoa ou o mestre, saindo de `members` no mesmo lote
+        // (ou com a campanha sendo apagada).
+        allow delete: if permitido()
+          && (uid == request.auth.uid || ehMestreDaCampanha(campanha(id)))
+          && (!existsAfter(caminhoCampanha(id))
+            || !getAfter(caminhoCampanha(id)).data.members.hasAny([uid]));
+      }
+
+      function rolagemValida(d) {
+        return d.keys().hasOnly(['uid', 'playerName', 'sheetId', 'characterName', 'createdAt', 'kind',
+                                 'label', 'detail', 'dice', 'modifier', 'total', 'attack', 'damage', 'critical'])
+          && d.uid == request.auth.uid
+          && d.playerName is string && d.playerName.size() <= 120
+          && d.sheetId is string && d.sheetId.size() <= 100
+          && d.characterName is string && d.characterName.size() <= 200
+          && d.createdAt is string && d.createdAt.size() <= 40
+          && d.kind in ['skill', 'attribute', 'attack', 'ritual', 'free']
+          && d.label is string && d.label.size() <= 200
+          && d.detail is string && d.detail.size() <= 2000
+          && d.dice is list && d.dice.size() <= 200
+          && d.modifier is number && d.total is number
+          && (d.attack == null || d.attack is number)
+          && (d.damage == null || d.damage is number)
+          && d.critical is bool;
+      }
+
+      // Log compartilhado: o mestre e os jogadores leem e rolam; só o mestre apaga (limpeza das antigas).
+      match /rolagens/{rolagem} {
+        allow read: if permitido() && participa(campanha(id));
+        allow create: if permitido() && participa(campanha(id)) && rolagemValida(request.resource.data);
+        allow update: if false;
+        allow delete: if permitido() && ehMestreDaCampanha(campanha(id));
+      }
+
+      // Rolagens secretas: só o mestre rola, vê e apaga.
+      match /secretas/{rolagem} {
+        allow read, delete: if permitido() && ehMestreDaCampanha(campanha(id));
+        allow create: if permitido() && ehMestreDaCampanha(campanha(id)) && rolagemValida(request.resource.data);
+        allow update: if false;
+      }
     }
 
     match /agentes/{id} {
@@ -120,12 +304,14 @@ service cloud.firestore {
       allow create: if permitido()
         && fichaValida(request.resource.data)
         && request.resource.data.ownerId == request.auth.uid
+        && campanhaDaFichaValida(null, request.resource.data)
         && getAfter(caminhoUsuario()).data.fichas.hasAny([id])
         && getAfter(caminhoUsuario()).data.fichas.size() <= limiteFichas();
 
       // O dono muda tudo menos o próprio dono; os outros editores não mexem nos campos de controle.
       allow update: if fichaValida(request.resource.data) && (
-        (permitido() && ehDono(resource.data) && request.resource.data.ownerId == resource.data.ownerId)
+        (permitido() && ehDono(resource.data) && request.resource.data.ownerId == resource.data.ownerId
+          && campanhaDaFichaValida(resource.data, request.resource.data))
         || (podeEditar(resource.data)
             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposDeControle()))
       );

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   alteracaoPermitida,
+  campanhaDaFichaValida,
+  podeEntrar,
+  podeRetirar,
+  podeUsarLog,
+  podeUsarSecretas,
+  type MetaCampanha,
   podeAdministrar,
   podeCriar,
   podeEditar,
@@ -81,7 +87,7 @@ describe('administrar, criar e campos de controle', () => {
   })
 
   it('criar só como dono da ficha nova', () => {
-    expect(podeCriar(ficha({ ownerId: 'jogador' }), jogador)).toBe(true)
+    expect(podeCriar(ficha({ ownerId: 'jogador', campaignId: null }), jogador)).toBe(true)
     expect(podeCriar(ficha({ ownerId: 'dono' }), jogador)).toBe(false)
     expect(podeCriar(ficha({ ownerId: 'estranho' }), deFora)).toBe(false)
   })
@@ -103,5 +109,59 @@ describe('administrar, criar e campos de controle', () => {
   it('quem não pode editar não grava nada', () => {
     const antes = ficha()
     expect(alteracaoPermitida(antes, antes, jogador)).toBe(false)
+  })
+})
+
+describe('ficha e campanha', () => {
+  const jogadorNaCamp: Usuario = { uid: 'jogador', permitido: true, mestreDe: [], jogadorDe: ['camp1'] }
+
+  it('a ficha só entra numa campanha de que o dono participa', () => {
+    const antes = ficha({ ownerId: 'jogador', campaignId: null })
+    expect(alteracaoPermitida(antes, { ...antes, campaignId: 'camp1' }, jogadorNaCamp)).toBe(true)
+    expect(alteracaoPermitida(antes, { ...antes, campaignId: 'camp2' }, jogadorNaCamp)).toBe(false)
+    expect(alteracaoPermitida(antes, { ...antes, campaignId: 'camp1' }, { ...jogador })).toBe(false)
+    // O mestre pode pôr as próprias fichas (NPCs) na campanha dele.
+    const doMestre = ficha({ ownerId: 'mestre', campaignId: null })
+    expect(alteracaoPermitida(doMestre, { ...doMestre, campaignId: 'camp1' }, mestre)).toBe(true)
+  })
+
+  it('sair da campanha ou manter a mesma é sempre permitido', () => {
+    const antes = ficha({ ownerId: 'jogador', campaignId: 'camp9' })
+    expect(campanhaDaFichaValida(antes, { ...antes, campaignId: null }, jogador)).toBe(true)
+    expect(campanhaDaFichaValida(antes, antes, jogador)).toBe(true)
+  })
+
+  it('criar ficha já numa campanha só se participar dela', () => {
+    expect(podeCriar(ficha({ ownerId: 'jogador', campaignId: 'camp1' }), jogadorNaCamp)).toBe(true)
+    expect(podeCriar(ficha({ ownerId: 'jogador', campaignId: 'camp1' }), jogador)).toBe(false)
+  })
+})
+
+describe('campanhas', () => {
+  const camp: MetaCampanha = { gmUid: 'mestre', members: ['jogador'] }
+
+  it('o log é do mestre e dos jogadores; as secretas, só do mestre', () => {
+    expect(podeUsarLog(camp, mestre)).toBe(true)
+    expect(podeUsarLog(camp, jogador)).toBe(true)
+    expect(podeUsarLog(camp, dono)).toBe(false)
+    expect(podeUsarLog(camp, { ...jogador, permitido: false })).toBe(false)
+    expect(podeUsarSecretas(camp, mestre)).toBe(true)
+    expect(podeUsarSecretas(camp, jogador)).toBe(false)
+  })
+
+  it('entrar exige o código certo e não estar na campanha', () => {
+    const codigo = 'a'.repeat(20)
+    expect(podeEntrar(camp, dono, codigo, codigo)).toBe(true)
+    expect(podeEntrar(camp, dono, 'errado-errado-errado', codigo)).toBe(false)
+    expect(podeEntrar(camp, jogador, codigo, codigo)).toBe(false)
+    expect(podeEntrar(camp, mestre, codigo, codigo)).toBe(false)
+    expect(podeEntrar(camp, deFora, codigo, codigo)).toBe(false)
+  })
+
+  it('sair: a própria pessoa; tirar alguém: o mestre', () => {
+    expect(podeRetirar(camp, jogador, 'jogador')).toBe(true)
+    expect(podeRetirar(camp, mestre, 'jogador')).toBe(true)
+    expect(podeRetirar(camp, dono, 'jogador')).toBe(false)
+    expect(podeRetirar(camp, mestre, 'dono')).toBe(false)
   })
 })
