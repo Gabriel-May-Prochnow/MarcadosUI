@@ -35,12 +35,18 @@ export function usuarioAcesso(): Usuario {
   return { uid: conta.usuario?.uid ?? null, permitido: conta.permitido, mestreDe: conta.mestreDe }
 }
 
+/** O armazenamento na nuvem da conta logada, mesmo estando no modo local (para "Atualizar com a nuvem"). */
+export async function armazenamentoNuvemDaConta() {
+  if (!conta.usuario || !conta.permitido) throw new Error('Entre com uma conta do grupo para usar a nuvem.')
+  const { servicos } = await import('./firebase')
+  const { criarArmazenamentoNuvem } = await import('./armazenamentoNuvem')
+  return criarArmazenamentoNuvem(servicos().db, { uid: conta.usuario.uid, nome: conta.usuario.nome })
+}
+
 async function aplicarModo() {
   const querNuvem = localStorage.getItem(CHAVE_MODO) !== 'local'
   if (conta.usuario && conta.permitido && querNuvem) {
-    const { servicos } = await import('./firebase')
-    const { criarArmazenamentoNuvem } = await import('./armazenamentoNuvem')
-    usarArmazenamento(criarArmazenamentoNuvem(servicos().db, { uid: conta.usuario.uid, nome: conta.usuario.nome }))
+    usarArmazenamento(await armazenamentoNuvemDaConta())
     conta.modo = 'nuvem'
   } else {
     usarArmazenamento(armazenamentoLocal)

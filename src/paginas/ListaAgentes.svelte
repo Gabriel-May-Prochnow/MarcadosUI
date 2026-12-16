@@ -8,8 +8,9 @@
     obterAgente,
     salvarAgente,
   } from '../lib/armazenamento'
-  import { conta, usuarioAcesso } from '../lib/conta.svelte'
-  import { podeAdministrar } from '../lib/acesso'
+  import { armazenamentoNuvemDaConta, conta, usuarioAcesso } from '../lib/conta.svelte'
+  import { planejarSincronizacao, type PlanoSincronizacao } from '../lib/sincronizacao'
+  import { podeAdministrar, podeEditar } from '../lib/acesso'
   import { metaDoAgente } from '../lib/nuvemMapeamento'
   import { contemTexto, criarAgente, ordenarPorNome } from '../lib/agentes'
   import {
@@ -146,22 +147,81 @@
     })
   }
 
-  /** Migração: as fichas deste navegador entram na nuvem como uma importação (as locais continuam onde estão). */
-  async function enviarLocais() {
-    await tentar('Não foi possível ler as fichas deste navegador', async () => {
+  // ---------- Cópia em bloco entre navegador e nuvem (com confirmação) ----------
+
+  type Direcao = 'baixar' | 'enviar'
+  let copia = $state<{
+    aberta: boolean
+    direcao: Direcao
+    preparando: boolean
+    executando: boolean
+    plano: PlanoSincronizacao | null
+    semPermissao: Agente[]
+  }>({ aberta: false, direcao: 'baixar', preparando: false, executando: false, plano: null, semPermissao: [] })
+
+  const nomes = (lista: Agente[]) => lista.map((a) => a.info.name || 'Agente sem nome').join(', ')
+
+  /** Monta o plano e abre a tela "Você tem certeza?"; nada é gravado até confirmar. */
+  async function prepararCopia(direcao: Direcao) {
+    copia = { aberta: false, direcao, preparando: true, executando: false, plano: null, semPermissao: [] }
+    await tentar('Não foi possível comparar as fichas', async () => {
+      const nuvem = await armazenamentoNuvemDaConta()
+      const naNuvemResumo = await nuvem.listar()
       const locais = await armazenamentoLocal.listar()
-      if (!locais.length) {
-        avisar({ tipo: 'info', titulo: 'Nenhuma ficha neste navegador' })
-        return
+      if (direcao === 'baixar') {
+        copia.plano = planejarSincronizacao(naNuvemResumo, locais)
+      } else {
+        // Na nuvem, só entra o que eu posso gravar: fichas novas (ficam minhas) ou que posso editar.
+        const porId = new Map(naNuvemResumo.map((a) => [a.id, a]))
+        const u = usuarioAcesso()
+        const permitidas: Agente[] = []
+        for (const a of locais) {
+          const remota = porId.get(a.id)
+          if (remota && !podeEditar(metaDoAgente(remota), u)) copia.semPermissao.push(a)
+          else permitidas.push(a)
+        }
+        copia.plano = planejarSincronizacao(permitidas, naNuvemResumo)
       }
-      for (const a of locais) await reduzirImagensDoAgente(a)
-      importacao = {
-        aberta: true,
-        titulo: 'Enviar fichas deste navegador para a nuvem',
-        pendentes: montarPendentes(locais.map((agente) => ({ agente, avisos: [] }))),
-        erros: [],
-      }
+      copia.aberta = true
     })
+    copia.preparando = false
+  }
+
+  async function executarCopia() {
+    const plano = copia.plano
+    if (!plano) return
+    copia.executando = true
+    const falhas: string[] = []
+    try {
+      const nuvem = await armazenamentoNuvemDaConta()
+      for (const a of plano.gravar) {
+        try {
+          if (copia.direcao === 'baixar') {
+            // A lista da nuvem vem sem as imagens: busca a ficha completa antes de guardar.
+            await armazenamentoLocal.salvar((await nuvem.obter(a.id)) ?? (a as Agente))
+          } else {
+            const agente = $state.snapshot(a) as Agente
+            await reduzirImagensDoAgente(agente)
+            await nuvem.salvar(agente)
+          }
+        } catch (e) {
+          console.error(e)
+          falhas.push(`${a.info.name || 'Agente sem nome'}: ${e instanceof Error ? e.message : String(e)}`)
+        }
+      }
+    } catch (e) {
+      falhas.push(String(e))
+    }
+    const total = plano.gravar.length - falhas.length
+    copia.aberta = false
+    copia.executando = false
+    await recarregar()
+    avisar({
+      tipo: 'info',
+      titulo: copia.direcao === 'baixar' ? 'Navegador atualizado com a nuvem' : 'Fichas enviadas para a nuvem',
+      texto: `${total} ficha(s) gravada(s).`,
+    })
+    if (falhas.length) avisar({ tipo: 'erro', titulo: 'Algumas fichas não foram gravadas', texto: falhas.join('\n') }, 12000)
   }
 
   async function lerArquivos(arquivos: FileList | null) {
@@ -216,9 +276,24 @@
   <div class="acoes">
     <button class="botao-primario" onclick={novo}><Icone nome="mais" tamanho={16} /> Novo agente</button>
     <button onclick={() => entradaArquivo?.click()}><Icone nome="subir" tamanho={16} /> Importar JSON</button>
+    {#if !naNuvem && conta.usuario && conta.permitido}
+      <button
+        onclick={() => prepararCopia('baixar')}
+        disabled={copia.preparando}
+        title="Copia para este navegador as fichas da nuvem (pede confirmação antes)"
+      >
+        <Icone nome="baixar" tamanho={16} />
+        {copia.preparando ? 'Comparando…' : 'Atualizar com a nuvem'}
+      </button>
+    {/if}
     {#if naNuvem}
-      <button onclick={enviarLocais} title="Copia as fichas guardadas neste navegador para a sua conta">
-        <Icone nome="subir" tamanho={16} /> Enviar fichas deste navegador
+      <button
+        onclick={() => prepararCopia('enviar')}
+        disabled={copia.preparando}
+        title="Copia as fichas guardadas neste navegador para a sua conta (pede confirmação antes)"
+      >
+        <Icone nome="subir" tamanho={16} />
+        {copia.preparando ? 'Comparando…' : 'Enviar fichas deste navegador'}
       </button>
     {/if}
     <button onclick={() => exportar(agentes)} disabled={!agentes.length}>
@@ -284,6 +359,62 @@
     {/each}
   </ul>
 {/if}
+
+<Modal
+  aberto={copia.aberta}
+  titulo="Você tem certeza?"
+  largura="520px"
+  onfechar={() => !copia.executando && (copia.aberta = false)}
+>
+  {#if copia.plano}
+    {@const p = copia.plano}
+    <p class="explica">
+      {#if copia.direcao === 'baixar'}
+        As fichas que você vê na nuvem vão ser copiadas para <strong>este navegador</strong>. Nada muda na nuvem.
+      {:else}
+        As fichas deste navegador vão ser copiadas para a <strong>nuvem</strong>, na sua conta. Elas continuam também
+        neste navegador.
+      {/if}
+    </p>
+    <ul class="plano">
+      {#if p.novas}
+        <li>
+          <strong>{p.novas}</strong>
+          {copia.direcao === 'baixar' ? 'ficha(s) nova(s) entram neste navegador.' : 'ficha(s) nova(s) entram na nuvem, como suas.'}
+        </li>
+      {/if}
+      {#if p.substituidas}
+        <li class="atencao">
+          <strong>{p.substituidas}</strong>
+          {copia.direcao === 'baixar'
+            ? 'ficha(s) deste navegador serão substituídas pela versão da nuvem, que é mais nova:'
+            : 'ficha(s) da nuvem serão substituídas pela versão deste navegador, que é mais nova:'}
+          {nomes(p.listaSubstituidas)}.
+        </li>
+      {/if}
+      {#if p.iguais}<li><strong>{p.iguais}</strong> já estão em dia (nada muda).</li>{/if}
+      {#if p.destinoMaisNovo.length}
+        <li>
+          Ficam como estão, porque a versão {copia.direcao === 'baixar' ? 'deste navegador' : 'da nuvem'} foi alterada
+          depois: {nomes(p.destinoMaisNovo)}.
+        </li>
+      {/if}
+      {#if copia.semPermissao.length}
+        <li>Não serão enviadas (fichas de outra pessoa que você não pode editar): {nomes(copia.semPermissao)}.</li>
+      {/if}
+      <li class="fraco">
+        Fichas que só existem {copia.direcao === 'baixar' ? 'neste navegador' : 'na nuvem'} não são tocadas.
+      </li>
+    </ul>
+    {#if !p.gravar.length}<p class="explica">Não há nada para gravar.</p>{/if}
+  {/if}
+  {#snippet rodape()}
+    <button onclick={() => (copia.aberta = false)} disabled={copia.executando}>Cancelar</button>
+    <button class="botao-primario" onclick={executarCopia} disabled={copia.executando || !copia.plano?.gravar.length}>
+      {#if copia.executando}Gravando…{:else if copia.direcao === 'baixar'}Sim, atualizar este navegador{:else}Sim, enviar para a nuvem{/if}
+    </button>
+  {/snippet}
+</Modal>
 
 <Modal aberto={importacao.aberta} titulo={importacao.titulo} onfechar={() => (importacao.aberta = false)}>
   {#if importacao.pendentes.length}
@@ -424,6 +555,23 @@
   }
   .info .dono {
     color: var(--destaque);
+  }
+  .explica {
+    color: var(--texto-suave);
+    margin-top: 0;
+  }
+  .plano {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-left: var(--space-4);
+    margin: 0 0 var(--space-3);
+  }
+  .plano .atencao {
+    color: var(--aviso);
+  }
+  .plano .fraco {
+    color: var(--texto-fraco);
   }
   .botoes {
     grid-column: 1 / -1;
