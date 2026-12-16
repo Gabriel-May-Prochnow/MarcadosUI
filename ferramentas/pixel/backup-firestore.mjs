@@ -9,7 +9,7 @@
 //   chave         conta de serviço só de leitura (padrão: chave.json ao lado do script)
 //   chavePublica  arquivo com a chave pública do age (padrão: age-publica.txt)
 //   saida         pasta dos backups (padrão: backups/)
-//   diarios, mensais   retenção (padrão: 30 e 12)
+//   meses         retenção: guarda os backups dos últimos N meses do calendário (padrão: 3)
 //   ntfy          endereço do tópico (ex.: https://ntfy.sh/marcados-xxxx); manda só "ok" ou "falhou"
 //   ntfyQuando    "sempre" (padrão) ou "falha"
 //   secretas, convites  incluir rolagens secretas e códigos de convite (padrão: false)
@@ -51,8 +51,7 @@ function lerConfig() {
     chave: rel(base.chave, 'chave.json'),
     chavePublica: rel(base.chavePublica, 'age-publica.txt'),
     saida: args.saida ? resolve(args.saida) : rel(base.saida, 'backups'),
-    diarios: base.diarios ?? 30,
-    mensais: base.mensais ?? 12,
+    meses: base.meses ?? 3,
     ntfy: base.ntfy ?? '',
     ntfyQuando: base.ntfyQuando ?? 'sempre',
     secretas: base.secretas ?? false,

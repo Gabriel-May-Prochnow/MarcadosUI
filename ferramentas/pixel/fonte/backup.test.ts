@@ -6,7 +6,7 @@ import { lerJson } from '../../../src/lib/importacao'
 import { agenteParaDocumento } from '../../../src/lib/nuvemMapeamento'
 import { cifrar, decifrar, gerarParDeChaves, lerChavePrivada, lerChavePublica } from './cifra'
 import { lerPacote, montarPacote, resumoPublico, slug, type Instantaneo } from './pacote'
-import { dataLocal, escolherParaApagar, nomeDoBackup } from './retencao'
+import { dataLocal, escolherParaApagar, nomeDoBackup, primeiroMesGuardado } from './retencao'
 import { deJsonSimples, paraJsonSimples } from './serializacao'
 import { criarTar, lerTar } from './tar'
 import { verificar } from './verificacoes'
@@ -63,22 +63,23 @@ describe('retenção', () => {
   const dias = (inicio: string, n: number) =>
     Array.from({ length: n }, (_, i) => nomeDoBackup(new Date(Date.parse(`${inicio}T12:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10)))
 
-  it('guarda 30 diários e o primeiro de cada um dos 12 meses', () => {
-    const nomes = [...dias('2025-10-01', 450), 'ultimo-backup.json', 'outro.txt']
-    const hoje = '2026-12-24' // último dia da lista
-    const apagar = new Set(escolherParaApagar(nomes, hoje, { diarios: 30, mensais: 12 }))
-    const ficam = nomes.filter((n) => n.startsWith('marcados-') && !apagar.has(n))
-    expect(apagar.has('ultimo-backup.json')).toBe(false)
-    expect(ficam).toContain(nomeDoBackup('2026-12-24'))
-    expect(ficam).toContain(nomeDoBackup('2026-11-25'))
-    expect(ficam).not.toContain(nomeDoBackup('2026-11-24'))
-    expect(ficam).toContain(nomeDoBackup('2026-01-01'))
-    expect(ficam).not.toContain(nomeDoBackup('2025-12-01'))
-    expect(ficam.length).toBe(30 + 11) // 01/12 já está entre os diários; mais 11 meses
+  it('guarda os 3 últimos meses do calendário; o 4º mês empurra o mais antigo', () => {
+    const nomes = [...dias('2026-08-01', 140), 'ultimo-backup.json', 'outro.txt'] // 01/08 a 18/12
+    const apagar = escolherParaApagar(nomes, '2026-12-18', { meses: 3 })
+    expect(apagar).toHaveLength(31 + 30) // agosto e setembro inteiros
+    expect(apagar).toContain(nomeDoBackup('2026-09-30'))
+    expect(apagar).not.toContain(nomeDoBackup('2026-10-01'))
+    expect(apagar).not.toContain('ultimo-backup.json')
+    expect(escolherParaApagar(nomes, '2026-11-30', { meses: 3 })).toHaveLength(31) // só agosto
+  })
+
+  it('virada de ano', () => {
+    expect(primeiroMesGuardado('2027-01-05', 3)).toBe('2026-11')
+    expect(primeiroMesGuardado('2026-03-31', 3)).toBe('2026-01')
   })
 
   it('nunca apaga o mais novo, mesmo antigo', () => {
-    expect(escolherParaApagar([nomeDoBackup('2020-01-05')], '2026-12-16', { diarios: 30, mensais: 12 })).toEqual([])
+    expect(escolherParaApagar([nomeDoBackup('2020-01-05')], '2026-12-16', { meses: 3 })).toEqual([])
   })
 
   it('data no fuso de São Paulo', () => {

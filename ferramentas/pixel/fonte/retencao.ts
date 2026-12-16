@@ -1,4 +1,4 @@
-// Quais backups guardar: os dos últimos N dias e o primeiro de cada um dos últimos M meses.
+// Quais backups guardar: todos os dos últimos N meses do calendário (decisão do usuário: 3).
 
 export const PADRAO_ARQUIVO = /^marcados-(\d{4})-(\d{2})-(\d{2})\.tar\.gz\.age$/
 
@@ -11,36 +11,30 @@ export function dataLocal(agora = new Date(), fuso = 'America/Sao_Paulo'): strin
   return new Intl.DateTimeFormat('en-CA', { timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit' }).format(agora)
 }
 
-function diasEntre(a: string, b: string): number {
-  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000)
-}
-
 export interface Retencao {
-  diarios: number
-  mensais: number
+  /** Quantos meses do calendário guardar, contando o atual (3 = este mês e os dois anteriores). */
+  meses: number
 }
 
-/** Nomes que podem ser apagados. O backup mais novo nunca é apagado; nomes fora do padrão são ignorados. */
-export function escolherParaApagar(nomes: string[], hoje: string, { diarios, mensais }: Retencao): string[] {
+/** Primeiro mês (AAAA-MM) que ainda fica guardado. */
+export function primeiroMesGuardado(hoje: string, meses: number): string {
+  const [ano, mes] = hoje.split('-').map(Number)
+  return new Date(Date.UTC(ano, mes - meses, 1)).toISOString().slice(0, 7)
+}
+
+/**
+ * Nomes que podem ser apagados: os backups de meses anteriores aos últimos `meses` meses do calendário.
+ * Quando começa um mês novo, sai o mês mais antigo inteiro. O backup mais novo nunca é apagado;
+ * nomes fora do padrão são ignorados.
+ */
+export function escolherParaApagar(nomes: string[], hoje: string, { meses }: Retencao): string[] {
   const backups = nomes
     .map((nome) => ({ nome, m: nome.match(PADRAO_ARQUIVO) }))
     .filter((b): b is { nome: string; m: RegExpMatchArray } => b.m !== null)
-    .map(({ nome, m }) => ({ nome, data: `${m[1]}-${m[2]}-${m[3]}`, mes: `${m[1]}-${m[2]}` }))
-    .sort((a, b) => a.data.localeCompare(b.data))
+    .map(({ nome, m }) => ({ nome, mes: `${m[1]}-${m[2]}` }))
+    .sort((a, b) => a.nome.localeCompare(b.nome))
   if (backups.length === 0) return []
-
-  const guardar = new Set<string>([backups[backups.length - 1].nome])
-  for (const b of backups) if (diasEntre(b.data, hoje) < diarios) guardar.add(b.nome)
-
-  const [ano, mes] = hoje.split('-').map(Number)
-  const mesesGuardados = new Set<string>()
-  for (let i = 0; i < mensais; i++) {
-    const d = new Date(Date.UTC(ano, mes - 1 - i, 1))
-    mesesGuardados.add(d.toISOString().slice(0, 7))
-  }
-  const primeiroDoMes = new Map<string, string>()
-  for (const b of backups) if (!primeiroDoMes.has(b.mes)) primeiroDoMes.set(b.mes, b.nome)
-  for (const [m, nome] of primeiroDoMes) if (mesesGuardados.has(m)) guardar.add(nome)
-
-  return backups.filter((b) => !guardar.has(b.nome)).map((b) => b.nome)
+  const corte = primeiroMesGuardado(hoje, Math.max(1, meses))
+  const maisNovo = backups[backups.length - 1].nome
+  return backups.filter((b) => b.mes < corte && b.nome !== maisNovo).map((b) => b.nome)
 }

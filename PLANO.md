@@ -55,11 +55,11 @@ Objetivo: cobrir o que o plano Spark não tem (backup e tarefas agendadas) usand
 - Mudanças em relação ao plano: a cifragem usa a biblioteca oficial do age em JavaScript (`age-encryption`, mesmo formato do `age`), então o Pixel não precisa do pacote `age`. O relatório semanal com nomes é gerado **no PC** (`restaurar-backup.mjs --relatorio`, pela tarefa do Windows), a partir do backup decifrado em memória; no Pixel fica só a contagem de problemas em `ultimo-backup.json`, sem nomes. Assim o Pixel não guarda dados pessoais abertos. Para "e-mails que nunca entraram", a conta de serviço precisa também do papel *Firebase Authentication Viewer*; sem ele, essa parte do relatório fica de fora.
 
 ### Pendências do usuário
-- [x] Decisões: backup às 4h; retenção de 30 diários + 12 mensais; aviso pelo ntfy (sim, tópico já inscrito no app; o nome fica só no `config.json` do Pixel, fora do git, porque o repositório é público).
+- [x] Decisões: backup às 4h; retenção: **só os últimos 3 meses do calendário** (no Pixel e no PC; quando entra um 4º mês, sai o mais antigo); aviso pelo ntfy (sim, tópico já inscrito no app; o nome fica só no `config.json` do Pixel, fora do git, porque o repositório é público).
 - [ ] Conta de serviço `backup-pixel` com *Cloud Datastore Viewer* (e, opcional, *Firebase Authentication Viewer*) e chave JSON baixada pelo usuário (Claude não lê o arquivo).
-- [ ] Levar a chave ao Pixel (`scp` + `chmod 600`, comando no LEIA-ME), feito pelo usuário.
+- [ ] Levar as chaves ao Pixel com `enviar-chave.ps1` (o `scp` do Windows não funciona com o Dropbear), feito pelo usuário.
 - [ ] Chaves do age no PC (`node ferramentas/pixel/gerar-chaves.mjs` ou `age-keygen`) e segunda cópia da privada em pendrive ou papel.
-- [ ] Autorizar a instalação no Pixel (`pkg install nodejs cronie`, scripts em `~/marcados/`, `start-ssh` iniciando o `crond`).
+- [x] Autorizar a instalação no Pixel. Feito em 16/12/2026: `nodejs` e `cronie`, scripts em `~/marcados/`, `start-ssh` iniciando o `crond`, notificação de teste do ntfy. O agendamento das 4h liga sozinho quando as chaves chegam (`enviar-chave.ps1`).
 - [ ] Depois do merge na `main`: registrar a tarefa do Windows (`registrar-tarefa-windows.ps1`), que aponta para o checkout principal.
 
 ### Princípios
@@ -80,7 +80,7 @@ Objetivo: cobrir o que o plano Spark não tem (backup e tarefas agendadas) usand
    - `pkg install nodejs cronie` (o `age` não é necessário, ver Situação);
    - scripts em `~/marcados/`;
    - tarefa diária às 4h no `crond`, que o `~/.termux/boot/start-ssh` passa a iniciar junto com o Dropbear;
-   - retenção de 30 diários e 12 mensais, poucos MB no total.
+   - retenção dos últimos 3 meses do calendário (decisão do usuário), poucos MB no total.
 4. **Cópia fora do Pixel:** uma tarefa agendada do Windows no PC, ao entrar e uma vez por semana, puxa os backups novos por `scp` (`ssh pixel-casa`, ou `pixel` pelo Meshnet) para `backup-cris/firestore/`, que fica fora do git. Ela também testa se o último backup decifra, sem gravar nada decifrado.
 5. **Aviso de falha (opcional, decisão do usuário):** notificação no celular pelo ntfy.sh (gratuito), mandando só "backup ok/falhou", sem nenhum dado. Sem ntfy, o aviso aparece apenas na tarefa do PC, se o último backup tiver mais de 2 dias.
 6. **Relatório semanal só de leitura (o "Cloud Functions de pobre"):** o Pixel aponta problemas sem corrigir nada:

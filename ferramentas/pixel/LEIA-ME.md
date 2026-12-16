@@ -6,7 +6,7 @@ O Firebase no plano gratuito não faz backup. O Pixel 7a, ligado 24/7, faz um po
 |---|---|
 | Pixel `~/marcados/` | scripts, `chave.json` (conta de serviço **só de leitura**), `age-publica.txt` (só tranca), `backups/*.tar.gz.age` (trancados), `ultimo-backup.json` e `log.txt` (só números) |
 | PC `%USERPROFILE%\.marcados\` | `chave-age.txt` (chave **privada**: abre os backups) e `chave-age-publica.txt` |
-| PC `backup-cris\firestore\` | cópia dos backups, `relatorio-AAAA-MM-DD.md`, `puxar.log` (fora do git) |
+| PC `backup-cris\firestore\` | cópia dos backups (mesma retenção de 3 meses), `relatorio-AAAA-MM-DD.md`, `puxar.log` (fora do git) |
 | Pendrive ou papel | segunda cópia da chave privada |
 
 O Pixel está sem PIN: por isso ele **nunca** tem credencial de escrita, o site, imagens soltas nem nada aberto. Quem pegar o aparelho só leva arquivos trancados e uma chave que lê o banco (revogue, veja abaixo).
@@ -15,13 +15,15 @@ O Pixel está sem PIN: por isso ele **nunca** tem credencial de escrita, o site,
 
 ## Arquivos
 
-- `backup-firestore.mjs`: o backup. Lê `agentes` (com `imagens/`), `campanhas` (com `membros` e `rolagens`; `secretas` e o código do convite só com `"secretas": true` / `"convites": true` no `config.json`), `usuarios`, `mestres`, `permitidos` e, se tiver o papel, a lista de contas de login. Grava `marcados-AAAA-MM-DD.tar.gz.age`, apaga os antigos (30 diários + 12 mensais), atualiza `ultimo-backup.json` e manda "ok"/"falhou" pelo ntfy.
+- `backup-firestore.mjs`: o backup. Lê `agentes` (com `imagens/`), `campanhas` (com `membros` e `rolagens`; `secretas` e o código do convite só com `"secretas": true` / `"convites": true` no `config.json`), `usuarios`, `mestres`, `permitidos` e, se tiver o papel, a lista de contas de login. Grava `marcados-AAAA-MM-DD.tar.gz.age`, apaga os de meses antigos (guarda os últimos 3 meses do calendário: quando começa um 4º mês, sai o mais antigo), atualiza `ultimo-backup.json` e manda "ok"/"falhou" pelo ntfy.
 - `restaurar-backup.mjs` (só no PC): abre um backup e grava as fichas prontas para importar; `--verificar`, `--relatorio`, `--emulador`.
 - `puxar-backups.ps1` (tarefa do Windows): puxa, confere e avisa. `registrar-tarefa-windows.ps1` cria a tarefa.
-- `enviar-para-pixel.ps1`: instala ou atualiza os scripts no Pixel.
+- `enviar-para-pixel.ps1`: instala ou atualiza os scripts no Pixel. `enviar-chave.ps1`: leva as chaves (o usuário roda).
 - `gerar-chaves.mjs`: gera o par de chaves do age sem instalar nada.
 - `fonte/`: código em TypeScript empacotado em `gerado/compartilhado.mjs` por `npm run pixel:build`. Reaproveita o código do site (`nuvemMapeamento.ts`, exportação, esquema), sem duplicar.
-- `termux/`: `start-ssh` (boot), `rodar-backup.sh` e `crontab.txt` (4h, horário de São Paulo).
+- `termux/`: `start-ssh` (boot), `rodar-backup.sh`, `crontab.txt` (4h, hora local do Android) e `instalar.sh`.
+
+**Copiar arquivos para o Pixel:** o `scp` do Windows não funciona com o Dropbear (sem SFTP). Os scripts mandam os arquivos pela entrada do ssh (`cat > arquivo`).
 
 Dentro de cada backup: `fichas/<nome>-<id>.json` (uma ficha por arquivo, no formato de exportação do site, com as imagens), `firestore/` (documentos como estavam no banco), `resumo.json` (contagens e problemas) e `LEIA-ME.txt`.
 
@@ -33,13 +35,12 @@ Dentro de cada backup: `fichas/<nome>-<id>.json` (uma ficha por arquivo, no form
    - papel **Cloud Datastore Viewer** (`roles/datastore.viewer`);
    - opcional: **Firebase Authentication Viewer** (`roles/firebaseauth.viewer`), para o relatório saber quem nunca entrou;
    - na conta criada: Chaves → Adicionar chave → JSON. O arquivo baixa sozinho.
-3. **Scripts no Pixel**, no PC: `powershell -ExecutionPolicy Bypass -File ferramentas\pixel\enviar-para-pixel.ps1 -Ntfy https://ntfy.sh/<tópico>`. Isso instala o necessário (`pkg install nodejs cronie` antes, se faltar).
-4. **Chave da conta de serviço no Pixel**, pelo próprio usuário, no PowerShell (troque o nome do arquivo):
+3. **Scripts no Pixel**, no PC: `powershell -ExecutionPolicy Bypass -File ferramentas\pixel\enviar-para-pixel.ps1 -Ntfy https://ntfy.sh/<tópico>`. Isso instala `nodejs` e `cronie` se faltarem, copia os scripts, instala o `firebase-admin` e faz o `start-ssh` ligar o `crond`.
+4. **Chaves no Pixel**, pelo próprio usuário, no PowerShell (troque pelo caminho do arquivo baixado):
    ```powershell
-   scp "$env:USERPROFILE\Downloads\marcadosui-xxxx.json" pixel-casa:marcados/chave.json
-   ssh pixel-casa "chmod 600 ~/marcados/chave.json"
+   powershell -ExecutionPolicy Bypass -File ferramentas\pixel\enviar-chave.ps1 "$env:USERPROFILE\Downloads\marcadosui-xxxx.json"
    ```
-   Depois, apague a cópia da pasta Downloads e rode o passo 3 de novo, que agenda o backup diário só quando a chave já está lá.
+   O script confere se é a chave certa, manda a chave e a pública do age para `~/marcados/` (permissão 600) e liga o backup das 4h. Depois, apague a cópia da pasta Downloads.
 5. **Teste:** `ssh pixel-casa "~/marcados/rodar-backup.sh; tail -n 3 ~/marcados/log.txt"`.
 6. **Tarefa do PC:** `powershell -ExecutionPolicy Bypass -File ferramentas\pixel\registrar-tarefa-windows.ps1`.
 
@@ -71,4 +72,4 @@ Para um Pixel novo: crie outra chave JSON (passo 2) e repita a instalação.
 
 ## Custo
 
-Um backup lê cerca de 1–2 mil documentos (cota grátis: 50 mil leituras por dia). Cada arquivo tem poucos MB; com a retenção, ficam uns 40 arquivos.
+Um backup lê cerca de 1–2 mil documentos (cota grátis: 50 mil leituras por dia). Cada arquivo tem poucos MB; com a retenção de 3 meses, ficam até uns 92 arquivos, no Pixel e no PC.

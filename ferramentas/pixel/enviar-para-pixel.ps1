@@ -10,6 +10,13 @@ $ErrorActionPreference = 'Stop'
 $aqui = $PSScriptRoot
 $raiz = Split-Path (Split-Path $aqui)
 
+# O Dropbear do Pixel não tem SFTP e o scp de lá falha: os arquivos vão pela entrada do ssh ("cat > arquivo").
+# Start-Process com redirecionamento de arquivo não mexe nos bytes (o ">" do PowerShell 5.1 mexe).
+function Enviar-Arquivo([string]$local, [string]$remoto) {
+  $p = Start-Process ssh -ArgumentList "-o BatchMode=yes $Destino `"cat > '$remoto'`"" -RedirectStandardInput $local -NoNewWindow -Wait -PassThru
+  return $p.ExitCode -eq 0
+}
+
 Push-Location $raiz
 try { npm run pixel:build | Out-Host; if ($LASTEXITCODE) { throw 'Falhou o npm run pixel:build' } } finally { Pop-Location }
 
@@ -19,31 +26,31 @@ ssh $Destino 'mkdir -p ~/marcados/gerado ~/marcados/backups && chmod 700 ~/marca
 if ($LASTEXITCODE) { throw "Não consegui entrar no Pixel ($Destino)." }
 
 $arquivos = @(
-  @("$aqui\backup-firestore.mjs", 'marcados/'),
-  @("$aqui\package.json", 'marcados/'),
-  @("$aqui\gerado\compartilhado.mjs", 'marcados/gerado/'),
-  @("$aqui\termux\rodar-backup.sh", 'marcados/'),
-  @("$aqui\termux\crontab.txt", 'marcados/'),
-  @("$aqui\termux\start-ssh", '.termux/boot/')
+  @("$aqui\backup-firestore.mjs", 'marcados/backup-firestore.mjs'),
+  @("$aqui\package.json", 'marcados/package.json'),
+  @("$aqui\gerado\compartilhado.mjs", 'marcados/gerado/compartilhado.mjs'),
+  @("$aqui\termux\rodar-backup.sh", 'marcados/rodar-backup.sh'),
+  @("$aqui\termux\crontab.txt", 'marcados/crontab.txt'),
+  @("$aqui\termux\instalar.sh", 'marcados/instalar.sh'),
+  @("$aqui\termux\start-ssh", '.termux/boot/start-ssh')
 )
 foreach ($a in $arquivos) {
-  scp -q $a[0] "${Destino}:$($a[1])"
-  if ($LASTEXITCODE) { throw "Falhou a cópia de $($a[0])" }
+  if (-not (Enviar-Arquivo $a[0] $a[1])) { throw "Falhou a cópia de $($a[0])" }
 }
 
 $publica = Join-Path $env:USERPROFILE '.marcados\chave-age-publica.txt'
 if (Test-Path $publica) {
-  scp -q $publica "${Destino}:marcados/age-publica.txt"
+  if (-not (Enviar-Arquivo $publica 'marcados/age-publica.txt')) { throw 'Falhou a cópia da chave pública.' }
   Write-Host 'Chave pública do age enviada.'
 } else {
   Write-Host "Atenção: não achei $publica (rode node ferramentas\pixel\gerar-chaves.mjs)."
 }
 
 # config.json do Pixel: só criado se não existir (não apaga o que já está lá).
-$config = [ordered]@{ chave = 'chave.json'; chavePublica = 'age-publica.txt'; saida = 'backups'; diarios = 30; mensais = 12; ntfy = $Ntfy; ntfyQuando = 'sempre'; secretas = $false; convites = $false }
+$config = [ordered]@{ chave = 'chave.json'; chavePublica = 'age-publica.txt'; saida = 'backups'; meses = 3; ntfy = $Ntfy; ntfyQuando = 'sempre'; secretas = $false; convites = $false }
 $tmp = New-TemporaryFile
 ($config | ConvertTo-Json) | Set-Content -Encoding ascii $tmp
-scp -q $tmp "${Destino}:marcados/config.novo.json"
+if (-not (Enviar-Arquivo $tmp 'marcados/config.novo.json')) { throw 'Falhou a cópia do config.json.' }
 Remove-Item $tmp
-ssh $Destino 'cd ~/marcados && { [ -f config.json ] && rm config.novo.json || mv config.novo.json config.json; } && chmod 700 rodar-backup.sh ~/.termux/boot/start-ssh && npm install --omit=dev --no-audit --no-fund --loglevel=error && (pgrep -x crond >/dev/null || crond) && if [ -f chave.json ]; then crontab crontab.txt && echo "Instalado, backup agendado."; else echo "Instalado. Falta chave.json: o backup diario sera agendado quando a chave estiver la (rode este script de novo)."; fi'
+ssh $Destino 'sh ~/marcados/instalar.sh'
 if ($LASTEXITCODE) { throw 'Falhou a instalação no Pixel.' }
