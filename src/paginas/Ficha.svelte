@@ -1,9 +1,13 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
-  import { obterAgente, salvarAgente } from '../lib/armazenamento'
+  import { armazenamentoAtual } from '../lib/armazenamento'
   import type { Agente } from '../lib/esquema'
   import { ficha, log } from '../lib/estado.svelte'
+  import { conta, usuarioAcesso } from '../lib/conta.svelte'
+  import { podeAdministrar, podeEditar } from '../lib/acesso'
+  import { metaDoAgente } from '../lib/nuvemMapeamento'
   import Icone from '../componentes/Icone.svelte'
+  import Modal from '../componentes/Modal.svelte'
   import Identificacao from '../ficha/Identificacao.svelte'
   import Atributos from '../ficha/Atributos.svelte'
   import Status from '../ficha/Status.svelte'
@@ -15,12 +19,31 @@
 
   let estado = $state<'carregando' | 'pronto' | 'inexistente'>('carregando')
   let situacaoSalvamento = $state<'salvo' | 'salvando' | 'erro'>('salvo')
+  let erroSalvamento = $state('')
+
+  // O modo (local/nuvem) é fixado ao abrir: a última gravação pendente nunca vai para o outro modo.
+  const armazenamento = armazenamentoAtual()
+  const naNuvem = armazenamento.tipo === 'nuvem'
+
+  /** Na nuvem, só grava quem pode editar (as regras recusariam de qualquer jeito). */
+  let somenteLeitura = $state(false)
+  let dono = $state(true)
+  let compartilhamentoAberto = $state(false)
 
   // O componente é recriado ({#key}) quando o id muda, então basta carregar ao montar.
   onMount(async () => {
-    const agente = await obterAgente(id)
-    ficha.agente = agente ?? null
-    estado = agente ? 'pronto' : 'inexistente'
+    try {
+      const agente = await armazenamento.obter(id)
+      if (agente && naNuvem) {
+        somenteLeitura = !podeEditar(metaDoAgente(agente), usuarioAcesso())
+        dono = podeAdministrar(metaDoAgente(agente), usuarioAcesso())
+      }
+      ficha.agente = agente ?? null
+      estado = agente ? 'pronto' : 'inexistente'
+    } catch (e) {
+      console.error(e)
+      estado = 'inexistente'
+    }
   })
 
   // Salvamento automático: qualquer alteração no agente agenda uma gravação.
@@ -33,18 +56,20 @@
     const agente = pendente
     pendente = null
     try {
-      await salvarAgente(agente)
+      await armazenamento.salvar(agente)
       situacaoSalvamento = 'salvo'
+      erroSalvamento = ''
     } catch (e) {
       console.error(e)
       situacaoSalvamento = 'erro'
+      erroSalvamento = e instanceof Error ? e.message : String(e)
     }
   }
 
   $effect(() => {
     if (!ficha.agente) return
     const copia = $state.snapshot(ficha.agente) as Agente
-    if (primeiraLeitura) {
+    if (primeiraLeitura || somenteLeitura) {
       primeiraLeitura = false
       return
     }
@@ -78,7 +103,18 @@
 {:else}
   <div class="barra">
     <a class="voltar" href="#/"><Icone nome="voltar" tamanho={16} /> Agentes</a>
-    <span class="salvamento {situacaoSalvamento}">{textoSalvamento[situacaoSalvamento]}</span>
+    {#if somenteLeitura}
+      <span class="salvamento leitura" title="Você pode ver esta ficha, mas não editar: alterações não são salvas">
+        Somente leitura
+      </span>
+    {:else}
+      <span class="salvamento {situacaoSalvamento}" title={erroSalvamento}>
+        {textoSalvamento[situacaoSalvamento]}{naNuvem ? ' na nuvem' : ''}
+      </span>
+    {/if}
+    {#if dono}
+      <button class="botao-log" onclick={() => (compartilhamentoAberto = true)}>Compartilhamento</button>
+    {/if}
     <button class="botao-log" onclick={() => (log.aberto = !log.aberto)}>
       <Icone nome="log" tamanho={16} /> Resultados
     </button>
@@ -102,6 +138,34 @@
   <button class="flutuante" onclick={() => (log.aberto = !log.aberto)} aria-label="Abrir resultados">
     <Icone nome="log" tamanho={22} />
   </button>
+
+  <Modal aberto={compartilhamentoAberto} titulo="Compartilhamento" onfechar={() => (compartilhamentoAberto = false)}>
+    <p class="explicacao">
+      {#if naNuvem}
+        Vale para a versão online: quem do grupo pode ver e editar esta ficha.
+      {:else}
+        Esta ficha está só neste navegador; estas opções passam a valer quando ela for enviada para a nuvem.
+      {/if}
+    </p>
+    <label class="opcao">
+      <input type="checkbox" bind:checked={ficha.agente.sharing.private} />
+      <span><strong>Privada</strong><small>Só você e o mestre da campanha veem a ficha.</small></span>
+    </label>
+    <label class="opcao">
+      <input type="checkbox" bind:checked={ficha.agente.sharing.gmCanEdit} />
+      <span><strong>Mestre pode editar</strong><small>O mestre da campanha da ficha pode alterá-la.</small></span>
+    </label>
+    <label class="opcao">
+      <input type="checkbox" bind:checked={ficha.agente.sharing.anyoneCanEdit} disabled={ficha.agente.sharing.private} />
+      <span><strong>Qualquer pessoa do grupo pode editar</strong><small>Não vale para ficha privada.</small></span>
+    </label>
+    {#if conta.usuario && naNuvem}
+      <p class="explicacao">Campanha: {ficha.agente.campaignId ?? 'nenhuma (as campanhas chegam na próxima etapa)'}</p>
+    {/if}
+    {#snippet rodape()}
+      <button class="botao-primario" onclick={() => (compartilhamentoAberto = false)}>Fechar</button>
+    {/snippet}
+  </Modal>
 {/if}
 
 <style>
@@ -128,6 +192,26 @@
   }
   .salvamento.erro {
     color: var(--perigo);
+  }
+  .salvamento.leitura {
+    color: var(--aviso);
+  }
+  .explicacao {
+    color: var(--texto-suave);
+    margin-top: 0;
+  }
+  .opcao {
+    display: flex;
+    gap: var(--space-3);
+    align-items: flex-start;
+    padding: var(--space-2) 0;
+  }
+  .opcao span {
+    display: flex;
+    flex-direction: column;
+  }
+  .opcao small {
+    color: var(--texto-fraco);
   }
   .botao-log {
     display: inline-flex;

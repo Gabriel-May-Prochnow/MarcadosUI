@@ -4,6 +4,8 @@
   import Ficha from './paginas/Ficha.svelte'
   import Avisos from './componentes/Avisos.svelte'
   import LogRolagens from './componentes/LogRolagens.svelte'
+  import Conta from './componentes/Conta.svelte'
+  import { conta } from './lib/conta.svelte'
 </script>
 
 <header class="topo">
@@ -23,15 +25,23 @@
   <nav>
     <a href="#/" class:ativo={navegacao.rota.pagina === 'lista'}>Agentes</a>
   </nav>
+  <Conta />
 </header>
 
 <main>
-  {#if navegacao.rota.pagina === 'ficha'}
-    {#key navegacao.rota.id}
-      <Ficha id={navegacao.rota.id} />
-    {/key}
+  {#if conta.carregando}
+    <p class="vazio">Conectando…</p>
   {:else}
-    <ListaAgentes />
+    <!-- Recria as páginas quando muda a conta ou o modo (local ↔ nuvem). -->
+    {#key conta.versao}
+      {#if navegacao.rota.pagina === 'ficha'}
+        {#key navegacao.rota.id}
+          <Ficha id={navegacao.rota.id} />
+        {/key}
+      {:else}
+        <ListaAgentes />
+      {/if}
+    {/key}
   {/if}
 </main>
 

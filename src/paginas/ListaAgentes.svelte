@@ -1,7 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { Agente } from '../lib/esquema'
-  import { apagarAgente, listarAgentes, salvarAgente } from '../lib/armazenamento'
+  import {
+    apagarAgente,
+    armazenamentoLocal,
+    listarAgentes,
+    obterAgente,
+    salvarAgente,
+  } from '../lib/armazenamento'
+  import { conta, usuarioAcesso } from '../lib/conta.svelte'
+  import { podeAdministrar } from '../lib/acesso'
+  import { metaDoAgente } from '../lib/nuvemMapeamento'
   import { contemTexto, criarAgente, ordenarPorNome } from '../lib/agentes'
   import {
     baixarArquivo,
@@ -30,35 +39,70 @@
 
   const formatoData = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })
 
+  const naNuvem = $derived(conta.modo === 'nuvem')
+
   async function recarregar() {
-    agentes = await listarAgentes()
+    try {
+      agentes = await listarAgentes()
+    } catch (e) {
+      console.error(e)
+      avisar({ tipo: 'erro', titulo: 'Não foi possível carregar as fichas', texto: String(e) })
+    }
     carregando = false
+  }
+
+  /** Na nuvem, a lista vem sem as imagens (só a foto): exportar e duplicar buscam a ficha completa. */
+  async function completo(agente: Agente): Promise<Agente> {
+    if (!naNuvem) return $state.snapshot(agente) as Agente
+    return (await obterAgente(agente.id)) ?? ($state.snapshot(agente) as Agente)
+  }
+
+  function ehMinha(agente: Agente) {
+    return !naNuvem || podeAdministrar(metaDoAgente(agente), usuarioAcesso())
+  }
+
+  async function tentar(titulo: string, acao: () => Promise<void>) {
+    try {
+      await acao()
+    } catch (e) {
+      console.error(e)
+      avisar({ tipo: 'erro', titulo, texto: String(e) })
+    }
   }
 
   onMount(recarregar)
 
   async function novo() {
-    const agente = criarAgente()
-    await salvarAgente(agente)
-    irPara({ pagina: 'ficha', id: agente.id })
+    await tentar('Não foi possível criar a ficha', async () => {
+      const agente = criarAgente()
+      await salvarAgente(agente)
+      irPara({ pagina: 'ficha', id: agente.id })
+    })
   }
 
   async function duplicar(agente: Agente) {
-    await salvarAgente(copiarAgente($state.snapshot(agente) as Agente))
-    await recarregar()
+    await tentar('Não foi possível duplicar', async () => {
+      await salvarAgente(copiarAgente(await completo(agente)))
+      await recarregar()
+    })
   }
 
   async function apagar(agente: Agente) {
     const nome = agente.info.name || 'Agente sem nome'
     if (!confirm(`Apagar "${nome}"? Isso não pode ser desfeito.\nDica: exporte o JSON antes, se quiser guardar uma cópia.`)) return
-    await apagarAgente(agente.id)
-    await recarregar()
+    await tentar('Não foi possível apagar', async () => {
+      await apagarAgente(agente.id)
+      await recarregar()
+    })
   }
 
-  function exportar(lista: Agente[]) {
+  async function exportar(lista: Agente[]) {
     if (!lista.length) return
-    const dados = lista.map((a) => $state.snapshot(a) as Agente)
-    baixarArquivo(nomeArquivoExportacao(dados), gerarJsonExportacao(dados))
+    await tentar('Não foi possível exportar', async () => {
+      const dados: Agente[] = []
+      for (const a of lista) dados.push(await completo(a))
+      baixarArquivo(nomeArquivoExportacao(dados), gerarJsonExportacao(dados))
+    })
   }
 
   // ---------- Importação ----------
@@ -79,17 +123,50 @@
     for (const i of agente.inventory.items) i.image = await reduzirSeGrande(i.image, 160)
   }
 
-  let importacao = $state<{ aberta: boolean; pendentes: Pendente[]; erros: ErroImportacao[] }>({
+  let importacao = $state<{
+    aberta: boolean
+    titulo: string
+    pendentes: Pendente[]
+    erros: ErroImportacao[]
+  }>({
     aberta: false,
+    titulo: 'Importar agentes',
     pendentes: [],
     erros: [],
   })
 
-  async function lerArquivos(arquivos: FileList | null) {
-    if (!arquivos?.length) return
+  function montarPendentes(lista: { agente: Agente; avisos: string[] }[]): Pendente[] {
     const existentes = new Map(agentes.map((a) => [a.id, a]))
     const vistos = new Set<string>()
-    const pendentes: Pendente[] = []
+    return lista.map(({ agente, avisos }) => {
+      const conflito = existentes.get(agente.id) ?? null
+      const repetido = vistos.has(agente.id)
+      vistos.add(agente.id)
+      return { agente, conflito, repetido, acao: conflito || repetido ? 'copia' : 'novo', avisos }
+    })
+  }
+
+  /** Migração: as fichas deste navegador entram na nuvem como uma importação (as locais continuam onde estão). */
+  async function enviarLocais() {
+    await tentar('Não foi possível ler as fichas deste navegador', async () => {
+      const locais = await armazenamentoLocal.listar()
+      if (!locais.length) {
+        avisar({ tipo: 'info', titulo: 'Nenhuma ficha neste navegador' })
+        return
+      }
+      for (const a of locais) await reduzirImagensDoAgente(a)
+      importacao = {
+        aberta: true,
+        titulo: 'Enviar fichas deste navegador para a nuvem',
+        pendentes: montarPendentes(locais.map((agente) => ({ agente, avisos: [] }))),
+        erros: [],
+      }
+    })
+  }
+
+  async function lerArquivos(arquivos: FileList | null) {
+    if (!arquivos?.length) return
+    const lidos: { agente: Agente; avisos: string[] }[] = []
     const erros: ErroImportacao[] = []
 
     for (const arquivo of arquivos) {
@@ -97,34 +174,31 @@
       erros.push(...r.erros)
       for (const agente of r.agentes) {
         await reduzirImagensDoAgente(agente)
-        const avisos = r.avisos.filter((a) => a.id === agente.id).flatMap((a) => a.mensagens)
-        const conflito = existentes.get(agente.id) ?? null
-        const repetido = vistos.has(agente.id)
-        vistos.add(agente.id)
-        pendentes.push({
-          agente,
-          conflito,
-          repetido,
-          acao: conflito || repetido ? 'copia' : 'novo',
-          avisos,
-        })
+        lidos.push({ agente, avisos: r.avisos.filter((a) => a.id === agente.id).flatMap((a) => a.mensagens) })
       }
     }
-    importacao = { aberta: true, pendentes, erros }
+    importacao = { aberta: true, titulo: 'Importar agentes', pendentes: montarPendentes(lidos), erros }
     if (entradaArquivo) entradaArquivo.value = ''
   }
 
   async function confirmarImportacao() {
     let total = 0
+    const falhas: string[] = []
     for (const p of importacao.pendentes) {
       if (p.acao === 'ignorar') continue
       const agente = $state.snapshot(p.agente) as Agente
-      await salvarAgente(p.acao === 'copia' ? copiarAgente(agente, ' (importado)') : agente)
-      total++
+      try {
+        await salvarAgente(p.acao === 'copia' ? copiarAgente(agente, ' (importado)') : agente)
+        total++
+      } catch (e) {
+        console.error(e)
+        falhas.push(`${agente.info.name || 'Agente sem nome'}: ${e instanceof Error ? e.message : String(e)}`)
+      }
     }
     importacao.aberta = false
     await recarregar()
     if (total) avisar({ tipo: 'info', titulo: 'Importação concluída', texto: `${total} agente(s) importado(s).` })
+    if (falhas.length) avisar({ tipo: 'erro', titulo: 'Algumas fichas não foram salvas', texto: falhas.join('\n') }, 12000)
   }
 
   const totalAImportar = $derived(importacao.pendentes.filter((p) => p.acao !== 'ignorar').length)
@@ -133,11 +207,20 @@
 <section class="cabecalho">
   <div>
     <h1>Agentes</h1>
-    <p class="sub">{agentes.length} {agentes.length === 1 ? 'ficha salva' : 'fichas salvas'} neste navegador</p>
+    <p class="sub">
+      {agentes.length}
+      {agentes.length === 1 ? 'ficha' : 'fichas'}
+      {naNuvem ? 'na nuvem (suas e as visíveis do grupo)' : agentes.length === 1 ? 'salva neste navegador' : 'salvas neste navegador'}
+    </p>
   </div>
   <div class="acoes">
     <button class="botao-primario" onclick={novo}><Icone nome="mais" tamanho={16} /> Novo agente</button>
     <button onclick={() => entradaArquivo?.click()}><Icone nome="subir" tamanho={16} /> Importar JSON</button>
+    {#if naNuvem}
+      <button onclick={enviarLocais} title="Copia as fichas guardadas neste navegador para a sua conta">
+        <Icone nome="subir" tamanho={16} /> Enviar fichas deste navegador
+      </button>
+    {/if}
     <button onclick={() => exportar(agentes)} disabled={!agentes.length}>
       <Icone nome="baixar" tamanho={16} /> Exportar todos
     </button>
@@ -178,6 +261,8 @@
           <h2>{agente.info.name || 'Agente sem nome'}</h2>
           <p>{agente.info.class || agente.info.classCalc} · NEX {agente.nex}%</p>
           <p class="data">Registrado em {formatoData.format(new Date(agente.createdAt))}</p>
+          {#if naNuvem && !ehMinha(agente)}<p class="dono">Ficha de outra pessoa do grupo</p>{/if}
+          {#if naNuvem && agente.sharing.private}<p class="dono">Privada</p>{/if}
         </div>
         <div class="botoes">
           <a class="botao-primario acessar" href="#/agente/{encodeURIComponent(agente.id)}">Acessar ficha</a>
@@ -187,9 +272,11 @@
           <button class="botao-icone" title="Duplicar" onclick={() => duplicar(agente)}>
             <Icone nome="copiar" />
           </button>
-          <button class="botao-icone botao-perigo" title="Apagar" onclick={() => apagar(agente)}>
-            <Icone nome="lixeira" />
-          </button>
+          {#if ehMinha(agente)}
+            <button class="botao-icone botao-perigo" title="Apagar" onclick={() => apagar(agente)}>
+              <Icone nome="lixeira" />
+            </button>
+          {/if}
         </div>
       </li>
     {:else}
@@ -198,7 +285,7 @@
   </ul>
 {/if}
 
-<Modal aberto={importacao.aberta} titulo="Importar agentes" onfechar={() => (importacao.aberta = false)}>
+<Modal aberto={importacao.aberta} titulo={importacao.titulo} onfechar={() => (importacao.aberta = false)}>
   {#if importacao.pendentes.length}
     <h3 class="titulo-secao">Prontos para importar</h3>
     <ul class="importados">
@@ -334,6 +421,9 @@
   }
   .info .data {
     color: var(--texto-fraco);
+  }
+  .info .dono {
+    color: var(--destaque);
   }
   .botoes {
     grid-column: 1 / -1;

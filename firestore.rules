@@ -1,0 +1,107 @@
+rules_version = '2';
+
+// Regras de acesso do Firestore (projeto marcadosui). A mesma lógica está em src/lib/acesso.ts,
+// testada no Vitest; os testes no emulador ficam em src/lib/regras-firestore.test.ts.
+//
+//   permitidos/{email}            lista de e-mails do grupo (só pelo console do Firebase)
+//   campanhas/{id}                { name, gmUid }: o mestre da campanha
+//   agentes/{id}                  ficha: JSON do agente + campos de controle
+//   agentes/{id}/imagens/{hash}   { dados }: imagens da ficha (data URL)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logado() {
+      return request.auth != null;
+    }
+
+    function permitido() {
+      return logado()
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/permitidos/$(request.auth.token.email.lower()));
+    }
+
+    function ehDono(f) {
+      return f.ownerId == request.auth.uid;
+    }
+
+    function ehMestreDe(campaignId) {
+      return campaignId != null
+        && exists(/databases/$(database)/documents/campanhas/$(campaignId))
+        && get(/databases/$(database)/documents/campanhas/$(campaignId)).data.gmUid == request.auth.uid;
+    }
+
+    function podeVer(f) {
+      return permitido() && (ehDono(f) || f.private == false || ehMestreDe(f.campaignId));
+    }
+
+    function podeEditar(f) {
+      return podeVer(f) && (
+        ehDono(f)
+        || (f.anyoneCanEdit == true && f.private == false)
+        || (f.gmCanEdit == true && ehMestreDe(f.campaignId))
+      );
+    }
+
+    function camposFicha() {
+      return ['version', 'json', 'name', 'ownerName', 'updatedAt',
+              'ownerId', 'campaignId', 'private', 'gmCanEdit', 'anyoneCanEdit'];
+    }
+
+    function fichaValida(d) {
+      return d.keys().hasAll(camposFicha())
+        && d.keys().hasOnly(camposFicha())
+        && d.json is string && d.json.size() < 1000000
+        && d.name is string && d.ownerName is string && d.updatedAt is string
+        && d.ownerId is string
+        && (d.campaignId == null || d.campaignId is string)
+        && d.private is bool && d.gmCanEdit is bool && d.anyoneCanEdit is bool;
+    }
+
+    function camposDeControle() {
+      return ['ownerId', 'ownerName', 'campaignId', 'private', 'gmCanEdit', 'anyoneCanEdit'];
+    }
+
+    match /permitidos/{email} {
+      allow get: if logado() && email == request.auth.token.email.lower();
+      allow list, write: if false;
+    }
+
+    match /campanhas/{id} {
+      allow read: if permitido();
+      allow create: if permitido() && request.resource.data.gmUid == request.auth.uid;
+      allow update: if permitido() && resource.data.gmUid == request.auth.uid
+        && request.resource.data.gmUid == request.auth.uid;
+      allow delete: if permitido() && resource.data.gmUid == request.auth.uid;
+    }
+
+    match /agentes/{id} {
+      allow read: if podeVer(resource.data);
+
+      allow create: if permitido()
+        && fichaValida(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid;
+
+      // O dono muda tudo menos o próprio dono; os outros editores não mexem nos campos de controle.
+      allow update: if fichaValida(request.resource.data) && (
+        (permitido() && ehDono(resource.data) && request.resource.data.ownerId == resource.data.ownerId)
+        || (podeEditar(resource.data)
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposDeControle()))
+      );
+
+      allow delete: if permitido() && ehDono(resource.data);
+
+      match /imagens/{hash} {
+        function ficha() {
+          return get(/databases/$(database)/documents/agentes/$(id)).data;
+        }
+        allow read: if podeVer(ficha());
+        allow create, update: if podeEditar(ficha())
+          && request.resource.data.keys().hasOnly(['dados'])
+          && request.resource.data.dados is string
+          && request.resource.data.dados.size() < 1000000;
+        allow delete: if podeEditar(ficha());
+      }
+    }
+  }
+}
