@@ -159,6 +159,10 @@ export const modificacaoSchema = z.object({
   kind: z.enum(['modificacao', 'maldicao']).default('modificacao'),
   element: texto(),
   description: texto(),
+  /** Entrada do catálogo que originou este registro ('' = criado à mão). */
+  catalogId: texto(),
+  /** Referência ao livro, ex.: "Livro básico, p. 60". */
+  reference: texto(),
 })
 
 export const itemSchema = z.object({

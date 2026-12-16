@@ -29,7 +29,7 @@ Cada etapa é uma sessão separada do Claude Code aberta nesta pasta (o `CLAUDE.
 - Os custos em PE dos poderes foram extraídos do texto do PDF de forma heurística: conferir na mesa e corrigir no catálogo quando aparecer erro.
 - Busca do catálogo procura em todas as abas, com etiqueta da aba de origem (na `main`).
 - Classes Arcano e Holista (Homebrews 1.1) aceitas na ficha, com PV/PE/SAN próprios em `regras.ts` (`NOMES_CLASSES_HOMEBREW`), num grupo "Homebrew (não oficial)" do seletor de classe para cálculo (na `main`).
-- Pendente: modificações/maldições de itens. Dados, conversão e testes prontos na branch `claude/catalogo-modificacoes-5dffdd`; falta o botão no formulário de item, mostrar no card, exemplo e teste no navegador. Conferir os resumos curtos de cada entrada (texto próprio, não do livro).
+- Modificações e maldições: `src/lib/catalogo/modificacoes.ts` (26 modificações de armas, munições, proteções e acessórios; 35 maldições). No formulário de item, botão "Do catálogo" (filtrado pelo tipo do item) que inclui a entrada e ajusta categoria, espaço, Defesa e crítico; ao remover, desfaz. Barra entradas iguais, incompatíveis e maldições de elementos opressores (`ELEMENTO_OPRESSOR` em `regras.ts`). Bônus fixos de ataque e dano (Certeira, Cruel, Lancinante, Erosiva...) entram no ataque da arma equipada; efeitos que custam PE ou dependem de condição não. Conferir na mesa: a categoria da Lente de Revelação (SaH) foi suposta +I.
 
 ## Etapa 3: base da versão online
 

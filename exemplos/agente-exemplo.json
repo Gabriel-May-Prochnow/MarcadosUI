@@ -73,12 +73,15 @@
             "kind": "arma",
             "catalogId": "revolver",
             "reference": "Livro básico, p. 56",
-            "category": 1,
+            "category": 2,
             "spaces": 1,
             "group": "Armas táticas - Fogo",
+            "mods": [
+              { "name": "Mira Laser", "kind": "modificacao", "catalogId": "arma-mira-laser", "reference": "Livro básico, p. 60" }
+            ],
             "weapon": {
               "damage": "2d6",
-              "critMargin": 19,
+              "critMargin": 17,
               "critMult": 3,
               "damageType": "Balístico",
               "range": "Curto",

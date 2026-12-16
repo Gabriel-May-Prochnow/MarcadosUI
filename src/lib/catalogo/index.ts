@@ -1,13 +1,26 @@
 // Conversão das entradas do catálogo para o formato do agente (esquema.ts).
 // A descrição sempre começa vazia: o texto fica com quem joga.
 
-import { habilidadeSchema, itemSchema, ritualSchema, type Habilidade, type Item, type Ritual } from '../esquema'
-import { LIVROS, type Fonte, type ItemCatalogo, type PoderCatalogo, type RitualCatalogo } from './tipos'
+import {
+  habilidadeSchema,
+  itemSchema,
+  modificacaoSchema,
+  ritualSchema,
+  type Ataque,
+  type Habilidade,
+  type Item,
+  type Modificacao,
+  type Ritual,
+} from '../esquema'
+import { elementosOpressores } from '../regras'
+import { MODIFICACOES } from './modificacoes'
+import { LIVROS, type Fonte, type ItemCatalogo, type ModificacaoCatalogo, type PoderCatalogo, type RitualCatalogo } from './tipos'
 import { PODERES_OFICIAIS } from './poderes'
 import { PODERES_HOMEBREW } from './poderes-homebrew'
 
 export { RITUAIS } from './rituais'
 export { ITENS } from './itens'
+export { MODIFICACOES }
 export { PODERES_OFICIAIS, PODERES_HOMEBREW }
 /** Poderes dos livros oficiais e do homebrew (fonte 'homebrew'). */
 export const PODERES: PoderCatalogo[] = [...PODERES_OFICIAIS, ...PODERES_HOMEBREW]
@@ -100,4 +113,95 @@ export function habilidadeDoCatalogo(p: PoderCatalogo): Habilidade {
       .filter(Boolean)
       .join(' · '),
   })
+}
+
+export function modificacaoDoCatalogo(m: ModificacaoCatalogo): Modificacao {
+  return modificacaoSchema.parse({
+    name: m.nome,
+    kind: m.tipo,
+    element: m.elemento ?? '',
+    catalogId: m.id,
+    reference: textoFonte(m.fonte),
+  })
+}
+
+/** Aumento de categoria das modificações e maldições: +I por modificação; maldições +II a primeira e +I as seguintes. */
+export function aumentoDeCategoria(mods: { kind: string }[]): number {
+  const nMods = mods.filter((m) => m.kind === 'modificacao').length
+  const nMald = mods.filter((m) => m.kind === 'maldicao').length
+  return nMods + (nMald ? nMald + 1 : 0)
+}
+
+/** Alvo das modificações do catálogo para um tipo de item (null = todos). */
+export function alvoDoItem(kind: string): ModificacaoCatalogo['alvo'] | null {
+  if (kind === 'arma' || kind === 'municao' || kind === 'protecao') return kind
+  if (kind === 'geral') return 'acessorio'
+  return null
+}
+
+/**
+ * Inclui (sinal 1) ou tira (sinal -1) uma modificação do catálogo de um item, ajustando a
+ * categoria e os números fixos que o item guarda: espaços, Defesa, margem e multiplicador de crítico.
+ * Altera o item recebido (rascunho do formulário).
+ */
+export function aplicarModificacao(item: Item, m: ModificacaoCatalogo, sinal: 1 | -1): void {
+  const doCatalogo = (mods: Item['mods']) => mods.filter((x) => x.catalogId)
+  const antes = aumentoDeCategoria(doCatalogo(item.mods))
+  if (sinal === 1) item.mods.push(modificacaoDoCatalogo(m))
+  else {
+    const i = item.mods.findIndex((x) => x.catalogId === m.id)
+    if (i < 0) return
+    item.mods.splice(i, 1)
+  }
+  const depois = aumentoDeCategoria(doCatalogo(item.mods))
+  item.category = Math.min(4, Math.max(0, item.category + depois - antes))
+  const e = m.efeitos ?? {}
+  if (e.espacos) item.spaces = Math.max(0, item.spaces + sinal * e.espacos)
+  if (e.defesa && (item.kind === 'protecao' || m.alvo === 'acessorio')) item.defense = Math.max(0, item.defense + sinal * e.defesa)
+  if (item.weapon) {
+    if (e.margem) item.weapon.critMargin = Math.min(20, Math.max(1, item.weapon.critMargin - sinal * e.margem))
+    if (e.multiplicador) item.weapon.critMult = Math.max(1, item.weapon.critMult + sinal * e.multiplicador)
+  }
+}
+
+const MODIFICACAO_POR_ID = new Map(MODIFICACOES.map((m) => [m.id, m]))
+export const modificacaoPorId = (id: string) => MODIFICACAO_POR_ID.get(id)
+
+/**
+ * Motivo para não incluir a entrada no item, ou null se pode: entradas iguais não se acumulam,
+ * algumas são incompatíveis entre si e um item não pode ter maldições de elementos opressores.
+ */
+export function conflitoModificacao(mods: Modificacao[], m: ModificacaoCatalogo): string | null {
+  if (mods.some((x) => x.catalogId === m.id)) return `"${m.nome}" já está no item: iguais não se acumulam.`
+  const incompativel = m.incompativel?.map(modificacaoPorId).find((x) => x && mods.some((y) => y.catalogId === x.id))
+  if (incompativel) return `"${m.nome}" não pode estar no mesmo item que "${incompativel.nome}".`
+  if (m.tipo === 'maldicao' && m.elemento) {
+    const oposta = mods.find((x) => x.kind === 'maldicao' && x.element && elementosOpressores(x.element, m.elemento!))
+    if (oposta)
+      return `"${m.nome}" (${m.elemento}) não pode estar com "${oposta.name}" (${oposta.element}): elementos opressores.`
+  }
+  return null
+}
+
+/**
+ * Bônus fixos que as modificações e maldições do catálogo dão ao ataque da arma:
+ * bônus no teste, dano extra no dano principal (multiplicado no crítico, como Lancinante;
+ * bônus fixos não multiplicam) e danos adicionais (não multiplicam). Efeitos condicionais ficam de fora.
+ */
+export function bonusDeAtaque(mods: Modificacao[]): Pick<Ataque, 'attackBonus' | 'extraDamage' | 'additionalDamage'> {
+  let attackBonus = 0
+  const extra: string[] = []
+  const additionalDamage: Ataque['additionalDamage'] = []
+  for (const mod of mods) {
+    const m = mod.catalogId ? modificacaoPorId(mod.catalogId) : undefined
+    if (!m || m.alvo !== 'arma' || !m.efeitos) continue
+    const e = m.efeitos
+    if (e.ataque) attackBonus += e.ataque
+    if (e.dano) extra.push(String(e.dano))
+    if (e.danoExtra && !e.condicional) {
+      if (e.multiplicaNoCritico) extra.push(e.danoExtra)
+      else additionalDamage.push({ id: `mod-${m.id}`, value: e.danoExtra, damageType: e.tipoDano ?? '' })
+    }
+  }
+  return { attackBonus, extraDamage: extra.join('+'), additionalDamage }
 }

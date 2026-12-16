@@ -115,6 +115,17 @@ export const TIPOS_DANO = [
 export const ALCANCES_ATAQUE = ['-', 'Curto', 'Médio', 'Longo', 'Extremo', 'Ilimitado']
 
 export const ELEMENTOS = ['Conhecimento', 'Energia', 'Medo', 'Morte', 'Sangue', 'Varia']
+/** Elemento opressor de cada elemento (livro básico, p. 101-107): oprimido → opressor. */
+export const ELEMENTO_OPRESSOR: Record<string, string> = {
+  Conhecimento: 'Sangue',
+  Sangue: 'Morte',
+  Energia: 'Conhecimento',
+  Morte: 'Energia',
+}
+/** Verdadeiro se um dos dois elementos é o opressor do outro. */
+export function elementosOpressores(a: string, b: string): boolean {
+  return ELEMENTO_OPRESSOR[a] === b || ELEMENTO_OPRESSOR[b] === a
+}
 export const EXECUCOES = ['Padrão', 'Movimento', 'Completa', 'Reação', 'Livre']
 export const ALCANCES_RITUAL = ['Pessoal', 'Toque', 'Curto', 'Médio', 'Longo', 'Extremo', 'Ilimitado']
 /** Custo base em PE por círculo do ritual. */

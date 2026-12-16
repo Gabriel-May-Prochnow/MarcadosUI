@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   ITENS,
   LIVROS,
+  MODIFICACOES,
+  aumentoDeCategoria,
+  aplicarModificacao,
+  bonusDeAtaque,
+  conflitoModificacao,
+  alvoDoItem,
+  modificacaoDoCatalogo,
   PODERES,
   RITUAIS,
   TIPOS_PODER,
@@ -9,10 +16,11 @@ import {
   itemDoCatalogo,
   ritualDoCatalogo,
 } from './catalogo'
-import { agenteSchema, habilidadeSchema, itemSchema, ritualSchema } from './esquema'
+import { agenteSchema, habilidadeSchema, itemSchema, modificacaoSchema, ritualSchema } from './esquema'
 import { expressaoValida } from './dados'
 import {
   ALCANCES_ATAQUE,
+  elementosOpressores,
   CHAVES_TIPOS_ITEM,
   ELEMENTOS,
   EMPUNHADURAS,
@@ -178,5 +186,92 @@ describe('homebrew (não oficial)', () => {
     // Nenhuma entrada oficial usa a fonte do homebrew, e vice-versa.
     for (const p of PODERES) expect(p.id.startsWith('hb-')).toBe(p.fonte[0] === 'homebrew')
     expect(habilidadeDoCatalogo(doHomebrew[0]).reference).toContain('não oficial')
+  })
+})
+
+describe('catálogo de modificações e maldições', () => {
+  it('tem entradas com a forma esperada', () => {
+    idsUnicos(MODIFICACOES)
+    expect(MODIFICACOES.filter((m) => m.tipo === 'maldicao')).toHaveLength(35)
+    for (const m of MODIFICACOES) {
+      expect(['arma', 'municao', 'protecao', 'acessorio']).toContain(m.alvo)
+      expect(m.categoria).toBe(m.tipo === 'maldicao' ? 2 : 1)
+      expect(m.tipo === 'maldicao').toBe(m.elemento !== undefined)
+      if (m.elemento) expect(ELEMENTOS).toContain(m.elemento)
+      if (m.efeitos?.danoExtra) expect(expressaoValida(m.efeitos.danoExtra)).toBe(true)
+      for (const id of m.incompativel ?? []) expect(MODIFICACOES.some((x) => x.id === id)).toBe(true)
+      fonteValida(m.fonte)
+      semTextoLongo(m, m.id)
+    }
+  })
+
+  it('converte para o esquema do agente com descrição vazia', () => {
+    for (const m of MODIFICACOES) {
+      const mod = modificacaoDoCatalogo(m)
+      expect(modificacaoSchema.parse(mod)).toEqual(mod)
+      expect(mod.description).toBe('')
+      expect(mod.catalogId).toBe(m.id)
+    }
+    const lanc = modificacaoDoCatalogo(MODIFICACOES.find((m) => m.id === 'arma-lancinante')!)
+    expect(lanc).toMatchObject({ kind: 'maldicao', element: 'Sangue', reference: 'Livro básico, p. 146' })
+  })
+
+  it('calcula o aumento de categoria', () => {
+    expect(aumentoDeCategoria([])).toBe(0)
+    expect(aumentoDeCategoria([{ kind: 'modificacao' }, { kind: 'modificacao' }])).toBe(2)
+    expect(aumentoDeCategoria([{ kind: 'maldicao' }])).toBe(2)
+    expect(aumentoDeCategoria([{ kind: 'maldicao' }, { kind: 'maldicao' }, { kind: 'modificacao' }])).toBe(4)
+  })
+})
+
+describe('aplicar modificação do catálogo', () => {
+  it('ajusta categoria e números e desfaz ao tirar', () => {
+    const katana = itemDoCatalogo(ITENS.find((i) => i.id === 'katana')!)
+    const perigosa = MODIFICACOES.find((m) => m.id === 'arma-perigosa')!
+    const lanc = MODIFICACOES.find((m) => m.id === 'arma-lancinante')!
+    aplicarModificacao(katana, perigosa, 1)
+    aplicarModificacao(katana, lanc, 1)
+    expect(katana.category).toBe(4)
+    expect(katana.weapon!.critMargin).toBe(17)
+    expect(katana.mods.map((m) => m.kind)).toEqual(['modificacao', 'maldicao'])
+    aplicarModificacao(katana, lanc, -1)
+    aplicarModificacao(katana, perigosa, -1)
+    expect(katana.category).toBe(1)
+    expect(katana.weapon!.critMargin).toBe(19)
+    expect(katana.mods).toEqual([])
+
+    const leve = itemDoCatalogo(ITENS.find((i) => i.id === 'protecao-leve')!)
+    aplicarModificacao(leve, MODIFICACOES.find((m) => m.id === 'protecao-reforcada')!, 1)
+    expect(leve).toMatchObject({ defense: 7, spaces: 3, category: 2 })
+    expect(alvoDoItem('geral')).toBe('acessorio')
+  })
+})
+
+describe('conflitos e bônus de ataque', () => {
+  const pega = (id: string) => MODIFICACOES.find((m) => m.id === id)!
+  const comMods = (...ids: string[]) => ids.map((id) => modificacaoDoCatalogo(pega(id)))
+
+  it('barra iguais, incompatíveis e elementos opressores', () => {
+    expect(conflitoModificacao(comMods('arma-cruel'), pega('arma-cruel'))).toMatch(/não se acumulam/)
+    expect(conflitoModificacao(comMods('protecao-reforcada'), pega('protecao-discreta'))).toMatch(/Reforçada/)
+    // Morte oprime Sangue; Sangue oprime Conhecimento.
+    expect(conflitoModificacao(comMods('arma-erosiva'), pega('arma-lancinante'))).toMatch(/opressores/)
+    expect(conflitoModificacao(comMods('arma-lancinante'), pega('arma-ritualistica'))).toMatch(/opressores/)
+    // Morte e Conhecimento não se oprimem; modificação não tem elemento.
+    expect(conflitoModificacao(comMods('arma-erosiva'), pega('arma-ritualistica'))).toBeNull()
+    expect(conflitoModificacao(comMods('arma-erosiva'), pega('arma-cruel'))).toBeNull()
+    expect(elementosOpressores('Energia', 'Morte')).toBe(true)
+    expect(elementosOpressores('Energia', 'Sangue')).toBe(false)
+  })
+
+  it('soma os bônus fixos das modificações da arma', () => {
+    const b = bonusDeAtaque(comMods('arma-certeira', 'arma-cruel', 'arma-lancinante', 'arma-antielemento'))
+    expect(b.attackBonus).toBe(2)
+    expect(b.extraDamage).toBe('2+1d8')
+    expect(expressaoValida(`1d10+${b.extraDamage}`)).toBe(true)
+    expect(b.additionalDamage).toEqual([])
+    const erosiva = bonusDeAtaque(comMods('arma-erosiva'))
+    expect(erosiva.additionalDamage).toEqual([{ id: 'mod-arma-erosiva', value: '1d8', damageType: 'Morte' }])
+    expect(bonusDeAtaque([{ ...comMods('arma-cruel')[0], catalogId: '' }]).extraDamage).toBe('')
   })
 })

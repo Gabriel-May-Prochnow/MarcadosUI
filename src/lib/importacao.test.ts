@@ -67,7 +67,8 @@ describe('arquivo de exemplo', () => {
     const r = lerJson(exemplo, 'agente-exemplo.json')
     expect(r.erros).toEqual([])
     expect(r.agentes[0].info.name).toBe('Iara Vasconcelos')
-    expect(r.agentes[0].inventory.items[0].weapon?.critMargin).toBe(19)
+    expect(r.agentes[0].inventory.items[0].weapon?.critMargin).toBe(17)
+    expect(r.agentes[0].inventory.items[0].mods[0]).toMatchObject({ catalogId: 'arma-mira-laser', description: '' })
   })
 })
 
