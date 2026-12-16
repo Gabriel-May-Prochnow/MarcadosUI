@@ -53,3 +53,22 @@ export function planejarSincronizacao(origem: Agente[], destino: Agente[]): Plan
   }
   return plano
 }
+
+/**
+ * Com limite de fichas no destino (conta online): só entram tantas fichas novas quantas `vagas`;
+ * as que sobrarem vão para `naoCabem`. Substituições não ocupam vaga.
+ */
+export function limitarNovas(plano: PlanoSincronizacao, vagas: number): { plano: PlanoSincronizacao; naoCabem: Agente[] } {
+  const substituidas = new Set(plano.listaSubstituidas.map((a) => a.id))
+  const gravar: Agente[] = []
+  const naoCabem: Agente[] = []
+  let livres = Math.max(0, vagas)
+  for (const a of plano.gravar) {
+    if (substituidas.has(a.id)) gravar.push(a)
+    else if (livres > 0) {
+      gravar.push(a)
+      livres--
+    } else naoCabem.push(a)
+  }
+  return { plano: { ...plano, gravar, novas: plano.novas - naoCabem.length }, naoCabem }
+}

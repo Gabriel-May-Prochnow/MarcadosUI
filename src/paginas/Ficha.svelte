@@ -97,7 +97,7 @@
   <p class="vazio">Carregando ficha…</p>
 {:else if estado === 'inexistente' || !ficha.agente}
   <div class="vazio painel">
-    <p>{naNuvem ? 'Esta ficha não existe na nuvem ou não está visível para você.' : 'Esta ficha não existe neste navegador.'}</p>
+    <p>{naNuvem ? 'Esta ficha não está na sua conta ou não está visível para você.' : 'Esta ficha não está guardada neste aparelho.'}</p>
     <a href="#/">Voltar para a lista de agentes</a>
   </div>
 {:else}
@@ -109,7 +109,7 @@
       </span>
     {:else}
       <span class="salvamento {situacaoSalvamento}" title={erroSalvamento}>
-        {textoSalvamento[situacaoSalvamento]}{naNuvem ? ' na nuvem' : ''}
+        {textoSalvamento[situacaoSalvamento]}{naNuvem ? ' na conta' : ' neste aparelho'}
       </span>
     {/if}
     {#if dono}
@@ -144,7 +144,7 @@
       {#if naNuvem}
         Vale para a versão online: quem do grupo pode ver e editar esta ficha.
       {:else}
-        Esta ficha está só neste navegador; estas opções passam a valer quando ela for enviada para a nuvem.
+        Esta ficha está só neste aparelho; estas opções passam a valer quando ela for enviada para a sua conta.
       {/if}
     </p>
     <label class="opcao">

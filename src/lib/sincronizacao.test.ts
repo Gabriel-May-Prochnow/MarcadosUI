@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { criarAgente } from './agentes'
-import { planejarSincronizacao } from './sincronizacao'
+import { limitarNovas, planejarSincronizacao } from './sincronizacao'
 
 const agente = (id: string, nome: string, updatedAt: string) => {
   const a = criarAgente({ id, info: { name: nome } })
@@ -42,5 +42,20 @@ describe('cópia em bloco entre navegador e nuvem', () => {
     const p = planejarSincronizacao([a], [structuredClone(a)])
     expect(p.iguais).toBe(1)
     expect(p.gravar).toEqual([])
+  })
+
+  it('com limite, só entram as fichas novas que cabem; substituições não ocupam vaga', () => {
+    const destino = [agente('velha', 'Velha', '2026-12-01T00:00:00.000Z')]
+    const origem = [
+      agente('velha', 'Velha editada', '2026-12-10T00:00:00.000Z'),
+      agente('n1', 'Nova 1', '2026-12-01T00:00:00.000Z'),
+      agente('n2', 'Nova 2', '2026-12-01T00:00:00.000Z'),
+      agente('n3', 'Nova 3', '2026-12-01T00:00:00.000Z'),
+    ]
+    const { plano, naoCabem } = limitarNovas(planejarSincronizacao(origem, destino), 2)
+    expect(plano.gravar.map((a) => a.id)).toEqual(['velha', 'n1', 'n2'])
+    expect(plano.novas).toBe(2)
+    expect(naoCabem.map((a) => a.id)).toEqual(['n3'])
+    expect(limitarNovas(planejarSincronizacao(origem, destino), 0).naoCabem).toHaveLength(3)
   })
 })

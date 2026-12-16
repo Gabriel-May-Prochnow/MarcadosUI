@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mensagemAmigavel } from '../lib/mensagens'
   import { conta, entrar, escolherModo, sair, type Modo } from '../lib/conta.svelte'
   import { avisar } from '../lib/estado.svelte'
 
@@ -12,7 +13,7 @@
       const codigo = (e as { code?: string }).code ?? ''
       if (codigo !== 'auth/popup-closed-by-user' && codigo !== 'auth/cancelled-popup-request') {
         console.error(e)
-        avisar({ tipo: 'erro', titulo: 'Não foi possível entrar', texto: codigo || String(e) })
+        avisar({ tipo: 'erro', titulo: 'Não foi possível entrar', texto: mensagemAmigavel(e) })
       }
     } finally {
       ocupado = false
@@ -42,19 +43,19 @@
             class:ativo={conta.modo === 'nuvem'}
             aria-pressed={conta.modo === 'nuvem'}
             disabled={ocupado}
-            title="Fichas na nuvem, na sua conta"
-            onclick={() => trocarModo('nuvem')}>Nuvem</button
+            title="Fichas guardadas na sua conta: abrem em qualquer aparelho em que você entrar"
+            onclick={() => trocarModo('nuvem')}>Na conta</button
           >
           <button
             class:ativo={conta.modo === 'local'}
             aria-pressed={conta.modo === 'local'}
             disabled={ocupado}
-            title="Fichas guardadas só neste navegador"
-            onclick={() => trocarModo('local')}>Este navegador</button
+            title="Fichas guardadas só neste aparelho: não aparecem em outros"
+            onclick={() => trocarModo('local')}>Neste aparelho</button
           >
         </div>
       {:else}
-        <span class="alerta" title="Peça para incluírem seu e-mail na lista do grupo">Conta fora da lista do grupo</span>
+        <span class="alerta" title="Peça ao dono do site para incluir seu e-mail na lista do grupo">E-mail ainda não liberado</span>
       {/if}
       <span class="usuario" title={conta.usuario.email}>
         {#if conta.usuario.foto}<img src={conta.usuario.foto} alt="" referrerpolicy="no-referrer" />{/if}

@@ -13,10 +13,11 @@ import {
   query,
   setDoc,
   where,
+  writeBatch,
   type Firestore,
 } from 'firebase/firestore'
 import type { Agente } from './esquema'
-import type { MetaFicha } from './acesso'
+import { LIMITE_FICHAS, type MetaFicha } from './acesso'
 import type { ArmazenamentoAgentes } from './armazenamento'
 import {
   agenteParaDocumento,
@@ -48,8 +49,37 @@ async function reduzirImagensGrandes(agente: Agente): Promise<Agente> {
   return copia
 }
 
+/** Erro de quem tenta passar do limite de fichas na conta online. */
+export class ErroLimiteFichas extends Error {
+  constructor() {
+    super(
+      `Você já tem ${LIMITE_FICHAS} fichas na sua conta online, que é o máximo por pessoa. Apague uma delas para poder criar outra.`,
+    )
+    this.name = 'ErroLimiteFichas'
+  }
+}
+
 export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): ArmazenamentoAgentes {
   const colecao = collection(db, 'agentes')
+  const refUsuario = doc(db, 'usuarios', usuario.uid)
+
+  /**
+   * Ids das fichas de que o usuário é dono (`usuarios/{uid}.fichas`, conferido pelas regras).
+   * Na primeira vez, o documento é criado a partir das fichas que a pessoa já tem.
+   */
+  let minhas: string[] | null = null
+  async function fichasMinhas(): Promise<string[]> {
+    if (minhas) return minhas
+    const s = await getDoc(refUsuario)
+    if (s.exists()) {
+      minhas = (s.get('fichas') as string[]) ?? []
+    } else {
+      const donas = await getDocs(query(colecao, where('ownerId', '==', usuario.uid)))
+      minhas = donas.docs.map((d) => d.id)
+      await setDoc(refUsuario, { fichas: minhas, alterada: '' })
+    }
+    return minhas
+  }
   /**
    * Fichas que já existem na nuvem → dono e campos de controle gravados. Ao atualizar, o dono é
    * sempre o gravado, e quem não é dono não mexe nos campos de controle (as regras recusariam).
@@ -165,7 +195,15 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
       // As regras das imagens conferem a ficha-mãe: ao criar, ela vem primeiro; ao atualizar, as
       // imagens novas vêm antes, para ninguém ler uma referência sem a imagem.
       if (criando) {
-        await setDoc(doc(colecao, id), documento)
+        // A ficha nova e a entrada na lista de fichas da pessoa vão juntas (as regras conferem o limite).
+        const atuais = await fichasMinhas()
+        if (atuais.length >= LIMITE_FICHAS) throw new ErroLimiteFichas()
+        const novas = [...atuais, id]
+        const lote = writeBatch(db)
+        lote.set(doc(colecao, id), documento)
+        lote.set(refUsuario, { fichas: novas, alterada: id })
+        await lote.commit()
+        minhas = novas
         await gravarImagens()
       } else {
         await gravarImagens()
@@ -180,9 +218,21 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
 
     async apagar(id) {
       for (const hash of await idsDasImagens(id)) await deleteDoc(doc(db, 'agentes', id, 'imagens', hash))
-      await deleteDoc(doc(colecao, id))
+      const atuais = await fichasMinhas()
+      const lote = writeBatch(db)
+      lote.delete(doc(colecao, id))
+      if (atuais.includes(id)) {
+        const restantes = atuais.filter((x) => x !== id)
+        lote.set(refUsuario, { fichas: restantes, alterada: id })
+        minhas = restantes
+      }
+      await lote.commit()
       existentes.delete(id)
       imagensGravadas.delete(id)
+    },
+
+    async cota() {
+      return { usadas: (await fichasMinhas()).length, maximo: LIMITE_FICHAS }
     },
   }
 }

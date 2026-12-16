@@ -64,6 +64,8 @@ export interface ArmazenamentoAgentes {
   obter(id: string): Promise<Agente | undefined>
   salvar(agente: Agente): Promise<void>
   apagar(id: string): Promise<void>
+  /** Quantas fichas a pessoa tem e o máximo permitido (só na conta online). */
+  cota?(): Promise<{ usadas: number; maximo: number }>
 }
 
 /** Fichas no IndexedDB deste navegador. */

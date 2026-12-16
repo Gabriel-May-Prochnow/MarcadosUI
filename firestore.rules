@@ -7,6 +7,7 @@ rules_version = '2';
 //   campanhas/{id}                { name, gmUid }: o mestre da campanha
 //   agentes/{id}                  ficha: JSON do agente + campos de controle
 //   agentes/{id}/imagens/{hash}   { dados }: imagens da ficha (data URL)
+//   usuarios/{uid}                { fichas: [ids], alterada }: fichas de que a pessoa é dona (limite de 5)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -62,6 +63,44 @@ service cloud.firestore {
       return ['ownerId', 'ownerName', 'campaignId', 'private', 'gmCanEdit', 'anyoneCanEdit'];
     }
 
+    // ---------- Limite de fichas por pessoa ----------
+    // Cada criação de ficha vem num lote junto com a inclusão do id em usuarios/{uid}.fichas, que não
+    // passa de LIMITE; cada exclusão tira o id (só depois que a ficha deixa de existir).
+
+    function limiteFichas() {
+      return 5;
+    }
+
+    function caminhoUsuario() {
+      return /databases/$(database)/documents/usuarios/$(request.auth.uid);
+    }
+
+    match /usuarios/{uid} {
+      allow get: if logado() && uid == request.auth.uid;
+      allow create: if permitido() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['fichas', 'alterada'])
+        && request.resource.data.fichas is list;
+      allow update: if permitido() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['fichas', 'alterada'])
+        && request.resource.data.fichas is list
+        && (
+          // Entrou uma ficha nova, criada neste mesmo lote, sem passar do limite.
+          (request.resource.data.fichas.size() == resource.data.fichas.size() + 1
+            && request.resource.data.fichas.size() <= limiteFichas()
+            && request.resource.data.fichas.hasAll(resource.data.fichas)
+            && request.resource.data.fichas.hasAny([request.resource.data.alterada])
+            && !resource.data.fichas.hasAny([request.resource.data.alterada])
+            && existsAfter(/databases/$(database)/documents/agentes/$(request.resource.data.alterada)))
+          // Saiu uma ficha que não existe mais.
+          || (request.resource.data.fichas.size() == resource.data.fichas.size() - 1
+            && resource.data.fichas.hasAll(request.resource.data.fichas)
+            && resource.data.fichas.hasAny([request.resource.data.alterada])
+            && !request.resource.data.fichas.hasAny([request.resource.data.alterada])
+            && !existsAfter(/databases/$(database)/documents/agentes/$(request.resource.data.alterada)))
+        );
+      allow delete: if false;
+    }
+
     match /permitidos/{email} {
       allow get: if logado() && email == request.auth.token.email.lower();
       allow list, write: if false;
@@ -80,7 +119,9 @@ service cloud.firestore {
 
       allow create: if permitido()
         && fichaValida(request.resource.data)
-        && request.resource.data.ownerId == request.auth.uid;
+        && request.resource.data.ownerId == request.auth.uid
+        && getAfter(caminhoUsuario()).data.fichas.hasAny([id])
+        && getAfter(caminhoUsuario()).data.fichas.size() <= limiteFichas();
 
       // O dono muda tudo menos o próprio dono; os outros editores não mexem nos campos de controle.
       allow update: if fichaValida(request.resource.data) && (

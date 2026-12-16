@@ -2,6 +2,9 @@
 // Espelham `firestore.rules` (que é quem de fato protege os dados): a interface usa estas funções
 // para saber se mostra a ficha como somente leitura, e os testes conferem os casos.
 
+/** Máximo de fichas de que cada pessoa pode ser dona na conta online (igual a `limiteFichas()` nas regras). */
+export const LIMITE_FICHAS = 5
+
 /** O que as regras enxergam de uma ficha (campos de primeiro nível do documento). */
 export interface MetaFicha {
   ownerId: string | null
