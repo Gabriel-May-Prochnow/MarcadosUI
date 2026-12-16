@@ -1,0 +1,87 @@
+// Escudo do Mestre: o resumo de cada ficha da campanha (funções puras, testadas no Vitest).
+// Nada daqui é salvo: é recalculado a partir da ficha a cada mudança, como o resto dos derivados.
+
+import { calcular } from './calculos'
+import type { Agente, ChaveRecurso } from './esquema'
+
+export interface RecursoEscudo {
+  chave: ChaveRecurso
+  rotulo: string
+  atual: number
+  max: number
+}
+
+export interface ResumoEscudo {
+  nome: string
+  classe: string
+  nex: number
+  recursos: RecursoEscudo[]
+  defesa: number
+  bloqueio: number
+  esquiva: number
+  /** Resistências, imunidades e vulnerabilidades, em frases curtas. */
+  resistencias: string[]
+  protecao: string
+  morrendo: boolean
+  enlouquecendo: boolean
+  marcasMorte: number
+  marcasLoucura: number
+}
+
+/** Texto curto de cada entrada de `extras.resistencias` (objeto tipo → valor) e das listas do C.R.I.S. */
+function resistenciasDosExtras(extras: Record<string, unknown>): string[] {
+  const saida: string[] = []
+  const r = extras.resistencias
+  if (r && typeof r === 'object' && !Array.isArray(r)) {
+    for (const [tipo, valor] of Object.entries(r as Record<string, unknown>)) {
+      if (valor === null || valor === undefined || valor === '' || valor === 0) continue
+      saida.push(`${tipo} ${String(valor)}`)
+    }
+  }
+  const lista = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean) : [])
+  const imunes = lista(extras.imunidades)
+  const vulneraveis = lista(extras.vulnerabilidades)
+  if (imunes.length) saida.push(`Imune: ${imunes.join(', ')}`)
+  if (vulneraveis.length) saida.push(`Vulnerável: ${vulneraveis.join(', ')}`)
+  return saida
+}
+
+export function resumoEscudo(agente: Agente): ResumoEscudo {
+  const calc = calcular(agente)
+  const chaves: { chave: ChaveRecurso; rotulo: string }[] = agente.optionalRules.determination
+    ? [
+        { chave: 'pv', rotulo: 'PV' },
+        { chave: 'pd', rotulo: 'PD' },
+      ]
+    : [
+        { chave: 'pv', rotulo: 'PV' },
+        { chave: 'san', rotulo: 'SAN' },
+        { chave: 'pe', rotulo: 'PE' },
+      ]
+  const texto = agente.resistances.trim()
+  return {
+    nome: agente.info.name || 'Agente sem nome',
+    classe: agente.info.class || agente.info.classCalc,
+    nex: agente.nex,
+    recursos: chaves.map(({ chave, rotulo }) => ({
+      chave,
+      rotulo,
+      atual: agente.resources[chave].current,
+      max: calc[chave].max,
+    })),
+    defesa: calc.defesa,
+    bloqueio: calc.bloqueio,
+    esquiva: calc.esquiva,
+    resistencias: [...(texto ? [texto] : []), ...resistenciasDosExtras(agente.extras)],
+    protecao: agente.protection.trim(),
+    morrendo: agente.conditions.dying,
+    enlouquecendo: agente.conditions.maddening,
+    marcasMorte: agente.conditions.deathMarks.filter(Boolean).length,
+    marcasLoucura: agente.conditions.madnessMarks.filter(Boolean).length,
+  }
+}
+
+/** Novo valor atual de um recurso depois de um ajuste do mestre: entre 0 e o máximo, como na ficha. */
+export function ajustarAtual(atual: number, delta: number, max: number): number {
+  return Math.max(0, Math.min(max, Math.trunc(atual + delta)))
+}

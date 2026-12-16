@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "--", "--port", "5173", "--strictPort"],
       "port": 5173
+    },
+    {
+      "name": "ficha-emulador",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:emulador", "--", "--port", "5174", "--strictPort", "--host", "127.0.0.1"],
+      "port": 5174
     }
   ]
 }

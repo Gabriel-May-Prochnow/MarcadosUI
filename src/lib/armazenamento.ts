@@ -3,7 +3,7 @@
 // As fichas passam por uma camada trocável (`ArmazenamentoAgentes`): o modo local (IndexedDB, sem
 // login, sempre disponível) e o modo nuvem (Firestore, em `armazenamentoNuvem.ts`). O resto do site
 // chama `listarAgentes`, `obterAgente` etc. e não sabe qual está em uso. O log de rolagens continua
-// local por enquanto (o log compartilhado da campanha é a Etapa 4).
+// neste aparelho; numa campanha, as rolagens vão para o log compartilhado (`campanhas.ts`).
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { agenteSchema, type Agente } from './esquema'
@@ -16,7 +16,12 @@ export interface DadoRolado {
 
 /** Uma entrada do log de rolagens. */
 export interface Rolagem {
-  id?: number
+  /** Número no log deste aparelho; id do documento no log da campanha. */
+  id?: number | string
+  /** Só no log da campanha: quem rolou (uid e nome da conta) e se é rolagem secreta do mestre. */
+  uid?: string
+  playerName?: string
+  secret?: boolean
   sheetId: string
   characterName: string
   createdAt: string
@@ -64,6 +69,11 @@ export interface ArmazenamentoAgentes {
   obter(id: string): Promise<Agente | undefined>
   salvar(agente: Agente): Promise<void>
   apagar(id: string): Promise<void>
+  /**
+   * Acompanha a ficha ao vivo (só na conta online): chama `aoMudar` a cada gravação de outra pessoa
+   * ou aba (mestre ajustando PV, por exemplo). Devolve a função que para de acompanhar.
+   */
+  observar?(id: string, aoMudar: (agente: Agente) => void): () => void
   /** Quantas fichas a pessoa tem e o máximo permitido (só na conta online). */
   cota?(): Promise<{ usadas: number; maximo: number }>
 }

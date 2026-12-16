@@ -1,7 +1,7 @@
 // Fichas no Firestore. Estrutura:
 //   agentes/{id}                  DocumentoFicha (JSON do agente + campos de controle)
 //   agentes/{id}/imagens/{hash}   { dados: data URL }
-//   campanhas/{id}                { name, gmUid }   (o mestre da campanha; a Etapa 4 completa)
+//   campanhas/...                 campanhas, convite e log (ver `campanhas.ts`)
 //   permitidos/{email}            lista de e-mails do grupo (editada só pelo console do Firebase)
 
 import {
@@ -10,6 +10,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   setDoc,
   where,
@@ -98,6 +99,8 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
     })
   /** Imagens já gravadas de cada ficha (para gravar só as novas e apagar as que saíram). */
   const imagensGravadas = new Map<string, Set<string>>()
+  /** Imagens já baixadas de cada ficha (para acompanhar ao vivo sem baixar tudo de novo). */
+  const imagensBaixadas = new Map<string, Map<string, string>>()
 
   async function baixarImagens(id: string, hashes: Iterable<string>): Promise<Map<string, string>> {
     const mapa = new Map<string, string>()
@@ -151,7 +154,33 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
       lembrar(id, d)
       const hashes = imagensReferenciadas(d.json)
       imagensGravadas.set(id, new Set(hashes))
-      return documentoParaAgente(d, await baixarImagens(id, hashes))
+      const imagens = await baixarImagens(id, hashes)
+      imagensBaixadas.set(id, imagens)
+      return documentoParaAgente(d, imagens)
+    },
+
+    observar(id, aoMudar) {
+      return onSnapshot(
+        doc(colecao, id),
+        async (s) => {
+          // Gravações desta aba aparecem primeiro como pendentes: não são novidade.
+          if (!s.exists() || s.metadata.hasPendingWrites) return
+          const d = s.data() as DocumentoFicha
+          lembrar(id, d)
+          const hashes = imagensReferenciadas(d.json)
+          const conhecidas = imagensBaixadas.get(id) ?? new Map<string, string>()
+          const faltam = [...hashes].filter((h) => !conhecidas.has(h))
+          if (faltam.length) for (const [h, v] of await baixarImagens(id, faltam)) conhecidas.set(h, v)
+          imagensBaixadas.set(id, conhecidas)
+          imagensGravadas.set(id, new Set(hashes))
+          try {
+            aoMudar(await documentoParaAgente(d, conhecidas))
+          } catch (e) {
+            console.error(`Ficha ${id} ilegível na nuvem`, e)
+          }
+        },
+        (e) => console.error('Falha ao acompanhar a ficha', e),
+      )
     },
 
     async salvar(agenteOriginal) {
@@ -243,15 +272,5 @@ export async function emailPermitido(db: Firestore, email: string): Promise<bool
     return (await getDoc(doc(db, 'permitidos', email.toLowerCase()))).exists()
   } catch {
     return false
-  }
-}
-
-/** Ids das campanhas em que o usuário é mestre. */
-export async function campanhasComoMestre(db: Firestore, uid: string): Promise<string[]> {
-  try {
-    const s = await getDocs(query(collection(db, 'campanhas'), where('gmUid', '==', uid)))
-    return s.docs.map((d) => d.id)
-  } catch {
-    return []
   }
 }

@@ -3,10 +3,10 @@
 export function mensagemAmigavel(e: unknown): string {
   const codigo = (e as { code?: string } | null)?.code ?? ''
   const nome = (e as { name?: string } | null)?.name ?? ''
-  if (nome === 'ErroLimiteFichas') return (e as Error).message
+  if (nome === 'ErroLimiteFichas' || nome === 'ErroLimiteCampanhas') return (e as Error).message
   switch (codigo) {
     case 'permission-denied':
-      return 'Você não tem permissão para fazer isso com esta ficha.'
+      return 'Você não tem permissão para fazer isso.'
     case 'unavailable':
     case 'auth/network-request-failed':
       return 'Sem conexão com a internet. Confira a conexão e tente de novo.'

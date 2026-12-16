@@ -4,6 +4,7 @@
 import { armazenamentoLocal, usarArmazenamento } from './armazenamento'
 import { configuracao } from './firebaseConfiguracao'
 import type { Usuario } from './acesso'
+import type { Campanha } from './campanhaMapeamento'
 
 export type Modo = 'local' | 'nuvem'
 
@@ -25,6 +26,9 @@ export const conta = $state({
   /** O e-mail está na lista do grupo (`permitidos`)? */
   permitido: false,
   mestreDe: [] as string[],
+  jogadorDe: [] as string[],
+  /** Campanhas em que a pessoa é mestre ou jogadora (com nome, para os menus). */
+  campanhas: [] as Campanha[],
   modo: 'local' as Modo,
   /** Muda a cada troca de modo/conta, para as páginas recarregarem. */
   versao: 0,
@@ -32,7 +36,39 @@ export const conta = $state({
 
 /** O usuário atual no formato das regras de acesso (`acesso.ts`). */
 export function usuarioAcesso(): Usuario {
-  return { uid: conta.usuario?.uid ?? null, permitido: conta.permitido, mestreDe: conta.mestreDe }
+  return {
+    uid: conta.usuario?.uid ?? null,
+    permitido: conta.permitido,
+    mestreDe: conta.mestreDe,
+    jogadorDe: conta.jogadorDe,
+  }
+}
+
+/** Quem está logado, no formato que `campanhas.ts` grava (uid e nome). */
+export function quemSou() {
+  if (!conta.usuario || !conta.permitido) throw new Error('Entre com uma conta do grupo para usar campanhas.')
+  return { uid: conta.usuario.uid, nome: conta.usuario.nome }
+}
+
+/** Relê as campanhas da pessoa (depois de criar, entrar, sair ou apagar). */
+export async function recarregarCampanhas() {
+  if (!conta.usuario || !conta.permitido) {
+    conta.campanhas = []
+    conta.mestreDe = []
+    conta.jogadorDe = []
+    return
+  }
+  const { servicos } = await import('./firebase')
+  const { listarMinhasCampanhas } = await import('./campanhas')
+  const uid = conta.usuario.uid
+  try {
+    const lista = await listarMinhasCampanhas(servicos().db, uid)
+    conta.campanhas = lista
+    conta.mestreDe = lista.filter((c) => c.gmUid === uid).map((c) => c.id)
+    conta.jogadorDe = lista.filter((c) => c.members.includes(uid)).map((c) => c.id)
+  } catch (e) {
+    console.error('Falha ao ler as campanhas', e)
+  }
 }
 
 /** O armazenamento na nuvem da conta logada, mesmo estando no modo local (para "Atualizar com a nuvem"). */
@@ -60,18 +96,17 @@ export async function iniciarConta() {
   try {
     const { servicos } = await import('./firebase')
     const { onAuthStateChanged } = await import('firebase/auth')
-    const { emailPermitido, campanhasComoMestre } = await import('./armazenamentoNuvem')
+    const { emailPermitido } = await import('./armazenamentoNuvem')
     const { auth, db } = servicos()
     onAuthStateChanged(auth, async (u) => {
       if (u) {
         conta.usuario = { uid: u.uid, email: u.email ?? '', nome: u.displayName ?? u.email ?? '', foto: u.photoURL ?? '' }
         conta.permitido = !!u.email && (await emailPermitido(db, u.email))
-        conta.mestreDe = conta.permitido ? await campanhasComoMestre(db, u.uid) : []
       } else {
         conta.usuario = null
         conta.permitido = false
-        conta.mestreDe = []
       }
+      await recarregarCampanhas()
       await aplicarModo()
       conta.carregando = false
     })
@@ -98,4 +133,20 @@ export async function sair() {
 export async function escolherModo(modo: Modo) {
   localStorage.setItem(CHAVE_MODO, modo)
   await aplicarModo()
+}
+
+/** Funções de campanha (`campanhas.ts`) com o banco já aberto, carregadas sob demanda. */
+export async function apiCampanhas() {
+  const { servicos } = await import('./firebase')
+  const api = await import('./campanhas')
+  return { db: servicos().db, ...api }
+}
+
+/** Fichas de que a pessoa é dona na conta online (para escolher qual jogar numa campanha). */
+export async function minhasFichasNaConta() {
+  const uid = quemSou().uid
+  const todas = await (await armazenamentoNuvemDaConta()).listar()
+  return todas
+    .filter((a) => a.ownerId === uid)
+    .sort((a, b) => (a.info.name || '').localeCompare(b.info.name || '', 'pt-BR'))
 }

@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { armazenamentoAtual } from '../lib/armazenamento'
   import type { Agente } from '../lib/esquema'
-  import { ficha, log } from '../lib/estado.svelte'
+  import { enderecoDa, ficha, log } from '../lib/estado.svelte'
   import { conta, usuarioAcesso } from '../lib/conta.svelte'
   import { podeAdministrar, podeEditar } from '../lib/acesso'
+  import { ativarCampanha } from '../lib/campanhaAtiva.svelte'
   import { metaDoAgente } from '../lib/nuvemMapeamento'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
@@ -30,25 +31,62 @@
   let dono = $state(true)
   let compartilhamentoAberto = $state(false)
 
+  /** `updatedAt` da última versão conhecida (carregada, gravada aqui ou recebida ao vivo). */
+  let ultimaVersao = ''
+  let pararDeAcompanhar: (() => void) | undefined
+
+  function atualizarPermissoes(agente: Agente) {
+    if (!naNuvem) return
+    somenteLeitura = !podeEditar(metaDoAgente(agente), usuarioAcesso())
+    dono = podeAdministrar(metaDoAgente(agente), usuarioAcesso())
+  }
+
   // O componente é recriado ({#key}) quando o id muda, então basta carregar ao montar.
   onMount(async () => {
     try {
       const agente = await armazenamento.obter(id)
-      if (agente && naNuvem) {
-        somenteLeitura = !podeEditar(metaDoAgente(agente), usuarioAcesso())
-        dono = podeAdministrar(metaDoAgente(agente), usuarioAcesso())
-      }
+      if (agente) atualizarPermissoes(agente)
       ficha.agente = agente ?? null
+      ultimaVersao = agente?.updatedAt ?? ''
       estado = agente ? 'pronto' : 'inexistente'
+      // Na conta, a ficha acompanha gravações de outras pessoas (o mestre ajustando PV, outra aba...).
+      if (agente && armazenamento.observar) pararDeAcompanhar = armazenamento.observar(id, receberDeFora)
     } catch (e) {
       console.error(e)
       estado = 'inexistente'
     }
   })
 
+  /** Versão nova gravada em outro lugar: entra na tela se não houver alteração local esperando. */
+  function receberDeFora(agente: Agente) {
+    if (agente.updatedAt === ultimaVersao) return
+    if (pendente || situacaoSalvamento === 'salvando') return // a alteração local vence (grava por cima)
+    ultimaVersao = agente.updatedAt
+    ignorarProxima = true
+    atualizarPermissoes(agente)
+    ficha.agente = agente
+  }
+
+  // Numa ficha de campanha (de que a pessoa participa), as rolagens vão para o log da campanha.
+  const campanhaDaFicha = $derived(
+    naNuvem && ficha.agente?.campaignId ? conta.campanhas.find((c) => c.id === ficha.agente?.campaignId) : undefined,
+  )
+  $effect(() => {
+    const c = campanhaDaFicha
+    if (!c) return
+    let cancelado = false
+    let desativar: (() => void) | undefined
+    untrack(() => ativarCampanha(c)).then((d) => (cancelado ? d() : (desativar = d)))
+    return () => {
+      cancelado = true
+      desativar?.()
+    }
+  })
+
   // Salvamento automático: qualquer alteração no agente agenda uma gravação.
   let temporizador: ReturnType<typeof setTimeout> | undefined
   let primeiraLeitura = true
+  let ignorarProxima = false
   let pendente: Agente | null = null
 
   async function gravar() {
@@ -69,11 +107,13 @@
   $effect(() => {
     if (!ficha.agente) return
     const copia = $state.snapshot(ficha.agente) as Agente
-    if (primeiraLeitura || somenteLeitura) {
+    if (primeiraLeitura || ignorarProxima || somenteLeitura) {
       primeiraLeitura = false
+      ignorarProxima = false
       return
     }
     copia.updatedAt = new Date().toISOString()
+    ultimaVersao = copia.updatedAt
     pendente = copia
     situacaoSalvamento = 'salvando'
     clearTimeout(temporizador)
@@ -81,6 +121,7 @@
   })
 
   onDestroy(() => {
+    pararDeAcompanhar?.()
     clearTimeout(temporizador)
     gravar()
     ficha.agente = null
@@ -114,6 +155,11 @@
     {/if}
     {#if dono}
       <button class="botao-compartilhar" onclick={() => (compartilhamentoAberto = true)}>Compartilhamento</button>
+    {/if}
+    {#if campanhaDaFicha}
+      <a class="link-campanha" href={enderecoDa({ pagina: 'campanha', id: campanhaDaFicha.id })} title="Abrir a página da campanha">
+        <Icone nome="pessoas" tamanho={16} /> {campanhaDaFicha.name}
+      </a>
     {/if}
     <button class="botao-log" onclick={() => (log.aberto = !log.aberto)}>
       <Icone nome="log" tamanho={16} /> Resultados
@@ -160,7 +206,21 @@
       <span><strong>Qualquer pessoa do grupo pode editar</strong><small>Não vale para ficha privada.</small></span>
     </label>
     {#if conta.usuario && naNuvem}
-      <p class="explicacao">Campanha: {ficha.agente.campaignId ?? 'nenhuma (as campanhas chegam na próxima etapa)'}</p>
+      <label class="campanha">
+        <span><strong>Campanha</strong><small>O mestre da campanha vê esta ficha no Escudo do Mestre, mesmo privada.</small></span>
+        <select bind:value={ficha.agente.campaignId}>
+          <option value={null}>Nenhuma</option>
+          {#each conta.campanhas as c (c.id)}
+            <option value={c.id}>{c.name}{c.gmUid === conta.usuario.uid ? ' (você é o mestre)' : ''}</option>
+          {/each}
+          {#if ficha.agente.campaignId && !conta.campanhas.some((c) => c.id === ficha.agente?.campaignId)}
+            <option value={ficha.agente.campaignId}>Campanha de que você não participa mais</option>
+          {/if}
+        </select>
+      </label>
+      {#if !conta.campanhas.length}
+        <p class="explicacao">Para entrar numa campanha, abra o link de convite que o mestre mandar.</p>
+      {/if}
     {/if}
     {#snippet rodape()}
       <button class="botao-primario" onclick={() => (compartilhamentoAberto = false)}>Fechar</button>
@@ -199,6 +259,35 @@
   .explicacao {
     color: var(--texto-suave);
     margin-top: 0;
+  }
+  .campanha {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3) 0 var(--space-2);
+    border-top: 1px solid var(--borda);
+    margin-top: var(--space-2);
+  }
+  .campanha span {
+    display: flex;
+    flex-direction: column;
+  }
+  .campanha small {
+    color: var(--texto-fraco);
+  }
+  .link-campanha {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--texto-suave);
+    text-decoration: none;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .link-campanha:hover {
+    color: var(--texto);
   }
   .opcao {
     display: flex;

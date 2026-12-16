@@ -2,13 +2,19 @@
 // não baixa o SDK. Configuração em `firebaseConfiguracao.ts` / `.env.local`.
 
 import { initializeApp, type FirebaseApp } from 'firebase/app'
-import { getAuth, type Auth } from 'firebase/auth'
-import { getFirestore, type Firestore } from 'firebase/firestore'
-import { configuracao } from './firebaseConfiguracao'
+import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth'
+import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore'
+import { configuracao, usarEmulador } from './firebaseConfiguracao'
 
 let app: FirebaseApp | null = null
 
 export function servicos(): { app: FirebaseApp; auth: Auth; db: Firestore } {
-  app ??= initializeApp(configuracao)
+  if (!app) {
+    app = initializeApp(configuracao)
+    if (usarEmulador) {
+      connectAuthEmulator(getAuth(app), 'http://127.0.0.1:9099', { disableWarnings: true })
+      connectFirestoreEmulator(getFirestore(app), '127.0.0.1', 8080)
+    }
+  }
   return { app, auth: getAuth(app), db: getFirestore(app) }
 }

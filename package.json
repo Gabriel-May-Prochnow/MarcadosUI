@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:emulador": "vite --mode emulador",
+    "emuladores": "npx -y firebase-tools@13.35.1 emulators:start --only firestore,auth --project demo-marcadosui",
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",

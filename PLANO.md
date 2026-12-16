@@ -37,16 +37,18 @@ Cada etapa é uma sessão separada do Claude Code aberta nesta pasta (o `CLAUDE.
 - Projeto `marcadosui`, Firestore em `southamerica-east1` (São Paulo). Configuração pública em `.env.local` (fora do git).
 - Limites do plano Spark que pesam: documento até 1 MiB (por isso as imagens ficam em subdocumentos), sem Cloud Storage, sem Cloud Functions, **sem backup automático** (ver Etapa 4b).
 - Feito: login/logout com Google; modo Nuvem / Este navegador; fichas no Firestore com dono; regras de acesso (`firestore.rules`, publicadas com `npx firebase deploy --only firestore:rules`) com testes no emulador; lista de e-mails permitidos (`permitidos/{email}`, editada no console); limite de 5 fichas por pessoa na conta (garantido pelas regras); cópia em bloco nos dois sentidos ("Enviar fichas deste navegador" e "Atualizar com a nuvem", com tela de confirmação e sem sobrescrever versão mais nova); janela de compartilhamento na ficha; importação/exportação JSON e conversão do C.R.I.S. iguais.
-- Pendente: incluir os e-mails dos outros 10 do grupo em `permitidos`; criar campanha e apontar as fichas para ela (Etapa 4, sem isso o mestre não tem acesso especial).
+- Pendente: incluir os e-mails dos outros 10 do grupo em `permitidos`.
 
 ## Etapa 4b: backup no Pixel 7a (antes da Etapa 5)
 
 - O plano gratuito não tem backup. Script no Termux do Pixel 7a (servidor 24/7 do usuário, ver `D:\Projetos Claude\Pixel7a\CONTEXTO-PIXEL7A.md`) baixa todas as fichas de madrugada no formato de exportação, cifradas com chave pública (a privada fica só no PC), usando credencial só de leitura.
 - O Pixel não hospeda o site, as imagens nem credenciais de escrita (está sem PIN). Confirmar com o usuário antes de mexer nele.
 
-## Etapa 4: campanha
+## Etapa 4: campanha (branch `claude/etapa4-campanha-edbcd3`, feita em 16/12/2026)
 
-- Campanha com mestre e jogadores, log de rolagens em tempo real, Escudo do Mestre (visão das fichas do grupo).
+- Decisões do usuário: entrada por **link de convite** (quem abre escolhe a ficha); Escudo com PV/SAN/PE atuais e máximos ao vivo, defesa, bloqueio, esquiva e resistências, ajuste pelo mestre só com "Mestre pode editar"; log com as **200** rolagens mais recentes e **rolagem secreta** do mestre; até **3 campanhas** por mestre.
+- Feito: páginas Campanhas, Campanha (Escudo, convite, jogadores, log ao vivo, rolagem livre) e Convite; log da campanha no Firestore com `onSnapshot` (fora de campanha continua local); ficha aberta acompanha mudanças de fora; escolha da campanha na janela de compartilhamento; regras com testes no emulador (`npm run test:regras`, 23 casos) e espelho em `acesso.ts`; modo de teste local com emuladores (`npm run emuladores` + `npm run dev:emulador`), usado para testar mestre e jogador juntos.
+- Pendente: publicar as regras (`npx firebase deploy --only firestore:rules`) e testar com a conta do usuário; sem isso, criar campanha na conta real dá "sem permissão".
 
 ## Etapa 5: publicação
 
