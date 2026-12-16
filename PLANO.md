@@ -27,8 +27,9 @@ Cada etapa é uma sessão separada do Claude Code aberta nesta pasta (o `CLAUDE.
 - **Direitos autorais**: o repositório é público e o site vai ser publicado. O catálogo leva só dados de regra (nome, círculo, elemento, execução, alcance, alvo, duração, resistência, custo, dano, categoria, espaço, pré-requisitos) e uma referência ao livro/página. **Não copiar as descrições dos livros** nem a base do C.R.I.S.; o texto descritivo fica com quem joga (campo editável na ficha).
 - Feito: `src/lib/catalogo/` com 98 rituais, 181 itens e ~300 poderes do livro de regras v1.3 e do Sobrevivendo ao Horror, mais as classes Arcano e Holista do Homebrews 1.1 (marcado como **não oficial**, desligado por padrão na janela). Botão "Adicionar do catálogo" nas abas Habilidades, Rituais e Inventário: escolha de livros, abas, chips de filtro e busca sem acentos; a entrada abre no formulário de criação já preenchida, com a referência (livro e página) e a descrição em branco.
 - Os custos em PE dos poderes foram extraídos do texto do PDF de forma heurística: conferir na mesa e corrigir no catálogo quando aparecer erro.
-- Pendências: modificações/maldições de itens no catálogo.
-- Classes Arcano e Holista (Homebrews 1.1) aceitas na ficha, com PV/PE/SAN próprios em `regras.ts` (`NOMES_CLASSES_HOMEBREW`), num grupo "Homebrew (não oficial)" do seletor de classe para cálculo (branch `claude/classes-homebrew-b222b6`).
+- Busca do catálogo procura em todas as abas, com etiqueta da aba de origem (na `main`).
+- Classes Arcano e Holista (Homebrews 1.1) aceitas na ficha, com PV/PE/SAN próprios em `regras.ts` (`NOMES_CLASSES_HOMEBREW`), num grupo "Homebrew (não oficial)" do seletor de classe para cálculo (na `main`).
+- Pendente: modificações/maldições de itens. Dados, conversão e testes prontos na branch `claude/catalogo-modificacoes-5dffdd`; falta o botão no formulário de item, mostrar no card, exemplo e teste no navegador. Conferir os resumos curtos de cada entrada (texto próprio, não do livro).
 
 ## Etapa 3: base da versão online
 
