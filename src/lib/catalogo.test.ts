@@ -4,6 +4,8 @@ import {
   LIVROS,
   MODIFICACOES,
   aumentoDeCategoria,
+  aplicarModificacao,
+  alvoDoItem,
   modificacaoDoCatalogo,
   PODERES,
   RITUAIS,
@@ -216,5 +218,28 @@ describe('catálogo de modificações e maldições', () => {
     expect(aumentoDeCategoria([{ kind: 'modificacao' }, { kind: 'modificacao' }])).toBe(2)
     expect(aumentoDeCategoria([{ kind: 'maldicao' }])).toBe(2)
     expect(aumentoDeCategoria([{ kind: 'maldicao' }, { kind: 'maldicao' }, { kind: 'modificacao' }])).toBe(4)
+  })
+})
+
+describe('aplicar modificação do catálogo', () => {
+  it('ajusta categoria e números e desfaz ao tirar', () => {
+    const katana = itemDoCatalogo(ITENS.find((i) => i.id === 'katana')!)
+    const perigosa = MODIFICACOES.find((m) => m.id === 'arma-perigosa')!
+    const lanc = MODIFICACOES.find((m) => m.id === 'arma-lancinante')!
+    aplicarModificacao(katana, perigosa, 1)
+    aplicarModificacao(katana, lanc, 1)
+    expect(katana.category).toBe(4)
+    expect(katana.weapon!.critMargin).toBe(17)
+    expect(katana.mods.map((m) => m.kind)).toEqual(['modificacao', 'maldicao'])
+    aplicarModificacao(katana, lanc, -1)
+    aplicarModificacao(katana, perigosa, -1)
+    expect(katana.category).toBe(1)
+    expect(katana.weapon!.critMargin).toBe(19)
+    expect(katana.mods).toEqual([])
+
+    const leve = itemDoCatalogo(ITENS.find((i) => i.id === 'protecao-leve')!)
+    aplicarModificacao(leve, MODIFICACOES.find((m) => m.id === 'protecao-reforcada')!, 1)
+    expect(leve).toMatchObject({ defense: 7, spaces: 3, category: 2 })
+    expect(alvoDoItem('geral')).toBe('acessorio')
   })
 })

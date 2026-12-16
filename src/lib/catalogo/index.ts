@@ -119,3 +119,35 @@ export function aumentoDeCategoria(mods: { kind: string }[]): number {
   const nMald = mods.filter((m) => m.kind === 'maldicao').length
   return nMods + (nMald ? nMald + 1 : 0)
 }
+
+/** Alvo das modificações do catálogo para um tipo de item (null = todos). */
+export function alvoDoItem(kind: string): ModificacaoCatalogo['alvo'] | null {
+  if (kind === 'arma' || kind === 'municao' || kind === 'protecao') return kind
+  if (kind === 'geral') return 'acessorio'
+  return null
+}
+
+/**
+ * Inclui (sinal 1) ou tira (sinal -1) uma modificação do catálogo de um item, ajustando a
+ * categoria e os números fixos que o item guarda: espaços, Defesa, margem e multiplicador de crítico.
+ * Altera o item recebido (rascunho do formulário).
+ */
+export function aplicarModificacao(item: Item, m: ModificacaoCatalogo, sinal: 1 | -1): void {
+  const doCatalogo = (mods: Item['mods']) => mods.filter((x) => x.catalogId)
+  const antes = aumentoDeCategoria(doCatalogo(item.mods))
+  if (sinal === 1) item.mods.push(modificacaoDoCatalogo(m))
+  else {
+    const i = item.mods.findIndex((x) => x.catalogId === m.id)
+    if (i < 0) return
+    item.mods.splice(i, 1)
+  }
+  const depois = aumentoDeCategoria(doCatalogo(item.mods))
+  item.category = Math.min(4, Math.max(0, item.category + depois - antes))
+  const e = m.efeitos ?? {}
+  if (e.espacos) item.spaces = Math.max(0, item.spaces + sinal * e.espacos)
+  if (e.defesa && (item.kind === 'protecao' || m.alvo === 'acessorio')) item.defense = Math.max(0, item.defense + sinal * e.defesa)
+  if (item.weapon) {
+    if (e.margem) item.weapon.critMargin = Math.min(20, Math.max(1, item.weapon.critMargin - sinal * e.margem))
+    if (e.multiplicador) item.weapon.critMult = Math.max(1, item.weapon.critMult + sinal * e.multiplicador)
+  }
+}

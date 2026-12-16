@@ -26,7 +26,17 @@
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import CampoImagem from '../componentes/CampoImagem.svelte'
   import Catalogo, { type AbaCatalogo } from '../componentes/Catalogo.svelte'
-  import { ITENS, itemDoCatalogo, type ItemCatalogo } from '../lib/catalogo'
+  import {
+    ALVOS_MODIFICACAO,
+    ITENS,
+    MODIFICACOES,
+    alvoDoItem,
+    aplicarModificacao,
+    itemDoCatalogo,
+    type ItemCatalogo,
+    type ModificacaoCatalogo,
+  } from '../lib/catalogo'
+  import type { Modificacao } from '../lib/esquema'
 
   const agente = $derived(ficha.agente!)
   const calc = $derived(ficha.calc!)
@@ -131,9 +141,50 @@
     catalogoAberto = false
   }
 
-  // ---------- Formulário ----------
+  // ---------- Formulário: rascunho do item ----------
   let rascunho = $state<Item | null>(null)
   let editandoId = $state<string | null>(null)
+
+  // ---------- Catálogo de modificações e maldições ----------
+  let catalogoModsAberto = $state(false)
+  const modPorId = new Map(MODIFICACOES.map((m) => [m.id, m]))
+  const alvoMods = $derived(rascunho ? alvoDoItem(rascunho.kind) : null)
+  const entradasMods = $derived(alvoMods ? MODIFICACOES.filter((m) => m.alvo === alvoMods) : MODIFICACOES)
+  const modsNoItem = $derived(new Set((rascunho?.mods ?? []).map((m) => m.catalogId).filter(Boolean)))
+  const nomeAlvo = (a: string) => ALVOS_MODIFICACAO.find((x) => x.chave === a)?.nome ?? a
+  function chipsMods(tipo: ModificacaoCatalogo['tipo'], campo: (m: ModificacaoCatalogo) => string | undefined) {
+    const valores = [...new Set(entradasMods.filter((m) => m.tipo === tipo).map(campo).filter((v): v is string => !!v))]
+    return valores.map((v) => ({ nome: v, filtro: (m: ModificacaoCatalogo) => campo(m) === v }))
+  }
+  const abasMods: AbaCatalogo<ModificacaoCatalogo>[] = $derived([
+    {
+      nome: 'Modificações',
+      filtro: (m) => m.tipo === 'modificacao',
+      chips: alvoMods ? chipsMods('modificacao', (m) => m.restricao) : chipsMods('modificacao', (m) => nomeAlvo(m.alvo)),
+    },
+    { nome: 'Maldições', filtro: (m) => m.tipo === 'maldicao', chips: chipsMods('maldicao', (m) => m.elemento) },
+  ])
+  function etiquetaMod(m: ModificacaoCatalogo) {
+    const partes = [m.tipo === 'maldicao' ? `Cat. +${m.categoria === 2 ? 'II' : 'I'}` : 'Cat. +I', m.resumo]
+    if (m.elemento) partes.unshift(m.elemento)
+    if (!alvoMods) partes.unshift(nomeAlvo(m.alvo))
+    return partes.join(' · ')
+  }
+  function usarModDoCatalogo(m: ModificacaoCatalogo) {
+    if (!rascunho) return
+    if (modsNoItem.has(m.id)) return alert(`"${m.nome}" já está no item: modificações e maldições iguais não se acumulam.`)
+    const conflito = m.incompativel?.find((id) => modsNoItem.has(id))
+    if (conflito) return alert(`"${m.nome}" não pode estar no mesmo item que "${modPorId.get(conflito)?.nome}".`)
+    aplicarModificacao(rascunho, m, 1)
+    catalogoModsAberto = false
+  }
+  function removerMod(m: Modificacao, i: number) {
+    const doCatalogo = m.catalogId ? modPorId.get(m.catalogId) : undefined
+    if (doCatalogo) aplicarModificacao(rascunho!, doCatalogo, -1)
+    else rascunho!.mods.splice(i, 1)
+  }
+
+  // ---------- Formulário ----------
   const danoValido = $derived(!rascunho?.weapon || expressaoValida(rascunho.weapon.damage))
 
   function abrirNovo(tipo: TipoItem) {
@@ -334,6 +385,7 @@
               <li class:maldicao={m.kind === 'maldicao'}>
                 <strong>{m.name || 'Sem nome'}</strong>
                 <span class="tipo-mod">{m.kind === 'maldicao' ? 'Maldição' : 'Modificação'}{m.element ? ` · ${m.element}` : ''}</span>
+                {#if m.reference}<span class="tipo-mod">{m.reference}</span>{/if}
                 {#if m.description}<p class="texto">{m.description}</p>{/if}
               </li>
             {/each}
@@ -477,17 +529,30 @@
             <button
               type="button"
               class="botao-icone botao-perigo"
-              onclick={() => rascunho!.mods.splice(i, 1)}
+              onclick={() => removerMod(m, i)}
               aria-label="Remover modificação {i + 1}"
             >
               <Icone nome="lixeira" tamanho={14} />
             </button>
-            <textarea rows="2" bind:value={m.description} placeholder="Efeito" aria-label="Efeito da modificação {i + 1}"></textarea>
+            {#if m.catalogId && modPorId.get(m.catalogId)}
+              {@const c = modPorId.get(m.catalogId)!}
+              <p class="info-mod">{c.resumo}{c.restricao ? ` · ${c.restricao}` : ''} · {m.reference}</p>
+            {/if}
+            <textarea rows="2" bind:value={m.description} placeholder="Efeito (com suas palavras)" aria-label="Efeito da modificação {i + 1}"></textarea>
           </div>
         {/each}
-        <button type="button" onclick={() => rascunho!.mods.push(novaModificacao())}>
-          <Icone nome="mais" tamanho={14} /> Adicionar
-        </button>
+        <div class="botoes-mods">
+          <button type="button" class="botao-primario" onclick={() => (catalogoModsAberto = true)}>
+            <Icone nome="livro" tamanho={14} /> Do catálogo
+          </button>
+          <button type="button" onclick={() => rascunho!.mods.push(novaModificacao())}>
+            <Icone nome="mais" tamanho={14} /> Adicionar à mão
+          </button>
+        </div>
+        <p class="nota-mods">
+          Do catálogo, a categoria (+I por modificação; maldição +II a primeira, +I as seguintes) e os números
+          fixos (espaço, Defesa, crítico) são ajustados no item; ao remover, voltam.
+        </p>
       </fieldset>
     </form>
   {/if}
@@ -498,6 +563,29 @@
     </button>
   {/snippet}
 </Modal>
+
+<Catalogo
+  aberto={catalogoModsAberto}
+  titulo={alvoMods ? `Modificações e maldições: ${nomeAlvo(alvoMods)}` : 'Modificações e maldições'}
+  onfechar={() => (catalogoModsAberto = false)}
+  entradas={entradasMods}
+  abas={abasMods}
+  etiqueta={etiquetaMod}
+  jaAdicionados={modsNoItem}
+  onadicionar={usarModDoCatalogo}
+>
+  {#snippet detalhes(m)}
+    <dl>
+      <dt>Tipo</dt><dd>{m.tipo === 'maldicao' ? 'Maldição' : m.paranormal ? 'Modificação paranormal' : 'Modificação'} · {nomeAlvo(m.alvo)}</dd>
+      {#if m.elemento}<dt>Elemento</dt><dd>{m.elemento}</dd>{/if}
+      <dt>Categoria</dt><dd>{m.tipo === 'maldicao' ? '+II (primeira maldição) ou +I' : '+I'}</dd>
+      {#if m.restricao}<dt>Restrição</dt><dd>{m.restricao}</dd>{/if}
+      {#if m.regraOpcional}<dt>Regra</dt><dd>Só com a regra opcional de contagem de munição</dd>{/if}
+      {#if m.incompativel}<dt>Não combina com</dt><dd>{m.incompativel.map((id) => modPorId.get(id)?.nome).join(', ')}</dd>{/if}
+      <dt>Efeito</dt><dd>{m.resumo}</dd>
+    </dl>
+  {/snippet}
+</Catalogo>
 
 <style>
   .grade-topo {
@@ -665,11 +753,22 @@
   .mod textarea {
     grid-column: 1 / -1;
   }
-  .editor-mods > button {
-    align-self: flex-start;
+  .botoes-mods {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .botoes-mods button {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
+  }
+  .info-mod,
+  .nota-mods {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: var(--texto-p);
+    color: var(--texto-fraco);
   }
   .separador {
     margin: var(--space-2) 0 0;
