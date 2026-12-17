@@ -2,7 +2,9 @@
 
 Ficha digital de agente para o RPG Ordem Paranormal: atributos, perícias, recursos, combate, habilidades, rituais, inventário e rolagens com histórico. Projeto próprio, sem logo, imagens ou código de outros sites.
 
-As fichas ficam salvas **no navegador** (IndexedDB), com salvamento automático. Não há login nem servidor (por enquanto).
+**Site do grupo: https://marcadosui.web.app** (entrada com Google; só e-mails liberados pelo dono).
+
+As fichas ficam **na conta** (Firebase: login com Google + Firestore) ou **neste aparelho** (IndexedDB, sem login), com salvamento automático. Na conta, cada pessoa vê só as próprias fichas; o mestre vê também as fichas postas na campanha dele.
 
 ## Como rodar
 
@@ -24,7 +26,7 @@ Outros comandos:
 | `npm run build` | Gera o site estático em `dist/` |
 | `npm run preview` | Serve o `dist/` localmente |
 
-O conteúdo de `dist/` pode ser publicado em qualquer hospedagem estática (Netlify, Vercel, GitHub Pages, Cloudflare Pages).
+O site é publicado no Firebase Hosting (projeto `marcadosui`) com `npm run build` e `npx firebase deploy --only hosting`. O build precisa do `.env.local` com as chaves públicas do Firebase; sem ele, o site roda só no modo "Neste aparelho".
 
 ## Importar e exportar (JSON)
 

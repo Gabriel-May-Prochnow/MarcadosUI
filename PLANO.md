@@ -118,9 +118,13 @@ Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
 - [ ] **Etapa 4:** testar a entrada pelo link de convite com uma segunda conta real do grupo. Até agora isso só foi testado nos emuladores.
 - [ ] **Etapa 4.5:** confirmar as 2 noites seguidas de backup automático, com o "ok" do ntfy às 4h de 17/12 e de 18/12. Opcional: dar à conta de serviço o papel *Firebase Authentication Viewer*, para o relatório mostrar os e-mails que nunca entraram.
 - [ ] **Na mesa (Etapa 2b):** conferir os custos em PE dos poderes, que foram extraídos de forma heurística, e a categoria da Lente de Revelação, que foi suposta +I. Corrigir no catálogo.
-- [ ] **Depois da Etapa 5:** com o link publicado, cada jogador entra, importa a própria ficha "Na conta" e recebe o convite do mestre.
+- [ ] **Depois da Etapa 5:** com o link publicado (https://marcadosui.web.app), cada jogador entra, importa a própria ficha "Na conta" e recebe o convite do mestre.
 - [ ] **Limpeza (só quando o usuário pedir):** apagar branches `claude/*` e worktrees que não forem mais usados e arquivar as sessões das etapas concluídas.
 
-## Etapa 5: publicação
+## Etapa 5: publicação (site no ar em 16/12/2026)
 
-- Deploy (hospedagem estática + backend), importar as 11 fichas, passar o link ao grupo.
+- **Site: https://marcadosui.web.app** (Firebase Hosting no projeto `marcadosui`, plano Spark). `firebase.json` com `hosting` em `dist`, sem rewrites (rotas por hash), cache longo em `assets/` e sem cache no `index.html`. Publicar: `npm run build` e `npx firebase deploy --only hosting` (o `.env.local` precisa estar na pasta do build). Domínio próprio: opcional, decisão do usuário.
+- Primeiro teste real com um amigo: ele viu a ficha do usuário, porque toda ficha nascia "não privada". **Decisão do usuário: na conta, cada pessoa vê só as próprias fichas.** Regras e `acesso.ts` mudados (ver = dono ou mestre da campanha; editar = dono ou mestre com `gmCanEdit`), lista "Na conta" só com as próprias, opções "Privada" e "Qualquer pessoa pode editar" retiradas. Regras publicadas e testadas no emulador.
+- E-mails em `permitidos` vão em minúsculas (o site procura em minúsculas).
+- Obá (ficha nova do C.R.I.S., `fZA4oGABHcCNDHv5aw6s`, NEX 75%): extraída; o dono importa o arquivo na própria conta.
+- Falta: testar no site publicado com a conta do usuário (login, lista, ficha, rolagem, campanhas, celular); liberar os outros e-mails; mandar o texto ao grupo.
