@@ -81,6 +81,14 @@ Propostas iniciais, que a frente M4 complementa:
   - ameaças para o Escudo do Mestre, **só dados de regra digitados a partir dos livros, nunca da base do C.R.I.S.**
 - Só dados de regra + livro/página, como hoje. Testes que conferem que toda entrada é válida e sem repetição.
 - **Pronto quando:** o conteúdo novo está no catálogo com a referência do livro e os testes passam.
+- **Feito (17/12/2026, branch `claude/happy-hopper-7c9e93`):**
+  - Custos em PE conferidos no PDF (298 de 303 poderes achados pelo nome; 13 custos que faltavam, Paramédico 1→2 PE, 3 custos retirados). Lente de Revelação: o livro não diz a categoria, vale a regra geral (+I); entrou o efeito de 1 PE.
+  - Livros que o usuário tem: Livro de Regras, Sobrevivendo ao Horror e os Arquivos Secretos #1 a #11 (sempre a versão mais nova do PDF). A #3 só traz HQ e trilha sonora, a #8 está em arquivos com senha e a #10 é o playtest do Ordem 2 (outro sistema): ficaram de fora.
+  - Novos livros em `LIVROS`: `as01`, `as02`, `as04`, `as05`, `as06`, `as07`, `as09`, `as11` (mudança mínima em `tipos.ts`, em commits separados). Dados em arquivos próprios (`*-arquivos.ts`), somados às listas que já existiam, sem mexer em `index.ts` nem na interface.
+  - Entradas novas: **106 poderes** (14 de origem, 35 de classe, 28 de trilha em 7 trilhas, 14 gerais, 15 paranormais; #1: 19, #4: 21, #5: 26, #6: 15, #7: 10, #9: 14, #11: 1); **9 rituais** (#1: 2, #2: 4, #4: 1, #6: 1, #7: 1); **50 itens** (#1: 6, #2: 15, #4: 4, #5: 6, #6: 3, #7: 5, #9: 11); **15 modificações e maldições** (#4: 3, #6: 4, #9: 8); **172 ameaças** (Livro de Regras: 66, Sobrevivendo ao Horror: 30, #1: 11, #2: 23, #4: 4, #5: 10, #6: 11, #7: 9, #9: 8).
+  - Ameaças: tipo `AmeacaCatalogo` em `tipos.ts` e dados em `src/lib/catalogo/ameacas.ts` (`AMEACAS`), sem interface. Extraídas dos PDFs e revisadas à mão; nas páginas com várias fichas (bandidos, animais) os ataques ficaram de fora.
+  - Testes: forma de cada entrada, nada repetido no mesmo livro, prefixo do id dos Arquivos Secretos, contagem de ameaças por livro.
+  - Limites que ficaram: rituais de dois elementos estão como "Varia" (o par está num comentário); a execução "1 dia" não existe na ficha (Passagem de Conhecimento Expandido ficou como Completa); armas amaldiçoadas não levam os números de arma; Transmissão (#5) é elemento novo e não está na lista de elementos da ficha.
 
 ### M7. Catálogos não oficiais criados pelo usuário
 Ideia: qualquer pessoa cria um **pacote de conteúdo** (rituais, itens, poderes, modificações e, se a M6 trouxer, ameaças) e o usa no catálogo como os oficiais, marcado como "não oficial". O homebrew de hoje (Arcano e Holista) vira o primeiro pacote.
@@ -110,5 +118,5 @@ Cada frente trabalha no próprio branch. A sessão mestre confere o resultado de
 - M3 Interface: não iniciada.
 - M4 Concorrentes: não iniciada.
 - M5 Testes em massa: não iniciada.
-- M6 Conteúdo do catálogo: não iniciada.
+- M6 Conteúdo do catálogo: feita em 17/12/2026 (branch `claude/happy-hopper-7c9e93`, sem merge): custos em PE e Lente conferidos, Arquivos Secretos no catálogo e 172 ameaças (só dados).
 - M7 Catálogos do usuário: não iniciada.

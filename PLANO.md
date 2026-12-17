@@ -117,7 +117,7 @@ Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
 - [ ] **Etapa 3:** incluir os e-mails dos outros 10 do grupo em `permitidos/{email}`, pelo console do Firebase. Sem isso, só o usuário entra no site.
 - [ ] **Etapa 4:** testar a entrada pelo link de convite com uma segunda conta real do grupo. Até agora isso só foi testado nos emuladores.
 - [ ] **Etapa 4.5:** confirmar a 2ª noite de backup automático (18/12, às 4h; a de 17/12 foi ok). Opcional: dar à conta de serviço o papel *Firebase Authentication Viewer*, para o relatório mostrar os e-mails que nunca entraram.
-- [ ] **Na mesa (Etapa 2b):** conferir os custos em PE dos poderes, que foram extraídos de forma heurística, e a categoria da Lente de Revelação, que foi suposta +I. Corrigir no catálogo.
+- [x] **Na mesa (Etapa 2b):** conferir os custos em PE dos poderes, que foram extraídos de forma heurística, e a categoria da Lente de Revelação, que foi suposta +I. Corrigir no catálogo. (Conferido no PDF em 17/12/2026, frente M6 do PLANO-MELHORIAS.)
 - [ ] **Depois da Etapa 5:** com o link publicado (https://marcadosui.web.app), cada jogador entra, importa a própria ficha "Na conta" e recebe o convite do mestre.
 - [ ] **Limpeza (só quando o usuário pedir):** apagar branches `claude/*` e worktrees que não forem mais usados e arquivar as sessões das etapas concluídas.
 
