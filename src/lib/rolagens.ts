@@ -63,12 +63,15 @@ export function rolarAtaqueDaFicha(ataque: Ataque) {
       valorAtributoDano: ataque.damageAttr ? agente.attributes[ataque.damageAttr] : 0,
       margemCritico: ataque.critMargin,
       multiplicadorCritico: ataque.critMult,
-      danosAdicionais: ataque.additionalDamage.map((d) => d.value),
+      danosAdicionais: ataque.additionalDamage.map((d) => ({ expressao: d.value, multiplica: d.multipliesOnCrit })),
+      dadosAtaque: ataque.attackDice,
+      tabelaDano: ataque.damageTable,
     })
+    const tabela = r.tabela ? ` (1d${r.tabela.lados} = ${r.tabela.valor}: ${r.tabela.dano})` : ''
     registrarRolagem({
       kind: 'attack',
       label: ataque.name || 'Ataque',
-      detail: `Ataque ${r.ataque.detalhe} · Dano ${r.dano.detalhe}${r.critico ? ' · CRÍTICO' : ''}`,
+      detail: `Ataque ${r.ataque.detalhe} · Dano${tabela} ${r.dano.detalhe}${r.critico ? ' · CRÍTICO' : ''}`,
       dice: converter([...r.ataque.dados, ...r.dano.dados]),
       modifier: r.ataque.bonus,
       total: r.ataque.total,

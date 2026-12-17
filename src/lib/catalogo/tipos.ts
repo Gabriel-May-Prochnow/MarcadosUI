@@ -53,7 +53,13 @@ export interface ArmaCatalogo {
   empunhadura: string
   municao?: string
   /** Dano paranormal que soma ao da arma (armas amaldiçoadas: "mais 1d12 de Sangue"). */
-  danoAdicional?: { dano: string; tipoDano: string }
+  danoAdicional?: { dano: string; tipoDano: string; multiplicaNoCritico?: boolean }
+  /** Bônus próprio no teste de ataque. */
+  bonusAtaque?: number
+  /** Dados a mais ou a menos no teste de ataque (arma improvisada: −1). */
+  dadosAtaque?: number
+  /** Dano sorteado a cada ataque com 1dN (Arcabuz dos Moretti). */
+  tabelaDano?: string[]
 }
 
 export interface ItemCatalogo {

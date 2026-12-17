@@ -2,7 +2,7 @@
   import { descricaoDe } from '../lib/descricoes.svelte'
   import { avisarJanela, confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
-  import { novaArma, novaModificacao, novoAtaque, novoItem, type Ataque, type Item } from '../lib/esquema'
+  import { novaArma, novaModificacao, novoAtaque, novoDanoAdicional, novoItem, type Ataque, type Item } from '../lib/esquema'
   import { limitesDaPatente } from '../lib/calculos'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { expressaoValida } from '../lib/dados'
@@ -84,7 +84,9 @@
     const bonus = bonusDeAtaque(item.mods)
     return {
       ...base,
-      attackBonus: bonus.attackBonus,
+      attackBonus: bonus.attackBonus + w.attackBonus,
+      attackDice: w.attackDice,
+      damageTable: [...w.damageTable],
       extraDamage: bonus.extraDamage,
       additionalDamage: [
         ...base.additionalDamage.filter((d) => !d.id.startsWith('mod-') && !d.id.startsWith('arma-')),
@@ -199,6 +201,12 @@
 
   // ---------- Formulário ----------
   const danoValido = $derived(!rascunho?.weapon || expressaoValida(rascunho.weapon.damage))
+  const tabelaValida = $derived(
+    !rascunho?.weapon || rascunho.weapon.damageTable.every((e) => !e.trim() || expressaoValida(e)),
+  )
+  const adicionaisArmaValidos = $derived(
+    !rascunho?.weapon || rascunho.weapon.additionalDamage.every((d) => !d.value.trim() || expressaoValida(d.value)),
+  )
 
   function abrirNovo(tipo: TipoItem) {
     const item = novoItem()
@@ -239,6 +247,7 @@
   function salvar() {
     if (!rascunho) return
     const copia = $state.snapshot(rascunho) as Item
+    if (copia.weapon) copia.weapon.damageTable = copia.weapon.damageTable.map((e) => e.trim()).filter(Boolean)
     const i = inv.items.findIndex((x) => x.id === editandoId)
     if (i >= 0) inv.items[i] = copia
     else inv.items.push(copia)
@@ -383,8 +392,18 @@
             <dd>
               {item.weapon.damage}{item.weapon.secondaryDamage ? ` / ${item.weapon.secondaryDamage}` : ''}
               {item.weapon.damageType}
-              {#each item.weapon.additionalDamage as d (d.id)} + {d.value} {d.damageType}{/each}
+              {#each item.weapon.additionalDamage as d (d.id)} + {d.value} {d.damageType}{d.multipliesOnCrit ? ' (multiplica no crítico)' : ''}{/each}
             </dd>
+            {#if item.weapon.damageTable.length}
+              <dt>Tabela de dano</dt><dd>1d{item.weapon.damageTable.length}: {item.weapon.damageTable.join(' / ')}</dd>
+            {/if}
+            {#if item.weapon.attackBonus || item.weapon.attackDice}
+              <dt>Ataque</dt>
+              <dd>
+                {item.weapon.attackBonus ? `${item.weapon.attackBonus > 0 ? '+' : ''}${item.weapon.attackBonus}` : ''}
+                {item.weapon.attackDice ? `${item.weapon.attackDice > 0 ? '+' : '−'}${Math.abs(item.weapon.attackDice)}d20` : ''}
+              </dd>
+            {/if}
             <dt>Crítico</dt><dd>{item.weapon.critMargin} / x{item.weapon.critMult}</dd>
             <dt>Alcance</dt><dd>{item.weapon.range}</dd>
             {#if item.weapon.ammunition}<dt>Munição</dt><dd>{item.weapon.ammunition}</dd>{/if}
@@ -519,6 +538,54 @@
           </select>
         </label>
         <label><span class="rotulo">Munição</span><input bind:value={w.ammunition} /></label>
+        <label>
+          <span class="rotulo">Bônus no ataque</span>
+          <CampoNumero bind:valor={w.attackBonus} />
+        </label>
+        <label>
+          <span class="rotulo">Dados no ataque <small>(+/− d20)</small></span>
+          <CampoNumero bind:valor={w.attackDice} min={-5} max={5} />
+        </label>
+        <label class="largo">
+          <span class="rotulo">Tabela de dano <small>(opcional: o ataque rola 1dN e usa o dano sorteado)</small></span>
+          <input
+            value={w.damageTable.join(', ')}
+            oninput={(e) => (w.damageTable = e.currentTarget.value.split(','))}
+            class:invalido={!tabelaValida}
+            placeholder="2d4, 2d6, 2d8, 2d10, 2d12, 2d20"
+          />
+        </label>
+        <fieldset class="largo adicionais-arma">
+          <legend class="rotulo">Danos adicionais da arma <small>(vão para o ataque ao equipar)</small></legend>
+          {#each w.additionalDamage as d, i (d.id)}
+            <div class="adicional-arma">
+              <input
+                bind:value={d.value}
+                placeholder="1d6"
+                class:invalido={d.value.trim() !== '' && !expressaoValida(d.value)}
+                aria-label="Dano adicional da arma {i + 1}"
+              />
+              <select bind:value={d.damageType} aria-label="Tipo do dano adicional da arma {i + 1}">
+                <option value="">-</option>
+                {#each TIPOS_DANO as t (t)}<option>{t}</option>{/each}
+              </select>
+              <label class="critico" title="Multiplica no crítico">
+                <input type="checkbox" bind:checked={d.multipliesOnCrit} /> Crítico
+              </label>
+              <button
+                type="button"
+                class="botao-icone"
+                onclick={() => w.additionalDamage.splice(i, 1)}
+                aria-label="Remover dano adicional da arma {i + 1}"
+              >
+                <Icone nome="lixeira" tamanho={14} />
+              </button>
+            </div>
+          {/each}
+          <button type="button" onclick={() => w.additionalDamage.push(novoDanoAdicional())}>
+            <Icone nome="mais" tamanho={14} /> Dano adicional
+          </button>
+        </fieldset>
       {/if}
 
       <div class="largo"><CampoImagem bind:valor={rascunho.image} rotulo="Imagem do item" /></div>
@@ -573,7 +640,7 @@
   {/if}
   {#snippet rodape()}
     <button onclick={() => (rascunho = null)}>Cancelar</button>
-    <button class="botao-primario" type="submit" form="form-item" disabled={!danoValido}>
+    <button class="botao-primario" type="submit" form="form-item" disabled={!danoValido || !tabelaValida || !adicionaisArmaValidos}>
       {editandoId ? 'Salvar' : 'Adicionar'}
     </button>
   {/snippet}
@@ -792,5 +859,23 @@
   }
   .invalido {
     border-color: var(--perigo);
+  }
+  .adicional-arma {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto auto;
+    gap: var(--space-2);
+    align-items: center;
+    margin-bottom: var(--space-2);
+  }
+  .adicionais-arma {
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  .critico {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    white-space: nowrap;
   }
 </style>

@@ -113,4 +113,29 @@ describe('ataque', () => {
     expect(r.dano.dados).toHaveLength(5)
     expect(r.dano.total).toBe(r.dano.dados.reduce((s, d) => s + d.valor, 0) + 3)
   })
+
+  it('dano adicional marcado multiplica no crítico', () => {
+    const r = rolarAtaque({ ...base, danosAdicionais: [{ expressao: '1d8', multiplica: true }, '1d6'] }, sequencia(20, 19))
+    // 3 do 1d12 x3 + 3 do 1d8 x3 + 1 do 1d6
+    expect(r.dano.dados).toHaveLength(7)
+    const sem = rolarAtaque({ ...base, danosAdicionais: [{ expressao: '1d8', multiplica: true }] }, sequencia(20, 10))
+    expect(sem.dano.dados).toHaveLength(2)
+  })
+
+  it('dados no ataque mudam a quantidade de d20', () => {
+    const r = rolarAtaque({ ...base, valorAtributoPericia: 3, dadosAtaque: -1 }, sequencia(20, 10))
+    expect(r.ataque.dados).toHaveLength(2)
+    const r2 = rolarAtaque({ ...base, valorAtributoPericia: 1, dadosAtaque: 1 }, sequencia(20, 10))
+    expect(r2.ataque.dados).toHaveLength(2)
+  })
+
+  it('tabela de dano sorteia o dano de cada ataque', () => {
+    // ataque: 1 d20; tabela: 1d6; dano: a entrada sorteada
+    const r = rolarAtaque({ ...base, tabelaDano: ['2d4', '2d6', '2d8', '2d10', '2d12', '2d20'] }, sequencia(20, 10))
+    expect(r.tabela).toBeDefined()
+    expect(r.tabela!.lados).toBe(6)
+    expect(r.tabela!.dano).toBe(['2d4', '2d6', '2d8', '2d10', '2d12', '2d20'][r.tabela!.valor - 1])
+    expect(r.dano.dados).toHaveLength(2)
+    expect(r.dano.dados[0].lados).toBe(Number(r.tabela!.dano.split('d')[1]))
+  })
 })
