@@ -18,9 +18,27 @@ export const ITENS_ARQUIVOS: ItemCatalogo[] = [
   { id: 'as09-rifle-de-atirador-designado', nome: 'Rifle de atirador designado', tipo: 'arma', categoria: 3, espacos: 3, grupo: 'Armas táticas', arma: { dano: '2d10', critico: [19, 3], tipoDano: 'Balístico', alcance: 'Médio', proficiencia: 'Táticas', tipoArma: 'Arma de Fogo', empunhadura: 'Duas Mãos', municao: 'Balas longas' }, fonte: ['as09', 43] },
   { id: 'as09-drone-de-combate-tatico', nome: 'Drone de combate tático', tipo: 'geral', categoria: 3, espacos: 2, grupo: 'Itens operacionais', fonte: ['as09', 44] },
   { id: 'as09-escudo-balistico-led', nome: 'Escudo balístico LED', tipo: 'protecao', categoria: 2, espacos: 2, grupo: 'Proteções', defesa: 2, fonte: ['as09', 50] },
+  // Funciona como o lançador de granadas (AS #4, p. 71), com uma granada por vez.
   { id: 'as09-lancador-de-granadas-portatil', nome: 'Lançador de granadas portátil', tipo: 'geral', categoria: 2, espacos: 1, grupo: 'Armas táticas', fonte: ['as09', 51] },
   { id: 'as09-machado-tatico', nome: 'Machado tático', tipo: 'arma', categoria: 2, espacos: 1, grupo: 'Armas táticas', arma: { dano: '1d8', critico: [20, 3], tipoDano: 'Corte', alcance: 'Curto', proficiencia: 'Táticas', tipoArma: 'Corpo a Corpo', empunhadura: 'Uma Mão' }, fonte: ['as09', 51] },
   { id: 'as09-espingarda-serrada', nome: 'Espingarda serrada', tipo: 'arma', categoria: 1, espacos: 1, grupo: 'Armas táticas', arma: { dano: '3d6', critico: [20, 3], tipoDano: 'Balístico', alcance: 'Curto', proficiencia: 'Táticas', tipoArma: 'Arma de Fogo', empunhadura: 'Uma Mão', municao: 'Cartuchos' }, fonte: ['as09', 51] },
   { id: 'as09-dardos-condutores', nome: 'Dardos condutores', tipo: 'municao', categoria: 1, espacos: 1, grupo: 'Munições', fonte: ['as09', 52] },
   { id: 'as09-pistola-taser', nome: 'Pistola taser', tipo: 'arma', categoria: 2, espacos: 1, grupo: 'Armas simples', arma: { dano: '2d6', critico: [20, 3], tipoDano: 'Eletricidade', alcance: 'Curto', proficiencia: 'Simples', tipoArma: 'Disparo', empunhadura: 'Uma Mão', municao: 'Dardos condutores' }, fonte: ['as09', 52] },
+  // ---------- Arquivos Secretos #4 ----------
+  { id: 'as04-granada-ctrl-c-ctrl-v', nome: 'Granada Ctrl+C Ctrl+V', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Energia', fonte: ['as04', 70] },
+  { id: 'as04-granada-de-gas-lacrimogeneo', nome: 'Granada de gás lacrimogêneo', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Explosivos', fonte: ['as04', 70] },
+  { id: 'as04-granada-de-tinta', nome: 'Granada de tinta', tipo: 'geral', categoria: 0, espacos: 1, grupo: 'Explosivos', fonte: ['as04', 70] },
+  // O dano depende da granada disparada: fica como item, sem ficha de arma.
+  { id: 'as04-lancador-de-granadas', nome: 'Lançador de granadas', tipo: 'geral', categoria: 2, espacos: 2, grupo: 'Armas pesadas', fonte: ['as04', 71] },
+  // ---------- Arquivos Secretos #5 ----------
+  { id: 'as05-faixas-da-videncia', nome: 'Faixas da Vidência', tipo: 'amaldicoado', categoria: 3, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Morte', fonte: ['as05', 60] },
+  { id: 'as05-joias-da-mente', nome: 'Joias da Mente', tipo: 'amaldicoado', categoria: 3, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Conhecimento', fonte: ['as05', 60] },
+  { id: 'as05-camera-filmadora', nome: 'Câmera filmadora', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Acessórios', fonte: ['as05', 60] },
+  { id: 'as05-larva-da-furia', nome: 'Larva da Fúria', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Sangue', fonte: ['as05', 61] },
+  { id: 'as05-skate-caotico', nome: 'Skate Caótico', tipo: 'amaldicoado', categoria: 2, espacos: 2, grupo: 'Itens amaldiçoados', elemento: 'Energia', fonte: ['as05', 61] },
+  { id: 'as05-tenis-lepidos', nome: 'Tênis Lépidos', tipo: 'amaldicoado', categoria: 3, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Energia', fonte: ['as05', 61] },
+  // ---------- Arquivos Secretos #6 ----------
+  { id: 'as06-anel-invertido', nome: 'Anel Invertido', tipo: 'amaldicoado', categoria: 2, espacos: 0.5, grupo: 'Itens amaldiçoados', elemento: 'Morte', fonte: ['as06', 73] },
+  { id: 'as06-aplicador-de-adrenalina', nome: 'Aplicador de adrenalina', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Medicamentos', fonte: ['as06', 73] },
+  { id: 'as06-lanca-nitrogenio', nome: 'Lança-nitrogênio', tipo: 'arma', categoria: 3, espacos: 2, grupo: 'Armas pesadas', arma: { dano: '6d6', critico: [20, 2], tipoDano: 'Frio', alcance: 'Curto', proficiencia: 'Pesadas', tipoArma: 'Arma de Fogo', empunhadura: 'Duas Mãos', municao: 'Combustível' }, fonte: ['as06', 73] },
 ]

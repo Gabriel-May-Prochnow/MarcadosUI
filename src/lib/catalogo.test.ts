@@ -139,7 +139,8 @@ describe('catálogo de poderes', () => {
       if (p.tipo === 'trilha') expect(p.trilha).toBeTruthy()
       if (p.tipo === 'classe' || p.tipo === 'trilha') expect(p.classe).toBeTruthy()
       if (p.tipo === 'origem') expect(p.origem).toBeTruthy()
-      if (p.tipo === 'paranormal') for (const el of p.elemento!.split(' e ')) expect(ELEMENTOS).toContain(el)
+      // Transmissão: elemento novo dos Arquivos Secretos #5, fora da lista de elementos da ficha.
+      if (p.tipo === 'paranormal') for (const el of p.elemento!.split(' e ')) expect([...ELEMENTOS, 'Transmissão']).toContain(el)
       if (p.custo) expect(p.custo).toMatch(/^\d+ PE$/)
       fonteValida(p.fonte)
       semTextoLongo(p, p.id)
@@ -192,7 +193,7 @@ describe('homebrew (não oficial)', () => {
 describe('catálogo de modificações e maldições', () => {
   it('tem entradas com a forma esperada', () => {
     idsUnicos(MODIFICACOES)
-    expect(MODIFICACOES.filter((m) => m.tipo === 'maldicao')).toHaveLength(35)
+    expect(MODIFICACOES.filter((m) => m.tipo === 'maldicao' && ['base', 'sah'].includes(m.fonte[0]))).toHaveLength(35)
     for (const m of MODIFICACOES) {
       expect(['arma', 'municao', 'protecao', 'acessorio']).toContain(m.alvo)
       expect(m.categoria).toBe(m.tipo === 'maldicao' ? 2 : 1)
