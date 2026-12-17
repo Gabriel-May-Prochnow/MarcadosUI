@@ -76,8 +76,8 @@
 
   // ---------- Armas e ataques ----------
 
-  /** Ataque da arma equipada. Bônus e danos das modificações do catálogo vêm do item;
-   *  danos adicionais criados à mão no ataque são mantidos. */
+  /** Ataque da arma equipada. Bônus e danos das modificações do catálogo e o dano extra da própria
+   *  arma (armas amaldiçoadas) vêm do item; danos adicionais criados à mão no ataque são mantidos. */
   function ataqueDaArma(item: Item, base: Ataque = novoAtaque()): Ataque {
     const w = item.weapon!
     const bonus = bonusDeAtaque(item.mods)
@@ -85,7 +85,11 @@
       ...base,
       attackBonus: bonus.attackBonus,
       extraDamage: bonus.extraDamage,
-      additionalDamage: [...base.additionalDamage.filter((d) => !d.id.startsWith('mod-')), ...bonus.additionalDamage],
+      additionalDamage: [
+        ...base.additionalDamage.filter((d) => !d.id.startsWith('mod-') && !d.id.startsWith('arma-')),
+        ...w.additionalDamage.map((d) => ({ ...d, id: d.id.startsWith('arma-') ? d.id : `arma-${d.id}` })),
+        ...bonus.additionalDamage,
+      ],
       name: item.name,
       skill: w.skill,
       damage: w.damage,
@@ -378,6 +382,7 @@
             <dd>
               {item.weapon.damage}{item.weapon.secondaryDamage ? ` / ${item.weapon.secondaryDamage}` : ''}
               {item.weapon.damageType}
+              {#each item.weapon.additionalDamage as d (d.id)} + {d.value} {d.damageType}{/each}
             </dd>
             <dt>Crítico</dt><dd>{item.weapon.critMargin} / x{item.weapon.critMult}</dd>
             <dt>Alcance</dt><dd>{item.weapon.range}</dd>

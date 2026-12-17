@@ -22,7 +22,8 @@ const ITENS_LIVROS: ItemCatalogo[] = [
   { id: 'antiemetico', nome: 'Antiemético', tipo: 'geral', categoria: 1, espacos: 0.5, grupo: 'Medicamentos', fonte: ['sah', 40] },
   { id: 'antitermico', nome: 'Antitérmico', tipo: 'geral', categoria: 1, espacos: 0.5, grupo: 'Medicamentos', fonte: ['sah', 40] },
   { id: 'aplicador-de-medicamentos', nome: 'Aplicador de medicamentos', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Itens operacionais', fonte: ['sah', 40] },
-  { id: 'arcabuz-dos-moretti', nome: 'Arcabuz dos Moretti', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Energia', fonte: ['base', 150] },
+  // O dano varia a cada disparo (1d6: 2d4, 2d6, 2d8, 2d10, 2d12 ou 2d20) e dá +2 no ataque; o catálogo usa 2d8.
+  { id: 'arcabuz-dos-moretti', nome: 'Arcabuz dos Moretti', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Energia', arma: { dano: '2d8', critico: [20, 3], tipoDano: 'Energia', alcance: 'Curto', proficiencia: 'Simples', tipoArma: 'Arma de Fogo', empunhadura: 'Uma Mão' }, fonte: ['base', 150] },
   { id: 'arco-composto', nome: 'Arco composto', tipo: 'arma', categoria: 1, espacos: 2, grupo: 'Armas táticas', arma: { dano: '1d10', critico: [20, 3], tipoDano: 'Perfuração', alcance: 'Médio', proficiencia: 'Táticas', tipoArma: 'Disparo', empunhadura: 'Duas Mãos', municao: 'Flechas' }, fonte: ['base', 57] },
   { id: 'arco', nome: 'Arco', tipo: 'arma', categoria: 0, espacos: 2, grupo: 'Armas simples', arma: { dano: '1d6', critico: [20, 3], tipoDano: 'Perfuração', alcance: 'Médio', proficiencia: 'Simples', tipoArma: 'Disparo', empunhadura: 'Duas Mãos', municao: 'Flechas' }, fonte: ['base', 56] },
   { id: 'arpeu', nome: 'Arpéu', tipo: 'geral', categoria: 0, espacos: 1, grupo: 'Itens operacionais', fonte: ['base', 63] },
@@ -93,7 +94,8 @@ const ITENS_LIVROS: ItemCatalogo[] = [
   { id: 'foguete', nome: 'Foguete', tipo: 'municao', categoria: 1, espacos: 1, grupo: 'Munições', fonte: ['base', 59] },
   { id: 'frasco-de-lodo', nome: 'Frasco de Lodo', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Morte', fonte: ['base', 149] },
   { id: 'frasco-de-vitalidade', nome: 'Frasco de Vitalidade', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Sangue', fonte: ['base', 148] },
-  { id: 'fuzil-alheio', nome: 'Fuzil Alheio', tipo: 'amaldicoado', categoria: 4, espacos: 2, grupo: 'Itens amaldiçoados', elemento: 'Energia', fonte: ['sah', 58] },
+  // Fuzil de precisão que causa dano de Energia e não usa munição (números do fuzil de precisão).
+  { id: 'fuzil-alheio', nome: 'Fuzil Alheio', tipo: 'amaldicoado', categoria: 4, espacos: 2, grupo: 'Itens amaldiçoados', elemento: 'Energia', arma: { dano: '2d10', critico: [19, 3], tipoDano: 'Energia', alcance: 'Longo', proficiencia: 'Táticas', tipoArma: 'Arma de Fogo', empunhadura: 'Duas Mãos' }, fonte: ['sah', 58] },
   { id: 'fuzil-de-assalto', nome: 'Fuzil de assalto', tipo: 'arma', categoria: 2, espacos: 2, grupo: 'Armas táticas', arma: { dano: '2d10', critico: [19, 3], tipoDano: 'Balístico', alcance: 'Médio', proficiencia: 'Táticas', tipoArma: 'Arma de Fogo', empunhadura: 'Duas Mãos', municao: 'Balas longas' }, fonte: ['base', 57] },
   { id: 'fuzil-de-caca', nome: 'Fuzil de caça', tipo: 'arma', categoria: 1, espacos: 2, grupo: 'Armas simples', arma: { dano: '2d8', critico: [19, 3], tipoDano: 'Balístico', alcance: 'Médio', proficiencia: 'Simples', tipoArma: 'Arma de Fogo', empunhadura: 'Duas Mãos', municao: 'Balas longas' }, fonte: ['base', 56] },
   { id: 'fuzil-de-precisao', nome: 'Fuzil de precisão', tipo: 'arma', categoria: 3, espacos: 2, grupo: 'Armas táticas', arma: { dano: '2d10', critico: [19, 3], tipoDano: 'Balístico', alcance: 'Longo', proficiencia: 'Táticas', tipoArma: 'Arma de Fogo', empunhadura: 'Duas Mãos', municao: 'Balas longas' }, fonte: ['base', 57] },

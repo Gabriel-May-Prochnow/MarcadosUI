@@ -52,6 +52,8 @@ export interface ArmaCatalogo {
   tipoArma: string
   empunhadura: string
   municao?: string
+  /** Dano paranormal que soma ao da arma (armas amaldiçoadas: "mais 1d12 de Sangue"). */
+  danoAdicional?: { dano: string; tipoDano: string }
 }
 
 export interface ItemCatalogo {

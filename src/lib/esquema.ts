@@ -150,6 +150,8 @@ export const armaSchema = z.object({
   skill: chavePericia.default('luta'),
   damageAttr: atributo.nullable().default('FOR'),
   ammunition: texto(),
+  /** Dano que soma ao da arma (ex.: o de Sangue de uma arma amaldiçoada). Vai para o ataque. */
+  additionalDamage: z.array(danoAdicionalSchema).default([]),
 })
 
 /** Modificação ou maldição aplicada a um item. */

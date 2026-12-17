@@ -98,7 +98,13 @@ describe('catálogo de itens', () => {
       expect(i.categoria).toBeGreaterThanOrEqual(0)
       expect(i.categoria).toBeLessThanOrEqual(4)
       expect(i.espacos).toBeGreaterThanOrEqual(0)
-      expect(i.tipo === 'arma').toBe(i.arma !== undefined)
+      // Toda arma tem números de arma; itens amaldiçoados que são armas também podem ter.
+      if (i.tipo === 'arma') expect(i.arma, i.nome).toBeDefined()
+      if (i.arma) expect(['arma', 'amaldicoado'], i.nome).toContain(i.tipo)
+      if (i.arma?.danoAdicional) {
+        expect(expressaoValida(i.arma.danoAdicional.dano), i.nome).toBe(true)
+        expect(TIPOS_DANO).toContain(i.arma.danoAdicional.tipoDano)
+      }
       if (i.elemento) expect(ELEMENTOS).toContain(i.elemento)
       if (i.arma) {
         expect(expressaoValida(i.arma.dano), i.nome).toBe(true)
@@ -334,5 +340,16 @@ describe('catálogo sem repetição', () => {
   it('identifica os Arquivos Secretos pelo prefixo do id', () => {
     for (const x of [...RITUAIS, ...ITENS, ...MODIFICACOES, ...PODERES, ...AMEACAS])
       if (x.fonte[0].startsWith('as')) expect(x.id.startsWith(`${x.fonte[0]}-`), x.id).toBe(true)
+  })
+})
+
+describe('armas amaldiçoadas do catálogo', () => {
+  it('levam os números de arma e o dano paranormal para o item', () => {
+    const faca = ITENS.find((i) => i.id === 'as02-faca-predadora')!
+    const item = itemDoCatalogo(faca)
+    expect(item.kind).toBe('amaldicoado')
+    expect(item.weapon).toMatchObject({ damage: '1d4', critMargin: 19, critMult: 3, damageType: 'Perfuração', range: 'Curto' })
+    expect(item.weapon!.additionalDamage).toEqual([{ id: 'arma-as02-faca-predadora', value: '2d10', damageType: 'Sangue' }])
+    expect(ITENS.filter((i) => i.tipo === 'amaldicoado' && i.arma).length).toBe(12)
   })
 })

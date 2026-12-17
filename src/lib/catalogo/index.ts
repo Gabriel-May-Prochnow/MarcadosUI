@@ -96,6 +96,9 @@ export function itemDoCatalogo(i: ItemCatalogo): Item {
           skill: a.tipoArma === 'Corpo a Corpo' ? 'luta' : 'pontaria',
           damageAttr: a.tipoArma === 'Corpo a Corpo' || a.tipoArma === 'Arremesso' ? 'FOR' : null,
           ammunition: a.municao ?? '',
+          additionalDamage: a.danoAdicional
+            ? [{ id: `arma-${i.id}`, value: a.danoAdicional.dano, damageType: a.danoAdicional.tipoDano }]
+            : [],
         }
       : null,
     catalogId: i.id,
