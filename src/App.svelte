@@ -3,6 +3,7 @@
   import ListaAgentes from './paginas/ListaAgentes.svelte'
   import Ficha from './paginas/Ficha.svelte'
   import Avisos from './componentes/Avisos.svelte'
+  import Dialogos from './componentes/Dialogos.svelte'
   import LogRolagens from './componentes/LogRolagens.svelte'
   import Conta from './componentes/Conta.svelte'
   import Campanhas from './paginas/Campanhas.svelte'
@@ -67,6 +68,7 @@
 
 <LogRolagens />
 <Avisos />
+<Dialogos />
 
 <style>
   .topo {

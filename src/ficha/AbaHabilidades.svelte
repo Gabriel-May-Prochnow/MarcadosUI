@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novaHabilidade, type Automacao, type Habilidade } from '../lib/esquema'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
@@ -97,8 +98,8 @@
     rascunho = null
   }
 
-  function remover(h: Habilidade) {
-    if (!confirm(`Remover a habilidade "${h.title || 'sem nome'}"?`)) return
+  async function remover(h: Habilidade) {
+    if (!(await confirmar(`Remover a habilidade "${h.title || 'sem nome'}"?`, { botao: 'Remover', perigo: true }))) return
     agente.abilities = agente.abilities.filter((x) => x.id !== h.id)
   }
 </script>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmar, perguntar } from '../lib/dialogos.svelte'
   // Página da campanha. Mestre: convite, Escudo do Mestre, jogadores, rolagem (também secreta).
   // Jogador: escolher a ficha, ver os jogadores e o log ao vivo, sair.
   import { onDestroy, onMount } from 'svelte'
@@ -145,8 +146,8 @@
     }
   }
 
-  function trocarLink() {
-    if (!confirm('Gerar um link novo? O link antigo para de funcionar; quem já entrou continua na campanha.')) return
+  async function trocarLink() {
+    if (!(await confirmar('Gerar um link novo? O link antigo para de funcionar; quem já entrou continua na campanha.', { botao: 'Gerar link novo' }))) return
     executar('Não foi possível gerar o link', async () => {
       const { db, trocarConvite } = await apiCampanhas()
       link = linkConvite(location.href, id, await trocarConvite(db, id))
@@ -163,18 +164,18 @@
     })
   }
 
-  function retirar(m: Membro) {
+  async function retirar(m: Membro) {
     if (!campanha) return
-    if (!confirm(`Tirar ${m.name} da campanha? A ficha dele continua com ele; para voltar, ele precisa de um convite.`)) return
+    if (!(await confirmar(`Tirar ${m.name} da campanha? A ficha dele continua com ele; para voltar, ele precisa de um convite.`, { botao: 'Tirar da campanha', perigo: true }))) return
     executar('Não foi possível tirar o jogador', async () => {
       const { db, retirarDaCampanha } = await apiCampanhas()
       await retirarDaCampanha(db, id, m.uid)
     })
   }
 
-  function sair() {
+  async function sair() {
     if (!campanha) return
-    if (!confirm(`Sair de "${campanha.name}"? Sua ficha sai da campanha e o mestre deixa de vê-la.`)) return
+    if (!(await confirmar(`Sair de "${campanha.name}"? Sua ficha sai da campanha e o mestre deixa de vê-la.`, { botao: 'Sair', perigo: true }))) return
     executar('Não foi possível sair', async () => {
       const { db, vincularFicha, retirarDaCampanha } = await apiCampanhas()
       if (vinculadas.length) await vincularFicha(db, id, null, vinculadas.map((f) => f.id))
@@ -184,10 +185,11 @@
     })
   }
 
-  function apagar() {
+  async function apagar() {
     if (!campanha) return
     const nome = campanha.name
-    if (!confirm(`Apagar a campanha "${nome}" para sempre? Some o log de rolagens e a lista de jogadores. As fichas continuam com os donos.`)) return
+    if (!(await confirmar(`Apagar a campanha "${nome}" para sempre? Some o log de rolagens e a lista de jogadores. As fichas continuam com os donos.`, { botao: 'Apagar campanha', perigo: true }))) return
+    if (!campanha) return
     executar('Não foi possível apagar a campanha', async () => {
       const { db, apagarCampanha } = await apiCampanhas()
       paradas.forEach((p) => p())
@@ -200,10 +202,10 @@
     })
   }
 
-  function renomear() {
+  async function renomear() {
     if (!campanha) return
-    const novo = prompt('Novo nome da campanha:', campanha.name)?.trim()
-    if (!novo || novo === campanha.name) return
+    const novo = (await perguntar('Novo nome da campanha', campanha.name))?.trim()
+    if (!novo || !campanha || novo === campanha.name) return
     executar('Não foi possível renomear', async () => {
       const { db, renomearCampanha } = await apiCampanhas()
       await renomearCampanha(db, id, novo)

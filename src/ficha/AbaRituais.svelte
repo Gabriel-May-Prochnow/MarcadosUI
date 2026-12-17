@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novoRitual, type Ritual } from '../lib/esquema'
   import { NOMES_FORMAS, rolarRitual, type FormaRitual } from '../lib/rolagens'
@@ -83,8 +84,8 @@
     rascunho = null
   }
 
-  function remover(r: Ritual) {
-    if (!confirm(`Remover o ritual "${r.name || 'sem nome'}"?`)) return
+  async function remover(r: Ritual) {
+    if (!(await confirmar(`Remover o ritual "${r.name || 'sem nome'}"?`, { botao: 'Remover', perigo: true }))) return
     agente.rituals.list = agente.rituals.list.filter((x) => x.id !== r.id)
   }
 </script>

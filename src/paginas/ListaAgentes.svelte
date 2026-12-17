@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmar } from '../lib/dialogos.svelte'
   import { onMount } from 'svelte'
   import type { Agente } from '../lib/esquema'
   import {
@@ -97,7 +98,12 @@
   async function apagar(agente: Agente) {
     const nome = agente.info.name || 'Agente sem nome'
     const onde = naNuvem ? 'da sua conta online' : 'deste aparelho'
-    if (!confirm(`Apagar "${nome}" ${onde}? Isso não pode ser desfeito.\nDica: antes, use "Baixar arquivo" para guardar uma cópia.`)) return
+    const ok = await confirmar(`Apagar "${nome}" ${onde}? Isso não pode ser desfeito.\nDica: antes, use "Baixar arquivo" para guardar uma cópia.`, {
+      titulo: 'Apagar ficha',
+      botao: 'Apagar',
+      perigo: true,
+    })
+    if (!ok) return
     await tentar('Não foi possível apagar', async () => {
       await apagarAgente(agente.id)
       await recarregar()
