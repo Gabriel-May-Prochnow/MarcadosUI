@@ -33,6 +33,10 @@ Para **atualizar** uma ficha que já está na conta do jogador, acrescente `--su
 - Tudo é gravado de uma vez: a ficha, as imagens e a lista de fichas da pessoa. Ou entra tudo, ou nada.
 - Depois de gravar, ele lê de volta como o site leria e compara com o arquivo.
 
+## Conferir quem vê cada ficha
+
+`npm run auditar` só lê. Ele confere se as regras publicadas são as deste repositório e lista cada ficha com quem consegue vê-la: o dono e, se ela estiver numa campanha, o mestre dela. Também aponta fichas sem dono.
+
 ## Testar sem mexer no banco real
 
 Use `--emulador`, com `npm run emuladores` rodando. Ele usa as contas de teste do emulador.

@@ -18,6 +18,7 @@ npm test         # Vitest (src/lib/*.test.ts)
 npm run test:regras  # firestore.rules no emulador (firebase-tools 13, roda com Java 17; o emulador às vezes fica vivo no Windows: feche o java na porta 8080)
 npx firebase deploy --only firestore:rules   # publica as regras (precisa de `npx firebase login` feito pelo usuário)
 npm run entregar -- <arquivo.json> <email> [--confirmar] [--substituir]   # põe/atualiza ficha na conta do jogador (ver ferramentas/entregar/LEIA-ME.md)
+npm run auditar   # só leitura: regras publicadas = firestore.rules? e quem vê cada ficha na conta
 npm run build; npx firebase deploy --only hosting   # publica o site em https://marcadosui.web.app (build com o .env.local na pasta; confirmar com o usuário)
 npm run check    # svelte-check + tsc (inclui ferramentas/pixel)
 npm run test:backup  # backup do Pixel: ida e volta nos emuladores (gera antes o pixel:build)
