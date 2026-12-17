@@ -30,7 +30,7 @@ export const PODERES_ARQUIVOS: PoderCatalogo[] = [
   { id: 'as09-treinamento-com-arsenal', nome: 'Treinamento com Arsenal', tipo: 'origem', origem: 'Treinado pela Hell Hunters', fonte: ['as09', 38] },
   { id: 'as09-municiador-ambulante', nome: 'Municiador Ambulante', tipo: 'classe', classe: 'Combatente', requisitos: 'Int 2', fonte: ['as09', 39] },
   { id: 'as09-ripostar-ousado', nome: 'Ripostar Ousado', tipo: 'classe', classe: 'Combatente', requisitos: 'Agi 2, treinado em Luta', custo: '2 PE', fonte: ['as09', 39] },
-  { id: 'as09-tiro-intuitivo', nome: 'Tiro Intuitivo', tipo: 'classe', classe: 'Combatente', requisitos: 'veterano em Pontaria', fonte: ['as09', 39] },
+  { id: 'as09-tiro-intuitivo', nome: 'Tiro Intuitivo', tipo: 'classe', classe: 'Combatente', requisitos: 'veterano em Pontaria', custo: '2 PE', fonte: ['as09', 39] },
   { id: 'as09-tatica-de-abordagem', nome: 'Tática de Abordagem', tipo: 'classe', classe: 'Combatente', requisitos: 'Int 1, veterano em Tática', fonte: ['as09', 39] },
   { id: 'as09-incursor-close-quarters-battle', nome: 'Close Quarters Battle', tipo: 'trilha', classe: 'Combatente', trilha: 'Incursor', nex: 10, fonte: ['as09', 40] },
   { id: 'as09-incursor-especialista-tatico', nome: 'Especialista Tático', tipo: 'trilha', classe: 'Combatente', trilha: 'Incursor', nex: 40, fonte: ['as09', 40] },
