@@ -5,7 +5,7 @@ export interface Entrada {
   nome: string
   /** Página do livro (a do catálogo). */
   pagina: number
-  tipo: 'ritual' | 'poder' | 'item'
+  tipo: 'ritual' | 'poder' | 'item' | 'modificacao'
 }
 
 /**
@@ -87,8 +87,16 @@ function pareceTitulo(p: string): boolean {
 /** Título em linha própria (rituais, poderes paranormais, itens amaldiçoados): o texto vai até o próximo título. */
 function blocoComTitulo(paras: string[], nome: string, ehRitual: boolean): string | null {
   const alvo = CHAVE(nome)
-  const i = paras.findIndex((p) => CHAVE(p) === alvo)
-  if (i < 0) return null
+  // O mesmo título pode aparecer antes numa tabela (ex.: "Provisões de Emergência" / "—"):
+  // fica com a primeira ocorrência que tem texto de verdade.
+  for (let i = paras.findIndex((p) => CHAVE(p) === alvo); i >= 0; i = paras.findIndex((p, k) => k > i && CHAVE(p) === alvo)) {
+    const texto = corpoDoBloco(paras, i, ehRitual)
+    if (texto && (texto.match(/\p{L}/gu)?.length ?? 0) >= 15) return texto
+  }
+  return null
+}
+
+function corpoDoBloco(paras: string[], i: number, ehRitual: boolean): string | null {
   const corpo: string[] = []
   let continuaLinha = false
   let etiquetas = 0

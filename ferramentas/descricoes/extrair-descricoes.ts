@@ -10,7 +10,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ITENS, PODERES, RITUAIS, LIVROS } from '../../src/lib/catalogo'
+import { ITENS, LIVROS, MODIFICACOES, PODERES, RITUAIS } from '../../src/lib/catalogo'
 import { dividirPaginas, extrairDescricoes, melhorDeslocamento, type Entrada } from './extracao'
 
 const args = process.argv.slice(2)
@@ -27,6 +27,7 @@ const entradas: Entrada[] = [
   ...RITUAIS.filter((r) => r.fonte[0] === livro).map((r) => ({ id: r.id, nome: r.nome, pagina: r.fonte[1], tipo: 'ritual' as const })),
   ...PODERES.filter((p) => p.fonte[0] === livro).map((p) => ({ id: p.id, nome: p.nome, pagina: p.fonte[1], tipo: 'poder' as const })),
   ...ITENS.filter((i) => i.fonte[0] === livro).map((i) => ({ id: i.id, nome: i.nome, pagina: i.fonte[1], tipo: 'item' as const })),
+  ...MODIFICACOES.filter((m) => m.fonte[0] === livro).map((m) => ({ id: m.id, nome: m.nome, pagina: m.fonte[1], tipo: 'modificacao' as const })),
 ]
 const deslocamento = iDesloc >= 0 ? Number(args[iDesloc + 1]) : melhorDeslocamento(paginas, entradas)
 const { textos, naoAchados } = extrairDescricoes(paginas, entradas, deslocamento)
@@ -42,9 +43,9 @@ const porTipo = (t: Entrada['tipo']) => {
   return `${achados}/${total}`
 }
 console.log(`Páginas no TXT: ${paginas.size} · deslocamento: ${deslocamento}`)
-console.log(`Achados: rituais ${porTipo('ritual')}, poderes ${porTipo('poder')}, itens ${porTipo('item')}`)
+console.log(`Achados: rituais ${porTipo('ritual')}, poderes ${porTipo('poder')}, itens ${porTipo('item')}, modificações ${porTipo('modificacao')}`)
 console.log(`Gravado em ${saida}`)
 if (naoAchados.length) {
   console.log(`\nNão achados (${naoAchados.length}): escreva pelo botão "Editar descrição" no catálogo.`)
-  for (const e of naoAchados) console.log(`  ${e.tipo.padEnd(6)} ${e.nome} (p. ${e.pagina})`)
+  for (const e of naoAchados) console.log(`  ${e.tipo.padEnd(11)} ${e.nome} (p. ${e.pagina})`)
 }

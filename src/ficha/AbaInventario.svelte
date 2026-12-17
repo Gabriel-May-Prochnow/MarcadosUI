@@ -189,6 +189,8 @@
     const conflito = conflitoModificacao(rascunho.mods, m)
     if (conflito) return void avisarJanela(conflito, 'Não dá para incluir')
     aplicarModificacao(rascunho, m, 1)
+    const incluida = rascunho.mods.at(-1)
+    if (incluida?.catalogId === m.id) incluida.description = descricaoDe(m.id)
     catalogoModsAberto = false
   }
   function removerMod(m: Modificacao, i: number) {
