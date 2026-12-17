@@ -179,7 +179,7 @@ describe('homebrew (não oficial)', () => {
   it('fica separado dos livros oficiais', () => {
     const hb = LIVROS.find((l) => l.chave === 'homebrew')!
     expect(hb.oficial).toBe(false)
-    expect(LIVROS.filter((l) => l.oficial).map((l) => l.chave)).toEqual(['base', 'sah'])
+    expect(LIVROS.filter((l) => l.oficial).map((l) => l.chave)).toEqual(['base', 'sah', 'as01', 'as04', 'as05', 'as06', 'as07', 'as09'])
     const doHomebrew = PODERES.filter((p) => p.fonte[0] === 'homebrew')
     expect(doHomebrew.length).toBeGreaterThan(50)
     for (const p of doHomebrew) expect(p.id.startsWith('hb-')).toBe(true)

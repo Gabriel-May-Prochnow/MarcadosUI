@@ -7,6 +7,12 @@ import type { AlvoAutomacao, TipoItem } from '../regras'
 export const LIVROS = [
   { chave: 'base', nome: 'Ordem Paranormal RPG', curto: 'Livro básico', sigla: 'OPRPG', oficial: true },
   { chave: 'sah', nome: 'Sobrevivendo ao Horror', curto: 'Sobrevivendo ao Horror', sigla: 'SaH', oficial: true },
+  { chave: 'as01', nome: 'Arquivos Secretos #1', curto: 'Arquivos Secretos #1', sigla: 'AS1', oficial: true },
+  { chave: 'as04', nome: 'Arquivos Secretos #4', curto: 'Arquivos Secretos #4', sigla: 'AS4', oficial: true },
+  { chave: 'as05', nome: 'Arquivos Secretos #5', curto: 'Arquivos Secretos #5', sigla: 'AS5', oficial: true },
+  { chave: 'as06', nome: 'Arquivos Secretos #6', curto: 'Arquivos Secretos #6', sigla: 'AS6', oficial: true },
+  { chave: 'as07', nome: 'Arquivos Secretos #7', curto: 'Arquivos Secretos #7', sigla: 'AS7', oficial: true },
+  { chave: 'as09', nome: 'Arquivos Secretos #9', curto: 'Arquivos Secretos #9', sigla: 'AS9', oficial: true },
   { chave: 'homebrew', nome: 'Homebrews 1.1', curto: 'Homebrews 1.1 (não oficial)', sigla: 'HB', oficial: false },
 ] as const
 export type ChaveLivro = (typeof LIVROS)[number]['chave']
