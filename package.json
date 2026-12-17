@@ -9,12 +9,13 @@
     "emuladores": "npx -y firebase-tools@13.35.1 emulators:start --only firestore,auth --project demo-marcadosui",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p ferramentas/pixel/tsconfig.json",
+    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p ferramentas/pixel/tsconfig.json && tsc -p ferramentas/entregar/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:regras": "npx -y firebase-tools@13.35.1 emulators:exec --only firestore --project demo-marcadosui \"npx vitest run src/lib/regras-firestore.test.ts\"",
     "pixel:build": "vite build --config ferramentas/pixel/vite.config.ts",
-    "test:backup": "npm run pixel:build && npx -y firebase-tools@13.35.1 emulators:exec --only firestore,auth --project demo-marcadosui \"node ferramentas/pixel/teste-ida-e-volta.mjs\""
+    "test:backup": "npm run pixel:build && npx -y firebase-tools@13.35.1 emulators:exec --only firestore,auth --project demo-marcadosui \"node ferramentas/pixel/teste-ida-e-volta.mjs\"",
+    "entregar": "vite-node ferramentas/entregar/entregar-ficha.ts --"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
@@ -28,6 +29,7 @@
     "svelte-check": "^4.8.0",
     "typescript": "~6.0.3",
     "vite": "^8.4.3",
+    "vite-node": "^6.0.0",
     "vitest": "^5.1.2"
   },
   "dependencies": {

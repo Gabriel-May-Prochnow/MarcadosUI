@@ -15,6 +15,7 @@ npm run dev      # http://localhost:5173
 npm test         # Vitest (src/lib/*.test.ts)
 npm run test:regras  # firestore.rules no emulador (firebase-tools 13, roda com Java 17; o emulador às vezes fica vivo no Windows: feche o java na porta 8080)
 npx firebase deploy --only firestore:rules   # publica as regras (precisa de `npx firebase login` feito pelo usuário)
+npm run entregar -- <arquivo.json> <email> [--confirmar] [--substituir]   # põe/atualiza ficha na conta do jogador (ver ferramentas/entregar/LEIA-ME.md)
 npm run build; npx firebase deploy --only hosting   # publica o site em https://marcadosui.web.app (build com o .env.local na pasta; confirmar com o usuário)
 npm run check    # svelte-check + tsc (inclui ferramentas/pixel)
 npm run test:backup  # backup do Pixel: ida e volta nos emuladores (gera antes o pixel:build)
@@ -42,6 +43,7 @@ npm run dev:emulador # site usando os emuladores (nada vai para o projeto real);
 - `src/componentes/`: genéricos (Modal, Card recolhível, Icone, CampoNumero, CampoImagem, Avisos, LogRolagens = gaveta, LogLista = lista de rolagens).
 - `src/lib/catalogo/`: catálogo de rituais, itens e poderes (só dados de regra + livro/página, **nunca** texto dos livros) e conversão para o esquema (`ritualDoCatalogo` etc.). Material homebrew fica em arquivo próprio com fonte `homebrew` (`oficial: false` em `LIVROS`). A janela é `src/componentes/Catalogo.svelte`.
 - `src/lib/cris.ts`: conversor de fichas do C.R.I.S. (ver seção abaixo). `src/lib/imagens.ts`: reduz imagens (canvas → WebP/JPEG).
+- `ferramentas/entregar/entregar-ficha.ts` (roda com `vite-node`): grava fichas direto na conta de um jogador pelo REST do Firestore com o login do `firebase-tools` deste PC (dono do projeto, passa por cima das regras). Confere sozinho: a pessoa já entrou no site (uid pelo Identity Toolkit), a ficha não é de outra pessoa, limite de 5, `--substituir` para trocar a versão da conta; commit único e leitura de volta. `--emulador` para testar.
 - `ferramentas/`: `extrair-ficha-cris.js` (roda no navegador, na página do C.R.I.S.) e `processar-backup.mjs` (Node, embute as imagens).
 - `backup-cris/` (fora do git): `raw/` fichas originais, `imagens/` imagens baixadas, `fichas/` fichas prontas para importar.
 

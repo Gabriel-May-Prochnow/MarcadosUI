@@ -127,4 +127,6 @@ Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
 - Primeiro teste real com um amigo: ele viu a ficha do usuário, porque toda ficha nascia "não privada". **Decisão do usuário: na conta, cada pessoa vê só as próprias fichas.** Regras e `acesso.ts` mudados (ver = dono ou mestre da campanha; editar = dono ou mestre com `gmCanEdit`), lista "Na conta" só com as próprias, opções "Privada" e "Qualquer pessoa pode editar" retiradas. Regras publicadas e testadas no emulador.
 - E-mails em `permitidos` vão em minúsculas (o site procura em minúsculas).
 - Obá (ficha nova do C.R.I.S., `fZA4oGABHcCNDHv5aw6s`, NEX 75%): extraída; o dono importa o arquivo na própria conta.
+- Apagar ficha não funcionava para um amigo: `confirm()`/`alert()`/`prompt()` são bloqueados em navegadores dentro de apps. Trocados por janelas do site (`src/lib/dialogos.svelte.ts`). Publicado.
+- **Entrega direta (pedido do usuário):** `npm run entregar` põe ou atualiza a ficha na conta do jogador, sem ele importar (`ferramentas/entregar/LEIA-ME.md`). Testado nos emuladores (criar, recusar sem `--substituir`, substituir, recusar ficha de outra pessoa, pessoa sem conta; dono lê e outro não).
 - Falta: testar no site publicado com a conta do usuário (login, lista, ficha, rolagem, campanhas, celular); liberar os outros e-mails; mandar o texto ao grupo.
