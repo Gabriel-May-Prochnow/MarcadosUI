@@ -31,3 +31,6 @@ ferramentas/pixel/gerado/
 ferramentas/pixel/config.json
 ferramentas/pixel/chave*.json
 ferramentas/pixel/*.txt
+
+# Cache do deploy do Firebase Hosting
+.firebase/
