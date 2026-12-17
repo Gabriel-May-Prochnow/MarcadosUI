@@ -18,6 +18,7 @@ import {
 } from './catalogo'
 import { agenteSchema, habilidadeSchema, itemSchema, modificacaoSchema, ritualSchema } from './esquema'
 import { expressaoValida } from './dados'
+import { AMEACAS } from './catalogo/ameacas'
 import {
   ALCANCES_ATAQUE,
   elementosOpressores,
@@ -274,5 +275,64 @@ describe('conflitos e bônus de ataque', () => {
     const erosiva = bonusDeAtaque(comMods('arma-erosiva'))
     expect(erosiva.additionalDamage).toEqual([{ id: 'mod-arma-erosiva', value: '1d8', damageType: 'Morte' }])
     expect(bonusDeAtaque([{ ...comMods('arma-cruel')[0], catalogId: '' }]).extraDamage).toBe('')
+  })
+})
+
+describe('catálogo de ameaças', () => {
+  const TESTE = /^-?\d+d20([+-]\d+)?$/
+  const DANO = /^\d+d\d+([+-]\d+)? [A-Za-zÀ-ú]+( \+ \d+d\d+([+-]\d+)? [A-Za-zÀ-ú]+)?$/
+
+  it('tem entradas com a forma esperada', () => {
+    idsUnicos(AMEACAS)
+    for (const a of AMEACAS) {
+      expect(Number.isInteger(a.vd) && a.vd > 0, a.id).toBe(true)
+      expect(a.tipo, a.id).toMatch(/^(Criatura|Pessoa|Animal|Relíquia) /)
+      expect(a.defesa, a.id).toBeGreaterThan(0)
+      expect(a.pv, a.id).toBeGreaterThan(0)
+      if (a.machucado !== undefined) expect(a.machucado, a.id).toBeLessThanOrEqual(a.pv)
+      for (const k of ['fortitude', 'reflexos', 'vontade', 'percepcao', 'iniciativa'] as const)
+        if (a[k] !== undefined) expect(a[k], `${a.id}.${k}`).toMatch(TESTE)
+      for (const v of Object.values(a.atributos)) if (v !== null) expect(Number.isInteger(v) && v >= 0 && v <= 7, a.id).toBe(true)
+      for (const el of a.elementos) expect([...ELEMENTOS, 'Transmissão'], a.id).toContain(el)
+      if (a.presenca) {
+        expect(a.presenca.dano, a.id).toMatch(/^\d+d\d+$/)
+        expect(a.presenca.nexImune, a.id).toBeLessThanOrEqual(99)
+      }
+      for (const x of a.ataques) {
+        expect(x.teste, a.id).toMatch(TESTE)
+        expect(x.dano, a.id).toMatch(DANO)
+        expect(expressaoValida(x.dano.split(' ')[0]), a.id).toBe(true)
+        expect(x.quantidade, a.id).toBeGreaterThanOrEqual(1)
+      }
+      fonteValida(a.fonte)
+      semTextoLongo(a, a.id)
+    }
+  })
+
+  it('tem as ameaças de cada livro', () => {
+    const porLivro = (l: string) => AMEACAS.filter((a) => a.fonte[0] === l).length
+    // Livro de Regras: 48 criaturas (com as 4 relíquias e a degolificada) e 18 pessoas e animais.
+    expect(porLivro('base')).toBe(66)
+    expect(porLivro('sah')).toBe(30)
+  })
+})
+
+describe('catálogo sem repetição', () => {
+  // Mesmo nome no mesmo livro só se for outra coisa (ex.: trilha de outra classe).
+  const chaves = <T,>(lista: T[], chave: (x: T) => string) => {
+    const vistos = lista.map(chave)
+    return vistos.filter((c, i) => vistos.indexOf(c) !== i)
+  }
+  it('não repete nome no mesmo livro', () => {
+    expect(chaves(RITUAIS, (r) => `${r.nome}/${r.fonte[0]}`)).toEqual([])
+    expect(chaves(ITENS, (i) => `${i.nome}/${i.fonte[0]}`)).toEqual([])
+    expect(chaves(MODIFICACOES, (m) => `${m.nome}/${m.alvo}/${m.fonte[0]}`)).toEqual([])
+    expect(chaves(PODERES, (p) => `${p.nome}/${p.classe ?? ''}/${p.trilha ?? ''}/${p.fonte[0]}`)).toEqual([])
+    expect(chaves(AMEACAS, (a) => `${a.nome}/${a.fonte[0]}`)).toEqual([])
+  })
+
+  it('identifica os Arquivos Secretos pelo prefixo do id', () => {
+    for (const x of [...RITUAIS, ...ITENS, ...MODIFICACOES, ...PODERES, ...AMEACAS])
+      if (x.fonte[0].startsWith('as')) expect(x.id.startsWith(`${x.fonte[0]}-`), x.id).toBe(true)
   })
 })
