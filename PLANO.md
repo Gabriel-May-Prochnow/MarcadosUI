@@ -130,3 +130,14 @@ Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
 - Apagar ficha não funcionava para um amigo: `confirm()`/`alert()`/`prompt()` são bloqueados em navegadores dentro de apps. Trocados por janelas do site (`src/lib/dialogos.svelte.ts`). Publicado.
 - **Entrega direta (pedido do usuário):** `npm run entregar` põe ou atualiza a ficha na conta do jogador, sem ele importar (`ferramentas/entregar/LEIA-ME.md`). Testado nos emuladores (criar, recusar sem `--substituir`, substituir, recusar ficha de outra pessoa, pessoa sem conta; dono lê e outro não).
 - Falta: testar no site publicado com a conta do usuário (login, lista, ficha, rolagem, campanhas, celular); liberar os outros e-mails; mandar o texto ao grupo.
+
+### Cuidados com o site publicado
+
+- **Cotas grátis do Firestore (Spark), por dia:** 50 mil leituras, 20 mil gravações e 20 mil exclusões; 1 GiB guardado. Se passar, o banco recusa pedidos até a cota zerar, por volta das 5h de Brasília. **Não há cobrança.** Onde mais pesa: abrir a página da campanha lê o log inteiro, de até 200 rolagens. Conferir em Console → Firestore → Uso.
+- **Hosting:** 10 GB guardados e cerca de 360 MB/dia de transferência. O site tem uns 300 KB compactado e fica guardado no navegador, então folga muito para 11 pessoas.
+- **Limites do próprio site:** 5 fichas por pessoa, 3 campanhas por mestre, 200 rolagens no log, 1 MiB por documento. As imagens grandes vão para subdocumentos.
+- **Login com Google não funciona dentro do WhatsApp, Instagram etc.:** o Google bloqueia login em navegador de app. Abrir o link no Chrome ou no Safari.
+- **Novos jogadores:** e-mail em `permitidos`, em minúsculas. Para `npm run entregar`, a pessoa precisa ter entrado no site uma vez.
+- **Fichas "Neste aparelho"** ficam só naquele navegador e somem se os dados do navegador forem limpos. Para o grupo, usar "Na conta".
+- **Regras:** só publicar a partir de um checkout com as regras novas (dono e mestre). Depois, rodar `npm run auditar`.
+- **Login de dono no PC** (`npx firebase login`): ele passa por cima das regras e é o que o `npm run entregar` usa. Não compartilhar o PC logado.
