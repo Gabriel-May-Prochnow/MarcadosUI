@@ -41,4 +41,11 @@ export const ITENS_ARQUIVOS: ItemCatalogo[] = [
   { id: 'as06-anel-invertido', nome: 'Anel Invertido', tipo: 'amaldicoado', categoria: 2, espacos: 0.5, grupo: 'Itens amaldiçoados', elemento: 'Morte', fonte: ['as06', 73] },
   { id: 'as06-aplicador-de-adrenalina', nome: 'Aplicador de adrenalina', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Medicamentos', fonte: ['as06', 73] },
   { id: 'as06-lanca-nitrogenio', nome: 'Lança-nitrogênio', tipo: 'arma', categoria: 3, espacos: 2, grupo: 'Armas pesadas', arma: { dano: '6d6', critico: [20, 2], tipoDano: 'Frio', alcance: 'Curto', proficiencia: 'Pesadas', tipoArma: 'Arma de Fogo', empunhadura: 'Duas Mãos', municao: 'Combustível' }, fonte: ['as06', 73] },
+  // ---------- Arquivos Secretos #7 ----------
+  { id: 'as07-carranca-cacadora', nome: 'Carranca Caçadora', tipo: 'geral', categoria: 1, espacos: 2, grupo: 'Itens paranormais', fonte: ['as07', 78] },
+  // Arma simples corpo a corpo de duas mãos (1d12 corte, 20/x2), mas item amaldiçoado não leva dados de arma no catálogo.
+  { id: 'as07-cajado-da-cruz-de-sangue', nome: 'Cajado da Cruz de Sangue', tipo: 'amaldicoado', categoria: 3, espacos: 2, grupo: 'Itens amaldiçoados', elemento: 'Sangue', fonte: ['as07', 78] },
+  { id: 'as07-pe-de-coelho', nome: 'Pé de Coelho', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Itens paranormais', fonte: ['as07', 79] },
+  { id: 'as07-sal-dourado', nome: 'Sal Dourado', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Itens paranormais', fonte: ['as07', 79] },
+  { id: 'as07-terco-maculado', nome: 'Terço Maculado', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Sangue', fonte: ['as07', 79] },
 ]

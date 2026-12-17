@@ -106,4 +106,16 @@ export const PODERES_ARQUIVOS: PoderCatalogo[] = [
   { id: 'as06-muito-sorrateiro', nome: 'Muito Sorrateiro', tipo: 'geral', requisitos: 'Sorrateiro', fonte: ['as06', 70] },
   { id: 'as06-adaptacao-climatica', nome: 'Adaptação Climática', tipo: 'geral', requisitos: 'Vig 2', fonte: ['as06', 70] },
   { id: 'as06-especialista-em-armas-improvisadas', nome: 'Especialista em Armas Improvisadas', tipo: 'geral', requisitos: 'For 2 ou Agi 2, treinado em Luta', fonte: ['as06', 70] },
+  // ---------- Arquivos Secretos #7 ----------
+  { id: 'as07-o-que-restou', nome: 'O Que Restou', tipo: 'origem', origem: 'Exorcizado', fonte: ['as07', 80] },
+  { id: 'as07-sussurros-e-vultos', nome: 'Sussurros e Vultos', tipo: 'origem', origem: 'Sensitivo Rebelde', fonte: ['as07', 80] },
+  // Variantes do Monstruoso (SaH) para especialistas e ocultistas.
+  { id: 'as07-monstruoso-esp-ser-experimentado', nome: 'Ser Experimentado', tipo: 'trilha', classe: 'Especialista', trilha: 'Monstruoso', nex: 10, fonte: ['as07', 81] },
+  { id: 'as07-monstruoso-esp-ser-testado', nome: 'Ser Testado', tipo: 'trilha', classe: 'Especialista', trilha: 'Monstruoso', nex: 40, fonte: ['as07', 82] },
+  { id: 'as07-monstruoso-esp-ser-expurgado', nome: 'Ser Expurgado', tipo: 'trilha', classe: 'Especialista', trilha: 'Monstruoso', nex: 65, fonte: ['as07', 83] },
+  { id: 'as07-monstruoso-esp-ser-apavorante', nome: 'Ser Apavorante', tipo: 'trilha', classe: 'Especialista', trilha: 'Monstruoso', nex: 99, fonte: ['as07', 84] },
+  { id: 'as07-monstruoso-ocu-ser-escarificado', nome: 'Ser Escarificado', tipo: 'trilha', classe: 'Ocultista', trilha: 'Monstruoso', nex: 10, fonte: ['as07', 85] },
+  { id: 'as07-monstruoso-ocu-ser-perfurado', nome: 'Ser Perfurado', tipo: 'trilha', classe: 'Ocultista', trilha: 'Monstruoso', nex: 40, fonte: ['as07', 86] },
+  { id: 'as07-monstruoso-ocu-ser-rasgado', nome: 'Ser Rasgado', tipo: 'trilha', classe: 'Ocultista', trilha: 'Monstruoso', nex: 65, fonte: ['as07', 87] },
+  { id: 'as07-monstruoso-ocu-ser-mutilado', nome: 'Ser Mutilado', tipo: 'trilha', classe: 'Ocultista', trilha: 'Monstruoso', nex: 99, fonte: ['as07', 88] },
 ]

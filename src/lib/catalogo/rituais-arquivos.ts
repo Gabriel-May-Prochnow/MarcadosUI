@@ -14,4 +14,6 @@ export const RITUAIS_ARQUIVOS: RitualCatalogo[] = [
   { id: 'as04-backup', nome: 'Backup', elemento: 'Energia', circulo: 2, execucao: 'Padrão', alcance: 'Curto', alvo: 'veja texto', duracao: '24 horas', custoExtra: [2, 5], fonte: ['as04', 68] },
   // ---------- Arquivos Secretos #6 ----------
   { id: 'as06-hesitacao-forcada', nome: 'Hesitação Forçada', elemento: 'Conhecimento', circulo: 1, execucao: 'Padrão', alcance: 'Curto', alvo: '1 pessoa', duracao: 'sustentada', resistencia: 'Vontade parcial', custoExtra: [2, 5], fonte: ['as06', 72] },
+  // ---------- Arquivos Secretos #7 ----------
+  { id: 'as07-vampirismo', nome: 'Vampirismo', elemento: 'Sangue', circulo: 2, execucao: 'Completa', alcance: 'Toque', alvo: '1 pessoa', duracao: '1 dia', custoExtra: [7, 12], fonte: ['as07', 76] },
 ]
