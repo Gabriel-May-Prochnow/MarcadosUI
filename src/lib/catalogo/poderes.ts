@@ -3,8 +3,9 @@
 // O texto de cada poder fica com quem joga (descrição editável na ficha).
 
 import type { PoderCatalogo } from './tipos'
+import { PODERES_ARQUIVOS } from './poderes-arquivos'
 
-export const PODERES_OFICIAIS: PoderCatalogo[] = [
+const PODERES_LIVROS: PoderCatalogo[] = [
   { id: '110', nome: '110%', tipo: 'origem', origem: 'Atleta', custo: '2 PE', fonte: ['base', 17] },
   { id: 'absorver-conhecimento', nome: 'Absorver Conhecimento', tipo: 'paranormal', elemento: 'Conhecimento', custo: '1 PE', fonte: ['sah', 46] },
   { id: 'acalentar', nome: 'Acalentar', tipo: 'origem', origem: 'Religioso', fonte: ['base', 20] },
@@ -309,3 +310,6 @@ export const PODERES_OFICIAIS: PoderCatalogo[] = [
   { id: 'vitalidade-reforcada', nome: 'Vitalidade Reforçada', tipo: 'geral', requisitos: 'Vig 2', fonte: ['sah', 36] },
   { id: 'vontade-inabalavel', nome: 'Vontade Inabalável', tipo: 'geral', requisitos: 'Pre 2', fonte: ['sah', 34] },
 ]
+
+/** Poderes dos livros e dos Arquivos Secretos. */
+export const PODERES_OFICIAIS: PoderCatalogo[] = [...PODERES_LIVROS, ...PODERES_ARQUIVOS]

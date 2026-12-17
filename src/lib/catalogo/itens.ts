@@ -2,8 +2,9 @@
 // Só dados de regra (categoria, espaços, estatísticas de arma e proteção) e a página do livro.
 
 import type { ItemCatalogo } from './tipos'
+import { ITENS_ARQUIVOS } from './itens-arquivos'
 
-export const ITENS: ItemCatalogo[] = [
+const ITENS_LIVROS: ItemCatalogo[] = [
   { id: 'a-primeira-adaga', nome: 'A Primeira Adaga', tipo: 'amaldicoado', categoria: 3, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Medo', fonte: ['sah', 58] },
   { id: 'acha', nome: 'Acha', tipo: 'arma', categoria: 1, espacos: 2, grupo: 'Armas táticas', arma: { dano: '1d12', critico: [20, 3], tipoDano: 'Corte', alcance: '-', proficiencia: 'Táticas', tipoArma: 'Corpo a Corpo', empunhadura: 'Duas Mãos' }, fonte: ['base', 57] },
   { id: 'alarme-de-movimento', nome: 'Alarme de movimento', tipo: 'geral', categoria: 0, espacos: 1, grupo: 'Itens operacionais', fonte: ['sah', 40] },
@@ -186,3 +187,6 @@ export const ITENS: ItemCatalogo[] = [
   { id: 'vestimenta', nome: 'Vestimenta', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Acessórios', fonte: ['base', 63] },
   { id: 'vislumbre-do-fim', nome: 'Vislumbre do Fim', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Morte', fonte: ['base', 149] },
 ]
+
+/** Itens dos livros e dos Arquivos Secretos. */
+export const ITENS: ItemCatalogo[] = [...ITENS_LIVROS, ...ITENS_ARQUIVOS]

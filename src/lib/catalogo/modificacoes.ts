@@ -4,6 +4,7 @@
 // e a página do livro. O resumo é uma etiqueta mecânica curta, não o texto do livro.
 
 import type { ModificacaoCatalogo } from './tipos'
+import { MODIFICACOES_ARQUIVOS } from './modificacoes-arquivos'
 
 type Entrada = Omit<ModificacaoCatalogo, 'id' | 'tipo' | 'categoria'>
 
@@ -36,7 +37,7 @@ const CAC_DISPARO = 'Corpo a corpo e de disparo'
 const FOGO = 'Armas de fogo'
 const BALAS = 'Balas curtas e longas'
 
-export const MODIFICACOES: ModificacaoCatalogo[] = [
+const MODIFICACOES_LIVROS: ModificacaoCatalogo[] = [
   // ---------- Armas (livro básico, p. 60) ----------
   mod({ nome: 'Alongada', alvo: 'arma', restricao: FOGO, efeitos: { ataque: 2 }, resumo: '+2 em testes de ataque', fonte: ['base', 60] }),
   mod({ nome: 'Calibre Grosso', alvo: 'arma', restricao: FOGO, resumo: '+1 dado de dano do mesmo tipo; munição própria', fonte: ['base', 60] }),
@@ -114,3 +115,6 @@ export const MODIFICACOES: ModificacaoCatalogo[] = [
   maldicao({ nome: 'Vitalidade', alvo: 'acessorio', elemento: 'Sangue', efeitos: { pv: 15 }, resumo: '+15 PV após um dia de uso', fonte: ['base', 147] }),
   maldicao({ nome: 'Proteção Elemental', alvo: 'acessorio', elemento: 'Varia', efeitos: { resistencia: 10 }, resumo: 'Resistência 10 contra um elemento', fonte: ['base', 147] }),
 ]
+
+/** Modificações e maldições dos livros e dos Arquivos Secretos. */
+export const MODIFICACOES: ModificacaoCatalogo[] = [...MODIFICACOES_LIVROS, ...MODIFICACOES_ARQUIVOS]

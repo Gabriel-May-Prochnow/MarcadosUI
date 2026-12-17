@@ -4,8 +4,9 @@
 // custoExtra = PE a mais das formas [discente, verdadeiro]. Custo base: CUSTO_CIRCULO.
 
 import type { RitualCatalogo } from './tipos'
+import { RITUAIS_ARQUIVOS } from './rituais-arquivos'
 
-export const RITUAIS: RitualCatalogo[] = [
+const RITUAIS_LIVROS: RitualCatalogo[] = [
   { id: 'alterar-destino', nome: 'Alterar Destino', elemento: 'Energia', circulo: 4, execucao: 'Reação', alcance: 'Pessoal', alvo: 'você', duracao: 'instantânea', custoExtra: [0, 5], fonte: ['base', 124] },
   { id: 'alterar-memoria', nome: 'Alterar Memória', elemento: 'Conhecimento', circulo: 3, execucao: 'Padrão', alcance: 'Toque', alvo: '1 pessoa', duracao: 'instantânea', resistencia: 'Vontade anula', custoExtra: [0, 4], fonte: ['base', 124] },
   { id: 'amaldicoar-arma', nome: 'Amaldiçoar Arma', elemento: 'Varia', circulo: 1, execucao: 'Padrão', alcance: 'Toque', alvo: '1 arma corpo a corpo ou pacote de munição', duracao: 'cena', formas: ['1d6', '2d6', '4d6'], custoExtra: [2, 5], fonte: ['base', 124] },
@@ -105,3 +106,6 @@ export const RITUAIS: RitualCatalogo[] = [
   { id: 'vomitar-pestes', nome: 'Vomitar Pestes', elemento: 'Sangue', circulo: 3, execucao: 'Padrão', alcance: 'Médio', efeito: '1 enxame Grande (quadrado de 3m)', duracao: 'sustentada', resistencia: 'Reflexos reduz à metade', formas: ['5d12', '5d12', '5d12'], custoExtra: [2, 5], fonte: ['base', 143] },
   { id: 'zerar-entropia', nome: 'Zerar Entropia', elemento: 'Morte', circulo: 3, execucao: 'Padrão', alcance: 'Curto', alvo: '1 pessoa', duracao: 'cena', resistencia: 'Vontade parcial', custoExtra: [4, 11], fonte: ['base', 143] },
 ]
+
+/** Rituais dos livros e dos Arquivos Secretos. */
+export const RITUAIS: RitualCatalogo[] = [...RITUAIS_LIVROS, ...RITUAIS_ARQUIVOS]
