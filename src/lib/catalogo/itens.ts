@@ -5,7 +5,8 @@ import type { ItemCatalogo } from './tipos'
 import { ITENS_ARQUIVOS } from './itens-arquivos'
 
 const ITENS_LIVROS: ItemCatalogo[] = [
-  { id: 'a-primeira-adaga', nome: 'A Primeira Adaga', tipo: 'amaldicoado', categoria: 3, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Medo', fonte: ['sah', 58] },
+  // O livro não dá números de arma: usa os do punhal (a adaga do sistema).
+  { id: 'a-primeira-adaga', nome: 'A Primeira Adaga', tipo: 'amaldicoado', categoria: 3, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Medo', arma: { dano: '1d4', critico: [20, 3], tipoDano: 'Perfuração', alcance: '-', proficiencia: 'Simples', tipoArma: 'Corpo a Corpo', empunhadura: 'Leve' }, fonte: ['sah', 58] },
   { id: 'acha', nome: 'Acha', tipo: 'arma', categoria: 1, espacos: 2, grupo: 'Armas táticas', arma: { dano: '1d12', critico: [20, 3], tipoDano: 'Corte', alcance: '-', proficiencia: 'Táticas', tipoArma: 'Corpo a Corpo', empunhadura: 'Duas Mãos' }, fonte: ['base', 57] },
   { id: 'alarme-de-movimento', nome: 'Alarme de movimento', tipo: 'geral', categoria: 0, espacos: 1, grupo: 'Itens operacionais', fonte: ['sah', 40] },
   { id: 'algemas', nome: 'Algemas', tipo: 'geral', categoria: 0, espacos: 1, grupo: 'Itens operacionais', fonte: ['base', 63] },
@@ -22,8 +23,8 @@ const ITENS_LIVROS: ItemCatalogo[] = [
   { id: 'antiemetico', nome: 'Antiemético', tipo: 'geral', categoria: 1, espacos: 0.5, grupo: 'Medicamentos', fonte: ['sah', 40] },
   { id: 'antitermico', nome: 'Antitérmico', tipo: 'geral', categoria: 1, espacos: 0.5, grupo: 'Medicamentos', fonte: ['sah', 40] },
   { id: 'aplicador-de-medicamentos', nome: 'Aplicador de medicamentos', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Itens operacionais', fonte: ['sah', 40] },
-  // O dano varia a cada disparo (1d6: 2d4, 2d6, 2d8, 2d10, 2d12 ou 2d20) e dá +2 no ataque; o catálogo usa 2d8.
-  { id: 'arcabuz-dos-moretti', nome: 'Arcabuz dos Moretti', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Energia', arma: { dano: '2d8', critico: [20, 3], tipoDano: 'Energia', alcance: 'Curto', proficiencia: 'Simples', tipoArma: 'Arma de Fogo', empunhadura: 'Uma Mão' }, fonte: ['base', 150] },
+  // O dano é sorteado a cada disparo com 1d6 (tabela de dano); 2d8 fica como dano de referência.
+  { id: 'arcabuz-dos-moretti', nome: 'Arcabuz dos Moretti', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Energia', arma: { dano: '2d8', critico: [20, 3], tipoDano: 'Energia', alcance: 'Curto', proficiencia: 'Simples', tipoArma: 'Arma de Fogo', empunhadura: 'Uma Mão', bonusAtaque: 2, tabelaDano: ['2d4', '2d6', '2d8', '2d10', '2d12', '2d20'] }, fonte: ['base', 150] },
   { id: 'arco-composto', nome: 'Arco composto', tipo: 'arma', categoria: 1, espacos: 2, grupo: 'Armas táticas', arma: { dano: '1d10', critico: [20, 3], tipoDano: 'Perfuração', alcance: 'Médio', proficiencia: 'Táticas', tipoArma: 'Disparo', empunhadura: 'Duas Mãos', municao: 'Flechas' }, fonte: ['base', 57] },
   { id: 'arco', nome: 'Arco', tipo: 'arma', categoria: 0, espacos: 2, grupo: 'Armas simples', arma: { dano: '1d6', critico: [20, 3], tipoDano: 'Perfuração', alcance: 'Médio', proficiencia: 'Simples', tipoArma: 'Disparo', empunhadura: 'Duas Mãos', municao: 'Flechas' }, fonte: ['base', 56] },
   { id: 'arpeu', nome: 'Arpéu', tipo: 'geral', categoria: 0, espacos: 1, grupo: 'Itens operacionais', fonte: ['base', 63] },
@@ -59,7 +60,8 @@ const ITENS_LIVROS: ItemCatalogo[] = [
   { id: 'cicatrizante', nome: 'Cicatrizante', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Itens operacionais', fonte: ['base', 63] },
   { id: 'coagulante', nome: 'Coagulante', tipo: 'geral', categoria: 1, espacos: 0.5, grupo: 'Medicamentos', fonte: ['sah', 40] },
   { id: 'coldre-saque-rapido', nome: 'Coldre saque rápido', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Itens operacionais', fonte: ['sah', 40] },
-  { id: 'coletora', nome: 'Coletora', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Morte', fonte: ['base', 149] },
+  // "Este punhal": o livro não dá números de arma, usa os do punhal.
+  { id: 'coletora', nome: 'Coletora', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Morte', arma: { dano: '1d4', critico: [20, 3], tipoDano: 'Perfuração', alcance: '-', proficiencia: 'Simples', tipoArma: 'Corpo a Corpo', empunhadura: 'Leve' }, fonte: ['base', 149] },
   { id: 'combustivel', nome: 'Combustível', tipo: 'municao', categoria: 1, espacos: 1, grupo: 'Munições', fonte: ['base', 59] },
   { id: 'componentes-ritualisticos-de-elemento', nome: 'Componentes ritualísticos de (elemento)', tipo: 'geral', categoria: 0, espacos: 1, grupo: 'Itens paranormais', fonte: ['base', 67] },
   { id: 'conector-de-membros', nome: 'Conector de Membros', tipo: 'amaldicoado', categoria: 3, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Sangue', fonte: ['sah', 58] },

@@ -152,35 +152,47 @@ export interface DadosAtaque {
   valorAtributoDano: number
   margemCritico: number
   multiplicadorCritico: number
-  /** Expressões de dano adicional: somadas ao dano, sem multiplicar no crítico. */
-  danosAdicionais?: string[]
+  /** Danos adicionais somados ao dano. Texto ou sem `multiplica`: não multiplicam no crítico. */
+  danosAdicionais?: (string | { expressao: string; multiplica?: boolean })[]
+  /** Dados a mais (ou a menos) no teste de ataque. */
+  dadosAtaque?: number
+  /** Tabela de dano: rola 1dN e usa a entrada sorteada no lugar de `dano`. */
+  tabelaDano?: string[]
 }
 
 export interface ResultadoAtaque {
   ataque: ResultadoTeste
   dano: ResultadoExpressao
   critico: boolean
+  /** Entrada sorteada da tabela de dano, quando houver. */
+  tabela?: { valor: number; lados: number; dano: string }
 }
 
 /** Rola ataque e dano juntos. No crítico, os dados de dano são multiplicados (o bônus fixo não). */
 export function rolarAtaque(d: DadosAtaque, aleatorio: Aleatorio = aleatorioPadrao): ResultadoAtaque {
-  const ataque = rolarTeste(d.valorAtributoPericia, d.bonusPericia + d.ataqueBonus, aleatorio)
+  const ataque = rolarTeste(d.valorAtributoPericia + (d.dadosAtaque ?? 0), d.bonusPericia + d.ataqueBonus, aleatorio)
   const critico = ataque.natural >= d.margemCritico
+  const multiplicador = critico ? Math.max(1, d.multiplicadorCritico) : 1
+  const opcoes = (d.tabelaDano ?? []).map((e) => e.trim()).filter(Boolean)
+  let tabela: ResultadoAtaque['tabela']
+  let base = d.dano
+  if (opcoes.length) {
+    const valor = rolarDado(opcoes.length, aleatorio)
+    base = opcoes[valor - 1]
+    tabela = { valor, lados: opcoes.length, dano: base }
+  }
   const extra = d.danoExtra?.trim() ?? ''
-  const expressao = !extra ? d.dano : /^[+-]/.test(extra) ? `${d.dano}${extra}` : `${d.dano}+${extra}`
-  const principal = rolarExpressao(expressao, {
-    multiplicador: critico ? Math.max(1, d.multiplicadorCritico) : 1,
-    bonus: d.valorAtributoDano,
-    aleatorio,
-  })
+  const expressao = !extra ? base : /^[+-]/.test(extra) ? `${base}${extra}` : `${base}+${extra}`
+  const principal = rolarExpressao(expressao, { multiplicador, bonus: d.valorAtributoDano, aleatorio })
   const adicionais = (d.danosAdicionais ?? [])
-    .map((e) => e.trim())
-    .filter((e) => e && e !== '0')
-    .map((e) => rolarExpressao(e, { aleatorio }))
-  if (!adicionais.length) return { ataque, dano: principal, critico }
+    .map((e) => (typeof e === 'string' ? { expressao: e.trim(), multiplica: false } : { ...e, expressao: e.expressao.trim() }))
+    .filter((e) => e.expressao && e.expressao !== '0')
+    .map((e) => rolarExpressao(e.expressao, { multiplicador: e.multiplica ? multiplicador : 1, aleatorio }))
+  const resultado = { ataque, critico, ...(tabela ? { tabela } : {}) }
+  if (!adicionais.length) return { ...resultado, dano: principal }
 
   const dados = [principal, ...adicionais].flatMap((r) => r.dados)
   const modificador = [principal, ...adicionais].reduce((s, r) => s + r.modificador, 0)
   const total = [principal, ...adicionais].reduce((s, r) => s + r.total, 0)
-  return { ataque, dano: { dados, modificador, total, detalhe: formatarDetalhe(dados, modificador, total) }, critico }
+  return { ...resultado, dano: { dados, modificador, total, detalhe: formatarDetalhe(dados, modificador, total) } }
 }

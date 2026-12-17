@@ -79,6 +79,8 @@ export const danoAdicionalSchema = z.object({
   id: z.string().min(1).default(novoId),
   value: texto(),
   damageType: texto(),
+  /** Multiplica no crítico junto com o dano da arma (ex.: Machado do Mutilador). Padrão: não multiplica. */
+  multipliesOnCrit: z.boolean().default(false),
 })
 
 export const ataqueSchema = z.object({
@@ -88,8 +90,12 @@ export const ataqueSchema = z.object({
   attackBonus: inteiro(0),
   damage: texto('1d6'),
   extraDamage: texto(),
-  /** Danos adicionais (ex.: +4d6 de Conhecimento). Não são multiplicados no crítico. */
+  /** Danos adicionais (ex.: +4d6 de Conhecimento). Só multiplicam no crítico se marcados. */
   additionalDamage: z.array(danoAdicionalSchema).default([]),
+  /** Dados a mais (ou a menos) no teste de ataque: −1 numa arma improvisada (–1d20). */
+  attackDice: inteiro(0),
+  /** Tabela de dano: se tiver entradas, cada ataque rola 1dN para escolher o dano (Arcabuz dos Moretti). */
+  damageTable: z.array(z.string()).default([]),
   damageAttr: atributo.nullable().default(null),
   damageType: texto(),
   critMargin: inteiro(20),
@@ -152,6 +158,12 @@ export const armaSchema = z.object({
   ammunition: texto(),
   /** Dano que soma ao da arma (ex.: o de Sangue de uma arma amaldiçoada). Vai para o ataque. */
   additionalDamage: z.array(danoAdicionalSchema).default([]),
+  /** Bônus próprio da arma no teste de ataque (fora as modificações). */
+  attackBonus: inteiro(0),
+  /** Dados a mais ou a menos no teste de ataque (arma improvisada: −1). */
+  attackDice: inteiro(0),
+  /** Tabela de dano rolada a cada ataque (ver ataqueSchema.damageTable). */
+  damageTable: z.array(z.string()).default([]),
 })
 
 /** Modificação ou maldição aplicada a um item. */

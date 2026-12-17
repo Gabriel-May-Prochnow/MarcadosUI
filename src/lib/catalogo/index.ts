@@ -97,8 +97,18 @@ export function itemDoCatalogo(i: ItemCatalogo): Item {
           damageAttr: a.tipoArma === 'Corpo a Corpo' || a.tipoArma === 'Arremesso' ? 'FOR' : null,
           ammunition: a.municao ?? '',
           additionalDamage: a.danoAdicional
-            ? [{ id: `arma-${i.id}`, value: a.danoAdicional.dano, damageType: a.danoAdicional.tipoDano }]
+            ? [
+                {
+                  id: `arma-${i.id}`,
+                  value: a.danoAdicional.dano,
+                  damageType: a.danoAdicional.tipoDano,
+                  multipliesOnCrit: a.danoAdicional.multiplicaNoCritico ?? false,
+                },
+              ]
             : [],
+          attackBonus: a.bonusAtaque ?? 0,
+          attackDice: a.dadosAtaque ?? 0,
+          damageTable: a.tabelaDano ?? [],
         }
       : null,
     catalogId: i.id,
@@ -203,7 +213,7 @@ export function bonusDeAtaque(mods: Modificacao[]): Pick<Ataque, 'attackBonus' |
     if (e.dano) extra.push(String(e.dano))
     if (e.danoExtra && !e.condicional) {
       if (e.multiplicaNoCritico) extra.push(e.danoExtra)
-      else additionalDamage.push({ id: `mod-${m.id}`, value: e.danoExtra, damageType: e.tipoDano ?? '' })
+      else additionalDamage.push({ id: `mod-${m.id}`, value: e.danoExtra, damageType: e.tipoDano ?? '', multipliesOnCrit: false })
     }
   }
   return { attackBonus, extraDamage: extra.join('+'), additionalDamage }

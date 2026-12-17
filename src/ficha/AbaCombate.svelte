@@ -35,7 +35,8 @@
   const adicionaisValidos = $derived(
     !rascunho || rascunho.additionalDamage.every((d) => !d.value.trim() || expressaoValida(d.value)),
   )
-  const formularioValido = $derived(danoValido && extraValido && adicionaisValidos)
+  const tabelaValida = $derived(!rascunho || rascunho.damageTable.every((e) => !e.trim() || expressaoValida(e)))
+  const formularioValido = $derived(danoValido && extraValido && adicionaisValidos && tabelaValida)
 
   function abrirNovo() {
     rascunho = novoAtaque()
@@ -50,6 +51,7 @@
   function salvar() {
     if (!rascunho) return
     const copia = $state.snapshot(rascunho) as Ataque
+    copia.damageTable = copia.damageTable.map((e) => e.trim()).filter(Boolean)
     const i = agente.attacks.findIndex((a) => a.id === editandoId)
     if (i >= 0) agente.attacks[i] = copia
     else agente.attacks.push(copia)
@@ -70,9 +72,10 @@
     const extra = a.extraDamage.trim() ? `+${a.extraDamage.trim().replace(/^\+/, '')}` : ''
     const adicionais = a.additionalDamage
       .filter((d) => d.value.trim())
-      .map((d) => ` + ${d.value.trim()}${d.damageType ? ` (${d.damageType})` : ''}`)
+      .map((d) => ` + ${d.value.trim()}${d.damageType ? ` (${d.damageType})` : ''}${d.multipliesOnCrit ? ' ×crít.' : ''}`)
       .join('')
-    return `${a.damage}${extra}${attr}${adicionais}`
+    const base = a.damageTable.length ? `[1d${a.damageTable.length}: ${a.damageTable.join(' / ')}]` : a.damage
+    return `${base}${extra}${attr}${adicionais}`
   }
 </script>
 
@@ -100,12 +103,17 @@
       {#snippet detalhes()}
         <dl>
           <dt>Ataque bônus</dt><dd>{ataque.attackBonus >= 0 ? '+' : ''}{ataque.attackBonus}</dd>
+          {#if ataque.attackDice}<dt>Dados no ataque</dt><dd>{ataque.attackDice > 0 ? '+' : '−'}{Math.abs(ataque.attackDice)}d20</dd>{/if}
+          {#if ataque.damageTable.length}
+            <dt>Tabela de dano</dt><dd>1d{ataque.damageTable.length} a cada ataque: {ataque.damageTable.join(' / ')}</dd>
+          {/if}
           <dt>Tipo de dano</dt><dd>{ataque.damageType || '-'}</dd>
           <dt>Alcance</dt><dd>{ataque.range}</dd>
           <dt>Perícia</dt><dd>{nomePericia(ataque.skill)}</dd>
           <dt>Atributo de dano</dt><dd>{ataque.damageAttr ? NOMES_ATRIBUTOS[ataque.damageAttr] : 'Nenhum'}</dd>
           {#each ataque.additionalDamage.filter((d) => d.value.trim()) as d (d.id)}
-            <dt>Dano adicional</dt><dd>{d.value}{d.damageType ? ` · ${d.damageType}` : ''}</dd>
+            <dt>Dano adicional</dt>
+            <dd>{d.value}{d.damageType ? ` · ${d.damageType}` : ''}{d.multipliesOnCrit ? ' · multiplica no crítico' : ''}</dd>
           {/each}
         </dl>
         {#if ataque.notes}<p class="notas">{ataque.notes}</p>{/if}
@@ -149,6 +157,19 @@
         <CampoNumero bind:valor={rascunho.attackBonus} />
       </label>
       <label>
+        <span class="rotulo">Dados no ataque <small>(+/− d20)</small></span>
+        <CampoNumero bind:valor={rascunho.attackDice} min={-5} max={5} />
+      </label>
+      <label class="largo">
+        <span class="rotulo">Tabela de dano <small>(opcional: um dano por resultado de 1dN, separados por vírgula)</small></span>
+        <input
+          value={rascunho.damageTable.join(', ')}
+          oninput={(e) => (rascunho!.damageTable = e.currentTarget.value.split(','))}
+          class:invalido={!tabelaValida}
+          placeholder="2d4, 2d6, 2d8, 2d10, 2d12, 2d20"
+        />
+      </label>
+      <label>
         <span class="rotulo">Tipo de dano</span>
         <select bind:value={rascunho.damageType}>
           <option value="">-</option>
@@ -175,7 +196,7 @@
         </select>
       </label>
       <fieldset class="largo adicionais">
-        <legend class="rotulo">Danos adicionais <small>(somados ao dano, não multiplicam no crítico)</small></legend>
+        <legend class="rotulo">Danos adicionais <small>(somados ao dano; só multiplicam no crítico se marcados)</small></legend>
         {#each rascunho.additionalDamage as d, i (d.id)}
           <div class="adicional">
             <input
@@ -188,6 +209,9 @@
               <option value="">-</option>
               {#each TIPOS_DANO as t (t)}<option>{t}</option>{/each}
             </select>
+            <label class="critico" title="Multiplica no crítico">
+              <input type="checkbox" bind:checked={d.multipliesOnCrit} /> Crítico
+            </label>
             <button
               type="button"
               class="botao-icone"
@@ -282,8 +306,15 @@
   }
   .adicional {
     display: grid;
-    grid-template-columns: 1fr 1fr auto;
+    grid-template-columns: 1fr 1fr auto auto;
     gap: var(--space-2);
+    align-items: center;
+  }
+  .critico {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    white-space: nowrap;
   }
   .adicionais > button {
     align-self: flex-start;

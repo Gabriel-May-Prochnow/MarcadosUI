@@ -35,8 +35,8 @@ export const ITENS_ARQUIVOS: ItemCatalogo[] = [
   { id: 'as05-joias-da-mente', nome: 'Joias da Mente', tipo: 'amaldicoado', categoria: 3, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Conhecimento', fonte: ['as05', 60] },
   { id: 'as05-camera-filmadora', nome: 'Câmera filmadora', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Acessórios', fonte: ['as05', 60] },
   { id: 'as05-larva-da-furia', nome: 'Larva da Fúria', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Sangue', fonte: ['as05', 61] },
-  // Usado como arma improvisada (–1d20 no ataque); também serve de escudo (+5 Defesa) e de transporte.
-  { id: 'as05-skate-caotico', nome: 'Skate Caótico', tipo: 'amaldicoado', categoria: 2, espacos: 2, grupo: 'Itens amaldiçoados', elemento: 'Energia', arma: { dano: '1d12', critico: [20, 2], tipoDano: 'Impacto', alcance: '-', proficiencia: 'Simples', tipoArma: 'Corpo a Corpo', empunhadura: 'Duas Mãos' }, fonte: ['as05', 61] },
+  // Como arma é improvisada (–1d20 no ataque); também serve de escudo (+5 Defesa) e de transporte.
+  { id: 'as05-skate-caotico', nome: 'Skate Caótico', tipo: 'amaldicoado', categoria: 2, espacos: 2, grupo: 'Itens amaldiçoados', elemento: 'Energia', arma: { dano: '1d12', critico: [20, 2], tipoDano: 'Impacto', alcance: '-', proficiencia: 'Simples', tipoArma: 'Corpo a Corpo', empunhadura: 'Duas Mãos', dadosAtaque: -1 }, fonte: ['as05', 61] },
   { id: 'as05-tenis-lepidos', nome: 'Tênis Lépidos', tipo: 'amaldicoado', categoria: 3, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Energia', fonte: ['as05', 61] },
   // ---------- Arquivos Secretos #6 ----------
   { id: 'as06-anel-invertido', nome: 'Anel Invertido', tipo: 'amaldicoado', categoria: 2, espacos: 0.5, grupo: 'Itens amaldiçoados', elemento: 'Morte', fonte: ['as06', 73] },
@@ -56,15 +56,15 @@ export const ITENS_ARQUIVOS: ItemCatalogo[] = [
   { id: 'as02-incenso', nome: 'Incenso', tipo: 'geral', categoria: 1, espacos: 0.5, grupo: 'Itens operacionais', fonte: ['as02', 21] },
   { id: 'as02-kit-de-escalada', nome: 'Kit de escalada', tipo: 'geral', categoria: 1, espacos: 2, grupo: 'Itens operacionais', fonte: ['as02', 21] },
   { id: 'as02-pedra-de-amolar', nome: 'Pedra de amolar', tipo: 'geral', categoria: 1, espacos: 0.5, grupo: 'Itens operacionais', fonte: ['as02', 21] },
-  // O dano de Sangue deste machado é multiplicado no crítico; na ficha, dano adicional não multiplica.
-  { id: 'as02-machado-do-mutilador', nome: 'Machado do Mutilador', tipo: 'amaldicoado', categoria: 4, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Sangue', arma: { dano: '1d8', critico: [20, 3], tipoDano: 'Corte', alcance: '-', proficiencia: 'Táticas', tipoArma: 'Corpo a Corpo', empunhadura: 'Uma Mão', danoAdicional: { dano: '1d8', tipoDano: 'Sangue' } }, fonte: ['as02', 41] },
+  // O dano de Sangue deste machado é multiplicado no crítico.
+  { id: 'as02-machado-do-mutilador', nome: 'Machado do Mutilador', tipo: 'amaldicoado', categoria: 4, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Sangue', arma: { dano: '1d8', critico: [20, 3], tipoDano: 'Corte', alcance: '-', proficiencia: 'Táticas', tipoArma: 'Corpo a Corpo', empunhadura: 'Uma Mão', danoAdicional: { dano: '1d8', tipoDano: 'Sangue', multiplicaNoCritico: true } }, fonte: ['as02', 41] },
   { id: 'as02-elmo-do-colosso', nome: 'Elmo do Colosso', tipo: 'amaldicoado', categoria: 3, espacos: 3, grupo: 'Itens amaldiçoados', elemento: 'Energia', fonte: ['as02', 47] },
   { id: 'as02-manoplas-do-colosso', nome: 'Manoplas do Colosso', tipo: 'amaldicoado', categoria: 4, espacos: 3, grupo: 'Itens amaldiçoados', elemento: 'Energia', arma: { dano: '1d8', critico: [20, 3], tipoDano: 'Impacto', alcance: '-', proficiencia: 'Táticas', tipoArma: 'Corpo a Corpo', empunhadura: 'Uma Mão', danoAdicional: { dano: '1d10', tipoDano: 'Energia' } }, fonte: ['as02', 47] },
   { id: 'as02-punhal-x', nome: 'Punhal X', tipo: 'amaldicoado', categoria: 4, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Conhecimento', arma: { dano: '1d4', critico: [19, 3], tipoDano: 'Perfuração', alcance: 'Curto', proficiencia: 'Simples', tipoArma: 'Corpo a Corpo', empunhadura: 'Leve', danoAdicional: { dano: '1d6', tipoDano: 'Conhecimento' } }, fonte: ['as02', 53] },
   { id: 'as02-sniper-fantasma', nome: 'Sniper Fantasma', tipo: 'amaldicoado', categoria: 4, espacos: 2, grupo: 'Itens amaldiçoados', elemento: 'Morte', arma: { dano: '2d10', critico: [19, 3], tipoDano: 'Balístico', alcance: 'Longo', proficiencia: 'Táticas', tipoArma: 'Arma de Fogo', empunhadura: 'Duas Mãos', danoAdicional: { dano: '3d4', tipoDano: 'Morte' } }, fonte: ['as02', 59] },
   // O livro não diz o elemento da Antena.
   // Arma improvisada: –1d20 nos testes de ataque.
-  { id: 'as02-a-antena', nome: 'A Antena', tipo: 'amaldicoado', categoria: 4, espacos: 2, grupo: 'Itens amaldiçoados', arma: { dano: '1d6', critico: [20, 2], tipoDano: 'Impacto', alcance: '-', proficiencia: 'Simples', tipoArma: 'Corpo a Corpo', empunhadura: 'Duas Mãos' }, fonte: ['as02', 67] },
+  { id: 'as02-a-antena', nome: 'A Antena', tipo: 'amaldicoado', categoria: 4, espacos: 2, grupo: 'Itens amaldiçoados', arma: { dano: '1d6', critico: [20, 2], tipoDano: 'Impacto', alcance: '-', proficiencia: 'Simples', tipoArma: 'Corpo a Corpo', empunhadura: 'Duas Mãos', dadosAtaque: -1 }, fonte: ['as02', 67] },
   { id: 'as02-catalisador-sofisticado-e-horrorizado', nome: 'Catalisador Sofisticado e Horrorizado', tipo: 'geral', categoria: 3, espacos: 1, grupo: 'Itens paranormais', fonte: ['as02', 75] },
   { id: 'as02-faca-predadora', nome: 'Faca Predadora', tipo: 'amaldicoado', categoria: 4, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Sangue', arma: { dano: '1d4', critico: [19, 3], tipoDano: 'Perfuração', alcance: 'Curto', proficiencia: 'Simples', tipoArma: 'Corpo a Corpo', empunhadura: 'Leve', danoAdicional: { dano: '2d10', tipoDano: 'Sangue' } }, fonte: ['as02', 93] },
 ]
