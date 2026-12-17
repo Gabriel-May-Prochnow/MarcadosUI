@@ -14,13 +14,13 @@ Só roda no PC do dono do site. O programa usa o login do Firebase deste PC (`np
 Primeiro só veja o plano. Nada é gravado:
 
 ```powershell
-npm run entregar -- "D:\Projetos Claude\FichaOrdemParanormal\backup-cris\fichas\cris-GMU6beENhiSM1bHrP6Rs.json" arthurpmg@hotmail.com
+npm run entregar -- "D:\Projetos Claude\FichaOrdemParanormal\backup-cris\fichas\cris-<id>.json" email-do-jogador@exemplo.com
 ```
 
 Se o plano estiver certo, rode de novo com `--confirmar`:
 
 ```powershell
-npm run entregar -- "D:\Projetos Claude\FichaOrdemParanormal\backup-cris\fichas\cris-GMU6beENhiSM1bHrP6Rs.json" arthurpmg@hotmail.com --confirmar
+npm run entregar -- "D:\Projetos Claude\FichaOrdemParanormal\backup-cris\fichas\cris-<id>.json" email-do-jogador@exemplo.com --confirmar
 ```
 
 Para **atualizar** uma ficha que já está na conta do jogador, acrescente `--substituir`. A versão do arquivo troca a da conta, inclusive o que o jogador tiver mudado no site, por isso o programa recusa sem essa opção. A campanha e o "Mestre pode editar" da ficha continuam como estão.

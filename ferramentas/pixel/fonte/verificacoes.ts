@@ -5,6 +5,13 @@ import { LIMITE_FICHAS, LIMITE_LOG } from '../../../src/lib/acesso'
 import { imagensReferenciadas } from '../../../src/lib/nuvemMapeamento'
 import type { Instantaneo } from './pacote'
 
+/**
+ * O site lê só as LIMITE_LOG (30) rolagens mais recentes, e o mestre apaga as antigas quando está
+ * com a campanha aberta. Entre uma sessão e outra o log pode passar um pouco disso sem problema;
+ * só avisa quando o acúmulo sugere que a limpeza não está acontecendo.
+ */
+export const LOG_AVISO = LIMITE_LOG * 5
+
 export interface Problemas {
   /** Imagens guardadas que nenhuma ficha usa (ocupam espaço à toa). */
   imagensOrfas: { agenteId: string; nome: string; hash: string }[]
@@ -68,7 +75,7 @@ export function verificar(inst: Instantaneo): Problemas {
 
   for (const c of inst.campanhas) {
     const total = Object.keys(c.rolagens).length + Object.keys(c.secretas ?? {}).length
-    if (total > LIMITE_LOG) p.logAcimaDoLimite.push({ campanhaId: c.id, nome: String((c.doc as { name?: unknown }).name ?? ''), rolagens: total })
+    if (total > LOG_AVISO) p.logAcimaDoLimite.push({ campanhaId: c.id, nome: String((c.doc as { name?: unknown }).name ?? ''), rolagens: total })
   }
 
   if (inst.contas) {
@@ -104,7 +111,7 @@ export function relatorioTexto(p: Problemas, data: string): string {
   secao('Fichas sem dono', p.fichasSemDono.map((f) => `${f.nome} (${f.agenteId})${f.ownerId ? `: dono ${f.ownerId} não tem conta` : ''}`))
   secao('Fichas de campanha apagada', p.fichasDeCampanhaApagada.map((f) => `${f.nome} (${f.agenteId}): campanha ${f.campaignId}`))
   secao(`Pessoas perto do limite de ${LIMITE_FICHAS} fichas`, p.pertoDoLimite.map((u) => `${u.nome}: ${u.fichas} de ${LIMITE_FICHAS}`))
-  secao(`Log de campanha acima de ${LIMITE_LOG} rolagens`, p.logAcimaDoLimite.map((c) => `${c.nome} (${c.campanhaId}): ${c.rolagens}`), 'Nada encontrado (o site do mestre apaga as mais antigas).')
+  secao(`Log de campanha com mais de ${LOG_AVISO} rolagens guardadas (o site mostra as ${LIMITE_LOG} últimas)`, p.logAcimaDoLimite.map((c) => `${c.nome} (${c.campanhaId}): ${c.rolagens}`), 'Nada encontrado (o site do mestre apaga as mais antigas quando abre a campanha).')
   secao('Lista de fichas da pessoa diferente das fichas que ela tem', p.listasDivergentes.map((u) => `${u.nome}: ${u.naLista} na lista, dona de ${u.donoDe}`))
   secao('E-mails liberados que nunca entraram no site', p.permitidosQueNuncaEntraram)
   return linhas.join('\n')
