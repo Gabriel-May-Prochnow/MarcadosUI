@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { descricaoDe } from '../lib/descricoes.svelte'
   import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novaHabilidade, type Automacao, type Habilidade } from '../lib/esquema'
@@ -70,7 +71,7 @@
 
   /** Abre o formulário de criação já preenchido com os números do catálogo. */
   function usarDoCatalogo(p: PoderCatalogo) {
-    rascunho = habilidadeDoCatalogo(p)
+    rascunho = { ...habilidadeDoCatalogo(p), description: descricaoDe(p.id) }
     editandoId = null
     catalogoAberto = false
   }

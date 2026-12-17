@@ -398,4 +398,27 @@ comEmulador('firestore.rules (emulador)', () => {
     lote.set(doc(db, 'mestres', 'mestre'), { campanhas: [], alterada: 'camp1' })
     await assertSucceeds(lote.commit())
   })
+
+  it('descrições do catálogo: o grupo lê; cada gravação muda uma descrição só; ninguém apaga', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'descricoes', 'base'), { textos: { a: 'texto a', b: 'texto b' }, alterada: '', atualizada: AGORA })
+    })
+    const ref = (uid: keyof typeof EMAILS) => doc(como(uid), 'descricoes', 'base')
+    await assertSucceeds(getDoc(ref('jogador')))
+    await assertSucceeds(getDocs(collection(como('jogador'), 'descricoes')))
+    await assertFails(getDoc(ref('estranho')))
+    // Muda uma descrição, marcada em `alterada`.
+    await assertSucceeds(updateDoc(ref('jogador'), { 'textos.a': 'novo', alterada: 'a', atualizada: AGORA }))
+    await assertSucceeds(updateDoc(ref('jogador'), { 'textos.c': 'nova entrada', alterada: 'c', atualizada: AGORA }))
+    // Duas de uma vez, a marcada errada, apagar uma entrada ou texto grande demais: não.
+    await assertFails(updateDoc(ref('jogador'), { 'textos.a': 'x', 'textos.b': 'y', alterada: 'a', atualizada: AGORA }))
+    await assertFails(updateDoc(ref('jogador'), { 'textos.b': 'y', alterada: 'a', atualizada: AGORA }))
+    await assertFails(setDoc(ref('jogador'), { textos: { a: 'novo', c: 'nova entrada' }, alterada: 'b', atualizada: AGORA }))
+    await assertFails(updateDoc(ref('jogador'), { 'textos.a': 'x'.repeat(20001), alterada: 'a', atualizada: AGORA }))
+    await assertFails(updateDoc(ref('estranho'), { 'textos.a': 'x', alterada: 'a', atualizada: AGORA }))
+    // Criar o documento de um livro com a primeira descrição.
+    await assertSucceeds(setDoc(doc(como('jogador'), 'descricoes', 'sah'), { textos: { z: 'z' }, alterada: 'z', atualizada: AGORA }))
+    await assertFails(setDoc(doc(como('jogador'), 'descricoes', 'as01'), { textos: { y: 'y', z: 'z' }, alterada: 'z', atualizada: AGORA }))
+    await assertFails(deleteDoc(ref('jogador')))
+  })
 })

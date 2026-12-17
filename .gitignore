@@ -34,3 +34,6 @@ ferramentas/pixel/*.txt
 
 # Cache do deploy do Firebase Hosting
 .firebase/
+
+# Descrições extraídas dos livros de quem joga (texto dos livros: nunca no git)
+descricoes-livros/

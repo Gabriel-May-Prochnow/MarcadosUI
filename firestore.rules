@@ -13,6 +13,8 @@ rules_version = '2';
 //   agentes/{id}                  ficha: JSON do agente + campos de controle
 //   agentes/{id}/imagens/{hash}   { dados }: imagens da ficha (data URL)
 //   usuarios/{uid}                { fichas: [ids], alterada }: fichas de que a pessoa é dona (limite de 5)
+//   descricoes/{livro}            { textos: {idDoCatálogo: texto}, alterada, atualizada }: descrições do
+//                                 catálogo, tiradas dos livros do grupo; só quem está em permitidos lê
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -122,6 +124,24 @@ service cloud.firestore {
             && !request.resource.data.fichas.hasAny([request.resource.data.alterada])
             && !existsAfter(/databases/$(database)/documents/agentes/$(request.resource.data.alterada)))
         );
+      allow delete: if false;
+    }
+
+    // Descrições do catálogo: todos do grupo leem; cada gravação muda uma descrição só (`alterada`).
+    // O envio em lote é feito pelo dono do projeto (ferramentas/descricoes), que passa por cima das regras.
+    function descricoesValidas(d) {
+      return d.keys().hasOnly(['textos', 'alterada', 'atualizada'])
+        && d.textos is map && d.alterada is string && d.atualizada is string
+        && d.textos[d.alterada] is string && d.textos[d.alterada].size() <= 20000;
+    }
+
+    match /descricoes/{livro} {
+      allow read: if permitido();
+      allow create: if permitido() && descricoesValidas(request.resource.data)
+        && request.resource.data.textos.keys().hasOnly([request.resource.data.alterada]);
+      allow update: if permitido() && descricoesValidas(request.resource.data)
+        && request.resource.data.textos.diff(resource.data.textos).affectedKeys()
+             .hasOnly([request.resource.data.alterada]);
       allow delete: if false;
     }
 

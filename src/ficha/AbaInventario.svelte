@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { descricaoDe } from '../lib/descricoes.svelte'
   import { avisarJanela, confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novaArma, novaModificacao, novoAtaque, novoItem, type Ataque, type Item } from '../lib/esquema'
@@ -149,7 +150,7 @@
   }
 
   function usarDoCatalogo(i: ItemCatalogo) {
-    rascunho = itemDoCatalogo(i)
+    rascunho = { ...itemDoCatalogo(i), description: descricaoDe(i.id) }
     editandoId = null
     catalogoAberto = false
   }

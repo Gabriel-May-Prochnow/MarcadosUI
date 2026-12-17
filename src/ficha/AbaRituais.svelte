@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { descricaoDe } from '../lib/descricoes.svelte'
   import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novoRitual, type Ritual } from '../lib/esquema'
@@ -50,7 +51,7 @@
   const etiquetaRitual = (r: RitualCatalogo) => `${r.elemento} ${r.circulo}`
 
   function usarDoCatalogo(r: RitualCatalogo) {
-    rascunho = ritualDoCatalogo(r)
+    rascunho = { ...ritualDoCatalogo(r), description: descricaoDe(r.id) }
     editandoId = null
     catalogoAberto = false
   }

@@ -17,6 +17,11 @@
   import Icone from './Icone.svelte'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { LIVROS, textoFonte } from '../lib/catalogo'
+  import { conta } from '../lib/conta.svelte'
+  import { avisar } from '../lib/estado.svelte'
+  import { mensagemAmigavel } from '../lib/mensagens'
+  import { carregarDescricoes, descricaoDe, descricoes, salvarDescricao } from '../lib/descricoes.svelte'
+  import { LIMITE_DESCRICAO, paragrafos, trecho } from '../lib/descricoesTexto'
 
   let {
     aberto,
@@ -52,6 +57,30 @@
   let chipAtual = $state(-1)
   let busca = $state('')
   let abertos = $state<Record<string, boolean>>({})
+  /** Entradas com a descrição completa aberta ("Ler mais"). */
+  let lendo = $state<Record<string, boolean>>({})
+  /** Entrada com a descrição em edição e o rascunho do texto. */
+  let editando = $state<{ id: string; texto: string } | null>(null)
+  let salvando = $state(false)
+
+  // As descrições ficam na conta: só carregam para quem entrou com um e-mail liberado.
+  $effect(() => {
+    if (aberto && conta.permitido) carregarDescricoes()
+  })
+  const comDescricoes = $derived(conta.permitido && descricoes.carregado)
+
+  async function salvarEdicao(e: E) {
+    if (!editando) return
+    salvando = true
+    try {
+      await salvarDescricao(e.fonte[0], e.id, editando.texto)
+      editando = null
+    } catch (erro) {
+      avisar({ tipo: 'erro', titulo: 'A descrição não foi salva', texto: mensagemAmigavel(erro) })
+    } finally {
+      salvando = false
+    }
+  }
 
   const naoOficiais: Set<string> = new Set(LIVROS.filter((l) => !l.oficial).map((l) => l.chave))
   /** Só os livros que têm alguma entrada neste catálogo. */
@@ -123,7 +152,15 @@
       {/each}
     </div>
     <p class="aviso-direitos">
-      Só os dados de regra e a página do livro. A descrição fica em branco para você escrever.
+      {#if comDescricoes}
+        Descrições tiradas dos livros do grupo: só aparecem para quem entra com uma conta liberada.
+      {:else if conta.permitido && descricoes.carregando}
+        Carregando as descrições…
+      {:else if conta.permitido && descricoes.erro}
+        Não deu para carregar as descrições: {descricoes.erro}
+      {:else}
+        Só os dados de regra e a página do livro. Entre com a sua conta para ver as descrições.
+      {/if}
     </p>
 
     {#if abasVisiveis.length > 1}
@@ -188,10 +225,51 @@
               <Icone nome="mais" tamanho={16} />
             </button>
           </div>
+          {#if comDescricoes && descricaoDe(e.id) && editando?.id !== e.id}
+            {@const desc = descricaoDe(e.id)}
+            {@const curto = trecho(desc)}
+            <div class="descricao">
+              {#if lendo[e.id]}
+                {#each paragrafos(desc) as p, i (i)}<p>{p}</p>{/each}
+              {:else}
+                <p>{curto.texto}</p>
+              {/if}
+              {#if curto.cortado || paragrafos(desc).length > 1}
+                <button type="button" class="ler-mais" aria-expanded={!!lendo[e.id]} onclick={() => (lendo[e.id] = !lendo[e.id])}>
+                  {lendo[e.id] ? 'Ler menos' : 'Ler mais'}
+                </button>
+              {/if}
+            </div>
+          {/if}
+          {#if editando?.id === e.id}
+            <div class="descricao">
+              <textarea
+                rows="8"
+                maxlength={LIMITE_DESCRICAO}
+                bind:value={editando.texto}
+                aria-label="Descrição de {e.nome}"
+                placeholder="Cole aqui o texto do livro. Deixe uma linha em branco entre os parágrafos."
+              ></textarea>
+              <div class="acoes-edicao">
+                <small>Fica salva para todo o grupo.</small>
+                <button type="button" onclick={() => (editando = null)} disabled={salvando}>Cancelar</button>
+                <button type="button" class="botao-primario" onclick={() => salvarEdicao(e)} disabled={salvando}>
+                  {salvando ? 'Salvando…' : 'Salvar descrição'}
+                </button>
+              </div>
+            </div>
+          {/if}
           {#if abertos[e.id]}
             <div class="detalhes">
               {@render detalhes(e)}
-              <p class="fonte">{textoFonte(e.fonte)}</p>
+              <p class="fonte">
+                {textoFonte(e.fonte)}
+                {#if comDescricoes && editando?.id !== e.id}
+                  · <button type="button" class="ler-mais" onclick={() => (editando = { id: e.id, texto: descricaoDe(e.id) })}>
+                    {descricaoDe(e.id) ? 'Editar descrição' : 'Escrever descrição'}
+                  </button>
+                {/if}
+              </p>
             </div>
           {/if}
         </li>
@@ -439,6 +517,39 @@
   .fonte {
     margin: var(--space-2) 0 0;
     font-size: var(--texto-p);
+    color: var(--texto-fraco);
+  }
+  .descricao {
+    padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 20px);
+    color: var(--texto-suave);
+    font-size: var(--texto-p);
+    line-height: 1.5;
+  }
+  .descricao p {
+    margin: 0 0 var(--space-2);
+    white-space: pre-line;
+  }
+  .descricao textarea {
+    width: 100%;
+    resize: vertical;
+  }
+  .ler-mais {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--destaque-forte);
+    font-size: var(--texto-p);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .acoes-edicao {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+  .acoes-edicao small {
+    flex: 1;
     color: var(--texto-fraco);
   }
   .vazio {

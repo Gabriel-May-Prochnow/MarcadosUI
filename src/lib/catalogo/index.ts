@@ -1,5 +1,5 @@
 // Conversão das entradas do catálogo para o formato do agente (esquema.ts).
-// A descrição sempre começa vazia: o texto fica com quem joga.
+// A descrição começa vazia aqui; a janela do catálogo preenche com a da conta (descricoes.svelte.ts), quando houver.
 
 import {
   habilidadeSchema,
