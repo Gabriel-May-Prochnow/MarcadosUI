@@ -93,7 +93,7 @@ npm run dev:emulador # site usando os emuladores (nada vai para o projeto real);
 4. `node ferramentas/processar-backup.mjs`: baixa as imagens `firebasestorage.googleapis.com` para `backup-cris/imagens/` (pula as já baixadas) e grava `backup-cris/fichas/<arquivo>.json` com as imagens embutidas como data URL. **É este arquivo que se importa no site** (as URLs do Firebase vão morrer com o C.R.I.S.).
 5. `npm test`: a suíte "backup real" em `src/lib/cris.test.ts` converte todo `backup-cris/raw/*.json` (via `import.meta.glob`, só roda se houver arquivos) e confere PV/SAN/PE máximos e as contagens.
 
-Fichas já salvas: Roberto Córdova (`Xm9yuRMo1fclnO7fszIy`, jogador May) e Obá Occean (`f0FxhyO4gOkPdnK1Le4G`, versão antiga) e Oba (`fZA4oGABHcCNDHv5aw6s`, a ficha atual do Obá, NEX 75%, sem imagens), jogador André Fontes.
+Fichas já salvas: Roberto Córdova (`Xm9yuRMo1fclnO7fszIy`, jogador May) e Obá Occean (`f0FxhyO4gOkPdnK1Le4G`, versão antiga) e Oba (`fZA4oGABHcCNDHv5aw6s`, a ficha atual do Obá, NEX 75%, sem imagens), jogador André Fontes. Oliver Lindholm (`GMU6beENhiSM1bHrP6Rs`, jogador Arthur, Holista Artífice, NEX 60%).
 
 ## Conversor C.R.I.S. → agente (`src/lib/cris.ts`)
 
