@@ -70,7 +70,8 @@ export const MODIFICACOES: ModificacaoCatalogo[] = [
   mod({ nome: 'Função Adicional', alvo: 'acessorio', resumo: '+2 em outra perícia', fonte: ['base', 64] }),
   mod({ nome: 'Instrumental', alvo: 'acessorio', resumo: 'Funciona como um kit de perícia', fonte: ['base', 64] }),
   mod({ nome: 'Bateria Potente', alvo: 'acessorio', restricao: 'Objetos elétricos', resumo: 'Dobra a bateria (taser: dano 1d8, DT +5)', fonte: ['sah', 39] }),
-  mod({ nome: 'Lente de Revelação', alvo: 'acessorio', restricao: 'Câmera de aura paranormal', paranormal: true, resumo: 'Vê seres invisíveis e incorpóreos', fonte: ['sah', 45] }),
+  // O livro não diz o aumento de categoria: vale a regra geral das modificações (+I, conferido em 17/12/2026).
+  mod({ nome: 'Lente de Revelação', alvo: 'acessorio', restricao: 'Câmera de aura paranormal', paranormal: true, efeitos: { custoPE: 1 }, resumo: 'Vê seres invisíveis e incorpóreos; 1 PE: revela uma criatura', fonte: ['sah', 45] }),
 
   // ---------- Maldições para armas (livro básico, p. 145-146) ----------
   maldicao({ nome: 'Antielemento', alvo: 'arma', elemento: 'Conhecimento', efeitos: { custoPE: 2, danoExtra: '4d8', condicional: true }, resumo: '2 PE: +4d8 contra criatura de um elemento', fonte: ['base', 145] }),
