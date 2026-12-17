@@ -55,7 +55,7 @@ Objetivo: cobrir o que o plano Spark não tem (backup e tarefas agendadas) usand
 - Mudanças em relação ao plano: a cifragem usa a biblioteca oficial do age em JavaScript (`age-encryption`, mesmo formato do `age`), então o Pixel não precisa do pacote `age`. O relatório semanal com nomes é gerado **no PC** (`restaurar-backup.mjs --relatorio`, pela tarefa do Windows), a partir do backup decifrado em memória; no Pixel fica só a contagem de problemas em `ultimo-backup.json`, sem nomes. Assim o Pixel não guarda dados pessoais abertos. Para "e-mails que nunca entraram", a conta de serviço precisa também do papel *Firebase Authentication Viewer*; sem ele, essa parte do relatório fica de fora.
 
 - 16/12/2026, 19h26: primeiro backup real no Pixel ok (1 ficha, 16 imagens, 1 campanha, 269 KB, 5 s, 25 leituras); o PC puxou e decifrou (`puxar-backups.ps1 -Pasta`); a ficha restaurada (Roberto Córdova) tem a mesma impressão digital (SHA-256 do JSON) da que está no Firestore; importada no site ("Neste aparelho", como cópia) e conferida pelo usuário: igual à original.
-- Falta para fechar: 2 noites seguidas de backup automático (17 e 18/12, às 4h). Merge na `main` e tarefa do Windows feitos em 16/12/2026.
+- Falta para fechar: 2 noites seguidas de backup automático (17 e 18/12, às 4h). **17/12 ok** (backup automático das 4h, 299 KB). Scripts reenviados ao Pixel em 17/12 com o log de 30 rolagens (aviso só acima de 150). Merge na `main` e tarefa do Windows feitos em 16/12/2026.
 
 ### Pendências do usuário
 - [x] Decisões: backup às 4h; retenção: **só os últimos 3 meses do calendário** (no Pixel e no PC; quando entra um 4º mês, sai o mais antigo); aviso pelo ntfy (sim, tópico já inscrito no app; o nome fica só no `config.json` do Pixel, fora do git, porque o repositório é público).
@@ -116,7 +116,7 @@ Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
 - [ ] **URGENTE: Etapa 1.** Salvar as 9 fichas restantes do C.R.I.S. antes de ele fechar, em dezembro de 2026. Depende dos links que os amigos vão mandar e do login do usuário. Se der, salvar também os dados da campanha e do log; para isso é provável que seja preciso a conta do mestre.
 - [ ] **Etapa 3:** incluir os e-mails dos outros 10 do grupo em `permitidos/{email}`, pelo console do Firebase. Sem isso, só o usuário entra no site.
 - [ ] **Etapa 4:** testar a entrada pelo link de convite com uma segunda conta real do grupo. Até agora isso só foi testado nos emuladores.
-- [ ] **Etapa 4.5:** confirmar as 2 noites seguidas de backup automático, com o "ok" do ntfy às 4h de 17/12 e de 18/12. Opcional: dar à conta de serviço o papel *Firebase Authentication Viewer*, para o relatório mostrar os e-mails que nunca entraram.
+- [ ] **Etapa 4.5:** confirmar a 2ª noite de backup automático (18/12, às 4h; a de 17/12 foi ok). Opcional: dar à conta de serviço o papel *Firebase Authentication Viewer*, para o relatório mostrar os e-mails que nunca entraram.
 - [ ] **Na mesa (Etapa 2b):** conferir os custos em PE dos poderes, que foram extraídos de forma heurística, e a categoria da Lente de Revelação, que foi suposta +I. Corrigir no catálogo.
 - [ ] **Depois da Etapa 5:** com o link publicado (https://marcadosui.web.app), cada jogador entra, importa a própria ficha "Na conta" e recebe o convite do mestre.
 - [ ] **Limpeza (só quando o usuário pedir):** apagar branches `claude/*` e worktrees que não forem mais usados e arquivar as sessões das etapas concluídas.
@@ -129,7 +129,11 @@ Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
 - Obá (ficha nova do C.R.I.S., `fZA4oGABHcCNDHv5aw6s`, NEX 75%): extraída e entregue na conta do André com `npm run entregar` (17/12/2026). Oliver Lindholm (`GMU6beENhiSM1bHrP6Rs`, Arthur): extraído; entregar quando o Arthur entrar no site pela primeira vez.
 - Apagar ficha não funcionava para um amigo: `confirm()`/`alert()`/`prompt()` são bloqueados em navegadores dentro de apps. Trocados por janelas do site (`src/lib/dialogos.svelte.ts`). Publicado.
 - **Entrega direta (pedido do usuário):** `npm run entregar` põe ou atualiza a ficha na conta do jogador, sem ele importar (`ferramentas/entregar/LEIA-ME.md`). Testado nos emuladores (criar, recusar sem `--substituir`, substituir, recusar ficha de outra pessoa, pessoa sem conta; dono lê e outro não).
-- Falta: testar no site publicado com a conta do usuário (login, lista, ficha, rolagem, campanhas, celular); liberar os outros e-mails; mandar o texto ao grupo.
+- Nome na interface "CRAP Ordem Paranormal" (`src/lib/marca.ts`); o endereço continua o mesmo (projeto não pode ser renomeado).
+- Log da campanha reduzido para as **30** rolagens mais recentes (era 200), para economizar leituras.
+- `npm run auditar` (17/12/2026): regras publicadas iguais ao repositório; Roberto Córdova só o usuário vê, Oba só o André.
+- Tudo na `main` em 17/12/2026 (squash da branch `claude/etapa5-publicacao-31abff`) e enviado ao GitHub.
+- Falta: entregar o Oliver ao Arthur (`npm run entregar`, depois que ele entrar no site uma vez); testar no site publicado com a conta do usuário (login, lista, ficha, rolagem, campanhas, celular); liberar os outros e-mails; mandar o texto ao grupo (avisar para abrir o link no Chrome/Safari, não dentro do WhatsApp).
 
 ### Cuidados com o site publicado
 
