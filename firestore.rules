@@ -55,14 +55,15 @@ service cloud.firestore {
         || participaDepois(depois.campaignId);
     }
 
+    // Cada pessoa vê só as próprias fichas; o mestre vê também as fichas da campanha dele (Escudo).
+    // Os campos `private` e `anyoneCanEdit` continuam no documento, mas não dão acesso a ninguém.
     function podeVer(f) {
-      return permitido() && (ehDono(f) || f.private == false || ehMestreDe(f.campaignId));
+      return permitido() && (ehDono(f) || ehMestreDe(f.campaignId));
     }
 
     function podeEditar(f) {
       return podeVer(f) && (
         ehDono(f)
-        || (f.anyoneCanEdit == true && f.private == false)
         || (f.gmCanEdit == true && ehMestreDe(f.campaignId))
       );
     }

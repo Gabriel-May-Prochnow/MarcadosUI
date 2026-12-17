@@ -252,7 +252,7 @@ export async function limparLog(db: Firestore, campanhaId: string) {
 
 // ---------- Escudo do Mestre ----------
 
-/** Fichas da campanha ao vivo (o mestre vê todas, inclusive as privadas). */
+/** Fichas da campanha ao vivo (o mestre vê todas). */
 export function observarFichasDaCampanha(
   db: Firestore,
   campanhaId: string,

@@ -395,7 +395,6 @@
           <p>{agente.info.class || agente.info.classCalc} · NEX {agente.nex}%</p>
           <p class="data">Registrado em {formatoData.format(new Date(agente.createdAt))}</p>
           {#if naNuvem && !ehMinha(agente)}<p class="dono">Ficha de outra pessoa do grupo</p>{/if}
-          {#if naNuvem && agente.sharing.private}<p class="dono">Privada</p>{/if}
         </div>
         <div class="botoes">
           <a class="botao-primario acessar" href="#/agente/{encodeURIComponent(agente.id)}">Acessar ficha</a>

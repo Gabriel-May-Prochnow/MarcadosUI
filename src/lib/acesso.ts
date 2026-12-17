@@ -45,18 +45,20 @@ export function ehMestreDaFicha(ficha: MetaFicha, u: Usuario): boolean {
   return !!u.uid && !!ficha.campaignId && u.mestreDe.includes(ficha.campaignId)
 }
 
-/** Ver: o dono, o mestre da campanha da ficha, ou qualquer pessoa do grupo se a ficha não for privada. */
+/**
+ * Ver: só o dono e o mestre da campanha da ficha (Escudo). `private` e `anyoneCanEdit` ficam no
+ * documento por compatibilidade, mas não dão acesso a ninguém.
+ */
 export function podeVer(ficha: MetaFicha, u: Usuario): boolean {
   if (!u.uid || !u.permitido) return false
-  return ehDono(ficha, u) || ehMestreDaFicha(ficha, u) || !ficha.private
+  return ehDono(ficha, u) || ehMestreDaFicha(ficha, u)
 }
 
-/** Editar: o dono; o mestre se `gmCanEdit`; qualquer pessoa do grupo se `anyoneCanEdit` e a ficha não for privada. */
+/** Editar: o dono; o mestre da campanha da ficha se `gmCanEdit`. */
 export function podeEditar(ficha: MetaFicha, u: Usuario): boolean {
   if (!podeVer(ficha, u)) return false
   if (ehDono(ficha, u)) return true
-  if (ehMestreDaFicha(ficha, u) && ficha.gmCanEdit) return true
-  return ficha.anyoneCanEdit && !ficha.private
+  return ehMestreDaFicha(ficha, u) && ficha.gmCanEdit
 }
 
 /** Só o dono muda compartilhamento, campanha, dono, e apaga a ficha. */

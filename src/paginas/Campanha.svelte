@@ -276,7 +276,6 @@
                 <CartaoEscudo
                   agente={f.agente}
                   jogador={nomeDoJogador(f.doc.ownerId, f.doc.ownerName)}
-                  privada={f.doc.private}
                   editavel={podeEditar(metaDoAgente(f.agente), usuarioAcesso())}
                 />
               {/each}
