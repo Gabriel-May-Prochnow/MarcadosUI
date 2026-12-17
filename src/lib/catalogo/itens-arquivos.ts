@@ -48,4 +48,22 @@ export const ITENS_ARQUIVOS: ItemCatalogo[] = [
   { id: 'as07-pe-de-coelho', nome: 'Pé de Coelho', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Itens paranormais', fonte: ['as07', 79] },
   { id: 'as07-sal-dourado', nome: 'Sal Dourado', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Itens paranormais', fonte: ['as07', 79] },
   { id: 'as07-terco-maculado', nome: 'Terço Maculado', tipo: 'amaldicoado', categoria: 2, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Sangue', fonte: ['as07', 79] },
+  // ---------- Arquivos Secretos #2 ----------
+  { id: 'as02-bandagem', nome: 'Bandagem', tipo: 'geral', categoria: 1, espacos: 0.5, grupo: 'Itens operacionais', fonte: ['as02', 21] },
+  { id: 'as02-bussola', nome: 'Bússola', tipo: 'geral', categoria: 1, espacos: 1, grupo: 'Itens operacionais', fonte: ['as02', 21] },
+  { id: 'as02-caixa-de-ferramentas', nome: 'Caixa de ferramentas', tipo: 'geral', categoria: 1, espacos: 2, grupo: 'Itens operacionais', fonte: ['as02', 21] },
+  { id: 'as02-dose-de-alcool', nome: 'Dose de álcool', tipo: 'geral', categoria: 1, espacos: 0.5, grupo: 'Itens operacionais', fonte: ['as02', 21] },
+  { id: 'as02-incenso', nome: 'Incenso', tipo: 'geral', categoria: 1, espacos: 0.5, grupo: 'Itens operacionais', fonte: ['as02', 21] },
+  { id: 'as02-kit-de-escalada', nome: 'Kit de escalada', tipo: 'geral', categoria: 1, espacos: 2, grupo: 'Itens operacionais', fonte: ['as02', 21] },
+  { id: 'as02-pedra-de-amolar', nome: 'Pedra de amolar', tipo: 'geral', categoria: 1, espacos: 0.5, grupo: 'Itens operacionais', fonte: ['as02', 21] },
+  // Armas amaldiçoadas desta edição: os dados de arma ficam no livro (item amaldiçoado não leva arma no catálogo).
+  { id: 'as02-machado-do-mutilador', nome: 'Machado do Mutilador', tipo: 'amaldicoado', categoria: 4, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Sangue', fonte: ['as02', 41] },
+  { id: 'as02-elmo-do-colosso', nome: 'Elmo do Colosso', tipo: 'amaldicoado', categoria: 3, espacos: 3, grupo: 'Itens amaldiçoados', elemento: 'Energia', fonte: ['as02', 47] },
+  { id: 'as02-manoplas-do-colosso', nome: 'Manoplas do Colosso', tipo: 'amaldicoado', categoria: 4, espacos: 3, grupo: 'Itens amaldiçoados', elemento: 'Energia', fonte: ['as02', 47] },
+  { id: 'as02-punhal-x', nome: 'Punhal X', tipo: 'amaldicoado', categoria: 4, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Conhecimento', fonte: ['as02', 53] },
+  { id: 'as02-sniper-fantasma', nome: 'Sniper Fantasma', tipo: 'amaldicoado', categoria: 4, espacos: 2, grupo: 'Itens amaldiçoados', elemento: 'Morte', fonte: ['as02', 59] },
+  // O livro não diz o elemento da Antena.
+  { id: 'as02-a-antena', nome: 'A Antena', tipo: 'amaldicoado', categoria: 4, espacos: 2, grupo: 'Itens amaldiçoados', fonte: ['as02', 67] },
+  { id: 'as02-catalisador-sofisticado-e-horrorizado', nome: 'Catalisador Sofisticado e Horrorizado', tipo: 'geral', categoria: 3, espacos: 1, grupo: 'Itens paranormais', fonte: ['as02', 75] },
+  { id: 'as02-faca-predadora', nome: 'Faca Predadora', tipo: 'amaldicoado', categoria: 4, espacos: 1, grupo: 'Itens amaldiçoados', elemento: 'Sangue', fonte: ['as02', 93] },
 ]

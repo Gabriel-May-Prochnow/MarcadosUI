@@ -118,4 +118,6 @@ export const PODERES_ARQUIVOS: PoderCatalogo[] = [
   { id: 'as07-monstruoso-ocu-ser-perfurado', nome: 'Ser Perfurado', tipo: 'trilha', classe: 'Ocultista', trilha: 'Monstruoso', nex: 40, fonte: ['as07', 86] },
   { id: 'as07-monstruoso-ocu-ser-rasgado', nome: 'Ser Rasgado', tipo: 'trilha', classe: 'Ocultista', trilha: 'Monstruoso', nex: 65, fonte: ['as07', 87] },
   { id: 'as07-monstruoso-ocu-ser-mutilado', nome: 'Ser Mutilado', tipo: 'trilha', classe: 'Ocultista', trilha: 'Monstruoso', nex: 99, fonte: ['as07', 88] },
+  // ---------- Arquivos Secretos #11 ----------
+  { id: 'as11-fraternidade-gauderia', nome: 'Fraternidade Gaudéria', tipo: 'origem', origem: 'Gaudério Abutre', custo: '1 PE', fonte: ['as11', 63] },
 ]

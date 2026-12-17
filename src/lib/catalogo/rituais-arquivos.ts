@@ -16,4 +16,10 @@ export const RITUAIS_ARQUIVOS: RitualCatalogo[] = [
   { id: 'as06-hesitacao-forcada', nome: 'Hesitação Forçada', elemento: 'Conhecimento', circulo: 1, execucao: 'Padrão', alcance: 'Curto', alvo: '1 pessoa', duracao: 'sustentada', resistencia: 'Vontade parcial', custoExtra: [2, 5], fonte: ['as06', 72] },
   // ---------- Arquivos Secretos #7 ----------
   { id: 'as07-vampirismo', nome: 'Vampirismo', elemento: 'Sangue', circulo: 2, execucao: 'Completa', alcance: 'Toque', alvo: '1 pessoa', duracao: '1 dia', custoExtra: [7, 12], fonte: ['as07', 76] },
+  // ---------- Arquivos Secretos #2 ----------
+  // Mapa Sanguíneo só tem forma discente.
+  { id: 'as02-mapa-sanguineo', nome: 'Mapa Sanguíneo', elemento: 'Sangue', circulo: 2, execucao: 'Padrão', alcance: 'Toque', alvo: '1 superfície', duracao: 'cena', resistencia: 'Vontade evita', custoExtra: [3, 0], fonte: ['as02', 65] },
+  { id: 'as02-capturar-momento', nome: 'Capturar Momento', elemento: 'Morte', circulo: 2, execucao: 'Padrão', alcance: 'Médio', alvo: 'esfera de 18m de raio', duracao: 'permanente até dissipado', custoExtra: [3, 7], fonte: ['as02', 66] },
+  { id: 'as02-labirinto-mental', nome: 'Labirinto Mental', elemento: 'Conhecimento', circulo: 2, execucao: 'Padrão', alcance: 'Médio', alvo: '1 pessoa', duracao: '1d4 rodadas', resistencia: 'Vontade evita', custoExtra: [3, 7], fonte: ['as02', 66] },
+  { id: 'as02-rajada-caotica', nome: 'Rajada Caótica', elemento: 'Energia', circulo: 2, execucao: 'Padrão', alcance: 'Médio', alvo: '1 ser', duracao: 'instantânea', resistencia: 'Reflexos reduz à metade', custoExtra: [3, 7], fonte: ['as02', 67] },
 ]
