@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { avisarJanela, confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novaArma, novaModificacao, novoAtaque, novoItem, type Ataque, type Item } from '../lib/esquema'
   import { limitesDaPatente } from '../lib/calculos'
@@ -181,7 +182,7 @@
   function usarModDoCatalogo(m: ModificacaoCatalogo) {
     if (!rascunho) return
     const conflito = conflitoModificacao(rascunho.mods, m)
-    if (conflito) return alert(conflito)
+    if (conflito) return void avisarJanela(conflito, 'Não dá para incluir')
     aplicarModificacao(rascunho, m, 1)
     catalogoModsAberto = false
   }
@@ -246,8 +247,8 @@
     rascunho = null
   }
 
-  function remover(item: Item) {
-    if (!confirm(`Remover "${item.name || 'item sem nome'}" do inventário?`)) return
+  async function remover(item: Item) {
+    if (!(await confirmar(`Remover "${item.name || 'item sem nome'}" do inventário?`, { botao: 'Remover', perigo: true }))) return
     inv.items = inv.items.filter((x) => x.id !== item.id)
     agente.attacks = agente.attacks.filter((a) => a.itemId !== item.id)
   }

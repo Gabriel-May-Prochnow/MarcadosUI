@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { NOME_SITE } from '../lib/marca'
   import { untrack } from 'svelte'
   import { LIMITE_CAMPANHAS } from '../lib/acesso'
   import { apiCampanhas, conta, quemSou, recarregarCampanhas } from '../lib/conta.svelte'
@@ -38,7 +39,7 @@
   }
 </script>
 
-<svelte:head><title>Campanhas · Ficha de Agente</title></svelte:head>
+<svelte:head><title>Campanhas · {NOME_SITE}</title></svelte:head>
 
 <div class="pagina">
   <h1>Campanhas</h1>

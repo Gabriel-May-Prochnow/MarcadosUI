@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novoAtaque, novoDanoAdicional, type Ataque } from '../lib/esquema'
   import { rolarAtaqueDaFicha, rolarLivre } from '../lib/rolagens'
@@ -55,8 +56,8 @@
     rascunho = null
   }
 
-  function remover(ataque: Ataque) {
-    if (!confirm(`Remover o ataque "${ataque.name || 'sem nome'}"?`)) return
+  async function remover(ataque: Ataque) {
+    if (!(await confirmar(`Remover o ataque "${ataque.name || 'sem nome'}"?`, { botao: 'Remover', perigo: true }))) return
     agente.attacks = agente.attacks.filter((a) => a.id !== ataque.id)
     if (ataque.itemId) {
       const item = agente.inventory.items.find((i) => i.id === ataque.itemId)

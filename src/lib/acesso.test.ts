@@ -32,24 +32,22 @@ const deFora: Usuario = { uid: 'estranho', permitido: false, mestreDe: [] }
 const anonimo: Usuario = { uid: null, permitido: false, mestreDe: [] }
 
 describe('ver', () => {
-  it('ficha pública: todo o grupo vê; quem está fora da lista ou sem login, não', () => {
+  it('cada um vê só as próprias fichas; o mestre vê as da campanha dele', () => {
     expect(podeVer(ficha(), dono)).toBe(true)
-    expect(podeVer(ficha(), jogador)).toBe(true)
-    expect(podeVer(ficha(), mestreOutra)).toBe(true)
+    expect(podeVer(ficha(), mestre)).toBe(true)
+    expect(podeVer(ficha(), jogador)).toBe(false)
+    expect(podeVer(ficha(), mestreOutra)).toBe(false)
     expect(podeVer(ficha(), deFora)).toBe(false)
     expect(podeVer(ficha(), anonimo)).toBe(false)
   })
 
-  it('ficha privada: só o dono e o mestre da campanha dela', () => {
-    const f = ficha({ private: true })
-    expect(podeVer(f, dono)).toBe(true)
-    expect(podeVer(f, mestre)).toBe(true)
-    expect(podeVer(f, mestreOutra)).toBe(false)
-    expect(podeVer(f, jogador)).toBe(false)
+  it('private e anyoneCanEdit não abrem a ficha para o grupo', () => {
+    expect(podeVer(ficha({ private: false, anyoneCanEdit: true }), jogador)).toBe(false)
+    expect(podeVer(ficha({ private: true }), mestre)).toBe(true)
   })
 
-  it('ficha privada sem campanha: só o dono', () => {
-    const f = ficha({ private: true, campaignId: null })
+  it('ficha sem campanha: só o dono', () => {
+    const f = ficha({ campaignId: null })
     expect(podeVer(f, dono)).toBe(true)
     expect(podeVer(f, mestre)).toBe(false)
   })
@@ -67,14 +65,13 @@ describe('editar', () => {
   it('o mestre edita só com gmCanEdit', () => {
     expect(podeEditar(ficha({ gmCanEdit: true }), mestre)).toBe(true)
     expect(podeEditar(ficha({ gmCanEdit: false }), mestre)).toBe(false)
-    expect(podeEditar(ficha({ gmCanEdit: true, private: true }), mestre)).toBe(true)
+    expect(podeEditar(ficha({ gmCanEdit: false, anyoneCanEdit: true }), mestre)).toBe(false)
     expect(podeEditar(ficha({ gmCanEdit: true }), mestreOutra)).toBe(false)
   })
 
-  it('qualquer pessoa do grupo edita com anyoneCanEdit, menos em ficha privada', () => {
+  it('anyoneCanEdit não deixa outro jogador editar', () => {
     expect(podeEditar(ficha(), jogador)).toBe(false)
-    expect(podeEditar(ficha({ anyoneCanEdit: true }), jogador)).toBe(true)
-    expect(podeEditar(ficha({ anyoneCanEdit: true, private: true }), jogador)).toBe(false)
+    expect(podeEditar(ficha({ anyoneCanEdit: true }), jogador)).toBe(false)
     expect(podeEditar(ficha({ anyoneCanEdit: true }), deFora)).toBe(false)
   })
 })

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmar } from '../lib/dialogos.svelte'
   import { apagarLog, avisar, carregarLog, log } from '../lib/estado.svelte'
   import { campanhaAtiva, limparLogDaCampanha } from '../lib/campanhaAtiva.svelte'
   import { mensagemAmigavel } from '../lib/mensagens'
@@ -14,10 +15,10 @@
   async function limpar() {
     try {
       if (log.campanha) {
-        if (confirm(`Apagar todas as rolagens da campanha "${log.campanha.titulo}"? Some para todos os jogadores.`)) {
+        if (await confirmar(`Apagar todas as rolagens da campanha "${log.campanha.titulo}"? Some para todos os jogadores.`, { botao: 'Apagar', perigo: true })) {
           await limparLogDaCampanha()
         }
-      } else if (confirm('Apagar todo o histórico de rolagens deste aparelho?')) {
+      } else if (await confirmar('Apagar todo o histórico de rolagens deste aparelho?', { botao: 'Apagar', perigo: true })) {
         await apagarLog()
       }
     } catch (e) {

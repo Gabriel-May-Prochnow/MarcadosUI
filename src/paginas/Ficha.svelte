@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { NOME_SITE } from '../lib/marca'
   import { onDestroy, onMount, untrack } from 'svelte'
   import { armazenamentoAtual } from '../lib/armazenamento'
   import type { Agente } from '../lib/esquema'
@@ -131,7 +132,7 @@
 </script>
 
 <svelte:head>
-  <title>{ficha.agente?.info.name ? `${ficha.agente.info.name} · Ficha de Agente` : 'Ficha de Agente'}</title>
+  <title>{ficha.agente?.info.name ? `${ficha.agente.info.name} · ${NOME_SITE}` : NOME_SITE}</title>
 </svelte:head>
 
 {#if estado === 'carregando'}
@@ -188,26 +189,18 @@
   <Modal aberto={compartilhamentoAberto} titulo="Compartilhamento" onfechar={() => (compartilhamentoAberto = false)}>
     <p class="explicacao">
       {#if naNuvem}
-        Vale para a versão online: quem do grupo pode ver e editar esta ficha.
+        Na conta, só você vê esta ficha. Se ela estiver numa campanha, o mestre dela também vê (no Escudo do Mestre).
       {:else}
         Esta ficha está só neste aparelho; estas opções passam a valer quando ela for enviada para a sua conta.
       {/if}
     </p>
     <label class="opcao">
-      <input type="checkbox" bind:checked={ficha.agente.sharing.private} />
-      <span><strong>Privada</strong><small>Só você e o mestre da campanha veem a ficha.</small></span>
-    </label>
-    <label class="opcao">
       <input type="checkbox" bind:checked={ficha.agente.sharing.gmCanEdit} />
       <span><strong>Mestre pode editar</strong><small>O mestre da campanha da ficha pode alterá-la.</small></span>
     </label>
-    <label class="opcao">
-      <input type="checkbox" bind:checked={ficha.agente.sharing.anyoneCanEdit} disabled={ficha.agente.sharing.private} />
-      <span><strong>Qualquer pessoa do grupo pode editar</strong><small>Não vale para ficha privada.</small></span>
-    </label>
     {#if conta.usuario && naNuvem}
       <label class="campanha">
-        <span><strong>Campanha</strong><small>O mestre da campanha vê esta ficha no Escudo do Mestre, mesmo privada.</small></span>
+        <span><strong>Campanha</strong><small>O mestre da campanha vê esta ficha no Escudo do Mestre.</small></span>
         <select bind:value={ficha.agente.campaignId}>
           <option value={null}>Nenhuma</option>
           {#each conta.campanhas as c (c.id)}

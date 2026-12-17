@@ -121,14 +121,11 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
   return {
     tipo: 'nuvem',
 
-    /** Fichas visíveis: as minhas e as não privadas do grupo. Só a foto vem junto, sem as outras imagens. */
+    /** Só as minhas fichas (as da campanha o mestre vê no Escudo). Só a foto vem junto, sem as outras imagens. */
     async listar() {
-      const [minhas, publicas] = await Promise.all([
-        getDocs(query(colecao, where('ownerId', '==', usuario.uid))),
-        getDocs(query(colecao, where('private', '==', false))),
-      ])
+      const minhas = await getDocs(query(colecao, where('ownerId', '==', usuario.uid)))
       const docs = new Map<string, DocumentoFicha>()
-      for (const s of [...minhas.docs, ...publicas.docs]) docs.set(s.id, s.data() as DocumentoFicha)
+      for (const s of minhas.docs) docs.set(s.id, s.data() as DocumentoFicha)
       const agentes: Agente[] = []
       for (const [id, d] of docs) {
         lembrar(id, d)

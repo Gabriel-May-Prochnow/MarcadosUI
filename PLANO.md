@@ -70,7 +70,7 @@ Objetivo: cobrir o que o plano Spark não tem (backup e tarefas agendadas) usand
 - **Só leitura:** conta de serviço do Google Cloud com o papel *Cloud Datastore Viewer* (`roles/datastore.viewer`), só para o backup. A chave fica no Pixel com `chmod 600`. Se o aparelho sumir: revogar a chave no console (passo a passo escrito em `ferramentas/pixel/LEIA-ME.md`).
 - **Backups cifrados:** com `age` e a chave pública. A chave privada fica só no PC, com uma segunda cópia fora dele (pendrive ou papel). **Sem a chave privada os backups não servem para nada.**
 - **Restaurar = importar no site:** cada ficha sai no mesmo formato da exportação JSON, com as imagens embutidas de volta. Nada de formato novo.
-- **Custo zero:** um backup completo lê cerca de 1–2 mil documentos (55 fichas, subdocumentos de imagem, 3 campanhas × 200 rolagens). A cota grátis é de 50 mil leituras por dia.
+- **Custo zero:** um backup completo lê cerca de 1–2 mil documentos (55 fichas, subdocumentos de imagem, 3 campanhas × 30 rolagens). A cota grátis é de 50 mil leituras por dia.
 
 ### Partes
 1. **Script de backup** (`ferramentas/pixel/backup-firestore.mjs`, Node):
@@ -118,9 +118,26 @@ Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
 - [ ] **Etapa 4:** testar a entrada pelo link de convite com uma segunda conta real do grupo. Até agora isso só foi testado nos emuladores.
 - [ ] **Etapa 4.5:** confirmar as 2 noites seguidas de backup automático, com o "ok" do ntfy às 4h de 17/12 e de 18/12. Opcional: dar à conta de serviço o papel *Firebase Authentication Viewer*, para o relatório mostrar os e-mails que nunca entraram.
 - [ ] **Na mesa (Etapa 2b):** conferir os custos em PE dos poderes, que foram extraídos de forma heurística, e a categoria da Lente de Revelação, que foi suposta +I. Corrigir no catálogo.
-- [ ] **Depois da Etapa 5:** com o link publicado, cada jogador entra, importa a própria ficha "Na conta" e recebe o convite do mestre.
+- [ ] **Depois da Etapa 5:** com o link publicado (https://marcadosui.web.app), cada jogador entra, importa a própria ficha "Na conta" e recebe o convite do mestre.
 - [ ] **Limpeza (só quando o usuário pedir):** apagar branches `claude/*` e worktrees que não forem mais usados e arquivar as sessões das etapas concluídas.
 
-## Etapa 5: publicação
+## Etapa 5: publicação (site no ar em 16/12/2026)
 
-- Deploy (hospedagem estática + backend), importar as 11 fichas, passar o link ao grupo.
+- **Site: https://marcadosui.web.app** (Firebase Hosting no projeto `marcadosui`, plano Spark). `firebase.json` com `hosting` em `dist`, sem rewrites (rotas por hash), cache longo em `assets/` e sem cache no `index.html`. Publicar: `npm run build` e `npx firebase deploy --only hosting` (o `.env.local` precisa estar na pasta do build). Domínio próprio: opcional, decisão do usuário.
+- Primeiro teste real com um amigo: ele viu a ficha do usuário, porque toda ficha nascia "não privada". **Decisão do usuário: na conta, cada pessoa vê só as próprias fichas.** Regras e `acesso.ts` mudados (ver = dono ou mestre da campanha; editar = dono ou mestre com `gmCanEdit`), lista "Na conta" só com as próprias, opções "Privada" e "Qualquer pessoa pode editar" retiradas. Regras publicadas e testadas no emulador.
+- E-mails em `permitidos` vão em minúsculas (o site procura em minúsculas).
+- Obá (ficha nova do C.R.I.S., `fZA4oGABHcCNDHv5aw6s`, NEX 75%): extraída e entregue na conta do André com `npm run entregar` (17/12/2026). Oliver Lindholm (`GMU6beENhiSM1bHrP6Rs`, Arthur): extraído; entregar quando o Arthur entrar no site pela primeira vez.
+- Apagar ficha não funcionava para um amigo: `confirm()`/`alert()`/`prompt()` são bloqueados em navegadores dentro de apps. Trocados por janelas do site (`src/lib/dialogos.svelte.ts`). Publicado.
+- **Entrega direta (pedido do usuário):** `npm run entregar` põe ou atualiza a ficha na conta do jogador, sem ele importar (`ferramentas/entregar/LEIA-ME.md`). Testado nos emuladores (criar, recusar sem `--substituir`, substituir, recusar ficha de outra pessoa, pessoa sem conta; dono lê e outro não).
+- Falta: testar no site publicado com a conta do usuário (login, lista, ficha, rolagem, campanhas, celular); liberar os outros e-mails; mandar o texto ao grupo.
+
+### Cuidados com o site publicado
+
+- **Cotas grátis do Firestore (Spark), por dia:** 50 mil leituras, 20 mil gravações e 20 mil exclusões; 1 GiB guardado. Se passar, o banco recusa pedidos até a cota zerar, por volta das 5h de Brasília. **Não há cobrança.** Onde mais pesa: abrir a página da campanha lê o log inteiro, que tem até 30 rolagens (eram 200). Conferir em Console → Firestore → Uso.
+- **Hosting:** 10 GB guardados e cerca de 360 MB/dia de transferência. O site tem uns 300 KB compactado e fica guardado no navegador, então folga muito para 11 pessoas.
+- **Limites do próprio site:** 5 fichas por pessoa, 3 campanhas por mestre, 30 rolagens no log, 1 MiB por documento. As imagens grandes vão para subdocumentos.
+- **Login com Google não funciona dentro do WhatsApp, Instagram etc.:** o Google bloqueia login em navegador de app. Abrir o link no Chrome ou no Safari.
+- **Novos jogadores:** e-mail em `permitidos`, em minúsculas. Para `npm run entregar`, a pessoa precisa ter entrado no site uma vez.
+- **Fichas "Neste aparelho"** ficam só naquele navegador e somem se os dados do navegador forem limpos. Para o grupo, usar "Na conta".
+- **Regras:** só publicar a partir de um checkout com as regras novas (dono e mestre). Depois, rodar `npm run auditar`.
+- **Login de dono no PC** (`npx firebase login`): ele passa por cima das regras e é o que o `npm run entregar` usa. Não compartilhar o PC logado.

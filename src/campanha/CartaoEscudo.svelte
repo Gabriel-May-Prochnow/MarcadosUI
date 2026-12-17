@@ -11,8 +11,7 @@
     agente,
     jogador,
     editavel,
-    privada,
-  }: { agente: Agente; jogador: string; editavel: boolean; privada: boolean } = $props()
+  }: { agente: Agente; jogador: string; editavel: boolean } = $props()
 
   const r = $derived(resumoEscudo(agente))
   const CORES: Record<ChaveRecurso, string> = { pv: 'var(--pv)', san: 'var(--san)', pe: 'var(--pe)', pd: 'var(--pd)' }
@@ -55,7 +54,6 @@
       <a href={enderecoDa({ pagina: 'ficha', id: agente.id })} title="Abrir a ficha">{r.nome}</a>
       <small>{jogador} · {r.classe} · NEX {r.nex}%</small>
     </div>
-    {#if privada}<span class="selo" title="Só o dono e você (mestre) veem esta ficha">Privada</span>{/if}
   </header>
 
   <div class="recursos">
@@ -166,13 +164,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .selo {
-    font-size: var(--texto-p);
-    color: var(--aviso);
-    border: 1px solid color-mix(in srgb, var(--aviso) 50%, transparent);
-    border-radius: var(--raio-p);
-    padding: 0 var(--space-1);
   }
   .recursos {
     display: flex;

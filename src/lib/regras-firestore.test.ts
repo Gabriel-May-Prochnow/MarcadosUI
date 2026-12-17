@@ -138,19 +138,21 @@ comEmulador('firestore.rules (emulador)', () => {
     await assertFails(setDoc(doc(como('estranho'), 'permitidos', EMAILS.estranho), {}))
   })
 
-  it('ver: ficha pública para o grupo; privada só para dono e mestre; fora da lista, nada', async () => {
-    await assertSucceeds(getDoc(doc(como('jogador'), 'agentes', 'publica')))
+  it('ver: só o dono e o mestre da campanha, mesmo com private false; fora da lista, nada', async () => {
+    await assertFails(getDoc(doc(como('jogador'), 'agentes', 'publica')))
     await assertFails(getDoc(doc(como('jogador'), 'agentes', 'privada')))
+    await assertSucceeds(getDoc(doc(como('dono'), 'agentes', 'publica')))
+    await assertSucceeds(getDoc(doc(como('mestre'), 'agentes', 'publica')))
     await assertSucceeds(getDoc(doc(como('dono'), 'agentes', 'privada')))
     await assertSucceeds(getDoc(doc(como('mestre'), 'agentes', 'privada')))
     await assertFails(getDoc(doc(como('estranho'), 'agentes', 'publica')))
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'agentes', 'publica')))
   })
 
-  it('as consultas do site (minhas e públicas) passam; listar tudo não', async () => {
+  it('a consulta do site (as minhas) passa; as não privadas e listar tudo, não', async () => {
     const db = como('jogador')
     await assertSucceeds(getDocs(query(collection(db, 'agentes'), where('ownerId', '==', 'jogador'))))
-    await assertSucceeds(getDocs(query(collection(db, 'agentes'), where('private', '==', false))))
+    await assertFails(getDocs(query(collection(db, 'agentes'), where('private', '==', false))))
     await assertFails(getDocs(collection(db, 'agentes')))
   })
 
@@ -188,7 +190,7 @@ comEmulador('firestore.rules (emulador)', () => {
     await assertFails(setDoc(doc(como('jogador'), 'usuarios', 'dono'), { fichas: [], alterada: '' }))
   })
 
-  it('editar: dono sim; mestre com gmCanEdit; jogador só com anyoneCanEdit', async () => {
+  it('editar: dono sim; mestre com gmCanEdit; outro jogador nunca', async () => {
     await assertSucceeds(updateDoc(doc(como('dono'), 'agentes', 'publica'), { json: '{"a":1}' }))
     await assertSucceeds(updateDoc(doc(como('mestre'), 'agentes', 'publica'), { json: '{"a":2}' }))
     await assertFails(updateDoc(doc(como('jogador'), 'agentes', 'publica'), { json: '{"a":3}' }))
@@ -201,9 +203,9 @@ comEmulador('firestore.rules (emulador)', () => {
     await env.withSecurityRulesDisabled((ctx) =>
       updateDoc(doc(ctx.firestore(), 'agentes', 'publica'), { anyoneCanEdit: true }),
     )
-    await assertSucceeds(updateDoc(doc(como('jogador'), 'agentes', 'publica'), { json: '{"a":5}' }))
-    // Com anyoneCanEdit, o mestre também edita (é do grupo), mesmo sem gmCanEdit.
-    await assertSucceeds(updateDoc(doc(como('mestre'), 'agentes', 'publica'), { json: '{"a":6}' }))
+    // anyoneCanEdit não dá acesso a ninguém.
+    await assertFails(updateDoc(doc(como('jogador'), 'agentes', 'publica'), { json: '{"a":5}' }))
+    await assertFails(updateDoc(doc(como('mestre'), 'agentes', 'publica'), { json: '{"a":6}' }))
   })
 
   it('anyoneCanEdit não vale em ficha privada', async () => {
@@ -349,10 +351,10 @@ comEmulador('firestore.rules (emulador)', () => {
     await assertFails(criarComLista(como('jogador'), 'jogador', 'nova', [], ficha({ ownerId: 'jogador', campaignId: 'outra' })))
   })
 
-  it('Escudo do Mestre: o mestre lista as fichas da campanha, inclusive privadas', async () => {
+  it('Escudo do Mestre: o mestre lista as fichas da campanha', async () => {
     const s = await assertSucceeds(getDocs(query(collection(como('mestre'), 'agentes'), where('campaignId', '==', 'camp1'))))
     if (s.size !== 2) throw new Error(`esperava 2 fichas, veio ${s.size}`)
-    // Quem não é mestre não consegue a mesma consulta (há ficha privada nela).
+    // Quem não é mestre não consegue a mesma consulta (não são dele).
     await assertFails(getDocs(query(collection(como('jogador'), 'agentes'), where('campaignId', '==', 'camp1'))))
   })
 
@@ -364,7 +366,7 @@ comEmulador('firestore.rules (emulador)', () => {
     await assertFails(addDoc(collection(como('dono'), 'campanhas', 'camp1', 'rolagens'), rolagem('dono', { extra: 1 })))
     await assertFails(addDoc(collection(como('dono'), 'campanhas', 'camp1', 'rolagens'), rolagem('dono', { kind: 'outro' })))
     const q = (db: Firestore) =>
-      getDocs(query(collection(db, 'campanhas', 'camp1', 'rolagens'), orderBy('createdAt', 'desc'), limit(200)))
+      getDocs(query(collection(db, 'campanhas', 'camp1', 'rolagens'), orderBy('createdAt', 'desc'), limit(30)))
     await assertSucceeds(q(como('dono')))
     await assertSucceeds(q(como('mestre')))
     await assertFails(q(como('jogador')))
