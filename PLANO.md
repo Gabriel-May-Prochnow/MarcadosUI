@@ -70,7 +70,7 @@ Objetivo: cobrir o que o plano Spark não tem (backup e tarefas agendadas) usand
 - **Só leitura:** conta de serviço do Google Cloud com o papel *Cloud Datastore Viewer* (`roles/datastore.viewer`), só para o backup. A chave fica no Pixel com `chmod 600`. Se o aparelho sumir: revogar a chave no console (passo a passo escrito em `ferramentas/pixel/LEIA-ME.md`).
 - **Backups cifrados:** com `age` e a chave pública. A chave privada fica só no PC, com uma segunda cópia fora dele (pendrive ou papel). **Sem a chave privada os backups não servem para nada.**
 - **Restaurar = importar no site:** cada ficha sai no mesmo formato da exportação JSON, com as imagens embutidas de volta. Nada de formato novo.
-- **Custo zero:** um backup completo lê cerca de 1–2 mil documentos (55 fichas, subdocumentos de imagem, 3 campanhas × 200 rolagens). A cota grátis é de 50 mil leituras por dia.
+- **Custo zero:** um backup completo lê cerca de 1–2 mil documentos (55 fichas, subdocumentos de imagem, 3 campanhas × 30 rolagens). A cota grátis é de 50 mil leituras por dia.
 
 ### Partes
 1. **Script de backup** (`ferramentas/pixel/backup-firestore.mjs`, Node):
@@ -133,9 +133,9 @@ Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
 
 ### Cuidados com o site publicado
 
-- **Cotas grátis do Firestore (Spark), por dia:** 50 mil leituras, 20 mil gravações e 20 mil exclusões; 1 GiB guardado. Se passar, o banco recusa pedidos até a cota zerar, por volta das 5h de Brasília. **Não há cobrança.** Onde mais pesa: abrir a página da campanha lê o log inteiro, de até 200 rolagens. Conferir em Console → Firestore → Uso.
+- **Cotas grátis do Firestore (Spark), por dia:** 50 mil leituras, 20 mil gravações e 20 mil exclusões; 1 GiB guardado. Se passar, o banco recusa pedidos até a cota zerar, por volta das 5h de Brasília. **Não há cobrança.** Onde mais pesa: abrir a página da campanha lê o log inteiro, que tem até 30 rolagens (eram 200). Conferir em Console → Firestore → Uso.
 - **Hosting:** 10 GB guardados e cerca de 360 MB/dia de transferência. O site tem uns 300 KB compactado e fica guardado no navegador, então folga muito para 11 pessoas.
-- **Limites do próprio site:** 5 fichas por pessoa, 3 campanhas por mestre, 200 rolagens no log, 1 MiB por documento. As imagens grandes vão para subdocumentos.
+- **Limites do próprio site:** 5 fichas por pessoa, 3 campanhas por mestre, 30 rolagens no log, 1 MiB por documento. As imagens grandes vão para subdocumentos.
 - **Login com Google não funciona dentro do WhatsApp, Instagram etc.:** o Google bloqueia login em navegador de app. Abrir o link no Chrome ou no Safari.
 - **Novos jogadores:** e-mail em `permitidos`, em minúsculas. Para `npm run entregar`, a pessoa precisa ter entrado no site uma vez.
 - **Fichas "Neste aparelho"** ficam só naquele navegador e somem se os dados do navegador forem limpos. Para o grupo, usar "Na conta".

@@ -9,7 +9,7 @@ export const LIMITE_FICHAS = 5
 export const LIMITE_CAMPANHAS = 3
 
 /** Quantas rolagens o log da campanha guarda (as mais antigas são apagadas pelo mestre). */
-export const LIMITE_LOG = 200
+export const LIMITE_LOG = 30
 
 /** O que as regras enxergam de uma ficha (campos de primeiro nível do documento). */
 export interface MetaFicha {

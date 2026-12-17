@@ -3,7 +3,7 @@
 //   campanhas/{id}                 { name, gmUid, gmName, members, createdAt }
 //   campanhas/{id}/privado/convite { codigo }        (só o mestre lê)
 //   campanhas/{id}/membros/{uid}   { name, convite, joinedAt }
-//   campanhas/{id}/rolagens/{id}   log compartilhado (as 200 mais recentes)
+//   campanhas/{id}/rolagens/{id}   log compartilhado (as LIMITE_LOG = 30 mais recentes)
 //   campanhas/{id}/secretas/{id}   rolagens secretas do mestre
 //   mestres/{uid}                  { campanhas: [ids], alterada }  (limite de 3)
 

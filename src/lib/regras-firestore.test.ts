@@ -366,7 +366,7 @@ comEmulador('firestore.rules (emulador)', () => {
     await assertFails(addDoc(collection(como('dono'), 'campanhas', 'camp1', 'rolagens'), rolagem('dono', { extra: 1 })))
     await assertFails(addDoc(collection(como('dono'), 'campanhas', 'camp1', 'rolagens'), rolagem('dono', { kind: 'outro' })))
     const q = (db: Firestore) =>
-      getDocs(query(collection(db, 'campanhas', 'camp1', 'rolagens'), orderBy('createdAt', 'desc'), limit(200)))
+      getDocs(query(collection(db, 'campanhas', 'camp1', 'rolagens'), orderBy('createdAt', 'desc'), limit(30)))
     await assertSucceeds(q(como('dono')))
     await assertSucceeds(q(como('mestre')))
     await assertFails(q(como('jogador')))
