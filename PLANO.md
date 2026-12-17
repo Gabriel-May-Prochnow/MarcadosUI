@@ -109,6 +109,18 @@ Objetivo: cobrir o que o plano Spark não tem (backup e tarefas agendadas) usand
 ### Fora desta etapa
 - PocketBase no Pixel como servidor reserva. O plano B real é o modo "Este navegador": com os backups no formato de importação, o site funciona sem backend. PocketBase só se o Firebase deixar de servir.
 
+## Pendências gerais (atualizado em 16/12/2026)
+
+Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
+
+- [ ] **URGENTE: Etapa 1.** Salvar as 9 fichas restantes do C.R.I.S. antes de ele fechar, em dezembro de 2026. Depende dos links que os amigos vão mandar e do login do usuário. Se der, salvar também os dados da campanha e do log; para isso é provável que seja preciso a conta do mestre.
+- [ ] **Etapa 3:** incluir os e-mails dos outros 10 do grupo em `permitidos/{email}`, pelo console do Firebase. Sem isso, só o usuário entra no site.
+- [ ] **Etapa 4:** testar a entrada pelo link de convite com uma segunda conta real do grupo. Até agora isso só foi testado nos emuladores.
+- [ ] **Etapa 4.5:** confirmar as 2 noites seguidas de backup automático, com o "ok" do ntfy às 4h de 17/12 e de 18/12. Opcional: dar à conta de serviço o papel *Firebase Authentication Viewer*, para o relatório mostrar os e-mails que nunca entraram.
+- [ ] **Na mesa (Etapa 2b):** conferir os custos em PE dos poderes, que foram extraídos de forma heurística, e a categoria da Lente de Revelação, que foi suposta +I. Corrigir no catálogo.
+- [ ] **Depois da Etapa 5:** com o link publicado, cada jogador entra, importa a própria ficha "Na conta" e recebe o convite do mestre.
+- [ ] **Limpeza (só quando o usuário pedir):** apagar branches `claude/*` e worktrees que não forem mais usados e arquivar as sessões das etapas concluídas.
+
 ## Etapa 5: publicação
 
 - Deploy (hospedagem estática + backend), importar as 11 fichas, passar o link ao grupo.
