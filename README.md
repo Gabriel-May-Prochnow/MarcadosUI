@@ -1,4 +1,4 @@
-# Ficha de Agente (Ordem Paranormal)
+# CRAP Ordem Paranormal
 
 Ficha digital de agente para o RPG Ordem Paranormal: atributos, perícias, recursos, combate, habilidades, rituais, inventário e rolagens com histórico. Projeto próprio, sem logo, imagens ou código de outros sites.
 

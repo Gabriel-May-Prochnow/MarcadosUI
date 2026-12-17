@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { NOME_SITE } from './lib/marca'
   import { navegacao } from './lib/estado.svelte'
   import ListaAgentes from './paginas/ListaAgentes.svelte'
   import Ficha from './paginas/Ficha.svelte'
@@ -24,7 +25,7 @@
       />
       <circle cx="16" cy="17" r="3.5" fill="currentColor" />
     </svg>
-    <span>Ficha de Agente</span>
+    <span>{NOME_SITE}</span>
   </a>
   <nav>
     <a href="#/" class:ativo={navegacao.rota.pagina === 'lista' || navegacao.rota.pagina === 'ficha'}>Agentes</a>
@@ -114,6 +115,11 @@
   @media (max-width: 600px) {
     .topo {
       padding: var(--space-3);
+      flex-wrap: wrap;
+      gap: var(--space-2) var(--space-3);
+    }
+    .marca {
+      font-size: var(--texto-m);
     }
     main {
       padding: var(--space-2);

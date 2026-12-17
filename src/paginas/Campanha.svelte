@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { NOME_SITE } from '../lib/marca'
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   // Página da campanha. Mestre: convite, Escudo do Mestre, jogadores, rolagem (também secreta).
   // Jogador: escolher a ficha, ver os jogadores e o log ao vivo, sair.
@@ -223,7 +224,7 @@
   const fichasDo = (uidJogador: string) => escudo.filter((f) => f.doc.ownerId === uidJogador).map((f) => f.agente.info.name || 'Agente sem nome')
 </script>
 
-<svelte:head><title>{campanha ? `${campanha.name} · Campanha` : 'Campanha'} · Ficha de Agente</title></svelte:head>
+<svelte:head><title>{campanha ? `${campanha.name} · Campanha` : 'Campanha'} · {NOME_SITE}</title></svelte:head>
 
 {#if !pode}
   <div class="estreita"><AvisoConta acao="abrir a campanha" /></div>

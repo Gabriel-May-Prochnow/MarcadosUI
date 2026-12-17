@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { NOME_SITE } from '../lib/marca'
   // Quem abre o link de convite: vê a campanha, escolhe qual ficha vai jogar e entra.
   import { onMount } from 'svelte'
   import type { Campanha } from '../lib/campanhaMapeamento'
@@ -68,7 +69,7 @@
   }
 </script>
 
-<svelte:head><title>Convite · Ficha de Agente</title></svelte:head>
+<svelte:head><title>Convite · {NOME_SITE}</title></svelte:head>
 
 <div class="pagina">
   {#if !pode}

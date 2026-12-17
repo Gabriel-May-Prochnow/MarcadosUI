@@ -4,6 +4,8 @@ Este arquivo orienta o Claude Code ao trabalhar neste repositório.
 
 ## Visão geral
 
+Nome do site na interface: **CRAP Ordem Paranormal** (`src/lib/marca.ts` + `<title>` do `index.html`; o endereço continua `marcadosui.web.app`).
+
 Site próprio de ficha de agente para o RPG Ordem Paranormal. SPA estática em **Vite + Svelte 5 (runas) + TypeScript**. As fichas ficam no IndexedDB do navegador (modo local, sem login) ou no **Firebase** (modo nuvem: login com Google + Firestore), sem servidor próprio. A referência funcional é o `Contexto.md` (estudo da ficha do site C.R.I.S.). **Nunca copiar logo, imagens, textos ou código daquele site**; ícones e o pentágono são SVGs próprios, e textos descritivos dos livros (rituais, habilidades) não entram no projeto.
 
 Código, comentários, textos da interface e mensagens de commit em **português (pt-BR)**. As chaves do JSON do agente são em inglês (formato público de importação/exportação); não renomeie sem migração.

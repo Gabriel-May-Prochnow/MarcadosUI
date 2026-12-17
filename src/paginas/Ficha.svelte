@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { NOME_SITE } from '../lib/marca'
   import { onDestroy, onMount, untrack } from 'svelte'
   import { armazenamentoAtual } from '../lib/armazenamento'
   import type { Agente } from '../lib/esquema'
@@ -131,7 +132,7 @@
 </script>
 
 <svelte:head>
-  <title>{ficha.agente?.info.name ? `${ficha.agente.info.name} · Ficha de Agente` : 'Ficha de Agente'}</title>
+  <title>{ficha.agente?.info.name ? `${ficha.agente.info.name} · ${NOME_SITE}` : NOME_SITE}</title>
 </svelte:head>
 
 {#if estado === 'carregando'}
