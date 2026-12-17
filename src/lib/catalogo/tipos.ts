@@ -157,3 +157,47 @@ export interface ModificacaoCatalogo {
   resumo: string
   fonte: Fonte
 }
+
+/**
+ * Ataque de uma ameaça. Teste e dano como no livro, com o dado do livro escrito como d20:
+ * "3d20+10" = rola 3d20, fica com o maior e soma 10; "-2d20" = rola 2d20 e fica com o menor.
+ */
+export interface AtaqueAmeaca {
+  nome: string
+  /** 'Corpo a corpo', 'Curto', 'Médio', 'Longo', 'Extremo' ou 'Distância'. */
+  alcance: string
+  /** Quantos ataques numa ação agredir (o "x2" do livro). */
+  quantidade: number
+  teste: string
+  dano: string
+}
+
+/** Ameaça (criatura, pessoa ou animal) para o Escudo do Mestre: só números de regra e livro/página. */
+export interface AmeacaCatalogo {
+  id: string
+  nome: string
+  /** Valor de desafio. */
+  vd: number
+  /** Ex.: 'Criatura Grande', 'Pessoa Média', 'Animal Médio'. */
+  tipo: string
+  elementos: string[]
+  presenca?: { dt: number; dano: string; nexImune: number }
+  defesa: number
+  pv: number
+  machucado?: number
+  /** Testes no formato de AtaqueAmeaca.teste; ausente quando o livro remete ao texto. */
+  fortitude?: string
+  reflexos?: string
+  vontade?: string
+  percepcao?: string
+  iniciativa?: string
+  /** null = a ameaça não tem o atributo (ex.: Força de incorpóreos). */
+  atributos: { AGI: number | null; FOR: number | null; INT: number | null; PRE: number | null; VIG: number | null }
+  deslocamento?: string
+  /** Ex.: ['Balístico 5', 'Sangue 10']. */
+  resistencias: string[]
+  vulnerabilidades: string[]
+  imunidades: string[]
+  ataques: AtaqueAmeaca[]
+  fonte: Fonte
+}
