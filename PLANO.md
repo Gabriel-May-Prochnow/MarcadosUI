@@ -145,3 +145,7 @@ Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
 - **Fichas "Neste aparelho"** ficam só naquele navegador e somem se os dados do navegador forem limpos. Para o grupo, usar "Na conta".
 - **Regras:** só publicar a partir de um checkout com as regras novas (dono e mestre). Depois, rodar `npm run auditar`.
 - **Login de dono no PC** (`npx firebase login`): ele passa por cima das regras e é o que o `npm run entregar` usa. Não compartilhar o PC logado.
+
+## Etapa 6: melhorias (iniciada em 17/12/2026)
+
+- Plano completo, frentes M1 a M7 e situação de cada uma: ver `PLANO-MELHORIAS.md`. Coordenação pela sessão mestre "Melhorias".
