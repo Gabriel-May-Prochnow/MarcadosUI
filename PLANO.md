@@ -149,3 +149,11 @@ Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
 ## Etapa 6: melhorias (iniciada em 17/12/2026)
 
 - Plano completo, frentes M1 a M7 e situação de cada uma: ver `PLANO-MELHORIAS.md`. Coordenação pela sessão mestre "Melhorias".
+
+## Etapa 7: mesa virtual (iniciada em 24/12/2026)
+
+Mapa com tokens para o grupo jogar junto, no estilo do Owlbear Rodeo, sem mensalidade: as imagens ficam no aparelho do mestre e vão direto para os jogadores (WebRTC).
+
+1. **Mesa por link** (feita na branch `claude/project-thread-8swaq6`): mapa, zoom, grade com tamanho, tokens com ou sem imagem, movimento ao vivo, entrada só com link e nome. Para funcionar no site publicado: `npx firebase deploy --only firestore:rules` **antes** do deploy do site (sem as regras novas, a mesa não abre e apagar campanha falha). Falta testar com duas pessoas em internets diferentes.
+2. **Uso no dia a dia:** biblioteca de mapas e tokens, alinhar a grade ao desenho do mapa, várias cenas, cópia de segurança.
+3. **Extras, se fizerem falta:** névoa, régua, desenho, ligação com as fichas e rolagens do site aparecendo no mapa.

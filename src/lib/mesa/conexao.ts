@@ -1,0 +1,135 @@
+// Conexão direta entre navegadores (WebRTC). O jogador faz a oferta e o mestre responde; os dois
+// textos passam pelo Firestore uma vez (`sinal.ts`) e depois tudo vai direto. Dois canais: um para as
+// mensagens e outro para as imagens, para um mapa grande não atrasar o movimento dos tokens.
+
+import { TAMANHO_PEDACO, type Cabecalho } from './protocolo'
+
+const CONFIGURACAO: RTCConfiguration = {
+  // STUN só diz a cada navegador qual é o endereço dele na internet; nenhum dado da mesa passa aqui.
+  iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }],
+}
+const ESPERA_ENDERECOS = 3000
+const FILA_MAXIMA = 1024 * 1024
+
+interface Eventos {
+  aoAbrir(): void
+  aoFechar(): void
+  aoMensagem(dado: unknown): void
+  aoPedacoImagem(dado: unknown): void
+}
+
+export class Ligacao {
+  private pc = new RTCPeerConnection(CONFIGURACAO)
+  private dados: RTCDataChannel | null = null
+  private imagens: RTCDataChannel | null = null
+  private filaImagens: Promise<void> = Promise.resolve()
+  private aberta = false
+  private fechada = false
+
+  constructor(private eventos: Eventos) {
+    this.pc.addEventListener('connectionstatechange', () => {
+      if (this.pc.connectionState === 'failed' || this.pc.connectionState === 'closed') this.fechar()
+    })
+    this.pc.addEventListener('datachannel', (e) => this.usarCanal(e.channel))
+  }
+
+  /** Jogador: abre os canais e devolve a oferta. */
+  async criarOferta(): Promise<string> {
+    this.usarCanal(this.pc.createDataChannel('dados'))
+    this.usarCanal(this.pc.createDataChannel('imagens'))
+    await this.pc.setLocalDescription(await this.pc.createOffer())
+    return this.descricaoCompleta()
+  }
+
+  /** Mestre: recebe a oferta e devolve a resposta. */
+  async responder(oferta: string): Promise<string> {
+    await this.pc.setRemoteDescription({ type: 'offer', sdp: oferta })
+    await this.pc.setLocalDescription(await this.pc.createAnswer())
+    return this.descricaoCompleta()
+  }
+
+  async aceitar(resposta: string) {
+    await this.pc.setRemoteDescription({ type: 'answer', sdp: resposta })
+  }
+
+  enviar(mensagem: unknown) {
+    if (this.dados?.readyState === 'open') this.dados.send(JSON.stringify(mensagem))
+  }
+
+  /** Põe a imagem na fila (uma por vez), respeitando o ritmo da conexão. */
+  enviarImagem(imagem: string, blob: Blob) {
+    this.filaImagens = this.filaImagens
+      .then(async () => {
+        const canal = this.imagens
+        if (canal?.readyState !== 'open') return
+        const bytes = await blob.arrayBuffer()
+        const cabecalho: Cabecalho = { imagem, tipo: blob.type as Cabecalho['tipo'], tamanho: bytes.byteLength }
+        canal.send(JSON.stringify(cabecalho))
+        for (let i = 0; i < bytes.byteLength; i += TAMANHO_PEDACO) {
+          if (canal.bufferedAmount > FILA_MAXIMA) await this.esperarFila(canal)
+          if (canal.readyState !== 'open') return
+          canal.send(bytes.slice(i, i + TAMANHO_PEDACO))
+        }
+      })
+      .catch((e) => console.error('Falha ao enviar imagem da mesa', e))
+  }
+
+  fechar() {
+    if (this.fechada) return
+    this.fechada = true
+    this.pc.close()
+    this.eventos.aoFechar()
+  }
+
+  private usarCanal(canal: RTCDataChannel) {
+    canal.binaryType = 'arraybuffer'
+    if (canal.label === 'dados' && !this.dados) {
+      this.dados = canal
+      canal.addEventListener('message', (e) => this.eventos.aoMensagem(e.data))
+    } else if (canal.label === 'imagens' && !this.imagens) {
+      this.imagens = canal
+      canal.addEventListener('message', (e) => this.eventos.aoPedacoImagem(e.data))
+    } else {
+      canal.close()
+      return
+    }
+    canal.addEventListener('open', () => this.conferirAberta())
+    canal.addEventListener('close', () => this.fechar())
+    this.conferirAberta()
+  }
+
+  private conferirAberta() {
+    if (this.aberta || this.fechada) return
+    if (this.dados?.readyState !== 'open' || this.imagens?.readyState !== 'open') return
+    this.aberta = true
+    this.eventos.aoAbrir()
+  }
+
+  private esperarFila(canal: RTCDataChannel): Promise<void> {
+    return new Promise((ok) => {
+      const seguir = () => {
+        canal.removeEventListener('bufferedamountlow', seguir)
+        canal.removeEventListener('close', seguir)
+        ok()
+      }
+      canal.bufferedAmountLowThreshold = FILA_MAXIMA / 4
+      canal.addEventListener('bufferedamountlow', seguir)
+      canal.addEventListener('close', seguir)
+    })
+  }
+
+  /** Espera os endereços de rede para mandar tudo de uma vez (uma gravação só no Firestore). */
+  private async descricaoCompleta(): Promise<string> {
+    if (this.pc.iceGatheringState !== 'complete') {
+      await new Promise<void>((ok) => {
+        const fim = setTimeout(ok, ESPERA_ENDERECOS)
+        this.pc.addEventListener('icegatheringstatechange', () => {
+          if (this.pc.iceGatheringState !== 'complete') return
+          clearTimeout(fim)
+          ok()
+        })
+      })
+    }
+    return this.pc.localDescription!.sdp
+  }
+}

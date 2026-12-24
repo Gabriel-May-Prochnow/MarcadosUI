@@ -10,6 +10,7 @@
   import Campanhas from './paginas/Campanhas.svelte'
   import Campanha from './paginas/Campanha.svelte'
   import Convite from './paginas/Convite.svelte'
+  import Mesa from './paginas/Mesa.svelte'
   import { conta } from './lib/conta.svelte'
 </script>
 
@@ -59,6 +60,10 @@
       {:else if navegacao.rota.pagina === 'convite'}
         {#key navegacao.rota.id + navegacao.rota.codigo}
           <Convite id={navegacao.rota.id} codigo={navegacao.rota.codigo} />
+        {/key}
+      {:else if navegacao.rota.pagina === 'mesa'}
+        {#key navegacao.rota.id}
+          <Mesa id={navegacao.rota.id} />
         {/key}
       {:else}
         <ListaAgentes />

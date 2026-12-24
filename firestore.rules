@@ -10,6 +10,8 @@ rules_version = '2';
 //   campanhas/{id}/rolagens/{id}  rolagem do log compartilhado (mestre e jogadores leem)
 //   campanhas/{id}/secretas/{id}  rolagem secreta do mestre (só ele lê)
 //   mestres/{uid}                 { campanhas: [ids], alterada }: campanhas que a pessoa mestra (limite de 3)
+//   mesas/{codigo}                { name, gmUid, campaignId, aberta }: mesa virtual da campanha
+//   mesas/{codigo}/entradas/{id}  { sessao, oferta, resposta? }: encontro entre o mestre e um jogador
 //   agentes/{id}                  ficha: JSON do agente + campos de controle
 //   agentes/{id}/imagens/{hash}   { dados }: imagens da ficha (data URL)
 //   usuarios/{uid}                { fichas: [ids], alterada }: fichas de que a pessoa é dona (limite de 5)
@@ -316,6 +318,53 @@ service cloud.firestore {
         allow read, delete: if permitido() && ehMestreDaCampanha(campanha(id));
         allow create: if permitido() && ehMestreDaCampanha(campanha(id)) && rolagemValida(request.resource.data);
         allow update: if false;
+      }
+    }
+
+    // ---------- Mesa virtual ----------
+    // Única parte aberta a quem não fez login: quem tem o link entra na mesa. O código do link (24
+    // letras ao acaso) é o segredo, por isso ninguém de fora lista mesas nem entradas. Mapa, tokens e
+    // nomes não passam por aqui: vão direto do navegador do mestre para o dos jogadores.
+
+    function mesa(id) {
+      return get(/databases/$(database)/documents/mesas/$(id)).data;
+    }
+
+    function mesaValida(d) {
+      return d.keys().hasOnly(['name', 'gmUid', 'campaignId', 'aberta'])
+        && d.keys().hasAll(['name', 'gmUid', 'campaignId', 'aberta'])
+        && d.name is string && d.name.size() <= 80
+        && d.campaignId is string
+        && (d.aberta == null || (d.aberta is string && d.aberta.size() <= 40));
+    }
+
+    match /mesas/{id} {
+      allow get: if true;
+      allow list: if permitido() && participa(campanha(resource.data.campaignId));
+      allow create: if permitido() && id.size() >= 20
+        && mesaValida(request.resource.data)
+        && request.resource.data.gmUid == request.auth.uid
+        && ehMestreDe(request.resource.data.campaignId);
+      allow update: if permitido() && resource.data.gmUid == request.auth.uid
+        && mesaValida(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aberta']);
+      allow delete: if permitido() && resource.data.gmUid == request.auth.uid;
+
+      match /entradas/{entrada} {
+        function mestreDaMesa() {
+          return permitido() && mesa(id).gmUid == request.auth.uid;
+        }
+        allow get: if true;
+        allow list, delete: if mestreDaMesa();
+        // Só enquanto o mestre está com a mesa aberta, e para a sessão atual.
+        allow create: if entrada.size() >= 20
+          && request.resource.data.keys().hasOnly(['sessao', 'oferta'])
+          && request.resource.data.sessao is string
+          && request.resource.data.sessao == mesa(id).aberta
+          && request.resource.data.oferta is string && request.resource.data.oferta.size() <= 20000;
+        allow update: if mestreDaMesa()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resposta'])
+          && request.resource.data.resposta is string && request.resource.data.resposta.size() <= 20000;
       }
     }
 

@@ -39,6 +39,7 @@ import {
   type DocumentoRolagem,
   type Membro,
 } from './campanhaMapeamento'
+import { apagarMesa, mesaDaCampanha } from './mesa/sinal'
 import type { DocumentoFicha } from './nuvemMapeamento'
 
 export interface QuemSou {
@@ -175,6 +176,8 @@ async function apagarColecao(db: Firestore, caminho: [string, ...string[]]) {
 export async function apagarCampanha(db: Firestore, eu: QuemSou, campanha: Campanha) {
   await apagarColecao(db, ['campanhas', campanha.id, 'rolagens'])
   await apagarColecao(db, ['campanhas', campanha.id, 'secretas'])
+  const mesa = await mesaDaCampanha(db, campanha.id)
+  if (mesa) await apagarMesa(db, mesa.id)
   await deleteDoc(doc(db, 'campanhas', campanha.id, 'privado', 'convite'))
   const refMestre = doc(db, 'mestres', eu.uid)
   const atuais = ((await getDoc(refMestre)).get('campanhas') as string[]) ?? []

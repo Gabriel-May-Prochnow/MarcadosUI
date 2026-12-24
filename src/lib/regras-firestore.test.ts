@@ -421,4 +421,68 @@ comEmulador('firestore.rules (emulador)', () => {
     await assertFails(setDoc(doc(como('jogador'), 'descricoes', 'as01'), { textos: { y: 'y', z: 'z' }, alterada: 'z', atualizada: AGORA }))
     await assertFails(deleteDoc(ref('jogador')))
   })
+
+  describe('mesa virtual', () => {
+    const MESA = 'mesa-secreta-0123456789'
+    const ENTRADA = 'entrada-secreta-0123456789'
+    const semLogin = () => env.unauthenticatedContext().firestore() as unknown as Firestore
+    const mesaDoc = (m: Record<string, unknown> = {}) => ({ name: 'Campanha', gmUid: 'mestre', campaignId: 'camp1', aberta: 's1', ...m })
+    const minhaMesa = (uid: keyof typeof EMAILS) => query(collection(como(uid), 'mesas'), where('campaignId', '==', 'camp1'), limit(1))
+
+    beforeEach(async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), 'mesas', MESA), mesaDoc())
+        await setDoc(doc(ctx.firestore(), 'mesas', MESA, 'entradas', ENTRADA), { sessao: 's1', oferta: 'o' })
+      })
+    })
+
+    it('só o mestre da campanha cria, abre e apaga; ninguém muda o dono', async () => {
+      const nova = 'mesa-nova-0123456789012'
+      await assertSucceeds(setDoc(doc(como('mestre'), 'mesas', nova), mesaDoc({ aberta: null })))
+      await assertFails(setDoc(doc(como('mestre'), 'mesas', 'curto'), mesaDoc()))
+      await assertFails(setDoc(doc(como('dono'), 'mesas', 'mesa-outra-0123456789012'), mesaDoc({ gmUid: 'dono' })))
+      await assertFails(setDoc(doc(semLogin(), 'mesas', 'mesa-outra-0123456789012'), mesaDoc()))
+      await assertSucceeds(updateDoc(doc(como('mestre'), 'mesas', MESA), { aberta: 's2' }))
+      await assertFails(updateDoc(doc(como('mestre'), 'mesas', MESA), { gmUid: 'dono' }))
+      await assertFails(updateDoc(doc(como('dono'), 'mesas', MESA), { aberta: 's2' }))
+      await assertFails(updateDoc(doc(semLogin(), 'mesas', MESA), { aberta: 's2' }))
+      await assertFails(deleteDoc(doc(semLogin(), 'mesas', MESA)))
+      await assertSucceeds(deleteDoc(doc(como('mestre'), 'mesas', MESA)))
+    })
+
+    it('com o link se abre a mesa sem login; listar, só quem é da campanha', async () => {
+      await assertSucceeds(getDoc(doc(semLogin(), 'mesas', MESA)))
+      await assertFails(getDocs(collection(semLogin(), 'mesas')))
+      await assertFails(getDocs(collection(como('mestre'), 'mesas')))
+      await assertSucceeds(getDocs(minhaMesa('mestre')))
+      await assertSucceeds(getDocs(minhaMesa('dono')))
+      await assertFails(getDocs(minhaMesa('jogador')))
+    })
+
+    it('pedir entrada: sem login, só na sessão aberta e sem campos a mais', async () => {
+      const nova = (id: string) => doc(semLogin(), 'mesas', MESA, 'entradas', id)
+      await assertSucceeds(setDoc(nova('pedido-0123456789012345'), { sessao: 's1', oferta: 'o' }))
+      await assertFails(setDoc(nova('pedido-1123456789012345'), { sessao: 'velha', oferta: 'o' }))
+      await assertFails(setDoc(nova('pedido-2123456789012345'), { sessao: 's1', oferta: 'o', resposta: 'r' }))
+      await assertFails(setDoc(nova('pedido-3123456789012345'), { sessao: 's1', oferta: 'x'.repeat(20001) }))
+      await assertFails(setDoc(nova(ENTRADA), { sessao: 's1', oferta: 'trocada' }))
+      await updateDoc(doc(como('mestre'), 'mesas', MESA), { aberta: null })
+      await assertFails(setDoc(nova('pedido-4123456789012345'), { sessao: 's1', oferta: 'o' }))
+      await assertFails(setDoc(nova('pedido-5123456789012345'), { sessao: null, oferta: 'o' }))
+    })
+
+    it('responder, listar e apagar pedidos: só o mestre da mesa', async () => {
+      const ref = (db: Firestore) => doc(db, 'mesas', MESA, 'entradas', ENTRADA)
+      await assertSucceeds(getDoc(ref(semLogin())))
+      for (const db of [semLogin(), como('dono')]) {
+        await assertFails(getDocs(collection(db, 'mesas', MESA, 'entradas')))
+        await assertFails(updateDoc(ref(db), { resposta: 'r' }))
+        await assertFails(deleteDoc(ref(db)))
+      }
+      await assertSucceeds(getDocs(query(collection(como('mestre'), 'mesas', MESA, 'entradas'), where('sessao', '==', 's1'))))
+      await assertFails(updateDoc(ref(como('mestre')), { oferta: 'x' }))
+      await assertSucceeds(updateDoc(ref(como('mestre')), { resposta: 'r' }))
+      await assertSucceeds(deleteDoc(ref(como('mestre'))))
+    })
+  })
 })

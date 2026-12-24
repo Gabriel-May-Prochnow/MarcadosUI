@@ -128,3 +128,15 @@ export function podeEntrar(c: MetaCampanha, u: Usuario, codigo: string, codigoCe
 export function podeRetirar(c: MetaCampanha, u: Usuario, uidRetirado: string): boolean {
   return c.members.includes(uidRetirado) && !!u.permitido && (u.uid === uidRetirado || ehMestreDaCampanha(c, u))
 }
+
+// ---------- Mesa virtual ----------
+
+/** O mestre cria, abre, responde aos pedidos e apaga a mesa da campanha dele. */
+export function podeMestrarMesa(c: MetaCampanha, u: Usuario): boolean {
+  return ehMestreDaCampanha(c, u)
+}
+
+/** Pedir entrada não exige login: basta o link, e só na sessão que o mestre está com aberta. */
+export function podePedirEntrada(mesa: { aberta: string | null }, sessao: string): boolean {
+  return mesa.aberta !== null && mesa.aberta === sessao
+}

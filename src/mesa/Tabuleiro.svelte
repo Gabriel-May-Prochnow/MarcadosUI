@@ -1,0 +1,291 @@
+<script lang="ts">
+  // O mapa com a grade e os tokens. Arrastar o fundo move a vista; roda do mouse ou dois dedos dão
+  // zoom; arrastar um token move o token.
+  import { onMount } from 'svelte'
+  import { dimensoes, iniciais, type Token } from '../lib/mesa/cena'
+  import type { Sala } from '../lib/mesa/sala.svelte'
+
+  let { sala, selecionado = $bindable(null) }: { sala: Sala; selecionado?: string | null } = $props()
+
+  const ZOOM_MIN = 0.05
+  const ZOOM_MAX = 6
+  /** Menos que isso é clique, não arrasto. */
+  const FOLGA = 4
+
+  let area: HTMLDivElement
+  let vista = $state({ x: 0, y: 0, zoom: 1 })
+  const tamanho = $derived(dimensoes(sala.cena))
+  const lado = $derived(sala.cena.grade.tamanho)
+  const fundo = $derived(sala.cena.mapa ? sala.imagens[sala.cena.mapa.imagem] : undefined)
+
+  type Gesto = { tipo: 'vista' } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
+  const dedos = new Map<number, { x: number; y: number }>()
+  let gesto: Gesto | null = null
+
+  export function enquadrar() {
+    const { width, height } = area.getBoundingClientRect()
+    if (!width || !height) return
+    const zoom = limitarZoom(Math.min(width / tamanho.largura, height / tamanho.altura) * 0.96)
+    vista = { zoom, x: (width - tamanho.largura * zoom) / 2, y: (height - tamanho.altura * zoom) / 2 }
+  }
+
+  /** Ponto do mapa que está no meio da tela (onde nasce um token novo). */
+  export function centro() {
+    const { width, height } = area.getBoundingClientRect()
+    return { x: (width / 2 - vista.x) / vista.zoom, y: (height / 2 - vista.y) / vista.zoom }
+  }
+
+  const limitarZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z))
+
+  function aproximar(fator: number, x: number, y: number) {
+    const zoom = limitarZoom(vista.zoom * fator)
+    const f = zoom / vista.zoom
+    vista = { zoom, x: x - (x - vista.x) * f, y: y - (y - vista.y) * f }
+  }
+
+  const naArea = (e: { clientX: number; clientY: number }) => {
+    const r = area.getBoundingClientRect()
+    return { x: e.clientX - r.left, y: e.clientY - r.top }
+  }
+  const noMapa = (p: { x: number; y: number }) => ({ x: (p.x - vista.x) / vista.zoom, y: (p.y - vista.y) / vista.zoom })
+
+  // Mapa novo (ou o primeiro que chega): mostra inteiro.
+  $effect(() => {
+    void [tamanho.largura, tamanho.altura, sala.cena.mapa?.imagem]
+    enquadrar()
+  })
+
+  onMount(() => {
+    // `passive: false` para a página não dar zoom junto.
+    const roda = (e: WheelEvent) => {
+      e.preventDefault()
+      const p = naArea(e)
+      const passo = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY
+      aproximar(Math.exp(-Math.max(-200, Math.min(200, passo)) * 0.0015), p.x, p.y)
+    }
+    area.addEventListener('wheel', roda, { passive: false })
+    return () => area.removeEventListener('wheel', roda)
+  })
+
+  function apertar(e: PointerEvent) {
+    if (e.button > 1) return
+    const p = naArea(e)
+    dedos.set(e.pointerId, p)
+    area.setPointerCapture(e.pointerId)
+    if (dedos.size > 1) {
+      // Segundo dedo: vira zoom, e o token que estava sendo arrastado é solto.
+      if (gesto?.tipo === 'token' && gesto.moveu) sala.soltar(gesto.id)
+      gesto = { tipo: 'vista' }
+      return
+    }
+    const id = (e.target as HTMLElement).closest<HTMLElement>('[data-token]')?.dataset.token
+    const token = id ? sala.cena.tokens.find((t) => t.id === id) : undefined
+    if (token) {
+      if (sala.podeMover(token)) {
+        const m = noMapa(p)
+        gesto = { tipo: 'token', id: token.id, dx: token.x - m.x, dy: token.y - m.y, inicio: p, moveu: false }
+        return
+      }
+      selecionado = token.id
+    } else selecionado = null
+    gesto = { tipo: 'vista' }
+  }
+
+  function mover(e: PointerEvent) {
+    const antes = dedos.get(e.pointerId)
+    if (!antes || !gesto) return
+    const p = naArea(e)
+    if (gesto.tipo === 'token') {
+      if (!gesto.moveu && Math.hypot(p.x - gesto.inicio.x, p.y - gesto.inicio.y) < FOLGA) return
+      gesto.moveu = true
+      const m = noMapa(p)
+      sala.arrastar(gesto.id, m.x + gesto.dx, m.y + gesto.dy)
+    } else if (dedos.size === 2) {
+      const outro = [...dedos.entries()].find(([id]) => id !== e.pointerId)![1]
+      const d0 = Math.hypot(antes.x - outro.x, antes.y - outro.y)
+      const d1 = Math.hypot(p.x - outro.x, p.y - outro.y)
+      vista.x += (p.x - antes.x) / 2
+      vista.y += (p.y - antes.y) / 2
+      if (d0 > 0) aproximar(d1 / d0, (p.x + outro.x) / 2, (p.y + outro.y) / 2)
+    } else if (dedos.size === 1) {
+      vista.x += p.x - antes.x
+      vista.y += p.y - antes.y
+    }
+    dedos.set(e.pointerId, p)
+  }
+
+  function soltar(e: PointerEvent) {
+    if (!dedos.delete(e.pointerId)) return
+    if (gesto?.tipo === 'token') {
+      // Só o clique seleciona: arrastar não abre o cartão do token por cima do mapa.
+      if (gesto.moveu) sala.soltar(gesto.id)
+      else selecionado = gesto.id
+    }
+    gesto = dedos.size ? { tipo: 'vista' } : null
+  }
+
+  const SETAS: Record<string, [number, number]> = {
+    ArrowLeft: [-1, 0],
+    ArrowRight: [1, 0],
+    ArrowUp: [0, -1],
+    ArrowDown: [0, 1],
+  }
+
+  function tecla(e: KeyboardEvent, token: Token) {
+    if (SETAS[e.key]) {
+      e.preventDefault()
+      sala.passo(token.id, ...SETAS[e.key])
+    }
+  }
+</script>
+
+<div
+  class="area"
+  role="application"
+  aria-label="Mapa da mesa"
+  bind:this={area}
+  onpointerdown={apertar}
+  onpointermove={mover}
+  onpointerup={soltar}
+  onpointercancel={soltar}
+>
+  <div
+    class="mapa"
+    class:sem-mapa={!sala.cena.mapa}
+    style:width="{tamanho.largura}px"
+    style:height="{tamanho.altura}px"
+    style:transform="translate({vista.x}px, {vista.y}px) scale({vista.zoom})"
+  >
+    {#if fundo}
+      <img class="fundo" src={fundo} alt="" draggable="false" />
+    {:else if sala.cena.mapa}
+      <p class="recebendo" style:font-size="{16 / vista.zoom}px">Recebendo o mapa…</p>
+    {/if}
+    {#if sala.cena.grade.visivel}
+      <svg class="grade" width={tamanho.largura} height={tamanho.altura} aria-hidden="true">
+        <defs>
+          <pattern id="grade-mesa" width={lado} height={lado} patternUnits="userSpaceOnUse">
+            <path d="M {lado} 0 L 0 0 0 {lado}" fill="none" stroke="rgb(0 0 0 / 55%)" stroke-width={3 / vista.zoom} />
+            <path d="M {lado} 0 L 0 0 0 {lado}" fill="none" stroke="rgb(255 255 255 / 45%)" stroke-width={1 / vista.zoom} />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#grade-mesa)" />
+      </svg>
+    {/if}
+    {#each sala.cena.tokens as t (t.id)}
+      {@const px = t.tamanho * lado}
+      <button
+        class="token"
+        class:selecionado={selecionado === t.id}
+        class:preso={!sala.podeMover(t)}
+        data-token={t.id}
+        aria-label={t.nome || 'Token sem nome'}
+        style:left="{t.x - px / 2}px"
+        style:top="{t.y - px / 2}px"
+        style:width="{px}px"
+        style:height="{px}px"
+        style:--cor={t.cor}
+        style:--traco="{Math.max(px * 0.05, 1.5 / vista.zoom)}px"
+        onfocus={(e) => e.currentTarget.matches(':focus-visible') && (selecionado = t.id)}
+        onkeydown={(e) => tecla(e, t)}
+      >
+        {#if t.imagem && sala.imagens[t.imagem]}
+          <img src={sala.imagens[t.imagem]} alt="" draggable="false" />
+        {:else}
+          <span class="letras" style:font-size="{px * 0.4}px">{iniciais(t.nome)}</span>
+        {/if}
+        {#if t.nome}
+          <span class="nome" style:font-size="{Math.max(px * 0.2, 11 / vista.zoom)}px">{t.nome}</span>
+        {/if}
+      </button>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .area {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+    background: var(--bg);
+  }
+  .area:active {
+    cursor: grabbing;
+  }
+  .mapa {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+  }
+  .sem-mapa {
+    background: var(--bg-campo);
+  }
+  .fundo,
+  .grade {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .recebendo {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--texto-suave);
+    background: var(--bg-campo);
+  }
+  .token {
+    position: absolute;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--cor);
+    box-shadow: 0 0 0 var(--traco) var(--cor);
+    cursor: grab;
+    touch-action: none;
+  }
+  .token:hover:not(:disabled) {
+    background: var(--cor);
+  }
+  .token.preso {
+    cursor: default;
+  }
+  .token.selecionado {
+    z-index: 1;
+    outline: var(--traco) solid var(--texto);
+    outline-offset: var(--traco);
+  }
+  .token img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+  }
+  .letras {
+    font-weight: 700;
+    color: var(--bg);
+    line-height: 1;
+  }
+  .nome {
+    position: absolute;
+    top: calc(100% + var(--traco) * 1.5);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.1em 0.45em;
+    border-radius: 0.4em;
+    background: rgb(14 16 19 / 78%);
+    color: var(--texto);
+    white-space: nowrap;
+    line-height: 1.3;
+    pointer-events: none;
+  }
+</style>

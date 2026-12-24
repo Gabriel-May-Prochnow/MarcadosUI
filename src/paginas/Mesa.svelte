@@ -1,0 +1,164 @@
+<script lang="ts">
+  // Mesa virtual (`#/mesa/:codigo`). O mestre abre o mapa que está neste aparelho; quem tem o link
+  // digita um nome e entra, sem precisar de conta.
+  import { onDestroy, onMount } from 'svelte'
+  import { conta } from '../lib/conta.svelte'
+  import { avisar, enderecoDa, irPara } from '../lib/estado.svelte'
+  import { NOME_SITE } from '../lib/marca'
+  import { mensagemAmigavel } from '../lib/mensagens'
+  import { SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
+  import type { Mesa } from '../lib/mesa/sinal'
+  import MesaAberta from '../mesa/MesaAberta.svelte'
+
+  let { id }: { id: string } = $props()
+
+  const CHAVE_NOME = 'ficha-op:mesa-nome'
+
+  let mesa = $state.raw<Mesa | null>(null)
+  let estado = $state<'carregando' | 'nome' | 'mestre' | 'jogador' | 'erro'>('carregando')
+  let erro = $state('')
+  let nome = $state(localStorage.getItem(CHAVE_NOME) ?? conta.usuario?.nome.split(' ')[0] ?? '')
+  let mestre = $state.raw<SalaMestre | null>(null)
+  let jogador = $state.raw<SalaJogador | null>(null)
+  let saiu = false
+
+  async function api() {
+    const { servicos } = await import('../lib/firebase')
+    return { db: servicos().db, ...(await import('../lib/mesa/sinal')) }
+  }
+
+  onMount(async () => {
+    try {
+      if (!conta.disponivel) throw new Error('A mesa só funciona no site publicado, com a conta ligada.')
+      const { db, obterMesa } = await api()
+      const m = await obterMesa(db, id)
+      if (saiu) return
+      if (!m) throw new Error('Este link não vale mais. Peça um link novo ao mestre.')
+      mesa = m
+      if (conta.permitido && m.gmUid === conta.usuario?.uid) await mestrar(m)
+      else estado = 'nome'
+    } catch (e) {
+      console.error(e)
+      erro = mensagemAmigavel(e)
+      estado = 'erro'
+    }
+  })
+
+  async function mestrar(m: Mesa) {
+    const { db } = await api()
+    const sala = new SalaMestre(db, m)
+    sala.aoErro = (titulo, e) => {
+      console.error(e)
+      avisar({ tipo: 'erro', titulo, texto: mensagemAmigavel(e) })
+    }
+    if (saiu) return
+    mestre = sala
+    await sala.iniciar()
+    if (!saiu) estado = 'mestre'
+  }
+
+  async function entrar(e: SubmitEvent) {
+    e.preventDefault()
+    const limpo = nome.trim().slice(0, 40)
+    if (!limpo) return
+    localStorage.setItem(CHAVE_NOME, limpo)
+    const { db } = await api()
+    if (saiu || jogador) return
+    jogador = new SalaJogador(db, id, limpo)
+    jogador.iniciar()
+    estado = 'jogador'
+  }
+
+  async function trocarLink() {
+    const { db, trocarLinkDaMesa } = await api()
+    const nova = await trocarLinkDaMesa(db, mesa!)
+    irPara({ pagina: 'mesa', id: nova.id })
+    avisar({ tipo: 'info', titulo: 'Link novo pronto', texto: 'Copie e mande de novo para os jogadores.' })
+  }
+
+  const gravar = () => mestre?.gravar()
+
+  onDestroy(() => {
+    saiu = true
+    mestre?.encerrar()
+    jogador?.encerrar()
+  })
+
+  const voltar = $derived(
+    mesa && conta.campanhas.some((c) => c.id === mesa!.campaignId) ? enderecoDa({ pagina: 'campanha', id: mesa.campaignId }) : '#/',
+  )
+</script>
+
+<svelte:head><title>{mesa ? `${mesa.name} · Mesa` : 'Mesa'} · {NOME_SITE}</title></svelte:head>
+<svelte:window onpagehide={gravar} />
+
+<div class="tela">
+  {#if estado === 'mestre' && mestre && !mestre.substituida}
+    <MesaAberta sala={mestre} {mestre} {voltar} {trocarLink} />
+  {:else if estado === 'jogador' && jogador?.situacao === 'conectado'}
+    <MesaAberta sala={jogador} {voltar} />
+  {:else}
+    <div class="painel centro">
+      {#if mesa}<h1>{mesa.name}</h1>{/if}
+      {#if estado === 'erro'}
+        <p>{erro}</p>
+        <a href="#/">Ir para o início</a>
+      {:else if estado === 'mestre'}
+        <p>Esta mesa foi aberta em outra janela ou aparelho.</p>
+        <button class="botao-primario" onclick={() => location.reload()}>Usar aqui</button>
+      {:else if estado === 'nome'}
+        <form onsubmit={entrar}>
+          <label>
+            Seu nome na mesa
+            <!-- svelte-ignore a11y_autofocus -->
+            <input bind:value={nome} maxlength="40" required autofocus />
+          </label>
+          <button class="botao-primario" disabled={!nome.trim()}>Entrar na mesa</button>
+        </form>
+      {:else if jogador?.situacao === 'aguardando'}
+        <p>O mestre ainda não abriu a mesa. Você entra sozinho quando ele abrir.</p>
+      {:else if jogador?.situacao === 'inexistente'}
+        <p>Este link não vale mais. Peça um link novo ao mestre.</p>
+      {:else if jogador?.situacao === 'falhou'}
+        <p>Não foi possível conectar com o mestre. Confira se ele está com a mesa aberta. Algumas redes também bloqueiam a conexão direta: se for o caso, tente outra internet, como a do celular.</p>
+        <button class="botao-primario" onclick={() => jogador?.tentarDeNovo()}>Tentar de novo</button>
+      {:else}
+        <p>{jogador ? 'Conectando com o mestre…' : 'Abrindo a mesa…'}</p>
+      {/if}
+      {#if estado !== 'erro'}<a href={voltar}>Sair</a>{/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .tela {
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    background: var(--bg);
+  }
+  .centro {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    width: min(400px, 100%);
+    text-align: center;
+  }
+  h1 {
+    font-size: 22px;
+    overflow-wrap: anywhere;
+  }
+  form,
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  form {
+    gap: var(--space-3);
+    text-align: left;
+  }
+</style>

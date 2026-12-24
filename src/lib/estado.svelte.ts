@@ -13,6 +13,7 @@ export type Rota =
   | { pagina: 'campanhas' }
   | { pagina: 'campanha'; id: string }
   | { pagina: 'convite'; id: string; codigo: string }
+  | { pagina: 'mesa'; id: string }
 
 export function lerRota(hash = location.hash): Rota {
   let m = hash.match(/^#\/agente\/([^/?#]+)/)
@@ -21,6 +22,8 @@ export function lerRota(hash = location.hash): Rota {
   if (m) return { pagina: 'campanha', id: decodeURIComponent(m[1]) }
   m = hash.match(/^#\/convite\/([^/?#]+)\/([^/?#]+)/)
   if (m) return { pagina: 'convite', id: decodeURIComponent(m[1]), codigo: decodeURIComponent(m[2]) }
+  m = hash.match(/^#\/mesa\/([^/?#]+)/)
+  if (m) return { pagina: 'mesa', id: decodeURIComponent(m[1]) }
   if (/^#\/campanhas\/?$/.test(hash)) return { pagina: 'campanhas' }
   return { pagina: 'lista' }
 }
@@ -40,6 +43,8 @@ export function enderecoDa(rota: Rota): string {
       return `#/campanha/${encodeURIComponent(rota.id)}`
     case 'convite':
       return `#/convite/${encodeURIComponent(rota.id)}/${encodeURIComponent(rota.codigo)}`
+    case 'mesa':
+      return `#/mesa/${encodeURIComponent(rota.id)}`
     default:
       return '#/'
   }
