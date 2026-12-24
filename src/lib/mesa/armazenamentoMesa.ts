@@ -1,12 +1,34 @@
-// Cenas e imagens da mesa, guardadas só no aparelho do mestre. Banco próprio (separado do das
-// fichas), com uma cena por campanha; as imagens são guardadas pelo hash, sem repetir.
+// Cenas e biblioteca de imagens da mesa, guardadas só no aparelho do mestre. Banco próprio
+// (separado do das fichas). As imagens são guardadas pelo hash: a mesma imagem nunca se repete.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { cenaSchema, cenaVazia, imagensDaCena, type Cena } from './cena'
+import { cenaSchema, imagensDaCena, type Cena } from './cena'
+
+export interface CenaSalva {
+  id: string
+  campanhaId: string
+  nome: string
+  criadaEm: string
+  cena: Cena
+}
+
+export interface ItemBiblioteca {
+  hash: string
+  nome: string
+  tipo: 'mapa' | 'token'
+  largura: number
+  altura: number
+}
+
+export interface ImagemSalva extends ItemBiblioteca {
+  blob: Blob
+}
 
 interface Esquema extends DBSchema {
-  cenas: { key: string; value: { campanhaId: string; cena: Cena } }
-  imagens: { key: string; value: { hash: string; blob: Blob } }
+  cenas: { key: string; value: CenaSalva; indexes: { porCampanha: string } }
+  imagens: { key: string; value: ImagemSalva }
+  /** Última cena usada em cada campanha. */
+  ativas: { key: string; value: { campanhaId: string; cenaId: string } }
 }
 
 let conexao: Promise<IDBPDatabase<Esquema>> | null = null
@@ -14,38 +36,61 @@ let conexao: Promise<IDBPDatabase<Esquema>> | null = null
 function banco() {
   conexao ??= openDB<Esquema>('marcados-mesa', 1, {
     upgrade(db) {
-      db.createObjectStore('cenas', { keyPath: 'campanhaId' })
+      db.createObjectStore('cenas', { keyPath: 'id' }).createIndex('porCampanha', 'campanhaId')
       db.createObjectStore('imagens', { keyPath: 'hash' })
+      db.createObjectStore('ativas', { keyPath: 'campanhaId' })
     },
   })
   return conexao
 }
 
-export async function carregarCena(campanhaId: string): Promise<Cena> {
-  const salvo = await (await banco()).get('cenas', campanhaId)
-  if (!salvo) return cenaVazia()
-  return cenaSchema.parse(salvo.cena)
+/** Cenas da campanha, da mais antiga para a mais nova. */
+export async function listarCenas(campanhaId: string): Promise<CenaSalva[]> {
+  const lista = await (await banco()).getAllFromIndex('cenas', 'porCampanha', campanhaId)
+  return lista
+    .map((c) => ({ ...c, cena: cenaSchema.parse(c.cena) }))
+    .sort((a, b) => a.criadaEm.localeCompare(b.criadaEm))
 }
 
-export async function salvarCena(campanhaId: string, cena: Cena) {
-  await (await banco()).put('cenas', { campanhaId, cena })
+export async function salvarCena(c: CenaSalva) {
+  await (await banco()).put('cenas', c)
 }
 
-export async function salvarImagem(hash: string, blob: Blob) {
-  await (await banco()).put('imagens', { hash, blob })
+export async function apagarCena(id: string) {
+  await (await banco()).delete('cenas', id)
 }
 
-export async function obterImagem(hash: string): Promise<Blob | null> {
-  return (await (await banco()).get('imagens', hash))?.blob ?? null
+export async function cenaAtiva(campanhaId: string): Promise<string | null> {
+  return (await (await banco()).get('ativas', campanhaId))?.cenaId ?? null
 }
 
-/** Apaga as imagens que nenhuma cena deste aparelho usa mais. */
-export async function limparImagensSoltas() {
-  const tx = (await banco()).transaction(['cenas', 'imagens'], 'readwrite')
-  const usadas = new Set((await tx.objectStore('cenas').getAll()).flatMap((c) => imagensDaCena(c.cena)))
-  const imagens = tx.objectStore('imagens')
-  for (const hash of await imagens.getAllKeys()) if (!usadas.has(hash)) await imagens.delete(hash)
-  await tx.done
+export async function marcarCenaAtiva(campanhaId: string, cenaId: string) {
+  await (await banco()).put('ativas', { campanhaId, cenaId })
+}
+
+export async function listarBiblioteca(): Promise<ItemBiblioteca[]> {
+  const todas = await (await banco()).getAll('imagens')
+  return todas
+    .map(({ blob: _blob, ...item }) => item)
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
+}
+
+export async function salvarImagem(imagem: ImagemSalva) {
+  await (await banco()).put('imagens', imagem)
+}
+
+export async function obterImagem(hash: string): Promise<ImagemSalva | null> {
+  return (await (await banco()).get('imagens', hash)) ?? null
+}
+
+/** Nome de uma cena (de qualquer campanha) que usa a imagem, ou null se ela pode ser apagada. */
+export async function cenaQueUsa(hash: string): Promise<string | null> {
+  const cenas = await (await banco()).getAll('cenas')
+  return cenas.find((c) => imagensDaCena(c.cena).includes(hash))?.nome ?? null
+}
+
+export async function apagarImagem(hash: string) {
+  await (await banco()).delete('imagens', hash)
 }
 
 /** Pede ao navegador para não apagar os mapas sozinho quando faltar espaço. */

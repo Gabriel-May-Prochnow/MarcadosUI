@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { cenaSchema, cenaVazia, dentroDoMapa, imagensDaCena, iniciais, posicaoFinal, proximaCor, tamanhoGradeInicial, type Token } from './cena'
-import { lerDoJogador, lerDoMestre, LIMITE_IMAGEM, ReceptorImagens, type Cabecalho } from './protocolo'
+import { cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, lugarLivre, medir, posicaoFinal, proximaCor, tamanhoGradeInicial, type Token } from './cena'
+import { lerCopia, montarCopia } from './copia'
+import { Juntador, lerDoJogador, lerDoMestre, LIMITE_IMAGEM, partir, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
 
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, oculto: false, fichaId: null, pv: null, pvVisivel: true, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -94,5 +95,85 @@ describe('imagens em pedaços', () => {
     r.receber(new ArrayBuffer(31))
     r.receber(new ArrayBuffer(30))
     expect(prontas).toHaveLength(0)
+  })
+})
+
+describe('grade alinhada, régua e o que o jogador recebe', () => {
+  it('a marcação dá o tamanho e o início da grade, e os tokens encaixam nela', () => {
+    const grade = gradePelaMarcacao({ x: 130, y: 220, l: 300, a: 300 }, 3)
+    expect(grade).toEqual({ tamanho: 100, x: 30, y: 20 })
+    expect(gradePelaMarcacao({ x: 0, y: 0, l: 9, a: 9 }, 3)).toBeNull()
+    const c = cenaVazia()
+    Object.assign(c.grade, grade)
+    expect(posicaoFinal(c, { tamanho: 1 }, 100, 90)).toEqual({ x: 80, y: 70 })
+    expect(posicaoFinal(c, { tamanho: 2 }, 100, 90)).toEqual({ x: 130, y: 120 })
+    // Antes da primeira linha só cabe meio quadrado: vai para o primeiro inteiro.
+    expect(posicaoFinal(c, { tamanho: 1 }, 5, 5)).toEqual({ x: 80, y: 70 })
+  })
+
+  it('token novo não cai em cima de outro', () => {
+    const c = cenaVazia()
+    for (let i = 0; i < 12; i++) c.tokens.push(token({ id: `n${i}`, ...lugarLivre(c, { tamanho: 1 }, 700, 700) }))
+    expect(new Set(c.tokens.map((t) => `${t.x},${t.y}`)).size).toBe(12)
+  })
+
+  it('mede em quadrados e metros', () => {
+    const c = cenaVazia()
+    expect(medir(c, { x: 0, y: 0 }, { x: 70, y: 0 })).toBe('1 quadrado · 1,5 m')
+    expect(medir(c, { x: 0, y: 0 }, { x: 210, y: 280 })).toBe('5 quadrados · 7,5 m')
+  })
+
+  it('esconde dos jogadores os tokens ocultos, os PV reservados e a ficha', () => {
+    const c = cenaVazia()
+    const pv = { atual: 3, max: 9 }
+    c.tokens = [token({ oculto: true }), token({ id: 't2', pv, pvVisivel: false, fichaId: 'f' }), token({ id: 't3', pv })]
+    expect(cenaParaJogador(c).tokens.map((t) => [t.id, t.pv, t.fichaId])).toEqual([['t2', null, null], ['t3', pv, null]])
+    expect(c.tokens).toHaveLength(3)
+  })
+
+  it('resume a rolagem', () => {
+    expect(resultadoCurto({ total: 18, attack: 18, damage: 12 })).toBe('18 · dano 12')
+    expect(resultadoCurto({ total: 7, attack: null, damage: null })).toBe('7')
+  })
+})
+
+describe('mensagens compridas', () => {
+  const passar = (texto: string, limite: number) => {
+    const saida: string[] = []
+    const j = new Juntador(limite, (t) => saida.push(t))
+    for (const p of partir(texto)) j.receber(p)
+    for (const p of partir('fim')) j.receber(p)
+    return saida
+  }
+
+  it('divide e junta sem perder nada; grande demais é descartada e a seguinte passa', () => {
+    const longo = 'ação🐉'.repeat(9000)
+    expect(partir(longo).length).toBeGreaterThan(2)
+    // Nenhuma parte termina no meio de um emoji (o envio trocaria a metade por outro caractere).
+    for (const p of partir('a' + '🐉'.repeat(20_000))) expect(new TextDecoder().decode(new TextEncoder().encode(p))).toBe(p)
+    expect(passar(longo, 1e6)).toEqual([longo, 'fim'])
+    expect(passar('', 100)).toEqual(['', 'fim'])
+    expect(passar(longo, 20_000)).toEqual(['fim'])
+  })
+})
+
+describe('cópia de segurança', () => {
+  const imagem = (hash: string, texto: string) => ({
+    hash, nome: 'Mapa', tipo: 'mapa' as const, largura: 5, altura: 5, blob: new Blob([texto], { type: 'image/png' }),
+  })
+
+  it('ida e volta', async () => {
+    const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5 } }
+    const lida = await lerCopia(montarCopia({ cenas: [{ nome: 'Praça', cena }], imagens: [imagem(H1, 'abc'), imagem(H2, 'defg')] }))
+    expect(lida.cenas).toEqual([{ nome: 'Praça', cena }])
+    expect(await Promise.all(lida.imagens.map((i) => i.blob.text()))).toEqual(['abc', 'defg'])
+    expect(lida.imagens[0].blob.type).toBe('image/png')
+  })
+
+  it('recusa outro arquivo, cópia cortada e cena sem a imagem', async () => {
+    const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5 } }
+    const boa = montarCopia({ cenas: [], imagens: [imagem(H1, 'abc')] })
+    for (const ruim of [new Blob(['oi']), new Blob(['x'.repeat(100)]), boa.slice(0, boa.size - 1), montarCopia({ cenas: [{ nome: 'a', cena }], imagens: [] })])
+      await expect(lerCopia(ruim)).rejects.toThrow('não é uma cópia')
   })
 })

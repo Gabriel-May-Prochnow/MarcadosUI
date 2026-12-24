@@ -1,11 +1,21 @@
 <script lang="ts">
   // O mapa com a grade e os tokens. Arrastar o fundo move a vista; roda do mouse ou dois dedos dão
-  // zoom; arrastar um token move o token.
+  // zoom; arrastar um token move o token. Com uma ferramenta ligada, arrastar usa a ferramenta (dois
+  // dedos e o botão do meio continuam movendo a vista).
   import { onMount } from 'svelte'
-  import { dimensoes, iniciais, type Token } from '../lib/mesa/cena'
+  import { dimensoes, iniciais, LIMITE_PONTOS, medir, type Retangulo, type Token } from '../lib/mesa/cena'
   import type { Sala } from '../lib/mesa/sala.svelte'
 
-  let { sala, selecionado = $bindable(null) }: { sala: Sala; selecionado?: string | null } = $props()
+  interface Props {
+    sala: Sala
+    selecionado?: string | null
+    /** `area` marca um retângulo; `desenho` faz um traço livre. */
+    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho'
+    cor?: string
+    aoMarcar?: (r: Retangulo) => void
+    aoDesenhar?: (pontos: number[], largura: number) => void
+  }
+  let { sala, selecionado = $bindable(null), ferramenta = 'mover', cor = '#ffffff', aoMarcar, aoDesenhar }: Props = $props()
 
   const ZOOM_MIN = 0.05
   const ZOOM_MAX = 6
@@ -18,9 +28,55 @@
   const lado = $derived(sala.cena.grade.tamanho)
   const fundo = $derived(sala.cena.mapa ? sala.imagens[sala.cena.mapa.imagem] : undefined)
 
-  type Gesto = { tipo: 'vista' } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
+  type Gesto = { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
   const dedos = new Map<number, { x: number; y: number }>()
   let gesto: Gesto | null = null
+  type Ponto = { x: number; y: number }
+  /** Régua ou retângulo em andamento; a régua fica na tela até a próxima medida. */
+  let medida = $state<{ de: Ponto; ate: Ponto } | null>(null)
+  let traco = $state<number[]>([])
+  const larguraTraco = $derived(Math.min(200, Math.max(0.5, lado * 0.08)))
+  const retangulo = $derived<Retangulo | null>(
+    medida && {
+      x: Math.min(medida.de.x, medida.ate.x),
+      y: Math.min(medida.de.y, medida.ate.y),
+      l: Math.abs(medida.de.x - medida.ate.x),
+      a: Math.abs(medida.de.y - medida.ate.y),
+    },
+  )
+  const linha = (pontos: number[]) => pontos.reduce((d, n, i) => d + (i % 2 ? ' ' : i ? ' L' : 'M') + n, '')
+
+  $effect(() => {
+    void ferramenta
+    medida = null
+    traco = []
+  })
+
+  function comecarFerramenta(p: Ponto) {
+    const m = noMapa(p)
+    if (ferramenta === 'desenho') traco = [Math.round(m.x), Math.round(m.y)]
+    else medida = { de: m, ate: m }
+    gesto = { tipo: 'ferramenta' }
+  }
+
+  function seguirFerramenta(p: Ponto) {
+    const m = noMapa(p)
+    if (ferramenta === 'desenho') {
+      const n = traco.length
+      const longe = Math.hypot(m.x - traco[n - 2], m.y - traco[n - 1]) * vista.zoom >= 3
+      if (longe && n + 2 <= LIMITE_PONTOS) traco.push(Math.round(m.x), Math.round(m.y))
+    } else if (medida) medida.ate = m
+  }
+
+  function terminarFerramenta() {
+    if (ferramenta === 'desenho') {
+      if (traco.length >= 4) aoDesenhar?.($state.snapshot(traco), larguraTraco)
+      traco = []
+    } else if (ferramenta === 'area') {
+      if (retangulo && retangulo.l * vista.zoom > FOLGA && retangulo.a * vista.zoom > FOLGA) aoMarcar?.(retangulo)
+      medida = null
+    }
+  }
 
   export function enquadrar() {
     const { width, height } = area.getBoundingClientRect()
@@ -75,7 +131,20 @@
     if (dedos.size > 1) {
       // Segundo dedo: vira zoom, e o token que estava sendo arrastado é solto.
       if (gesto?.tipo === 'token' && gesto.moveu) sala.soltar(gesto.id)
+      if (gesto?.tipo === 'ferramenta') {
+        medida = null
+        traco = []
+      }
       gesto = { tipo: 'vista' }
+      return
+    }
+    if (e.button === 1) {
+      e.preventDefault()
+      gesto = { tipo: 'vista' }
+      return
+    }
+    if (ferramenta !== 'mover') {
+      comecarFerramenta(p)
       return
     }
     const id = (e.target as HTMLElement).closest<HTMLElement>('[data-token]')?.dataset.token
@@ -100,6 +169,8 @@
       gesto.moveu = true
       const m = noMapa(p)
       sala.arrastar(gesto.id, m.x + gesto.dx, m.y + gesto.dy)
+    } else if (gesto.tipo === 'ferramenta') {
+      seguirFerramenta(p)
     } else if (dedos.size === 2) {
       const outro = [...dedos.entries()].find(([id]) => id !== e.pointerId)![1]
       const d0 = Math.hypot(antes.x - outro.x, antes.y - outro.y)
@@ -121,6 +192,7 @@
       if (gesto.moveu) sala.soltar(gesto.id)
       else selecionado = gesto.id
     }
+    if (gesto?.tipo === 'ferramenta') terminarFerramenta()
     gesto = dedos.size ? { tipo: 'vista' } : null
   }
 
@@ -141,6 +213,7 @@
 
 <div
   class="area"
+  class:com-ferramenta={ferramenta !== 'mover'}
   role="application"
   aria-label="Mapa da mesa"
   bind:this={area}
@@ -161,10 +234,16 @@
     {:else if sala.cena.mapa}
       <p class="recebendo" style:font-size="{16 / vista.zoom}px">Recebendo o mapa…</p>
     {/if}
+    {#if sala.cena.desenhos.length || traco.length}
+      <svg class="grade" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        {#each sala.cena.desenhos as d (d.id)}<path d={linha(d.pontos)} stroke={d.cor} stroke-width={d.largura} />{/each}
+        {#if traco.length}<path d={linha(traco)} stroke={cor} stroke-width={larguraTraco} />{/if}
+      </svg>
+    {/if}
     {#if sala.cena.grade.visivel}
       <svg class="grade" width={tamanho.largura} height={tamanho.altura} aria-hidden="true">
         <defs>
-          <pattern id="grade-mesa" width={lado} height={lado} patternUnits="userSpaceOnUse">
+          <pattern id="grade-mesa" x={sala.cena.grade.x} y={sala.cena.grade.y} width={lado} height={lado} patternUnits="userSpaceOnUse">
             <path d="M {lado} 0 L 0 0 0 {lado}" fill="none" stroke="rgb(0 0 0 / 55%)" stroke-width={3 / vista.zoom} />
             <path d="M {lado} 0 L 0 0 0 {lado}" fill="none" stroke="rgb(255 255 255 / 45%)" stroke-width={1 / vista.zoom} />
           </pattern>
@@ -178,6 +257,7 @@
         class="token"
         class:selecionado={selecionado === t.id}
         class:preso={!sala.podeMover(t)}
+        class:oculto={t.oculto}
         data-token={t.id}
         aria-label={t.nome || 'Token sem nome'}
         style:left="{t.x - px / 2}px"
@@ -194,10 +274,51 @@
         {:else}
           <span class="letras" style:font-size="{px * 0.4}px">{iniciais(t.nome)}</span>
         {/if}
+        {#if t.pv && (t.pvVisivel || sala.mestre)}
+          <span class="pv" title="{t.pv.atual} de {t.pv.max} PV">
+            <span style:width="{Math.max(0, Math.min(100, (t.pv.atual / t.pv.max) * 100))}%"></span>
+          </span>
+        {/if}
         {#if t.nome}
           <span class="nome" style:font-size="{Math.max(px * 0.2, 11 / vista.zoom)}px">{t.nome}</span>
         {/if}
       </button>
+    {/each}
+    {#if sala.cena.nevoa.ligada}
+      <svg class="nevoa" class:do-mestre={sala.mestre} width={tamanho.largura} height={tamanho.altura} aria-hidden="true">
+        <mask id="nevoa-mesa" maskUnits="userSpaceOnUse" x="0" y="0" width={tamanho.largura} height={tamanho.altura}>
+          <rect width="100%" height="100%" fill="white" />
+          {#each sala.cena.nevoa.areas as r, i (i)}
+            <rect x={r.x} y={r.y} width={r.l} height={r.a} fill={r.modo === 'revelar' ? 'black' : 'white'} />
+          {/each}
+        </mask>
+        <rect width="100%" height="100%" mask="url(#nevoa-mesa)" />
+      </svg>
+    {/if}
+    {#if medida && retangulo}
+      <svg class="marcacao" aria-hidden="true" stroke-width={2 / vista.zoom}>
+        {#if ferramenta === 'regua'}
+          <line x1={medida.de.x} y1={medida.de.y} x2={medida.ate.x} y2={medida.ate.y} />
+        {:else}
+          <rect x={retangulo.x} y={retangulo.y} width={retangulo.l} height={retangulo.a} />
+        {/if}
+      </svg>
+      {#if ferramenta === 'regua'}
+        <output class="distancia" style:left="{medida.ate.x}px" style:top="{medida.ate.y}px" style:font-size="{14 / vista.zoom}px"
+          >{medir(sala.cena, medida.de, medida.ate)}</output
+        >
+      {/if}
+    {/if}
+    {#each sala.rolagens as r (r.id)}
+      {#each sala.cena.tokens.filter((t) => r.tokens.includes(t.id)) as t (t.id)}
+        <span
+          class="balao"
+          class:critico={r.critico}
+          style:left="{t.x}px"
+          style:top="{t.y - (t.tamanho * lado) / 2}px"
+          style:font-size="{16 / vista.zoom}px">{r.resultado}</span
+        >
+      {/each}
     {/each}
   </div>
 </div>
@@ -215,6 +336,11 @@
   }
   .area:active {
     cursor: grabbing;
+  }
+  .com-ferramenta,
+  .com-ferramenta:active,
+  .com-ferramenta .token {
+    cursor: crosshair;
   }
   .mapa {
     position: absolute;
@@ -269,6 +395,68 @@
     object-fit: cover;
     display: block;
     pointer-events: none;
+  }
+  .token.oculto {
+    opacity: 0.45;
+  }
+  .pv {
+    position: absolute;
+    left: 5%;
+    bottom: 0;
+    width: 90%;
+    height: 12%;
+    border-radius: 1em;
+    overflow: hidden;
+    background: rgb(14 16 19 / 85%);
+    pointer-events: none;
+  }
+  .pv span {
+    display: block;
+    height: 100%;
+    background: var(--pv);
+  }
+  .nevoa,
+  .marcacao {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2;
+    pointer-events: none;
+    fill: var(--bg);
+  }
+  .nevoa.do-mestre {
+    opacity: 0.55;
+  }
+  .marcacao {
+    z-index: 3;
+    overflow: visible;
+    fill: var(--destaque-fundo);
+    stroke: var(--destaque-forte);
+  }
+  .distancia,
+  .balao {
+    position: absolute;
+    z-index: 3;
+    padding: 0.2em 0.6em;
+    border-radius: 0.5em;
+    background: var(--bg-elevado);
+    color: var(--texto);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .distancia {
+    transform: translate(0.8em, -130%);
+  }
+  .balao {
+    /* Abaixo da névoa: a rolagem não pode mostrar onde está um token coberto. */
+    z-index: 1;
+    transform: translate(-50%, -120%);
+    font-weight: 700;
+  }
+  .balao.critico {
+    background: var(--aviso);
+    color: var(--bg);
   }
   .letras {
     font-weight: 700;

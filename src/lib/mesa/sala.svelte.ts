@@ -2,13 +2,19 @@
 // jogadores, confere e repassa a todos. O do jogador mostra o que o mestre manda.
 
 import type { Firestore, Unsubscribe } from 'firebase/firestore'
+import type { Rolagem } from '../armazenamento'
 import { gerarCodigo } from '../campanhaMapeamento'
+import { observarFichasDaCampanha, observarLog } from '../campanhas'
+import { resumoEscudo } from '../escudo'
+import { documentoParaAgente, type DocumentoFicha } from '../nuvemMapeamento'
 import * as guarda from './armazenamentoMesa'
 import {
+  cenaParaJogador,
   cenaVazia,
   dentroDoMapa,
   imagensDaCena,
   LIMITE_TOKENS,
+  lugarLivre,
   posicaoFinal,
   proximaCor,
   tamanhoGradeInicial,
@@ -17,13 +23,23 @@ import {
 } from './cena'
 import { Ligacao } from './conexao'
 import { LADO_MAPA, LADO_TOKEN, prepararImagem } from './imagemMesa'
-import { lerDoJogador, lerDoMestre, ReceptorImagens, type MensagemJogador, type MensagemMestre } from './protocolo'
+import { lerCopia, montarCopia } from './copia'
+import {
+  lerDoJogador,
+  lerDoMestre,
+  ReceptorImagens,
+  resultadoCurto,
+  type MensagemJogador,
+  type MensagemMestre,
+  type RolagemMesa,
+} from './protocolo'
 import * as sinal from './sinal'
 
 export const LIMITE_PESSOAS = 30
 const INTERVALO_MOVER = 50
 const ESPERA_CONEXAO = 25_000
 const TENTATIVAS = 3
+const DURACAO_ROLAGEM = 9000
 
 /** O que o tabuleiro usa, igual para mestre e jogador. */
 export abstract class Sala {
@@ -32,6 +48,9 @@ export abstract class Sala {
   /** Endereço local de cada imagem já disponível (hash → blob:). */
   imagens = $state<Record<string, string>>({})
   pessoas = $state<string[]>([])
+  /** Rolagens que acabaram de sair, da mais antiga para a mais nova. */
+  rolagens = $state.raw<(RolagemMesa & { id: number })[]>([])
+  private ultimaRolagem = 0
   /** Token que está sendo arrastado aqui: mensagens de fora não mexem nele. */
   arrastando: string | null = null
 
@@ -84,12 +103,20 @@ export abstract class Sala {
     if (!this.imagens[hash]) this.imagens[hash] = URL.createObjectURL(blob)
   }
 
+  protected esquecerImagem(hash: string) {
+    if (this.imagens[hash]) URL.revokeObjectURL(this.imagens[hash])
+    delete this.imagens[hash]
+  }
+
+  /** Mostra a rolagem por alguns segundos. */
+  protected mostrarRolagem(rolagem: RolagemMesa) {
+    const id = ++this.ultimaRolagem
+    this.rolagens = [...this.rolagens.slice(-3), { ...rolagem, id }]
+    setTimeout(() => (this.rolagens = this.rolagens.filter((x) => x.id !== id)), DURACAO_ROLAGEM)
+  }
+
   protected soltarImagens(manter: string[] = []) {
-    for (const [hash, url] of Object.entries(this.imagens)) {
-      if (manter.includes(hash)) continue
-      URL.revokeObjectURL(url)
-      delete this.imagens[hash]
-    }
+    for (const hash of Object.keys(this.imagens)) if (!manter.includes(hash)) this.esquecerImagem(hash)
   }
 
   abstract encerrar(): void
@@ -102,10 +129,22 @@ interface Jogador {
   nome: string | null
 }
 
+/** Ficha da campanha, no que interessa à mesa. */
+export interface FichaMesa {
+  id: string
+  nome: string
+  foto: string
+  pv: { atual: number; max: number }
+}
+
 export class SalaMestre extends Sala {
   readonly mestre = true
   /** A mesa foi aberta em outra aba ou aparelho, que passou a valer no lugar desta. */
   substituida = $state(false)
+  cenas = $state<{ id: string; nome: string }[]>([])
+  cenaId = $state('')
+  biblioteca = $state<guarda.ItemBiblioteca[]>([])
+  fichas = $state.raw<FichaMesa[]>([])
   aoErro: (titulo: string, e: unknown) => void = () => {}
 
   private sessao = gerarCodigo(16)
@@ -114,6 +153,7 @@ export class SalaMestre extends Sala {
   private salvarDepois: ReturnType<typeof setTimeout> | undefined
   private enviarDepois: ReturnType<typeof setTimeout> | undefined
   private encerrada = false
+  private salvas = new Map<string, guarda.CenaSalva>()
 
   constructor(
     private db: Firestore,
@@ -123,12 +163,8 @@ export class SalaMestre extends Sala {
   }
 
   async iniciar() {
-    this.cena = await guarda.carregarCena(this.mesa.campaignId)
-    for (const hash of imagensDaCena(this.cena)) {
-      const blob = await guarda.obterImagem(hash)
-      if (blob) this.mostrarImagem(hash, blob)
-    }
-    guarda.limparImagensSoltas().catch((e) => console.error('Falha ao limpar imagens da mesa', e))
+    await this.lerCenas()
+    this.biblioteca = await guarda.listarBiblioteca()
     if (this.encerrada) return
     await sinal.limparEntradas(this.db, this.mesa.id)
     await sinal.marcarAberta(this.db, this.mesa.id, this.sessao)
@@ -149,44 +185,184 @@ export class SalaMestre extends Sala {
         falhou,
       ),
       sinal.observarEntradas(this.db, this.mesa.id, this.sessao, (id, oferta) => this.receberJogador(id, oferta), falhou),
+      observarFichasDaCampanha(this.db, this.mesa.campaignId, (lista) => this.receberFichas(lista), (e) =>
+        console.error('Falha ao acompanhar as fichas na mesa', e),
+      ),
+      // Só as rolagens públicas: as secretas do mestre nunca vão para a mesa.
+      observarLog(this.db, this.mesa.campaignId, false, false, ({ novas }) => novas.forEach((n) => this.receberRolagem(n)), (e) =>
+        console.error('Falha ao acompanhar as rolagens na mesa', e),
+      ),
     )
+  }
+
+  // ---------- Cenas ----------
+
+  private async lerCenas() {
+    const campanhaId = this.mesa.campaignId
+    const lista = await guarda.listarCenas(campanhaId)
+    if (!lista.length) {
+      const nova = this.cenaNova('Cena 1')
+      await guarda.salvarCena(nova)
+      lista.push(nova)
+    }
+    this.salvas = new Map(lista.map((c) => [c.id, c]))
+    const ativa = await guarda.cenaAtiva(campanhaId)
+    await this.mostrarCena(this.salvas.get(ativa ?? '') ?? lista[0])
+    this.listarNomes()
+  }
+
+  private cenaNova(nome: string, cena = cenaVazia()): guarda.CenaSalva {
+    return { id: gerarCodigo(12), campanhaId: this.mesa.campaignId, nome: nome.trim().slice(0, 80), criadaEm: new Date().toISOString(), cena }
+  }
+
+  private listarNomes() {
+    this.cenas = [...this.salvas.values()].map(({ id, nome }) => ({ id, nome }))
+  }
+
+  private async mostrarCena(c: guarda.CenaSalva) {
+    const cena = structuredClone(c.cena)
+    await this.carregarImagens(imagensDaCena(cena))
+    this.arrastando = null
+    this.cenaId = c.id
+    this.cena = cena
+    this.aplicarFichas()
+    await guarda.marcarCenaAtiva(this.mesa.campaignId, c.id)
+  }
+
+  async carregarImagens(hashes: string[]) {
+    for (const hash of hashes) {
+      if (this.imagens[hash]) continue
+      const img = await guarda.obterImagem(hash)
+      if (img && !this.encerrada) this.mostrarImagem(hash, img.blob)
+    }
+  }
+
+  /** Muda a cena que todos veem. */
+  async trocarCena(id: string) {
+    const destino = this.salvas.get(id)
+    if (!destino || id === this.cenaId) return
+    this.gravar()
+    await this.mostrarCena(destino)
+    this.enviarCena()
+  }
+
+  async criarCena(nome: string) {
+    const nova = this.cenaNova(nome)
+    await guarda.salvarCena(nova)
+    this.salvas.set(nova.id, nova)
+    this.listarNomes()
+    await this.trocarCena(nova.id)
+  }
+
+  async renomearCena(id: string, nome: string) {
+    const c = this.salvas.get(id)
+    if (!c || !nome.trim()) return
+    c.nome = nome.trim().slice(0, 80)
+    await guarda.salvarCena(c)
+    this.listarNomes()
+  }
+
+  async apagarCena(id: string) {
+    if (this.salvas.size < 2) throw new Error('A mesa precisa de pelo menos uma cena.')
+    if (id === this.cenaId) await this.trocarCena([...this.salvas.keys()].find((k) => k !== id)!)
+    this.salvas.delete(id)
+    await guarda.apagarCena(id)
+    this.listarNomes()
   }
 
   /** Muda a cena: grava neste aparelho e manda a todos. */
   alterar(mudar: (cena: Cena) => void) {
     mudar(this.cena)
     this.agendarGravacao()
-    this.enviarDepois ??= setTimeout(() => {
-      this.enviarDepois = undefined
-      this.repassar({ t: 'cena', cena: $state.snapshot(this.cena) })
-    }, 80)
+    this.enviarDepois ??= setTimeout(() => this.enviarCena(), 80)
   }
 
-  async usarMapa(arquivo: Blob) {
-    const img = await prepararImagem(arquivo, LADO_MAPA)
-    await this.guardarImagem(img.hash, img.blob)
+  private enviarCena() {
+    clearTimeout(this.enviarDepois)
+    this.enviarDepois = undefined
+    this.repassar(this.mensagemCena())
+  }
+
+  private mensagemCena(): MensagemMestre {
+    return { t: 'cena', cena: cenaParaJogador($state.snapshot(this.cena)) }
+  }
+
+  // ---------- Biblioteca ----------
+
+  async guardarNaBiblioteca(arquivo: Blob, nome: string, tipo: 'mapa' | 'token'): Promise<guarda.ItemBiblioteca> {
+    const { hash, blob, largura, altura } = await prepararImagem(arquivo, tipo === 'mapa' ? LADO_MAPA : LADO_TOKEN)
+    const jaTem = this.biblioteca.find((b) => b.hash === hash)
+    if (jaTem) {
+      await this.carregarImagens([hash])
+      return jaTem
+    }
+    const item = { hash, nome: nome.trim().slice(0, 80) || 'Sem nome', tipo, largura, altura }
+    await guarda.salvarImagem({ ...item, blob })
+    guarda.pedirPersistencia()
+    this.mostrarImagem(hash, blob)
+    this.biblioteca = await guarda.listarBiblioteca()
+    return item
+  }
+
+  async apagarDaBiblioteca(hash: string) {
+    this.gravar()
+    await this.gravacao
+    const cena = await guarda.cenaQueUsa(hash)
+    if (cena) throw new Error(`Esta imagem está em uso em "${cena}". Tire de lá antes de apagar.`)
+    await guarda.apagarImagem(hash)
+    this.esquecerImagem(hash)
+    this.biblioteca = await guarda.listarBiblioteca()
+  }
+
+  async usarMapa(item: guarda.ItemBiblioteca) {
+    await this.carregarImagens([item.hash])
     this.alterar((c) => {
-      c.mapa = { imagem: img.hash, largura: img.largura, altura: img.altura }
-      c.grade.tamanho = tamanhoGradeInicial(img.largura, img.altura)
-      // Quem ficou fora do mapa novo volta para dentro.
+      if (c.mapa?.imagem === item.hash) return
+      c.mapa = { imagem: item.hash, largura: item.largura, altura: item.altura }
+      Object.assign(c.grade, { tamanho: tamanhoGradeInicial(item.largura, item.altura), x: 0, y: 0 })
+      // Névoa e desenhos eram do mapa antigo; quem ficou fora do mapa novo volta para dentro.
+      c.nevoa.areas = []
+      c.desenhos = []
       for (const t of c.tokens) Object.assign(t, posicaoFinal(c, t, t.x, t.y))
     })
   }
 
-  async adicionarToken(nome: string, x: number, y: number, arquivo?: Blob): Promise<string> {
+  // ---------- Tokens ----------
+
+  async adicionarToken(dados: { nome: string; imagem?: string; ficha?: FichaMesa }, x: number, y: number): Promise<string> {
     if (this.cena.tokens.length >= LIMITE_TOKENS) throw new Error(`A mesa aceita até ${LIMITE_TOKENS} tokens.`)
-    let imagem: string | null = null
-    if (arquivo) {
-      const img = await prepararImagem(arquivo, LADO_TOKEN)
-      await this.guardarImagem(img.hash, img.blob)
-      imagem = img.hash
-    }
     const id = gerarCodigo(12)
+    if (dados.imagem) await this.carregarImagens([dados.imagem])
     this.alterar((c) => {
-      const base = { id, nome: nome.trim().slice(0, 60), imagem, cor: proximaCor(c), tamanho: 1, jogadorMove: true }
-      c.tokens.push({ ...base, ...posicaoFinal(c, base, x, y) })
+      const base: Omit<Token, 'x' | 'y'> = {
+        id,
+        nome: dados.nome.trim().slice(0, 60),
+        imagem: dados.imagem ?? null,
+        cor: proximaCor(c),
+        tamanho: 1,
+        jogadorMove: true,
+        oculto: false,
+        fichaId: dados.ficha?.id ?? null,
+        pv: dados.ficha ? { ...dados.ficha.pv } : null,
+        pvVisivel: true,
+      }
+      c.tokens.push({ ...base, ...lugarLivre(c, base, x, y) })
     })
     return id
+  }
+
+  /** Token de uma ficha da campanha, com a foto dela (se der para ler) e os PV ao vivo. */
+  async adicionarFicha(ficha: FichaMesa, x: number, y: number): Promise<string> {
+    let imagem: string | undefined
+    if (ficha.foto) {
+      try {
+        const blob = await (await fetch(ficha.foto)).blob()
+        imagem = (await this.guardarNaBiblioteca(blob, ficha.nome, 'token')).hash
+      } catch (e) {
+        console.warn('Foto da ficha indisponível para o token', e)
+      }
+    }
+    return this.adicionarToken({ nome: ficha.nome, imagem, ficha }, x, y)
   }
 
   removerToken(id: string) {
@@ -195,29 +371,104 @@ export class SalaMestre extends Sala {
     })
   }
 
+  private async receberFichas(lista: { id: string; doc: DocumentoFicha }[]) {
+    const fichas: FichaMesa[] = []
+    for (const { id, doc } of lista) {
+      try {
+        const agente = await documentoParaAgente(doc, new Map())
+        const pv = resumoEscudo(agente).recursos.find((x) => x.chave === 'pv')!
+        fichas.push({
+          id,
+          nome: agente.info.name || 'Agente sem nome',
+          foto: agente.info.photoUrl,
+          pv: { atual: Math.trunc(pv.atual), max: Math.max(1, Math.trunc(pv.max)) },
+        })
+      } catch (e) {
+        console.error(`Ficha ${id} ilegível`, e)
+      }
+    }
+    if (this.encerrada) return
+    this.fichas = fichas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+    if (this.aplicarFichas()) this.alterar(() => {})
+  }
+
+  /** Atualiza os PV dos tokens ligados a fichas. Devolve se algum mudou. */
+  private aplicarFichas(): boolean {
+    let mudou = false
+    for (const t of this.cena.tokens) {
+      const pv = t.fichaId ? this.fichas.find((f) => f.id === t.fichaId)?.pv : undefined
+      if (!pv || (t.pv?.atual === pv.atual && t.pv.max === pv.max)) continue
+      t.pv = { ...pv }
+      mudou = true
+    }
+    return mudou
+  }
+
+  private receberRolagem(r: Rolagem) {
+    const rolagem: RolagemMesa = {
+      nome: r.characterName.slice(0, 200),
+      titulo: r.label.slice(0, 200),
+      resultado: resultadoCurto(r).slice(0, 80),
+      critico: r.critical,
+      tokens: r.sheetId ? this.cena.tokens.filter((t) => t.fichaId === r.sheetId && !t.oculto).map((t) => t.id).slice(0, 20) : [],
+    }
+    this.mostrarRolagem(rolagem)
+    this.repassar({ t: 'rolagem', rolagem })
+  }
+
   protected avisarMovimento(token: Token) {
-    this.repassar({ t: 'mover', id: token.id, x: token.x, y: token.y })
+    if (!token.oculto) this.repassar({ t: 'mover', id: token.id, x: token.x, y: token.y })
     this.agendarGravacao()
   }
 
-  private async guardarImagem(hash: string, blob: Blob) {
-    await guarda.salvarImagem(hash, blob)
-    guarda.pedirPersistencia()
-    this.mostrarImagem(hash, blob)
+  // ---------- Cópia de segurança ----------
+
+  /** Arquivo com todas as cenas desta campanha e a biblioteca inteira. */
+  async copiaDeSeguranca(): Promise<Blob> {
+    this.gravar()
+    await this.gravacao
+    const imagens: guarda.ImagemSalva[] = []
+    for (const item of this.biblioteca) {
+      const img = await guarda.obterImagem(item.hash)
+      if (img) imagens.push(img)
+    }
+    return montarCopia({ cenas: [...this.salvas.values()].map(({ nome, cena }) => ({ nome, cena })), imagens })
   }
+
+  /** Acrescenta o que está na cópia; nada do que já existe é trocado. */
+  async abrirCopia(arquivo: Blob): Promise<number> {
+    const { cenas, imagens } = await lerCopia(arquivo)
+    for (const img of imagens) if (!(await guarda.obterImagem(img.hash))) await guarda.salvarImagem(img)
+    guarda.pedirPersistencia()
+    for (const { nome, cena } of cenas) {
+      const nova = this.cenaNova(nome, cena)
+      await guarda.salvarCena(nova)
+      this.salvas.set(nova.id, nova)
+    }
+    this.biblioteca = await guarda.listarBiblioteca()
+    this.listarNomes()
+    return cenas.length
+  }
+
+  // ---------- Gravação ----------
+
+  private gravacao: Promise<void> = Promise.resolve()
 
   private agendarGravacao() {
     clearTimeout(this.salvarDepois)
     this.salvarDepois = setTimeout(() => this.gravar(), 400)
   }
 
-  /** Grava já o que estiver pendente (ao sair da página). */
+  /** Grava já o que estiver pendente (ao trocar de cena ou sair da página). */
   gravar() {
     if (this.salvarDepois === undefined) return
     clearTimeout(this.salvarDepois)
     this.salvarDepois = undefined
-    guarda
-      .salvarCena(this.mesa.campaignId, $state.snapshot(this.cena))
+    const salva = this.salvas.get(this.cenaId)
+    if (!salva) return
+    salva.cena = $state.snapshot(this.cena)
+    this.gravacao = guarda
+      .salvarCena(salva)
       .catch((e) => this.aoErro('Não foi possível salvar a mesa neste aparelho', e))
   }
 
@@ -228,6 +479,7 @@ export class SalaMestre extends Sala {
     const jogador: Jogador = {
       nome: null,
       ligacao: new Ligacao({
+        limiteMensagem: 5_000,
         aoAbrir: () => clearTimeout(desistir),
         aoFechar: () => {
           clearTimeout(desistir)
@@ -254,15 +506,15 @@ export class SalaMestre extends Sala {
     if (!m) return
     if (m.t === 'ola') {
       jogador.nome = m.nome
-      jogador.ligacao.enviar({ t: 'cena', cena: $state.snapshot(this.cena) } satisfies MensagemMestre)
+      jogador.ligacao.enviar(this.mensagemCena())
       this.atualizarPessoas()
     } else if (m.t === 'pedir') {
-      if (!imagensDaCena(this.cena).includes(m.imagem)) return
-      const blob = await guarda.obterImagem(m.imagem)
-      if (blob) jogador.ligacao.enviarImagem(m.imagem, blob)
+      if (!imagensDaCena(cenaParaJogador(this.cena)).includes(m.imagem)) return
+      const img = await guarda.obterImagem(m.imagem)
+      if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob)
     } else {
       const token = this.cena.tokens.find((t) => t.id === m.id)
-      if (!token) return
+      if (!token || token.oculto) return
       if (!token.jogadorMove || this.arrastando === token.id) {
         jogador.ligacao.enviar({ t: 'mover', id: token.id, x: token.x, y: token.y } satisfies MensagemMestre)
         return
@@ -389,6 +641,7 @@ export class SalaJogador extends Sala {
       if (vale()) this.mostrarImagem(c.imagem, new Blob(bytes, { type: c.tipo }))
     })
     const ligacao = new Ligacao({
+      limiteMensagem: 8_000_000,
       aoAbrir: () => {
         if (!vale()) return
         clearTimeout(this.prazo)
@@ -436,6 +689,8 @@ export class SalaJogador extends Sala {
     } else if (m.t === 'mover') {
       const token = this.cena.tokens.find((t) => t.id === m.id)
       if (token && this.arrastando !== m.id) Object.assign(token, { x: m.x, y: m.y })
+    } else if (m.t === 'rolagem') {
+      this.mostrarRolagem(m.rolagem)
     } else {
       this.pessoas = m.nomes
     }

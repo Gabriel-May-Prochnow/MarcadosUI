@@ -1,10 +1,13 @@
 <script lang="ts">
-  // A tela da mesa: o mapa ocupa tudo e os botões flutuam por cima. No celular ficam só os ícones.
-  import { confirmar, perguntar } from '../lib/dialogos.svelte'
+  // A tela da mesa: o mapa ocupa tudo e os botões flutuam por cima. No celular, as ferramentas do
+  // mestre ficam guardadas num botão só, para o mapa aparecer limpo.
+  import { confirmar } from '../lib/dialogos.svelte'
   import { avisar } from '../lib/estado.svelte'
+  import type { Retangulo } from '../lib/mesa/cena'
   import type { Sala, SalaMestre } from '../lib/mesa/sala.svelte'
   import { mensagemAmigavel } from '../lib/mensagens'
   import Icone from '../componentes/Icone.svelte'
+  import PainelMestre, { type Painel } from './PainelMestre.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
 
   let {
@@ -14,15 +17,34 @@
     trocarLink,
   }: { sala: Sala; voltar: string; mestre?: SalaMestre | null; trocarLink?: () => Promise<void> } = $props()
 
-  let tabuleiro: Tabuleiro
+  let tabuleiro = $state<Tabuleiro>()
+  let controles = $state<PainelMestre>()
   let selecionado = $state<string | null>(null)
-  let painel = $state<'token' | 'grade' | 'pessoas' | null>(null)
+  let painel = $state<Painel | 'pessoas' | 'regua' | null>(null)
+  let menu = $state(false)
   let ocupado = $state(false)
+  /** Ligado pelo painel da grade enquanto o mestre marca os quadrados do mapa. */
+  let alinhando = $state(false)
+  let cor = $state('#e5484d')
 
-  const token = $derived(mestre ? sala.cena.tokens.find((t) => t.id === selecionado) : undefined)
+  const ferramenta = $derived(
+    painel === 'regua' ? 'regua' : painel === 'desenho' ? 'desenho' : painel === 'nevoa' || (painel === 'grade' && alinhando) ? 'area' : 'mover',
+  )
 
-  const abrir = (p: typeof painel) => {
+  const FERRAMENTAS = [
+    { painel: 'mapa', icone: 'mapa', nome: 'Mapa' },
+    { painel: 'token', icone: 'token', nome: 'Token' },
+    { painel: 'grade', icone: 'grade', nome: 'Grade' },
+    { painel: 'nevoa', icone: 'nevoa', nome: 'Névoa' },
+    { painel: 'desenho', icone: 'lapis', nome: 'Desenho' },
+    { painel: 'regua', icone: 'regua', nome: 'Régua' },
+  ] as const
+  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua'))
+
+  function abrir(p: typeof painel) {
     selecionado = null
+    alinhando = false
+    menu = false
     painel = painel === p ? null : p
   }
 
@@ -38,36 +60,8 @@
     }
   }
 
-  function arquivos(e: Event): File[] {
-    const campo = e.currentTarget as HTMLInputElement
-    const lista = [...(campo.files ?? [])]
-    campo.value = ''
-    return lista
-  }
-
-  function escolherMapa(e: Event) {
-    const [arquivo] = arquivos(e)
-    if (arquivo) tentar('Não foi possível usar este mapa', () => mestre!.usarMapa(arquivo))
-  }
-
-  function escolherTokens(e: Event) {
-    const lista = arquivos(e)
-    painel = null
-    tentar('Não foi possível adicionar o token', async () => {
-      const c = tabuleiro.centro()
-      for (const [i, arquivo] of lista.entries()) {
-        const nome = arquivo.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
-        await mestre!.adicionarToken(nome, c.x + i * sala.cena.grade.tamanho, c.y, arquivo)
-      }
-    })
-  }
-
-  async function tokenSemImagem() {
-    painel = null
-    const nome = (await perguntar('Nome do token', ''))?.trim()
-    if (!nome) return
-    const c = tabuleiro.centro()
-    tentar('Não foi possível adicionar o token', () => mestre!.adicionarToken(nome, c.x, c.y))
+  function marcar(r: Retangulo) {
+    controles?.marcar(r)
   }
 
   async function copiarLink() {
@@ -84,38 +78,42 @@
     await tentar('Não foi possível gerar o link', () => trocarLink!())
   }
 
-  async function remover(id: string, nome: string) {
-    if (!(await confirmar(`Remover ${nome || 'este token'} da mesa?`, { botao: 'Remover', perigo: true }))) return
+  function tecla(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || (e.target as HTMLElement).closest('dialog')) return
+    painel = null
     selecionado = null
-    mestre!.removerToken(id)
-  }
-
-  function mudarNumero(e: Event, min: number, max: number, usar: (n: number) => void) {
-    const n = (e.currentTarget as HTMLInputElement).valueAsNumber
-    if (Number.isFinite(n) && n >= min && n <= max) usar(n)
+    menu = false
   }
 </script>
 
-<Tabuleiro {sala} bind:this={tabuleiro} bind:selecionado />
+<svelte:window onkeydown={tecla} />
+
+<Tabuleiro
+  {sala}
+  bind:this={tabuleiro}
+  bind:selecionado
+  {ferramenta}
+  {cor}
+  aoMarcar={marcar}
+  aoDesenhar={(pontos, largura) => controles?.desenhar(pontos, largura)}
+/>
 
 <div class="barra esquerda">
   <a class="botao" href={voltar} aria-label="Sair da mesa" title="Sair da mesa"><Icone nome="voltar" /></a>
   {#if mestre}
-    <label class="botao" class:ocupado title="Escolher a imagem do mapa">
-      <Icone nome="mapa" /><span>Mapa</span>
-      <input class="sr-only" type="file" accept="image/*" onchange={escolherMapa} disabled={ocupado} aria-label="Escolher a imagem do mapa" />
-    </label>
-    <button class="botao" onclick={() => abrir('token')} aria-expanded={painel === 'token'} aria-label="Adicionar token" title="Adicionar token">
-      <Icone nome="token" /><span>Token</span>
-    </button>
-    <button class="botao" onclick={() => abrir('grade')} aria-expanded={painel === 'grade'} aria-label="Grade" title="Grade">
-      <Icone nome="grade" /><span>Grade</span>
-    </button>
+    <button class="botao so-celular" onclick={() => (menu = !menu)} aria-expanded={menu} aria-label="Ferramentas"><Icone nome="menu" /></button>
   {/if}
+  <div class="ferramentas" class:aberto={menu} class:do-mestre={!!mestre}>
+    {#each visiveis as f (f.painel)}
+      <button class="botao" onclick={() => abrir(f.painel)} aria-expanded={painel === f.painel} aria-label={f.nome} title={f.nome}>
+        <Icone nome={f.icone} /><span>{f.nome}</span>
+      </button>
+    {/each}
+  </div>
 </div>
 
 <div class="barra direita">
-  <button class="botao" onclick={() => tabuleiro.enquadrar()} aria-label="Ver o mapa inteiro" title="Ver o mapa inteiro"><Icone nome="enquadrar" /></button>
+  <button class="botao" onclick={() => tabuleiro?.enquadrar()} aria-label="Ver o mapa inteiro" title="Ver o mapa inteiro"><Icone nome="enquadrar" /></button>
   <button class="botao" onclick={() => abrir('pessoas')} aria-expanded={painel === 'pessoas'} aria-label="Quem está na mesa" title="Quem está na mesa">
     <Icone nome="pessoas" />{sala.pessoas.length + 1}
   </button>
@@ -126,86 +124,23 @@
   {/if}
 </div>
 
-{#if token}
-  <section class="painel cartao a-esquerda" aria-label="Token selecionado">
-    <label>
-      Nome
-      <input
-        value={token.nome}
-        maxlength="60"
-        oninput={(e) => {
-          const nome = e.currentTarget.value
-          mestre!.alterar(() => (token.nome = nome))
-        }}
-      />
-    </label>
-    <label>
-      Tamanho, em quadrados
-      <input
-        type="number"
-        min="0.5"
-        max="10"
-        step="0.5"
-        value={token.tamanho}
-        oninput={(e) => mudarNumero(e, 0.5, 10, (n) => mestre!.alterar(() => (token.tamanho = n)))}
-      />
-    </label>
-    <label class="opcao">
-      <input
-        type="checkbox"
-        checked={token.jogadorMove}
-        onchange={(e) => {
-          const pode = e.currentTarget.checked
-          mestre!.alterar(() => (token.jogadorMove = pode))
-        }}
-      />
-      Jogadores podem mover
-    </label>
-    <button class="botao-perigo" onclick={() => remover(token.id, token.nome)}><Icone nome="lixeira" tamanho={14} /> Remover</button>
-  </section>
-{:else if painel === 'token'}
-  <section class="painel cartao a-esquerda" aria-label="Adicionar token">
-    <label class="botao">
-      <Icone nome="subir" tamanho={16} /> Com imagem
-      <input class="sr-only" type="file" accept="image/*" multiple onchange={escolherTokens} disabled={ocupado} aria-label="Escolher imagens de tokens" />
-    </label>
-    <button class="botao" onclick={tokenSemImagem}><Icone nome="lapis" tamanho={16} /> Só com nome</button>
-  </section>
-{:else if painel === 'grade' && mestre}
-  <section class="painel cartao a-esquerda" aria-label="Grade">
-    <label class="opcao">
-      <input
-        type="checkbox"
-        checked={sala.cena.grade.visivel}
-        onchange={(e) => {
-          const v = e.currentTarget.checked
-          mestre.alterar((c) => (c.grade.visivel = v))
-        }}
-      /> Mostrar a grade
-    </label>
-    <label class="opcao">
-      <input
-        type="checkbox"
-        checked={sala.cena.grade.encaixar}
-        onchange={(e) => {
-          const v = e.currentTarget.checked
-          mestre.alterar((c) => (c.grade.encaixar = v))
-        }}
-      /> Encaixar os tokens na grade
-    </label>
-    <label>
-      Tamanho do quadrado, em pixels
-      <input
-        type="number"
-        min="10"
-        max="1000"
-        value={sala.cena.grade.tamanho}
-        oninput={(e) => mudarNumero(e, 10, 1000, (n) => mestre.alterar((c) => (c.grade.tamanho = n)))}
-      />
-    </label>
-  </section>
-{:else if painel === 'pessoas'}
-  <section class="painel cartao a-direita" aria-label="Quem está na mesa">
+{#if mestre}
+  <PainelMestre
+    bind:this={controles}
+    sala={mestre}
+    painel={painel === 'pessoas' || painel === 'regua' ? null : painel}
+    bind:selecionado
+    bind:alinhando
+    bind:cor
+    centro={() => tabuleiro!.centro()}
+    fechar={() => (painel = null)}
+    {ocupado}
+    {tentar}
+  />
+{/if}
+
+{#if painel === 'pessoas'}
+  <section class="painel cartao-mesa a-direita" aria-label="Quem está na mesa">
     <ul>
       <li>Mestre</li>
       {#each sala.pessoas as nome, i (i)}<li>{nome}</li>{/each}
@@ -216,9 +151,18 @@
   </section>
 {/if}
 
+{#if sala.rolagens.length}
+  <ul class="rolagens" aria-live="polite" aria-label="Rolagens">
+    {#each sala.rolagens as r (r.id)}
+      <li class:critico={r.critico}><span>{r.nome}: {r.titulo}</span> <strong>{r.resultado}</strong></li>
+    {/each}
+  </ul>
+{/if}
+
 <style>
   .barra {
     position: absolute;
+    z-index: 2;
     top: max(var(--space-3), env(safe-area-inset-top));
     display: flex;
     gap: var(--space-1);
@@ -234,6 +178,10 @@
   .direita {
     right: var(--space-3);
   }
+  .ferramentas {
+    display: flex;
+    gap: var(--space-1);
+  }
   .botao {
     display: inline-flex;
     align-items: center;
@@ -246,7 +194,6 @@
     border-radius: var(--raio);
     color: var(--texto);
     text-decoration: none;
-    cursor: pointer;
     white-space: nowrap;
   }
   .botao:not(.botao-primario) {
@@ -256,44 +203,18 @@
   .botao[aria-expanded='true'] {
     background: var(--bg-hover);
   }
-  .botao:focus-within {
-    outline: 2px solid var(--destaque);
+  .botao[aria-expanded='true'] {
+    color: var(--destaque-forte);
   }
   .botao-primario {
     color: var(--bg);
   }
-  .ocupado {
-    opacity: 0.5;
-  }
-  .cartao {
-    position: absolute;
-    top: calc(max(var(--space-3), env(safe-area-inset-top)) + 62px);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    width: 240px;
-    padding: var(--space-3);
-    box-shadow: var(--sombra);
-  }
-  .a-esquerda {
-    left: var(--space-3);
+  .so-celular {
+    display: none;
   }
   .a-direita {
+    left: auto;
     right: var(--space-3);
-  }
-  .cartao label:not(.opcao, .botao) {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    color: var(--texto-suave);
-  }
-  .cartao .botao {
-    justify-content: flex-start;
-  }
-  .opcao {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
   }
   ul {
     list-style: none;
@@ -304,16 +225,63 @@
     gap: var(--space-1);
     overflow-wrap: anywhere;
   }
+  .rolagens {
+    position: absolute;
+    left: var(--space-3);
+    bottom: max(var(--space-3), env(safe-area-inset-bottom));
+    max-width: min(340px, calc(100vw - 2 * var(--space-3)));
+    align-items: flex-start;
+    pointer-events: none;
+  }
+  .rolagens li {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--raio);
+    background: var(--bg-elevado);
+    box-shadow: var(--sombra);
+  }
+  .rolagens span {
+    color: var(--texto-suave);
+  }
+  .rolagens strong {
+    font-size: var(--texto-g);
+  }
+  .rolagens .critico strong {
+    color: var(--aviso);
+  }
+  @media (max-width: 1000px) {
+    .barra > .botao span,
+    .ferramentas:not(.aberto) .botao span {
+      display: none;
+    }
+  }
   @media (max-width: 700px) {
     .barra {
       box-shadow: none;
     }
-    .botao span {
+    .barra > .botao {
+      padding: 0 var(--space-2);
+    }
+    .so-celular {
+      display: inline-flex;
+    }
+    .ferramentas.do-mestre {
       display: none;
     }
-    .barra .botao {
-      padding: 0 var(--space-2);
-      min-width: 38px;
+    .ferramentas.do-mestre.aberto {
+      position: absolute;
+      top: calc(100% + var(--space-2));
+      left: 0;
+      display: flex;
+      flex-direction: column;
+      padding: var(--space-1);
+      border: 1px solid var(--borda);
+      border-radius: var(--raio-g);
+      background: var(--bg-elevado);
+      box-shadow: var(--sombra);
+    }
+    .ferramentas.aberto .botao {
+      justify-content: flex-start;
+      min-width: 150px;
     }
   }
 </style>

@@ -26,6 +26,9 @@
     | 'grade'
     | 'enquadrar'
     | 'token'
+    | 'nevoa'
+    | 'regua'
+    | 'menu'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -50,6 +53,12 @@
   {:else if nome === 'token'}
     <circle cx="12" cy="12" r="8.5" />
     <path d="M12 8v8 M8 12h8" />
+  {:else if nome === 'nevoa'}
+    <path d="M7 14a4 4 0 0 1 .6-8A5 5 0 0 1 17 7.2 3.5 3.5 0 0 1 17 14z M5 17.5h11 M9 20.5h10" />
+  {:else if nome === 'regua'}
+    <path d="M3 16 16 3l5 5L8 21z M7 12l2 2 M10 9l2.5 2.5 M13 6l2 2" />
+  {:else if nome === 'menu'}
+    <path d="M4 7h16 M4 12h16 M4 17h16" />
   {:else if nome === 'd20'}
     <path d="M12 2.5 20.5 7.5v9L12 21.5 3.5 16.5v-9z" />
     <path d="M12 2.5 7.5 15h9z M3.5 7.5 7.5 15 M20.5 7.5 16.5 15 M7.5 15 12 21.5 16.5 15" />

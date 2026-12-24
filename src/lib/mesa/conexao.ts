@@ -2,7 +2,7 @@
 // textos passam pelo Firestore uma vez (`sinal.ts`) e depois tudo vai direto. Dois canais: um para as
 // mensagens e outro para as imagens, para um mapa grande não atrasar o movimento dos tokens.
 
-import { TAMANHO_PEDACO, type Cabecalho } from './protocolo'
+import { Juntador, partir, TAMANHO_PEDACO, type Cabecalho } from './protocolo'
 
 const CONFIGURACAO: RTCConfiguration = {
   // STUN só diz a cada navegador qual é o endereço dele na internet; nenhum dado da mesa passa aqui.
@@ -12,9 +12,11 @@ const ESPERA_ENDERECOS = 3000
 const FILA_MAXIMA = 1024 * 1024
 
 interface Eventos {
+  /** Maior mensagem aceita do outro lado, em letras. */
+  limiteMensagem: number
   aoAbrir(): void
   aoFechar(): void
-  aoMensagem(dado: unknown): void
+  aoMensagem(texto: string): void
   aoPedacoImagem(dado: unknown): void
 }
 
@@ -53,7 +55,8 @@ export class Ligacao {
   }
 
   enviar(mensagem: unknown) {
-    if (this.dados?.readyState === 'open') this.dados.send(JSON.stringify(mensagem))
+    if (this.dados?.readyState !== 'open') return
+    for (const parte of partir(JSON.stringify(mensagem))) this.dados.send(parte)
   }
 
   /** Põe a imagem na fila (uma por vez), respeitando o ritmo da conexão. */
@@ -85,7 +88,8 @@ export class Ligacao {
     canal.binaryType = 'arraybuffer'
     if (canal.label === 'dados' && !this.dados) {
       this.dados = canal
-      canal.addEventListener('message', (e) => this.eventos.aoMensagem(e.data))
+      const juntador = new Juntador(this.eventos.limiteMensagem, (texto) => this.eventos.aoMensagem(texto))
+      canal.addEventListener('message', (e) => juntador.receber(e.data))
     } else if (canal.label === 'imagens' && !this.imagens) {
       this.imagens = canal
       canal.addEventListener('message', (e) => this.eventos.aoPedacoImagem(e.data))

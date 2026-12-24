@@ -154,6 +154,14 @@ Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
 
 Mapa com tokens para o grupo jogar junto, no estilo do Owlbear Rodeo, sem mensalidade: as imagens ficam no aparelho do mestre e vão direto para os jogadores (WebRTC).
 
-1. **Mesa por link** (feita na branch `claude/project-thread-8swaq6`): mapa, zoom, grade com tamanho, tokens com ou sem imagem, movimento ao vivo, entrada só com link e nome. Para funcionar no site publicado: `npx firebase deploy --only firestore:rules` **antes** do deploy do site (sem as regras novas, a mesa não abre e apagar campanha falha). Falta testar com duas pessoas em internets diferentes.
-2. **Uso no dia a dia:** biblioteca de mapas e tokens, alinhar a grade ao desenho do mapa, várias cenas, cópia de segurança.
-3. **Extras, se fizerem falta:** névoa, régua, desenho, ligação com as fichas e rolagens do site aparecendo no mapa.
+Feito na branch `claude/project-thread-8swaq6` (PR 2):
+
+1. **Mesa por link:** mapa, zoom, grade, tokens com ou sem imagem, movimento ao vivo, entrada só com link e nome.
+2. **Uso no dia a dia:** várias cenas por campanha, biblioteca de mapas e tokens, grade alinhada ao desenho do mapa, cópia de segurança em arquivo.
+3. **Extras:** névoa, régua (1 quadrado = 1,5 m), desenho, tokens escondidos, PV (à mão ou da ficha ligada ao token) e rolagens da campanha aparecendo no mapa.
+
+Falta:
+
+- [ ] Publicar: `npx firebase deploy --only firestore:rules` **antes** do site (sem as regras novas, a mesa não abre e apagar campanha falha); depois `npm run build` e `npx firebase deploy --only hosting`.
+- [ ] Testar no site publicado com duas pessoas em internets diferentes, e no Safari/iPhone.
+- [ ] Decisão do usuário: manter a entrada só com link e nome, ou exigir conta liberada.

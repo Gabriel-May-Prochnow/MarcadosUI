@@ -19,10 +19,70 @@ const doMestre = z.discriminatedUnion('t', [
   z.object({ t: z.literal('cena'), cena: cenaSchema }),
   mover,
   z.object({ t: z.literal('pessoas'), nomes: z.array(z.string().max(40)).max(50) }),
+  z.object({
+    t: z.literal('rolagem'),
+    rolagem: z.object({
+      nome: z.string().max(200),
+      titulo: z.string().max(200),
+      resultado: z.string().max(80),
+      critico: z.boolean(),
+      /** Tokens da ficha que rolou: o resultado aparece em cima deles. */
+      tokens: z.array(id).max(20),
+    }),
+  }),
 ])
 
 export type MensagemJogador = z.infer<typeof doJogador>
 export type MensagemMestre = z.infer<typeof doMestre>
+export type RolagemMesa = Extract<MensagemMestre, { t: 'rolagem' }>['rolagem']
+
+/** Resultado de uma rolagem do log, em poucas palavras. */
+export function resultadoCurto(r: { total: number; attack: number | null; damage: number | null }): string {
+  if (r.attack !== null) return r.damage === null ? String(r.attack) : `${r.attack} · dano ${r.damage}`
+  return String(r.damage ?? r.total)
+}
+
+// ---------- Mensagens compridas ----------
+// Um canal de dados só garante mensagens pequenas; uma cena cheia de desenhos passa disso.
+
+const TAMANHO_PARTE = 16_000
+
+/** Divide o texto em partes: `+` = tem mais, `.` = última. */
+export function partir(texto: string): string[] {
+  const partes: string[] = []
+  let i = 0
+  do {
+    let fim = Math.min(i + TAMANHO_PARTE, texto.length)
+    // Não corta um emoji ao meio: cada metade sozinha se perderia no envio.
+    if (fim < texto.length && /[\uD800-\uDBFF]/.test(texto[fim - 1])) fim--
+    partes.push((fim < texto.length ? '+' : '.') + texto.slice(i, fim))
+    i = fim
+  } while (i < texto.length)
+  return partes
+}
+
+/** Junta as partes de volta; passa do limite, descarta a mensagem inteira. */
+export class Juntador {
+  private partes: string[] = []
+  private tamanho = 0
+
+  constructor(
+    private limite: number,
+    private aoCompletar: (texto: string) => void,
+  ) {}
+
+  receber(dado: unknown) {
+    if (typeof dado !== 'string') return
+    this.tamanho += dado.length
+    if (this.tamanho <= this.limite) this.partes.push(dado.slice(1))
+    else this.partes = []
+    if (dado[0] === '+') return
+    const [texto, coube] = [this.partes.join(''), this.tamanho <= this.limite]
+    this.partes = []
+    this.tamanho = 0
+    if (coube) this.aoCompletar(texto)
+  }
+}
 
 function ler<T>(esquema: z.ZodType<T>, texto: unknown): T | null {
   if (typeof texto !== 'string') return null
