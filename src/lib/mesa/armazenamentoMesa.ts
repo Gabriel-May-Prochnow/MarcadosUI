@@ -41,6 +41,9 @@ export interface ImagemSalva extends ItemBiblioteca {
 /** Como fica no banco: onde o Safari não guarda Blob (janela privada), vão os bytes e o tipo. */
 type ImagemGuardada = ItemBiblioteca & ({ blob: Blob } | { blob?: undefined; bytes: ArrayBuffer; formato: string })
 
+/** Quando quiserem, só na vez de cada um ou nunca. */
+export type Movimento = 'livre' | 'vez' | 'parado'
+
 export interface OpcoesMesa {
   campanhaId: string
   /** Cena que os jogadores veem. */
@@ -50,6 +53,8 @@ export interface OpcoesMesa {
   /** Os jogadores veem quem está com metade dos PV ou menos. */
   mostrarMachucado?: boolean
   jogadoresDesenham?: boolean
+  /** Quando os jogadores movem os tokens. */
+  movimento?: Movimento
   /** Continua pausada se o mestre recarregar a página. */
   pausada?: boolean
   jogadoresTrocamFigura?: boolean

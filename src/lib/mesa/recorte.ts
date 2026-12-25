@@ -5,7 +5,7 @@
 // se alguma amostra dela estiver à vista: é o tamanho do que pode sobrar além da névoa.
 
 import { iniciativaVista } from './iniciativa'
-import { bloqueios, naVista, vistasDe, type Segmento, type Vista } from './visao'
+import { bloqueios, fontesDeLuz, naVista, vistasDe, type Segmento, type Vista } from './visao'
 import { dimensoes, imagensDaCena, tokenSchema, type Area, type Cena, type Parede, type Token } from './cena'
 
 export const AMOSTRAS = 4
@@ -233,7 +233,7 @@ export class Observador {
       this.paredes = { lista: cena.paredes, chave, versao: this.paredes.versao + (chave === this.paredes.chave ? 0 : 1) }
     }
     const lugar = (x: Token) => ({ id: x.id, x: de(x).x, y: de(x).y, tamanho: x.tamanho, alcance: x.alcance, luz: x.oculto ? null : x.luz })
-    const luzes = cena.tokens.filter((x) => x.luz !== null && !x.oculto)
+    const luzes = fontesDeLuz(cena)
     // Sem limite de alcance, as luzes não mudam nada.
     const contam = t.alcance !== null || cena.escuro ? luzes : []
     const chave = JSON.stringify([m, cena.grade.metros, cena.grade.tamanho, cena.escuro, lugar(t), contam.map(lugar), this.paredes.versao])
@@ -412,7 +412,7 @@ export class Recebido {
         }),
       }
       luzes = olhar.luzes.filter((l) => !ficam.has(l.id)).map(({ x, y, tamanho, luz }) => ({ x, y, tamanho, luz: luz! }))
-    } else if (!cena.visaoLigada) enviada = { ...enviada, paredes: [] }
+    } else enviada = { ...enviada, paredes: cena.paredesSeguram ? emendar(bloqueios(cena)) : [] }
     this.tokens = new Set(enviada.tokens.map((t) => t.id))
     this.imagens = new Set(imagensDaCena(this.serie ? { ...enviada, mapa: null } : enviada))
     this.resumo = JSON.stringify([[...this.tokens], enviada.paredes, luzes, enviada.efeitos.length, enviada.desenhos.length])

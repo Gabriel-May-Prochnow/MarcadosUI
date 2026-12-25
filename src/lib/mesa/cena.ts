@@ -10,6 +10,7 @@ export const LIMITE_AREAS = 500
 export const LIMITE_DESENHOS = 200
 export const LIMITE_EFEITOS = 50
 export const LIMITE_PAREDES = 1000
+export const LIMITE_LUZES = 100
 export const LIMITE_ACOES = 20
 export const LIMITE_MODELOS = 200
 export const LIMITE_PINOS = 100
@@ -65,6 +66,8 @@ export const tokenSchema = z.object({
   presoA: z.string().max(40).nullable().default(null),
   /** Parte do cenário: fica embaixo dos outros e não entra na iniciativa. */
   objeto: z.boolean().default(false),
+  /** Telhado ou copa de árvore: fica por cima dos outros e some quando alguém entra embaixo. */
+  porCima: z.boolean().default(false),
   /** Círculo em volta, medido da borda do token. */
   aura: z.object({ metros: z.number().min(0.1).max(10_000), cor: z.string().regex(/^#[0-9a-f]{6}$/i) }).nullable().default(null),
   /** Só o mestre vê; nem chega a ser enviado aos jogadores. */
@@ -155,7 +158,12 @@ const pinoSchema = z.object({
   imagem: hash.nullable().default(null),
   /** Outra cena a que este lugar leva; só o mestre vê. */
   cena: z.string().max(40).nullable().default(null),
+  /** O mestre é avisado quando um personagem chega a esta distância, em metros; null = não avisa. */
+  avisar: z.number().min(0).max(10_000).nullable().default(null),
 })
+
+/** Luz parada no mapa: lustre, fogueira, poste. */
+const luzSchema = z.object({ id: z.string().min(1).max(40), x: posicao, y: posicao, metros: z.number().min(0.1).max(100_000) })
 
 const iniciativaSchema = z.object({
   rodada: z.number().int().min(1).max(100_000),
@@ -199,6 +207,9 @@ export const cenaSchema = z.object({
   efeitos: z.array(efeitoSchema).max(LIMITE_EFEITOS).default([]),
   iniciativa: iniciativaSchema.nullable().default(null),
   paredes: z.array(paredeSchema).max(LIMITE_PAREDES).default([]),
+  /** Os jogadores não atravessam paredes nem portas fechadas. */
+  paredesSeguram: z.boolean().default(false),
+  luzes: z.array(luzSchema).max(LIMITE_LUZES).default([]),
   /** Efeito animado por cima do mapa. */
   clima: z.enum(['chuva', 'neve', 'neblina', 'cinzas']).nullable().default(null),
   /** Cada jogador vê só o que os tokens dele enxergam. */
@@ -227,7 +238,7 @@ export interface Retangulo {
 }
 
 export function cenaVazia(): Cena {
-  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, tipo: 'quadrada', metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], visaoLigada: false, escuro: false, lembrarVisto: true, clima: null, pinos: [] }
+  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, tipo: 'quadrada', metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], paredesSeguram: false, luzes: [], visaoLigada: false, escuro: false, lembrarVisto: true, clima: null, pinos: [] }
 }
 
 /**
@@ -505,7 +516,7 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
   }))
   const visivel = (id: string) => tokens.some((t) => t.id === id)
   const iniciativa = cena.iniciativa && iniciativaVista(cena.iniciativa, visivel)
-  return { ...cena, tokens, iniciativa, pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, cena: null, segredo: '' })) }
+  return { ...cena, tokens, iniciativa, luzes: [], pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, cena: null, segredo: '', avisar: null })) }
 }
 
 /** Distância pelos pontos, de um em um, para a régua. */
@@ -527,7 +538,7 @@ export function redimensionarMapa(cena: Cena, largura: number, altura: number) {
   const fx = l / cena.mapa.largura
   const fy = a / cena.mapa.altura
   Object.assign(cena.mapa, { largura: l, altura: a })
-  for (const t of [...cena.tokens, ...cena.pinos]) Object.assign(t, dentroDoMapa(cena, t.x * fx, t.y * fy))
+  for (const t of [...cena.tokens, ...cena.pinos, ...cena.luzes]) Object.assign(t, dentroDoMapa(cena, t.x * fx, t.y * fy))
   const lim = (n: number) => limitar(n, -100_000, 100_000)
   const pontos = (lista: number[]) => lista.map((n, i) => lim(Math.round(n * (i % 2 ? fy : fx) * 10) / 10))
   for (const r of cena.nevoa.areas) {

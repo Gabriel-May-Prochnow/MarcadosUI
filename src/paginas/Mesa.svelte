@@ -53,6 +53,7 @@
     }
     sala.aoEntrarFicha = (nome) =>
       avisar({ tipo: 'info', titulo: `${nome} entrou na campanha`, texto: 'Para pôr na mesa, use o botão Token.' })
+    sala.aoChegarNoPino = (titulo) => avisar({ tipo: 'info', titulo }, 10_000)
     if (saiu) return
     mestre = sala
     await sala.iniciar()

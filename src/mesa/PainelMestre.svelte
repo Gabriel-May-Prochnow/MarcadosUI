@@ -1,6 +1,6 @@
 <script lang="ts" module>
   export type Painel = 'mapa' | 'token' | 'grade' | 'nevoa' | 'desenho' | 'efeito' | 'iniciativa' | 'imagem' | 'pino' | 'parede'
-  export type ModoParede = 'parede' | 'sala' | 'porta' | 'apagar'
+  export type ModoParede = 'parede' | 'sala' | 'porta' | 'luz' | 'apagar'
 </script>
 
 <script lang="ts">
@@ -9,10 +9,11 @@
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, grudar, paredePerto } from '../lib/mesa/visao'
   import { definirIniciativa, encerrarIniciativa, rodadasRestantes, tirarDaIniciativa } from '../lib/mesa/iniciativa'
+  import { ehMapaPronto } from '../lib/mesa/mapaPronto'
   import { contemTexto } from '../lib/agentes'
   import { expressaoValida } from '../lib/dados'
   import { FORMAS_NEVOA, type FormaNevoa } from './nevoa'
@@ -159,7 +160,8 @@
     parede: { nome: 'Parede', ajuda: 'Arraste de uma ponta à outra. As pontas grudam nas paredes vizinhas.' },
     sala: { nome: 'Sala', ajuda: 'Arraste em volta de uma sala: faz as quatro paredes.' },
     porta: { nome: 'Porta', ajuda: 'Arraste em cima de uma parede para abrir o vão. Depois, clique na porta para abrir e fechar.' },
-    apagar: { nome: 'Apagar', ajuda: 'Clique em uma parede ou porta.' },
+    luz: { nome: 'Luz', ajuda: 'Clique para pôr uma luz, ou arraste do centro até onde ela ilumina.' },
+    apagar: { nome: 'Apagar', ajuda: 'Clique em uma parede, porta ou luz.' },
   }
 
   function novasParedes(lista: { x1: number; y1: number; x2: number; y2: number }[]) {
@@ -172,7 +174,17 @@
   }
 
   export function marcarParede(de: { x: number; y: number }, ate: { x: number; y: number }, folga: number) {
+    if (modoParede === 'luz') {
+      if (sala.cena.luzes.length >= LIMITE_LUZES) return avisar({ tipo: 'erro', titulo: 'Muitas luzes', texto: 'Apague algumas para continuar.' })
+      const { tamanho, metros } = sala.cena.grade
+      const raio = Math.hypot(de.x - ate.x, de.y - ate.y)
+      // Um clique só: quatro quadrados.
+      sala.alterar((c) => c.luzes.push({ id: gerarCodigo(12), ...dentroDoMapa(c, de.x, de.y), metros: Math.max(0.1, Math.min(100_000, raio < folga ? metros * 4 : (raio / tamanho) * metros)) }))
+      return
+    }
     if (modoParede === 'apagar') {
+      const luz = sala.cena.luzes.find((l) => Math.hypot(l.x - ate.x, l.y - ate.y) <= folga * 1.2)
+      if (luz) return sala.alterar((c) => (c.luzes = c.luzes.filter((l) => l.id !== luz.id)))
       const alvo = paredePerto(sala.cena.paredes, ate, folga)
       if (alvo) sala.alterar((c) => (c.paredes = c.paredes.filter((p) => p.id !== alvo.id)))
       return
@@ -200,7 +212,7 @@
       return
     }
     const id = gerarCodigo(12)
-    sala.alterar((c) => c.pinos.push({ id, ...dentroDoMapa(c, p.x, p.y), titulo: '', texto: '', segredo: '', visivel: false, imagem: null, cena: null }))
+    sala.alterar((c) => c.pinos.push({ id, ...dentroDoMapa(c, p.x, p.y), titulo: '', texto: '', segredo: '', visivel: false, imagem: null, cena: null, avisar: null }))
     pinoNovo = pino = id
   }
 
@@ -285,10 +297,18 @@
   function novoMapa(e: Event) {
     const lista = arquivos(e)
     tentar('Não foi possível usar este mapa', async () => {
+      const pronto = lista.find((f) => ehMapaPronto(f.name))
+      if (pronto) return mapaPronto(pronto)
       let ultimo: ItemBiblioteca | undefined
       for (const f of lista) ultimo = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'mapa')
       if (ultimo) await sala.usarMapa(ultimo)
     })
+  }
+
+  async function mapaPronto(f: File) {
+    const { portas, luzes } = await sala.usarMapaPronto(await f.text(), nomeDoArquivo(f))
+    const n = (quantos: number, um: string) => `${quantos} ${um}${quantos === 1 ? '' : 's'}`
+    avisar({ tipo: 'info', titulo: 'Mapa pronto para usar', texto: `Vieram a grade, ${n(sala.cena.paredes.length - portas.length, 'parede')}, ${n(portas.length, 'porta')} e ${luzes.length === 1 ? '1 luz' : `${luzes.length} luzes`}. Em Paredes, escolha o que elas fazem.` }, 10_000)
   }
 
   function novasPistas(e: Event) {
@@ -318,7 +338,8 @@
     tentar('Não foi possível usar o arquivo', async () => {
       let n = 0
       for (const f of lista) {
-        if (f.type.startsWith('video/')) await sala.usarMapa(await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'mapa'))
+        if (ehMapaPronto(f.name)) await mapaPronto(f)
+        else if (f.type.startsWith('video/')) await sala.usarMapa(await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'mapa'))
         else {
           const { hash } = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'token')
           if (tokenId && lista.length === 1) await sala.trocarFigura(tokenId, hash)
@@ -722,10 +743,22 @@
             checked={token.objeto}
             onchange={(e) => {
               const v = e.currentTarget.checked
-              sala.alterar(() => (token.objeto = v))
+              sala.alterar(() => Object.assign(token, { objeto: v, porCima: false }))
             }}
           /> Objeto do cenário, embaixo dos outros
         </label>
+        {#if token.objeto}
+          <label class="opcao">
+            <input
+              type="checkbox"
+              checked={token.porCima}
+              onchange={(e) => {
+                const v = e.currentTarget.checked
+                sala.alterar(() => (token.porCima = v))
+              }}
+            /> Telhado: cobre os outros e some quando alguém entra
+          </label>
+        {/if}
         <label>
           Acompanha
           <select
@@ -847,9 +880,9 @@
     </div>
     <label class="arquivo botao-primario">
       <Icone nome="subir" tamanho={16} /> Abrir imagem do mapa
-      <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm" multiple onchange={novoMapa} disabled={ocupado} aria-label="Escolher a imagem do mapa" />
+      <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm,.dd2vtt,.uvtt,.df2vtt" multiple onchange={novoMapa} disabled={ocupado} aria-label="Escolher a imagem do mapa" />
     </label>
-    <p class="fraco">Mapa animado também serve: vídeo MP4 ou WebM de até 50 MB, sem som.</p>
+    <p class="fraco">Também serve vídeo (MP4 ou WebM, até 50 MB) e o arquivo do Dungeondraft (.dd2vtt), que já traz grade, paredes, portas e luzes.</p>
     {#if mapas.length}{@render biblioteca(mapas, (i) => tentar('Não foi possível usar este mapa', () => sala.usarMapa(i)))}{/if}
     {#if sala.cena.mapa}
       {@const mapa = sala.cena.mapa}
@@ -997,9 +1030,19 @@
         /> Está escuro: só aparece o que tiver luz
       </label>
       {#if sala.cena.escuro}
-        <p class="fraco">Para fazer uma tocha ou lanterna, clique num token e preencha "Ilumina até". "Enxerga até" vale mesmo sem luz.</p>
+        <p class="fraco">Use "Luz" para lugares iluminados. Para tocha ou lanterna, clique num token e preencha "Ilumina até".</p>
       {/if}
     {/if}
+    <label class="opcao">
+      <input
+        type="checkbox"
+        checked={sala.cena.paredesSeguram}
+        onchange={(e) => {
+          const v = e.currentTarget.checked
+          sala.alterar((c) => (c.paredesSeguram = v))
+        }}
+      /> Os jogadores não atravessam paredes
+    </label>
     {#if sala.cena.visaoLigada && !sala.olhos.length}
       <p class="aviso-visao">Nenhum token tem dono, então os jogadores não veem nada. Clique num token e escolha o dono.</p>
     {/if}
@@ -1012,7 +1055,7 @@
     {#if sala.cena.mapa && !sala.cena.mapa.video}
       <button onclick={acharParedes} disabled={ocupado}>Achar as paredes do mapa</button>
     {/if}
-    <button onclick={() => sala.alterar((c) => (c.paredes = []))} disabled={!sala.cena.paredes.length}>Apagar todas</button>
+    <button onclick={() => sala.alterar((c) => ((c.paredes = []), (c.luzes = [])))} disabled={!sala.cena.paredes.length && !sala.cena.luzes.length}>Apagar tudo</button>
   </section>
 {:else if painel === 'pino'}
   {@const aberto = sala.cena.pinos.find((p) => p.id === pino)}
@@ -1114,6 +1157,22 @@
         <label class="arquivo">
           <Icone nome="imagem" tamanho={16} /> Pôr imagem
           <input class="sr-only" type="file" accept="image/*" onchange={imagemDoPino} disabled={ocupado} aria-label="Escolher a imagem do pino" />
+        </label>
+      {/if}
+      <label class="opcao">
+        <input
+          type="checkbox"
+          checked={aberto.avisar !== null}
+          onchange={(e) => {
+            const v = e.currentTarget.checked
+            sala.alterar(() => (aberto.avisar = v ? sala.cena.grade.metros : null))
+          }}
+        /> Me avisar quando um personagem chegar perto
+      </label>
+      {#if aberto.avisar !== null}
+        <label>
+          A que distância, em metros
+          <input type="number" min="0" step="any" value={aberto.avisar} oninput={(e) => numero(e, 0, 10_000, (n) => sala.alterar(() => (aberto.avisar = n), `pino-avisar-${aberto.id}`))} />
         </label>
       {/if}
       {#if sala.cenas.length > 1}

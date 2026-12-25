@@ -1,6 +1,6 @@
 // Paredes, portas e o que cada token enxerga. Puro, testado no Vitest.
 
-import { dimensoes, type Cena, type Parede, type Token } from './cena'
+import { dimensoes, TOKEN_MIN, tokenSchema, type Cena, type Parede, type Token } from './cena'
 
 export interface Segmento {
   x1: number
@@ -96,6 +96,22 @@ export function enxerga(area: Ponto[], p: Ponto): boolean {
 /** O que segura a visão: paredes e portas fechadas. */
 export const bloqueios = (cena: Pick<Cena, 'paredes'>): Parede[] => cena.paredes.filter((p) => p.porta !== 'aberta')
 
+/** Quem vai de `a` até `b` em linha reta passa por algum destes? Sair de cima da parede pode; parar em cima, não. */
+export function atravessa(paredes: Segmento[], a: Ponto, b: Ponto): boolean {
+  const lado = (s: Segmento, p: Ponto) => Math.sign((s.x2 - s.x1) * (p.y - s.y1) - (s.y2 - s.y1) * (p.x - s.x1))
+  const doCaminho = (x: number, y: number) => Math.sign((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x))
+  return paredes.some((s) => {
+    const de = lado(s, a)
+    return de !== 0 && lado(s, b) !== de && doCaminho(s.x1, s.y1) * doCaminho(s.x2, s.y2) <= 0
+  })
+}
+
+/** Tudo que ilumina: tokens à mostra e as luzes paradas do mapa. */
+export const fontesDeLuz = (cena: Pick<Cena, 'tokens' | 'luzes'>): Token[] => [
+  ...cena.tokens.filter((t) => t.luz !== null && !t.oculto),
+  ...cena.luzes.map((l) => tokenSchema.parse({ id: `luz-${l.id}`, nome: '', imagem: null, cor: '#ffffff', jogadorMove: false, x: l.x, y: l.y, tamanho: TOKEN_MIN, luz: l.metros })),
+]
+
 /** `areaVisivel` que lembra os lugares já calculados, enquanto as paredes forem as mesmas. */
 export function comMemoria(paredes: Segmento[], contorno: { largura: number; altura: number }): (de: Ponto) => Ponto[] {
   const feitas = new Map<string, Ponto[]>()
@@ -132,7 +148,7 @@ export function vistasDe(cena: Cena, olhos: string[], de: (t: Token) => Ponto, a
     return { id: t.id, de: { x: p.x, y: p.y }, area, raio, d: area.map((q, i) => `${i ? 'L' : 'M'}${q.x} ${q.y}`).join('') + 'Z' }
   }
   const corpo = (t: Token) => (t.tamanho * cena.grade.tamanho) / 2
-  const luzes = cena.tokens.filter((t) => t.luz !== null && !t.oculto).map((t) => vista(t, pixels(t.luz!) + corpo(t)))
+  const luzes = fontesDeLuz(cena).map((t) => vista(t, pixels(t.luz!) + corpo(t)))
   return olhos.flatMap((id) => {
     const t = cena.tokens.find((x) => x.id === id)
     if (!t) return []

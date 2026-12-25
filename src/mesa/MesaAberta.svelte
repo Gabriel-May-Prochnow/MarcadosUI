@@ -6,6 +6,7 @@
   import { somarVida, type Efeito, type Retangulo } from '../lib/mesa/cena'
   import { rodadasRestantes } from '../lib/mesa/iniciativa'
   import type { Sala, SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
+  import type { Movimento } from '../lib/mesa/armazenamentoMesa'
   import { mensagemAmigavel } from '../lib/mensagens'
   import { conta, minhasFichasNaConta } from '../lib/conta.svelte'
   import Condicoes from '../componentes/Condicoes.svelte'
@@ -55,7 +56,7 @@
   let cor = $state('#e5484d')
 
   const ferramenta = $derived(
-    painel === 'regua' ? 'regua' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : 'parede') : painel === 'pino' ? 'pino' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' && (mestre || sala.jogadoresDesenham) ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
+    painel === 'regua' ? 'regua' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : modoParede === 'luz' ? 'luz' : 'parede') : painel === 'pino' ? 'pino' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' && (mestre || sala.jogadoresDesenham) ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
   )
 
   const FERRAMENTAS = [
@@ -115,6 +116,14 @@
 
   function mandarFigura(id: string, arquivo?: File) {
     if (arquivo && jogador?.figuras.includes(id)) tentar('Não foi possível trocar a imagem', () => jogador.mandarFigura(id, arquivo))
+  }
+
+  /** Quem está na mesa e quem já é dono de algum token. */
+  const jogadores = $derived([...new Set([...sala.pessoas, ...sala.cena.tokens.flatMap((t) => t.dono ?? [])])].sort((a, b) => a.localeCompare(b, 'pt-BR')))
+
+  function verComoJogador(ligar: boolean) {
+    comoJogador = ligar
+    if (!ligar) mestre!.vendoComo = null
   }
 
   function levarCamera() {
@@ -246,7 +255,7 @@
       <button class="botao" onclick={() => (mestre.pausar(!mestre.pausada), (menu = false))} aria-pressed={mestre.pausada} aria-label="Pausar para os jogadores" title="Pausar para os jogadores">
         <Icone nome="pausa" /><span class="so-menu">Pausar para os jogadores</span>
       </button>
-      <button class="botao" onclick={() => ((comoJogador = !comoJogador), abrir(null))} aria-pressed={comoJogador} aria-label="Ver como os jogadores" title="Ver como os jogadores">
+      <button class="botao" onclick={() => (verComoJogador(!comoJogador), abrir(null))} aria-pressed={comoJogador} aria-label="Ver como os jogadores" title="Ver como os jogadores">
         <Icone nome="olho" /><span class="so-menu">Ver como os jogadores</span>
       </button>
       <button class="botao" onclick={() => mestre.desfazer()} disabled={!mestre.podeDesfazer} aria-label="Desfazer" title="Desfazer (Ctrl+Z)">
@@ -296,8 +305,14 @@
 <div class="avisos">
   {#if comoJogador}
     <div class="preparo" role="status">
-      <span>Você está vendo como os jogadores.</span>
-      <button onclick={() => (comoJogador = false)}>Voltar</button>
+      <label class="como">
+        Você está vendo como
+        <select value={mestre?.vendoComo ?? ''} onchange={(e) => (mestre!.vendoComo = e.currentTarget.value || null)}>
+          <option value="">os jogadores juntos</option>
+          {#each jogadores as nome (nome)}<option value={nome}>{nome}</option>{/each}
+        </select>
+      </label>
+      <button onclick={() => verComoJogador(false)}>Voltar</button>
     </div>
   {/if}
   {#if mestre?.pausada}
@@ -327,6 +342,7 @@
   {/if}
   {#if painel === 'regua'}<p class="dica">Arraste para medir. {toque ? 'Pare o dedo um instante' : 'Aperte Espaço'} para fazer uma curva.</p>{/if}
   {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
+  {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
   {#if jogador?.suaVez}
     <div class="preparo sua-vez" role="status">É a sua vez!</div>
   {/if}
@@ -441,6 +457,17 @@
       <li>Mestre</li>
       {#each sala.pessoas as nome, i (i)}<li>{nome}</li>{/each}
     </ul>
+    {#if mestre}
+      <label>
+        Os jogadores movem os tokens
+        <select value={mestre.movimento} onchange={(e) => tentar('Não foi possível guardar', () => mestre.mudarMovimento(e.currentTarget.value as Movimento))}>
+          <option value="livre">Quando quiserem</option>
+          <option value="vez">Só na vez de cada um</option>
+          <option value="parado">Agora não</option>
+        </select>
+      </label>
+      {#if mestre.movimento === 'vez'}<p class="fraco">Vale enquanto a iniciativa estiver correndo.</p>{/if}
+    {/if}
     <button class="so-com-teclado" onclick={() => ((atalhos = true), (painel = null))}>Atalhos do teclado (?)</button>
     {#if trocarLink}
       <button onclick={novoLink} disabled={ocupado}>Gerar link novo</button>
