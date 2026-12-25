@@ -775,6 +775,7 @@ export class SalaMestre extends Sala {
         soDono: true,
         dono: null,
         alcance: null,
+        luz: null,
         oculto: false,
         fichaId: dados.ficha?.id ?? null,
         pv: dados.ficha ? { ...dados.ficha.pv } : null,

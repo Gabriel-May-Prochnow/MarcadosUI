@@ -64,6 +64,8 @@ export const tokenSchema = z.object({
   pvVisivel: z.boolean().default(true),
   /** Até onde enxerga, em metros, com a visão por personagem ligada; null = sem limite. */
   alcance: z.number().min(0).max(100_000).nullable().default(null),
+  /** Até onde ilumina, em metros (tocha, lanterna); null = não é luz. */
+  luz: z.number().min(0.1).max(100_000).nullable().default(null),
   /** Só no que vai para os jogadores: está com metade dos PV ou menos. */
   machucado: z.boolean().default(false),
   /** Só no que vai para os jogadores: está com 0 PV ou menos. */
@@ -172,6 +174,8 @@ export const cenaSchema = z.object({
   clima: z.enum(['chuva', 'neve', 'neblina', 'cinzas']).nullable().default(null),
   /** Cada jogador vê só o que os tokens dele enxergam. */
   visaoLigada: z.boolean().default(false),
+  /** Com a visão ligada, quem não tem alcance próprio só vê o que está iluminado. */
+  escuro: z.boolean().default(false),
   /** Com a visão ligada, o que já foi visto continua aparecendo apagado, sem os tokens. */
   lembrarVisto: z.boolean().default(true),
   pinos: z.array(pinoSchema).max(LIMITE_PINOS).default([]),
@@ -193,7 +197,7 @@ export interface Retangulo {
 }
 
 export function cenaVazia(): Cena {
-  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, tipo: 'quadrada', metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], visaoLigada: false, lembrarVisto: true, clima: null, pinos: [] }
+  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, tipo: 'quadrada', metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], visaoLigada: false, escuro: false, lembrarVisto: true, clima: null, pinos: [] }
 }
 
 export function dimensoes(cena: Cena): { largura: number; altura: number } {

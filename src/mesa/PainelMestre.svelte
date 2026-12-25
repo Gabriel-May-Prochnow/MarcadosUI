@@ -510,11 +510,25 @@
           type="number"
           min="0"
           step="any"
-          placeholder="Sem limite"
+          placeholder={sala.cena.escuro ? 'Só com luz' : 'Sem limite'}
           value={token.alcance}
           oninput={(e) => {
             const n = e.currentTarget.valueAsNumber
             sala.alterar(() => (token.alcance = Number.isFinite(n) ? Math.max(0, Math.min(100_000, n)) : null), 'alcance')
+          }}
+        />
+      </label>
+      <label>
+        Ilumina até, em metros
+        <input
+          type="number"
+          min="0"
+          step="any"
+          placeholder="Não ilumina"
+          value={token.luz}
+          oninput={(e) => {
+            const n = e.currentTarget.valueAsNumber
+            sala.alterar(() => (token.luz = n > 0 ? Math.max(0.1, Math.min(100_000, n)) : null), 'luz')
           }}
         />
       </label>
@@ -755,6 +769,19 @@
           }}
         /> Lembrar os lugares já vistos
       </label>
+      <label class="opcao">
+        <input
+          type="checkbox"
+          checked={sala.cena.escuro}
+          onchange={(e) => {
+            const v = e.currentTarget.checked
+            sala.alterar((c) => (c.escuro = v))
+          }}
+        /> Está escuro: só aparece o que tiver luz
+      </label>
+      {#if sala.cena.escuro}
+        <p class="fraco">Para fazer uma tocha ou lanterna, clique num token e preencha "Ilumina até". "Enxerga até" vale mesmo sem luz.</p>
+      {/if}
     {/if}
     {#if sala.cena.visaoLigada && !sala.olhos.length}
       <p class="aviso-visao">Nenhum token tem dono, então os jogadores não veem nada. Clique num token e escolha o dono.</p>

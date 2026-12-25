@@ -8,7 +8,7 @@
   import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { nomeCondicao } from '../lib/condicoes'
   import { desenhoDoEfeito, efeitoArrastado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
-  import { areaVisivel, bloqueios, enxerga } from '../lib/mesa/visao'
+  import { naVista, vistasDe, type Vista } from '../lib/mesa/visao'
   import type { Camera } from '../lib/mesa/protocolo'
   import Clima from './Clima.svelte'
   import type { Sala } from '../lib/mesa/sala.svelte'
@@ -124,19 +124,13 @@
   /** O que os olhos enxergam; null = visão por personagem desligada ou o mestre vendo tudo. */
   const visto = $derived.by(() => {
     if (!sala.cena.visaoLigada || (sala.mestre && !comoJogador)) return null
-    const paredes = bloqueios(sala.cena)
-    return sala.olhos.flatMap((id) => {
-      const t = sala.cena.tokens.find((x) => x.id === id)
-      if (!t) return []
-      // Enquanto o token é arrastado, a vista continua de onde ele saiu: não dá para espiar atrás da parede.
-      const de = sala.arrasto && sala.arrastando[0] === id ? sala.arrasto.de : { x: t.x, y: t.y }
-      const raio = t.alcance === null ? null : (t.alcance / sala.cena.grade.metros) * lado
-      const area = areaVisivel(de, paredes, tamanho)
-      return [{ id, de, raio, area, d: area.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join('') + 'Z' }]
-    })
+    // Enquanto o token é arrastado, a vista continua de onde ele saiu: não dá para espiar atrás da parede.
+    return vistasDe(sala.cena, sala.olhos, (t) => (sala.arrasto && sala.arrastando[0] === t.id ? sala.arrasto.de : t))
   })
   /** Lugares de onde já se viu alguma coisa, enquanto a mesa está aberta. */
-  let vistos = $state.raw<{ de: Ponto; raio: number | null; d: string }[]>([])
+  let vistos = $state.raw<Vista[]>([])
+  const mesmaVista = (a: Vista, b: Vista): boolean =>
+    a.d === b.d && a.raio === b.raio && a.de.x === b.de.x && a.de.y === b.de.y && (a.luz && b.luz ? mesmaVista(a.luz, b.luz) : a.luz === b.luz)
   $effect(() => {
     void [sala.cena.mapa?.imagem, tamanho.largura, tamanho.altura]
     vistos = []
@@ -146,8 +140,8 @@
     if (!agora || !sala.cena.lembrarVisto || comoJogador) return
     // Só quando os tokens param: guardar cada passo do arrasto pesaria à toa.
     const espera = setTimeout(() => {
-      const novos = agora.filter((v) => !vistos.some((u) => u.d === v.d && u.raio === v.raio && u.de.x === v.de.x && u.de.y === v.de.y))
-      if (novos.length) vistos = [...vistos, ...novos.map(({ de, raio, d }) => ({ de, raio, d }))].slice(-200)
+      const novos = agora.filter((v) => !vistos.some((u) => mesmaVista(u, v)))
+      if (novos.length) vistos = [...vistos, ...novos].slice(-200)
     }, 250)
     return () => clearTimeout(espera)
   })
@@ -157,7 +151,7 @@
     t.objeto ||
     sala.olhos.includes(t.id) ||
     sala.podeMover(t) ||
-    visto.some((v) => (v.raio === null || Math.hypot(t.x - v.de.x, t.y - v.de.y) <= v.raio + (t.tamanho * lado) / 2) && enxerga(v.area, t))
+    visto.some((v) => naVista(v, t, (t.tamanho * lado) / 2))
   const linha = (pontos: number[]) => pontos.reduce((d, n, i) => d + (i % 2 ? ' ' : i ? ' L' : 'M') + n, '')
 
   $effect(() => {
@@ -468,6 +462,16 @@
   }
 </script>
 
+{#snippet luzNaMascara(v: Vista, id: string, cor: string)}
+  {#if v.luz}
+    <clipPath id="{id}-raio"><circle cx={v.luz.de.x} cy={v.luz.de.y} r={v.luz.raio} /></clipPath>
+    <clipPath {id} clip-path="url(#{id}-raio)"><path d={v.luz.d} /></clipPath>
+  {:else if v.raio !== null}
+    <clipPath {id}><circle cx={v.de.x} cy={v.de.y} r={v.raio} /></clipPath>
+  {/if}
+  <path d={v.d} fill={cor} clip-path={v.luz || v.raio !== null ? `url(#${id})` : undefined} />
+{/snippet}
+
 {#snippet condicoes(t: Token)}
   {@const chaves = nomesNoToken(t)}
   {#if chaves.length}
@@ -630,12 +634,10 @@
         <mask id="visao-mesa" maskUnits="userSpaceOnUse" x="0" y="0" width={tamanho.largura} height={tamanho.altura}>
           <rect width="100%" height="100%" fill="white" />
           {#each sala.cena.lembrarVisto ? vistos : [] as v, i (i)}
-            {#if v.raio !== null}<clipPath id="visto-{i}"><circle cx={v.de.x} cy={v.de.y} r={v.raio} /></clipPath>{/if}
-            <path d={v.d} fill="#a0a0a0" clip-path={v.raio === null ? undefined : `url(#visto-${i})`} />
+            {@render luzNaMascara(v, `visto-${i}`, '#a0a0a0')}
           {/each}
           {#each visto as v (v.id)}
-            {#if v.raio !== null}<clipPath id="alcance-{v.id}"><circle cx={v.de.x} cy={v.de.y} r={v.raio} /></clipPath>{/if}
-            <path d={v.d} fill="black" clip-path={v.raio === null ? undefined : `url(#alcance-${v.id})`} />
+            {@render luzNaMascara(v, `alcance-${v.id}`, 'black')}
           {/each}
         </mask>
         <rect width="100%" height="100%" mask="url(#visao-mesa)" />

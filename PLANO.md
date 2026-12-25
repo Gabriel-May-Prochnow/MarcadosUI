@@ -173,7 +173,8 @@ Feito:
    - grade hexagonal, clima por cima do mapa (chuva, neve, neblina, cinzas) e diário do grupo, com anotações só do mestre (tudo no aparelho do mestre e na cópia de segurança);
    - achar sozinho a grade desenhada no mapa, lembrar (apagado) o que cada jogador já viu e token que acompanha outro;
    - pino que o mestre mostra aos jogadores, e SAN, PE, defesa, bloqueio e esquiva da ficha no cartão do token (só o mestre);
-   - copiar tokens e colar em outra cena, duplicar a cena, tirar ou devolver PV de vários tokens de uma vez e aviso "É a sua vez!" para o jogador.
+   - copiar tokens e colar em outra cena, duplicar a cena, tirar ou devolver PV de vários tokens de uma vez e aviso "É a sua vez!" para o jogador;
+   - luz: na cena escura só aparece o que tochas e lanternas iluminam (qualquer token pode iluminar).
 
 Falta:
 

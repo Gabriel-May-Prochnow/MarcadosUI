@@ -4,14 +4,14 @@ import { condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
 import { comMetros, desenhoDoEfeito, efeitoArrastado, metrosDoEfeito } from './efeitos'
 import { Historico } from './historico'
 import { definirIniciativa, passarVez, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
-import { areaVisivel, bloqueios, comPorta, grudar, paredePerto } from './visao'
+import { areaVisivel, bloqueios, comPorta, grudar, naVista, paredePerto, vistasDe } from './visao'
 import { lerCopia, montarCopia } from './copia'
 import { Juntador, lerDoJogador, lerDoMestre, LIMITE_VIDEO, partir, rolarNaMesa, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
 
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, aura: null, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, luz: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, aura: null, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -449,6 +449,27 @@ describe('mensagens compridas', () => {
     expect(passar(longo, 1e6)).toEqual([longo, 'fim'])
     expect(passar('', 100)).toEqual(['', 'fim'])
     expect(passar(longo, 20_000)).toEqual(['fim'])
+  })
+})
+
+describe('luz', () => {
+  it('no escuro, só se vê o que está iluminado e sem parede no meio', () => {
+    const c = cenaVazia()
+    c.escuro = true
+    c.tokens = [token({ id: 'eu', x: 100, y: 100 }), token({ id: 'tocha', x: 700, y: 100, luz: 3 })]
+    const ve = (x: number, y = 100) => vistasDe(c, ['eu'], (t) => t).some((v) => naVista(v, { x, y }, 0))
+    expect([ve(110), ve(300), ve(700), ve(850), ve(1000)]).toEqual([true, false, true, true, false])
+    c.tokens[1].oculto = true
+    expect(ve(700)).toBe(false)
+    c.tokens[1].oculto = false
+    c.paredes = [{ id: 'p', x1: 400, y1: 0, x2: 400, y2: 1400, porta: null }]
+    expect(ve(700)).toBe(false)
+    c.paredes[0].porta = 'aberta'
+    c.tokens[0].alcance = 3
+    expect([ve(200), ve(300), ve(700)]).toEqual([true, false, true])
+    c.escuro = false
+    c.tokens[0].alcance = null
+    expect(ve(1000)).toBe(true)
   })
 })
 

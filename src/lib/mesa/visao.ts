@@ -1,6 +1,6 @@
 // Paredes, portas e o que cada token enxerga. Puro, testado no Vitest.
 
-import type { Cena, Parede } from './cena'
+import { dimensoes, type Cena, type Parede, type Token } from './cena'
 
 export interface Segmento {
   x1: number
@@ -63,6 +63,45 @@ export function enxerga(area: Ponto[], p: Ponto): boolean {
 
 /** O que segura a visão: paredes e portas fechadas. */
 export const bloqueios = (cena: Cena): Parede[] => cena.paredes.filter((p) => p.porta !== 'aberta')
+
+/** Parte do mapa que se enxerga (ou se ilumina) de um lugar. */
+export interface Vista {
+  id: string
+  de: Ponto
+  area: Ponto[]
+  /** A mesma área, como caminho de SVG. */
+  d: string
+  /** Em pixels do mapa; null = sem limite. */
+  raio: number | null
+  /** Só vale o pedaço que esta luz também alcança. */
+  luz?: Vista
+}
+
+/** O que estes tokens enxergam, contando as luzes da cena. `de` = de onde cada um olha. */
+export function vistasDe(cena: Cena, olhos: string[], de: (t: Token) => Ponto): Vista[] {
+  const paredes = bloqueios(cena)
+  const contorno = dimensoes(cena)
+  const pixels = (metros: number) => (metros / cena.grade.metros) * cena.grade.tamanho
+  const vista = (t: Token, raio: number | null): Vista => {
+    const p = de(t)
+    const area = areaVisivel(p, paredes, contorno)
+    return { id: t.id, de: { x: p.x, y: p.y }, area, raio, d: area.map((q, i) => `${i ? 'L' : 'M'}${q.x} ${q.y}`).join('') + 'Z' }
+  }
+  const corpo = (t: Token) => (t.tamanho * cena.grade.tamanho) / 2
+  const luzes = cena.tokens.filter((t) => t.luz !== null && !t.oculto).map((t) => vista(t, pixels(t.luz!) + corpo(t)))
+  return olhos.flatMap((id) => {
+    const t = cena.tokens.find((x) => x.id === id)
+    if (!t) return []
+    if (t.alcance === null && !cena.escuro) return [vista(t, null)]
+    const propria = vista(t, Math.max(pixels(t.alcance ?? 0), corpo(t)))
+    return [propria, ...luzes.map((luz) => ({ ...propria, id: `${id}-${luz.id}`, raio: null, luz }))]
+  })
+}
+
+/** Alguma parte de um token (centro e meio lado) aparece nesta vista? */
+export function naVista(v: Vista, p: Ponto, meioLado: number): boolean {
+  return (v.raio === null || Math.hypot(p.x - v.de.x, p.y - v.de.y) <= v.raio + meioLado) && enxerga(v.area, p) && (!v.luz || naVista(v.luz, p, meioLado))
+}
 
 /** Distância do ponto ao segmento e a posição (0 a 1) do lugar mais perto nele. */
 export function projetar(p: Ponto, s: Segmento): { distancia: number; u: number } {
