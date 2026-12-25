@@ -34,16 +34,18 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
     return a.id
   })
   await p.reload()
-  const capa = p.locator('.capa img')
+  const capa = p.locator('.capa .foto')
   await capa.waitFor()
   await foto('antes')
   const posicao = (l) => l.evaluate((e) => getComputedStyle(e).objectPosition.split(' ').map(parseFloat))
   confere(`${aparelho}: sem ajuste, igual a antes`, (await posicao(capa)).join() === '50,25')
 
+  const tamanhos = async () => ({ foto: await capa.boundingBox(), capa: await p.locator('.capa .quadro').boundingBox() })
+
   const abrir = async () => {
     await p.getByRole('button', { name: 'Mais opções de Celeste' }).click()
     await p.getByRole('menuitem', { name: 'Ajustar foto' }).click()
-    await p.locator('.moldura img').waitFor()
+    await p.locator('.moldura .foto').waitFor()
   }
   const arrastar = async (dy) => {
     const b = await p.locator('.moldura').boundingBox()
@@ -59,14 +61,14 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   confere(`${aparelho}: cancelar não muda nada`, (await posicao(capa))[1] === 25)
   await abrir()
   await arrastar(-70)
-  await p.getByRole('slider', { name: 'Aproximar' }).fill('1.2')
+  await p.getByRole('slider', { name: 'Afastar ou aproximar' }).fill('1.2')
   await foto('editor')
   await p.getByRole('button', { name: 'Salvar' }).click()
-  await p.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('.capa img')).objectPosition.split(' ')[1]) > 50)
+  await p.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('.capa .foto')).objectPosition.split(' ')[1]) > 50)
   await p.reload()
   await capa.waitFor()
   const [, y] = await posicao(capa)
-  confere(`${aparelho}: enquadramento guardado na conta (${Math.round(y)}%)`, y > 50 && (await capa.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a)) === 1.2)
+  confere(`${aparelho}: enquadramento guardado na conta (${Math.round(y)}%)`, y > 50 && Math.abs((await tamanhos()).foto.width / (await tamanhos()).capa.width - 1.2) < 0.02)
   confere(
     `${aparelho}: as outras imagens da ficha continuam`,
     await p.evaluate(async (id) => {
@@ -75,6 +77,22 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
     }, id),
   )
   await foto('depois')
+
+  // Afastar tudo: a foto inteira cabe no cartão.
+  await abrir()
+  await p.getByRole('slider', { name: 'Afastar ou aproximar' }).fill('0')
+  await foto('editor-longe')
+  await p.getByRole('button', { name: 'Salvar' }).click()
+  await p.locator('.capa .fundo').waitFor()
+  await p.reload()
+  await p.locator('.capa .fundo').waitFor()
+  await p.waitForFunction(() => document.querySelector('.capa .foto.medida'))
+  const t = await tamanhos()
+  confere(
+    `${aparelho}: afastada, a foto inteira aparece`,
+    Math.abs(t.foto.height - t.capa.height) < 1 && Math.abs(t.foto.width - t.foto.height) < 1 && t.foto.x >= t.capa.x - 1 && t.foto.x + t.foto.width <= t.capa.x + t.capa.width + 1,
+  )
+  await foto('longe')
 
   await p.getByRole('link', { name: 'Abrir ficha' }).click()
   const naFicha = p.getByAltText('Foto do agente')
@@ -90,7 +108,7 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   await p.getByText('+ Foto').waitFor()
   await p.getByText('+ Foto').click()
   await p.getByLabel('Arquivo da foto').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
-  await p.locator('.moldura img').waitFor()
+  await p.locator('.moldura .foto').waitFor()
   await p.getByRole('button', { name: 'Salvar' }).click()
   await naFicha.waitFor()
   confere(`${aparelho}: remover e escolher outra foto`, true)
