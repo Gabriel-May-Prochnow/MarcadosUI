@@ -78,7 +78,7 @@ await parte('Salas vizinhas e porta', async () => {
   await botao('Porta').click()
   await arrastar([700, 490], [700, 560])
   conferir((await cena()).paredes.filter((p) => p.porta).length === 1, 'porta na parede das duas salas')
-  await P.getByLabel(/Cada jogador vê só/).click()
+  await P.getByLabel(/Só o que o token dele/).click()
   await esperar(A, 'só a Ana', () => window.mesaTeste.cena.tokens.map((t) => t.nome).join() === 'Ana')
   await foto('1-porta-fechada')
   await clicar(700, 525)

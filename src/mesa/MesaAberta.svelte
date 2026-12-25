@@ -17,7 +17,8 @@
   import Icone from '../componentes/Icone.svelte'
   import FaixaIniciativa from './FaixaIniciativa.svelte'
   import type { FormaNevoa, PontaNevoa } from './nevoa'
-  import PainelMestre, { type ModoParede, type Painel } from './PainelMestre.svelte'
+  import PainelMestre, { type Painel } from './PainelMestre.svelte'
+  import type { ModoParede } from './PainelParedes.svelte'
   import Cores from './Cores.svelte'
   import DanoCura from './DanoCura.svelte'
   import DanoRolado from './DanoRolado.svelte'
@@ -31,6 +32,7 @@
   import TopoCartao from './TopoCartao.svelte'
   import SemInternet from './SemInternet.svelte'
   import { internet } from '../lib/internet.svelte'
+  import VerComo from './VerComo.svelte'
   import Sons from './Sons.svelte'
   import Bilhete from './Bilhete.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
@@ -91,7 +93,7 @@
   const lendoPino = $derived(!!pino && sala.cena.pinos.some((p) => p.id === pino))
 
   const ferramenta = $derived(
-    painel === 'regua' ? 'regua' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : modoParede === 'luz' ? 'luz' : 'parede') : painel === 'pino' ? (lendoPino ? 'mover' : 'pino') : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' && (mestre || sala.jogadoresDesenham) ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
+    painel === 'regua' ? 'regua' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : modoParede === 'luz' ? 'luz' : modoParede === 'mover' ? 'mover' : 'parede') : painel === 'pino' ? (lendoPino ? 'mover' : 'pino') : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' && (mestre || sala.jogadoresDesenham) ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
   )
 
   /** `lugar`: na barra (jogo ou preparo) ou guardada em "Mais". */
@@ -186,9 +188,10 @@
   /** Fecha tudo e volta ao mapa, sem ferramenta na mão. */
   const sairDoPainel = () => abrir(null)
 
-  /** Um toque fora fecha o painel, menos com um bilhete pela metade, que se perderia. */
+  /** Um toque fora fecha o painel, menos com um bilhete pela metade, que se perderia, e movendo tokens com as paredes abertas. */
   function tocarVazio() {
-    if (!bilhetePara) sairDoPainel()
+    if (painel === 'parede') selecionados = []
+    else if (!bilhetePara) sairDoPainel()
   }
 
   /** Esc e o gesto de voltar do celular: fecha o que está mais à frente. */
@@ -247,7 +250,36 @@
 
   function verComoJogador(ligar: boolean) {
     comoJogador = ligar
-    if (!ligar) mestre!.vendoComo = null
+    if (ligar) return
+    mestre!.vendoComo = mestre!.vendoToken = null
+    if (veioDasParedes) painel = 'parede'
+    veioDasParedes = false
+  }
+
+  /** "Ver a tela dos jogadores" do painel das paredes: "Voltar" abre o painel de novo. */
+  let veioDasParedes = false
+  function verTelaDasParedes() {
+    if (mestre!.noTreino && !mestre!.treinoFeito.includes('tela')) mestre!.treinoFeito = [...mestre!.treinoFeito, 'tela']
+    abrir(null)
+    veioDasParedes = true
+    verComoJogador(true)
+  }
+
+  /** Cena que estava aberta antes do treino. */
+  let antesDoTreino: string | null = null
+  function treinar() {
+    const de = mestre!.cenaId
+    tentar('Não foi possível abrir o treino', async () => {
+      await mestre!.abrirTreino()
+      antesDoTreino = de
+      modoParede = 'mover'
+      painel = 'parede'
+    })
+  }
+  function sairDoTreino() {
+    verComoJogador(false)
+    abrir(null)
+    tentar('Não foi possível fechar o treino', () => mestre!.sairDoTreino(antesDoTreino))
   }
 
   const temGrupo = $derived(!!mestre?.preparando && mestre.temGrupo)
@@ -264,7 +296,7 @@
     selecionados = []
     pino = null
     // A vista era de um jogador que pode não estar nesta cena.
-    mestre!.vendoComo = null
+    mestre!.vendoComo = mestre!.vendoToken = null
     tentar('Não foi possível trocar de cena', () => mestre!.trocarCena(id))
   }
 
@@ -480,6 +512,10 @@
     bind:luz
     bind:pino
     bind:modoParede
+    {jogadores}
+    verTela={verTelaDasParedes}
+    {treinar}
+    {sairDoTreino}
     ver={(p) => tabuleiro?.irPara(p)}
     bind:alinhando
     bind:cor
@@ -514,10 +550,7 @@
     <div class="preparo" role="status">
       <label class="como">
         Você está vendo como
-        <select value={mestre?.vendoComo ?? ''} onchange={(e) => (mestre!.vendoComo = e.currentTarget.value || null)}>
-          <option value="">os jogadores juntos</option>
-          {#each jogadores as nome (nome)}<option value={nome}>{nome}</option>{/each}
-        </select>
+        <VerComo sala={mestre!} {jogadores} />
       </label>
       <button onclick={() => verComoJogador(false)}>Voltar</button>
     </div>
@@ -529,7 +562,14 @@
     </div>
   {/if}
   {#if mestre?.dividido}<GrupoDividido {mestre} {ocupado} abrir={abrirCena} juntar={juntarGrupo} />{/if}
-  {#if mestre?.preparando}
+  {#if mestre?.noTreino && comoJogador}
+    <!-- "Voltar", logo acima, traz de volta ao treino. -->
+  {:else if mestre?.noTreino}
+    <div class="preparo" role="status">
+      <span>Cena de treino: só você vê.</span>
+      <button onclick={sairDoTreino} disabled={ocupado}>Sair do treino</button>
+    </div>
+  {:else if mestre?.preparando}
     <div class="preparo" role="status">
       <span>Só você vê esta cena.</span>
       {#if temGrupo}<button onclick={trazerGrupo} disabled={ocupado}>Trazer os personagens</button>{/if}
