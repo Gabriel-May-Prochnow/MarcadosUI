@@ -97,6 +97,10 @@
     }
   }
 
+  function mandarFigura(id: string, arquivo?: File) {
+    if (arquivo && jogador?.figuras.includes(id)) tentar('Não foi possível trocar a imagem', () => jogador.mandarFigura(id, arquivo))
+  }
+
   function levarCamera() {
     mestre!.levarCamera(tabuleiro!.visivel())
     menu = false
@@ -172,7 +176,7 @@
 <Tabuleiro
   {sala}
   bind:this={tabuleiro}
-  aoSoltarArquivos={mestre ? (arquivos, p, id) => controles?.soltarArquivos(arquivos, p, id) : undefined}
+  aoSoltarArquivos={(arquivos, p, id) => (mestre ? controles?.soltarArquivos(arquivos, p, id) : id && mandarFigura(id, arquivos[0]))}
   bind:selecionados
   {ferramenta}
   camera={jogador?.camera}
@@ -332,7 +336,7 @@
   <div class="pausa" role="status"><p>O mestre pausou a mesa.</p></div>
 {/if}
 
-{#if !painel && !pinoDoJogador && doJogador && (doJogador.condicoes.length || doJogador.pv || minhas.includes(doJogador.fichaId ?? ''))}
+{#if !painel && !pinoDoJogador && doJogador && (doJogador.condicoes.length || doJogador.pv || minhas.includes(doJogador.fichaId ?? '') || jogador?.figuras.includes(doJogador.id))}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
     <strong>{doJogador.nome || 'Token sem nome'}</strong>
     {#if doJogador.pv && jogador?.pvs.includes(doJogador.id)}
@@ -349,6 +353,20 @@
         />
       </label>
     {:else if doJogador.pv}<span>PV {doJogador.pv.atual} de {doJogador.pv.max}</span>{/if}
+    {#if jogador?.figuras.includes(doJogador.id)}
+      <label>
+        Trocar imagem
+        <input
+          type="file"
+          accept="image/*"
+          disabled={ocupado}
+          onchange={(e) => {
+            mandarFigura(doJogador.id, e.currentTarget.files?.[0])
+            e.currentTarget.value = ''
+          }}
+        />
+      </label>
+    {/if}
     {#if doJogador.condicoes.length}<Condicoes ativas={doJogador.condicoes} editavel={false} />{/if}
     {#if doJogador.fichaId && minhas.includes(doJogador.fichaId)}
       <a href={enderecoDa({ pagina: 'ficha', id: doJogador.fichaId })} target="_blank">Abrir a minha ficha</a>

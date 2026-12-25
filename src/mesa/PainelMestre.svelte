@@ -795,6 +795,16 @@
         }}
       /> Marcar como machucado quem está com metade dos PV, e quem chegou a 0
     </label>
+    <label class="opcao">
+      <input
+        type="checkbox"
+        checked={sala.jogadoresTrocamFigura}
+        onchange={(e) => {
+          const v = e.currentTarget.checked
+          tentar('Não foi possível guardar a escolha', () => sala.mudarTrocamFigura(v))
+        }}
+      /> Cada jogador pode trocar a imagem do próprio token
+    </label>
     {#if figuras.length}
       <h3>Já usados</h3>
       {@render biblioteca(figuras, (i) => por((x, y) => sala.adicionarToken({ nome: i.nome, imagem: i.hash }, x, y)))}

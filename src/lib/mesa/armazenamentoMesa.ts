@@ -36,6 +36,7 @@ export interface OpcoesMesa {
   /** Os jogadores veem quem está com metade dos PV ou menos. */
   mostrarMachucado?: boolean
   jogadoresDesenham?: boolean
+  jogadoresTrocamFigura?: boolean
   /** Diário que o grupo lê e anotações só do mestre. */
   diario?: string
   notas?: string

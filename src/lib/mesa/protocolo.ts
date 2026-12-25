@@ -34,6 +34,8 @@ const doJogador = z.discriminatedUnion('t', [
   z.object({ t: z.literal('rolar'), pedido: pedidoRolagem }),
   /** PV atuais de um token de quem pede. */
   z.object({ t: z.literal('pv'), id, atual: z.number().int().min(-9999).max(9999) }),
+  /** Trocar a figura de um token de quem pede; a imagem vai no outro canal. */
+  z.object({ t: z.literal('figura'), id, imagem: hash }),
   /** Acrescenta um trecho ao diário do grupo. */
   z.object({ t: z.literal('escrever'), texto: z.string().trim().min(1).max(LETRAS_TRECHO) }),
   z.object({ t: z.literal('pedir'), imagem: hash }),
@@ -41,7 +43,7 @@ const doJogador = z.discriminatedUnion('t', [
 
 const doMestre = z.discriminatedUnion('t', [
   /** `meus`: tokens que quem recebe pode mover; `olhos`: tokens pelos quais ele enxerga. */
-  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false) }),
+  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cuja figura quem recebe pode trocar. */ figuras: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false) }),
   /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
   z.object({ t: z.literal('mostrar'), imagem: hash.nullable(), video: z.boolean().default(false) }),
   z.object({ t: z.literal('diario'), texto: z.string().max(LETRAS_DIARIO) }),
@@ -156,6 +158,8 @@ export const TAMANHO_PEDACO = 16 * 1024
 export const LIMITE_IMAGEM = 25 * 1024 * 1024
 /** Mapa animado: vai inteiro para cada jogador, direto do mestre. */
 export const LIMITE_VIDEO = 50 * 1024 * 1024
+/** Figura de token mandada por um jogador ao mestre. */
+export const LIMITE_FIGURA = 2 * 1024 * 1024
 export const TIPOS_VIDEO = ['video/mp4', 'video/webm'] as const
 /** Só formatos de foto e vídeo: nada que possa levar código (SVG, HTML). */
 export const TIPOS_IMAGEM = ['image/webp', 'image/png', 'image/jpeg'] as const
@@ -173,11 +177,15 @@ export class ReceptorImagens {
   private pedacos: ArrayBuffer[] = []
   private recebido = 0
 
-  constructor(private aoCompletar: (c: Cabecalho, bytes: ArrayBuffer[]) => void) {}
+  constructor(
+    private aoCompletar: (c: Cabecalho, bytes: ArrayBuffer[]) => void,
+    private limite = LIMITE_VIDEO,
+  ) {}
 
   receber(dado: unknown) {
     if (typeof dado === 'string') {
-      this.atual = ler(cabecalho, dado)
+      const c = ler(cabecalho, dado)
+      this.atual = c && c.tamanho <= this.limite ? c : null
       this.pedacos = []
       this.recebido = 0
       return

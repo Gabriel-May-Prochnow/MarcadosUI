@@ -175,7 +175,7 @@ Feito:
    - pino que o mestre mostra aos jogadores, e SAN, PE, defesa, bloqueio e esquiva da ficha no cartão do token (só o mestre);
    - copiar tokens e colar em outra cena, duplicar a cena, tirar ou devolver PV de vários tokens de uma vez e aviso "É a sua vez!" para o jogador;
    - luz: na cena escura só aparece o que tochas e lanternas iluminam (qualquer token pode iluminar);
-   - novidades do Maps em 2026: o jogador vê e muda os PV do próprio token e acrescenta ao diário; arrastar imagens do computador para a mesa (em cima de um token, troca a figura dele); pino com imagem e com ligação para outra cena; vídeo curto mostrado a todos; defesa no token durante a iniciativa (só o mestre).
+   - novidades do Maps em 2026: o jogador vê e muda os PV do próprio token e acrescenta ao diário; arrastar imagens do computador para a mesa (em cima de um token, troca a figura dele); pino com imagem e com ligação para outra cena; vídeo curto mostrado a todos; defesa no token durante a iniciativa (só o mestre); o jogador troca a imagem do próprio token, se o mestre deixar.
 
 Falta:
 
