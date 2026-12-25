@@ -2,11 +2,14 @@
   // A tela da mesa: o mapa ocupa tudo e os botões flutuam por cima. No celular, as ferramentas do
   // mestre ficam guardadas num botão só, para o mapa aparecer limpo.
   import { confirmar } from '../lib/dialogos.svelte'
-  import { avisar } from '../lib/estado.svelte'
-  import type { Retangulo } from '../lib/mesa/cena'
+  import { avisar, enderecoDa } from '../lib/estado.svelte'
+  import type { Efeito, Retangulo } from '../lib/mesa/cena'
   import type { Sala, SalaMestre } from '../lib/mesa/sala.svelte'
   import { mensagemAmigavel } from '../lib/mensagens'
+  import { conta, minhasFichasNaConta } from '../lib/conta.svelte'
+  import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
+  import FaixaIniciativa from './FaixaIniciativa.svelte'
   import PainelMestre, { type Painel } from './PainelMestre.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
 
@@ -19,8 +22,11 @@
 
   let tabuleiro = $state<Tabuleiro>()
   let controles = $state<PainelMestre>()
-  let selecionado = $state<string | null>(null)
-  let painel = $state<Painel | 'pessoas' | 'regua' | null>(null)
+  let selecionados = $state<string[]>([])
+  let painel = $state<Painel | 'pessoas' | 'regua' | 'selecao' | null>(null)
+  let tipoEfeito = $state<Efeito['tipo']>('circulo')
+  /** Fichas do próprio jogador, quando ele está com a conta aberta. */
+  let minhas = $state.raw<string[]>([])
   let menu = $state(false)
   let ocupado = $state(false)
   /** Ligado pelo painel da grade enquanto o mestre marca os quadrados do mapa. */
@@ -28,7 +34,7 @@
   let cor = $state('#e5484d')
 
   const ferramenta = $derived(
-    painel === 'regua' ? 'regua' : painel === 'desenho' ? 'desenho' : painel === 'nevoa' || (painel === 'grade' && alinhando) ? 'area' : 'mover',
+    painel === 'regua' ? 'regua' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' ? 'desenho' : painel === 'nevoa' || (painel === 'grade' && alinhando) ? 'area' : 'mover',
   )
 
   const FERRAMENTAS = [
@@ -37,12 +43,26 @@
     { painel: 'grade', icone: 'grade', nome: 'Grade' },
     { painel: 'nevoa', icone: 'nevoa', nome: 'Névoa' },
     { painel: 'desenho', icone: 'lapis', nome: 'Desenho' },
+    { painel: 'efeito', icone: 'efeito', nome: 'Área' },
     { painel: 'regua', icone: 'regua', nome: 'Régua' },
+    { painel: 'selecao', icone: 'selecao', nome: 'Selecionar' },
+    { painel: 'iniciativa', icone: 'iniciativa', nome: 'Iniciativa' },
   ] as const
   const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua'))
 
+  // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
+  const painelMestre = $derived(painel === 'pessoas' || painel === 'regua' || painel === 'selecao' ? null : painel)
+  const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0]))
+
+  $effect(() => {
+    if (mestre || !conta.permitido) return
+    minhasFichasNaConta()
+      .then((lista) => (minhas = lista.map((f) => f.id)))
+      .catch((e) => console.error('Falha ao ler as fichas do jogador', e))
+  })
+
   function abrir(p: typeof painel) {
-    selecionado = null
+    selecionados = []
     alinhando = false
     menu = false
     painel = painel === p ? null : p
@@ -81,7 +101,17 @@
   function tecla(e: KeyboardEvent) {
     const alvo = e.target as HTMLElement
     if (alvo.closest('dialog')) return
-    if (mestre && selecionado && !alvo.closest('input, select, textarea')) {
+    const digitando = alvo.closest('input:not([type=checkbox], [type=range]), select, textarea')
+    if (mestre && !digitando && (e.ctrlKey || e.metaKey)) {
+      const letra = e.key.toLowerCase()
+      if (letra === 'z' || letra === 'y') {
+        e.preventDefault()
+        if (letra === 'y' || e.shiftKey) mestre.refazer()
+        else mestre.desfazer()
+        return
+      }
+    }
+    if (mestre && selecionados.length && !painelMestre && !digitando) {
       if (e.key === 'Delete') return controles?.removerSelecionado()
       if (e.key.toLowerCase() === 'd' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault()
@@ -90,7 +120,7 @@
     }
     if (e.key !== 'Escape') return
     painel = null
-    selecionado = null
+    selecionados = []
     menu = false
   }
 </script>
@@ -100,12 +130,15 @@
 <Tabuleiro
   {sala}
   bind:this={tabuleiro}
-  bind:selecionado
+  bind:selecionados
   {ferramenta}
+  {tipoEfeito}
+  escolheVarios={!!mestre}
+  aoEfeito={(e) => controles?.criarEfeito(e)}
   {cor}
   aoMarcar={marcar}
   aoDesenhar={(pontos, largura) => controles?.desenhar(pontos, largura)}
-  aoMudarToken={mestre && !painel ? (id, tamanho) => controles?.mudarToken(id, tamanho) : undefined}
+  aoMudarToken={mestre && !painelMestre ? (id, tamanho) => controles?.mudarToken(id, tamanho) : undefined}
   aoMudarMapa={mestre && painel === 'mapa' ? (l, a) => controles?.mudarMapa(l, a) : undefined}
 />
 
@@ -120,6 +153,14 @@
         <Icone nome={f.icone} /><span>{f.nome}</span>
       </button>
     {/each}
+    {#if mestre}
+      <button class="botao" onclick={() => mestre.desfazer()} disabled={!mestre.podeDesfazer} aria-label="Desfazer" title="Desfazer (Ctrl+Z)">
+        <Icone nome="desfazer" /><span class="so-menu">Desfazer</span>
+      </button>
+      <button class="botao" onclick={() => mestre.refazer()} disabled={!mestre.podeRefazer} aria-label="Refazer" title="Refazer (Ctrl+Y)">
+        <Icone nome="refazer" /><span class="so-menu">Refazer</span>
+      </button>
+    {/if}
   </div>
 </div>
 
@@ -139,8 +180,9 @@
   <PainelMestre
     bind:this={controles}
     sala={mestre}
-    painel={painel === 'pessoas' || painel === 'regua' ? null : painel}
-    bind:selecionado
+    painel={painelMestre}
+    bind:selecionados
+    bind:tipoEfeito
     bind:alinhando
     bind:cor
     centro={() => tabuleiro!.centro()}
@@ -148,6 +190,21 @@
     {ocupado}
     {tentar}
   />
+{/if}
+
+{#if doJogador && (doJogador.condicoes.length || doJogador.pv || minhas.includes(doJogador.fichaId ?? ''))}
+  <section class="painel cartao-mesa" aria-label="Token selecionado">
+    <strong>{doJogador.nome || 'Token sem nome'}</strong>
+    {#if doJogador.pv}<span>PV {doJogador.pv.atual} de {doJogador.pv.max}</span>{/if}
+    {#if doJogador.condicoes.length}<Condicoes ativas={doJogador.condicoes} editavel={false} />{/if}
+    {#if doJogador.fichaId && minhas.includes(doJogador.fichaId)}
+      <a href={enderecoDa({ pagina: 'ficha', id: doJogador.fichaId })} target="_blank">Abrir a minha ficha</a>
+    {/if}
+  </section>
+{/if}
+
+{#if sala.cena.iniciativa?.ordem.length}
+  <FaixaIniciativa {sala} {mestre} ver={(p) => tabuleiro?.irPara(p)} />
 {/if}
 
 {#if painel === 'pessoas'}
@@ -163,7 +220,7 @@
 {/if}
 
 {#if sala.rolagens.length}
-  <ul class="rolagens" aria-live="polite" aria-label="Rolagens">
+  <ul class="rolagens" class:acima={sala.cena.iniciativa?.ordem.length} aria-live="polite" aria-label="Rolagens">
     {#each sala.rolagens as r (r.id)}
       <li class:critico={r.critico}><span>{r.nome}: {r.titulo}</span> <strong>{r.resultado}</strong></li>
     {/each}
@@ -244,6 +301,9 @@
     align-items: flex-start;
     pointer-events: none;
   }
+  .rolagens.acima {
+    bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + 72px);
+  }
   .rolagens li {
     padding: var(--space-2) var(--space-3);
     border-radius: var(--raio);
@@ -258,6 +318,14 @@
   }
   .rolagens .critico strong {
     color: var(--aviso);
+  }
+  .ferramentas:not(.aberto) .so-menu {
+    display: none;
+  }
+  @media (max-width: 1340px) {
+    .ferramentas.do-mestre:not(.aberto) .botao span {
+      display: none;
+    }
   }
   @media (max-width: 1000px) {
     .barra > .botao span,
@@ -284,6 +352,8 @@
       left: 0;
       display: flex;
       flex-direction: column;
+      max-height: calc(100dvh - 90px);
+      overflow-y: auto;
       padding: var(--space-1);
       border: 1px solid var(--borda);
       border-radius: var(--raio-g);

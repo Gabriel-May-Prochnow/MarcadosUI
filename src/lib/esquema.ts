@@ -243,6 +243,8 @@ export const agenteSchema = z.object({
       deathMarks: marcas(),
       maddening: z.boolean().default(false),
       madnessMarks: marcas(),
+      /** As outras condições ligadas: chaves de `condicoes.ts`. */
+      active: z.array(z.string().min(1).max(40)).max(60).default([]),
     })
     .prefault({}),
   /** Regras opcionais (Sobrevivendo ao Horror). */

@@ -1,0 +1,50 @@
+// Áreas de efeito: círculo, cone e linha. (x, y) é a origem e (x2, y2) o alcance. Puro, testado no Vitest.
+
+import type { Cena, Efeito } from './cena'
+
+export type Forma = Pick<Efeito, 'tipo' | 'x' | 'y' | 'x2' | 'y2'>
+type Ponto = { x: number; y: number }
+
+export const NOMES_EFEITOS: Record<Efeito['tipo'], string> = { circulo: 'Círculo', cone: 'Cone', linha: 'Linha' }
+
+/** Raio do círculo ou comprimento do cone e da linha, em metros. */
+export function metrosDoEfeito(cena: Cena, e: Forma): number {
+  return (Math.hypot(e.x2 - e.x, e.y2 - e.y) / cena.grade.tamanho) * cena.grade.metros
+}
+
+/** Muda o alcance mantendo a origem e a direção. */
+export function comMetros<T extends Forma>(cena: Cena, e: T, metros: number): T {
+  const atual = Math.hypot(e.x2 - e.x, e.y2 - e.y)
+  const novo = (metros / cena.grade.metros) * cena.grade.tamanho
+  const [dx, dy] = atual > 0 ? [(e.x2 - e.x) / atual, (e.y2 - e.y) / atual] : [1, 0]
+  return { ...e, x2: e.x + dx * novo, y2: e.y + dy * novo }
+}
+
+/**
+ * Área feita ao arrastar. Com o encaixe, a origem vai para um canto, meio de lado ou centro de quadrado
+ * e o alcance fica em quadrados inteiros.
+ */
+export function efeitoArrastado(cena: Cena, tipo: Efeito['tipo'], de: Ponto, ate: Ponto, encaixar = cena.grade.encaixar): Forma {
+  if (!encaixar) return { tipo, x: de.x, y: de.y, x2: ate.x, y2: ate.y }
+  const { tamanho, x: gx, y: gy, metros } = cena.grade
+  const meio = tamanho / 2
+  const x = Math.round((de.x - gx) / meio) * meio + gx
+  const y = Math.round((de.y - gy) / meio) * meio + gy
+  const quadrados = Math.max(1, Math.round(Math.hypot(ate.x - x, ate.y - y) / tamanho))
+  return comMetros(cena, { tipo, x, y, x2: ate.x, y2: ate.y }, quadrados * metros)
+}
+
+/** Caminho SVG. O cone tem a largura igual à distância da origem; a linha, um quadrado de largura. */
+export function desenhoDoEfeito(cena: Cena, e: Forma): string {
+  const { x, y, x2, y2 } = e
+  const [dx, dy] = [x2 - x, y2 - y]
+  const n = (v: number) => Math.round(v * 100) / 100
+  if (e.tipo === 'circulo') {
+    const r = n(Math.hypot(dx, dy))
+    return `M${n(x - r)} ${n(y)} a${r} ${r} 0 1 0 ${2 * r} 0 a${r} ${r} 0 1 0 ${-2 * r} 0Z`
+  }
+  if (e.tipo === 'cone') return `M${n(x)} ${n(y)} L${n(x2 - dy / 2)} ${n(y2 + dx / 2)} L${n(x2 + dy / 2)} ${n(y2 - dx / 2)}Z`
+  const f = cena.grade.tamanho / 2 / (Math.hypot(dx, dy) || 1)
+  const [lx, ly] = [-dy * f, dx * f]
+  return `M${n(x + lx)} ${n(y + ly)} L${n(x2 + lx)} ${n(y2 + ly)} L${n(x2 - lx)} ${n(y2 - ly)} L${n(x - lx)} ${n(y - ly)}Z`
+}

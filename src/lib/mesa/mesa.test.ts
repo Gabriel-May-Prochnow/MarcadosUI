@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, lugarLivre, medir, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
+import { condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
+import { comMetros, desenhoDoEfeito, efeitoArrastado, metrosDoEfeito } from './efeitos'
+import { Historico } from './historico'
+import { definirIniciativa, passarVez, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
 import { lerCopia, montarCopia } from './copia'
 import { Juntador, lerDoJogador, lerDoMestre, LIMITE_IMAGEM, partir, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
 
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], ...m,
 })
 
 describe('cena da mesa', () => {
@@ -160,18 +164,115 @@ describe('grade alinhada, régua e o que o jogador recebe', () => {
     expect(posicaoFinal(c, { tamanho: 1 }, 81, 90, false)).toEqual({ x: 81, y: 90 })
   })
 
-  it('esconde dos jogadores os tokens ocultos, os PV reservados e a ficha', () => {
+  it('esconde dos jogadores os tokens ocultos, os PV reservados e quem está escondido na iniciativa', () => {
     const c = cenaVazia()
     const pv = { atual: 3, max: 9 }
     c.tokens = [token({ oculto: true }), token({ id: 't2', pv, pvVisivel: false, fichaId: 'f' }), token({ id: 't3', pv })]
     expect(cenaParaJogador(c, false).tokens.map((t) => t.pv)).toEqual([null, null])
-    expect(cenaParaJogador(c, true).tokens.map((t) => [t.id, t.pv, t.fichaId])).toEqual([['t2', null, null], ['t3', pv, null]])
+    expect(cenaParaJogador(c, true).tokens.map((t) => [t.id, t.pv, t.fichaId])).toEqual([['t2', null, 'f'], ['t3', pv, null]])
+    c.iniciativa = { rodada: 1, vez: 't1', ordem: [{ id: 't1', valor: 20 }, { id: 't2', valor: 9 }] }
+    expect(cenaParaJogador(c, false).iniciativa).toEqual({ rodada: 1, vez: null, ordem: [{ id: 't2', valor: null }] })
     expect(c.tokens).toHaveLength(3)
   })
 
   it('resume a rolagem', () => {
     expect(resultadoCurto({ total: 18, attack: 18, damage: 12 })).toBe('18 · dano 12')
     expect(resultadoCurto({ total: 7, attack: null, damage: null })).toBe('7')
+  })
+})
+
+describe('desfazer', () => {
+  it('volta, refaz e junta mudanças seguidas com a mesma chave', () => {
+    const h = new Historico<number>()
+    let n = 0
+    const mudar = (v: number, chave?: string, agora = 0) => {
+      h.registrar(() => n, chave, agora)
+      n = v
+    }
+    mudar(1)
+    mudar(2, 'a', 0)
+    mudar(3, 'a', 900)
+    mudar(4, 'a', 1800)
+    mudar(5, 'a', 5000)
+    const passos = []
+    while (h.podeDesfazer) passos.push((n = h.desfazer(n)!))
+    expect(passos).toEqual([4, 1, 0])
+    expect((n = h.refazer(n)!)).toBe(1)
+    mudar(9)
+    expect(h.podeRefazer).toBe(false)
+    expect(h.desfazer(n)).toBe(1)
+    for (let i = 0; i < 80; i++) mudar(i)
+    let conta = 0
+    while (h.desfazer(n) !== undefined) conta++
+    expect(conta).toBe(50)
+  })
+})
+
+describe('iniciativa', () => {
+  const comecar = () => {
+    const c = cenaVazia()
+    c.tokens = ['a', 'b', 'c'].map((id) => token({ id }))
+    porNaIniciativa(c, ['a', 'b', 'c'])
+    porNaIniciativa(c, ['a'])
+    definirIniciativa(c.iniciativa!, 'b', 20)
+    definirIniciativa(c.iniciativa!, 'c', 10)
+    return c.iniciativa!
+  }
+
+  it('ordena do maior para o menor, com quem não rolou no fim', () => {
+    expect(comecar().ordem.map((o) => o.id)).toEqual(['b', 'c', 'a'])
+  })
+
+  it('passa a vez, muda a rodada e volta', () => {
+    const i = comecar()
+    const vezes = [1, 1, 1, 1].map((s) => (passarVez(i, s as 1), `${i.rodada}${i.vez}`))
+    expect(vezes).toEqual(['1b', '1c', '1a', '2b'])
+    passarVez(i, -1)
+    expect([i.rodada, i.vez]).toEqual([1, 'a'])
+    for (let n = 0; n < 5; n++) passarVez(i, -1)
+    expect([i.rodada, i.vez]).toEqual([1, null])
+  })
+
+  it('tirar quem está na vez passa para o seguinte', () => {
+    const i = comecar()
+    passarVez(i, 1)
+    tirarDaIniciativa(i, ['b'])
+    expect([i.rodada, i.vez]).toEqual([1, 'c'])
+    passarVez(i, 1)
+    tirarDaIniciativa(i, ['a'])
+    expect([i.rodada, i.vez]).toEqual([2, 'c'])
+    tirarDaIniciativa(i, ['c'])
+    expect(i).toMatchObject({ vez: null, ordem: [] })
+  })
+})
+
+describe('áreas de efeito', () => {
+  it('encaixa a origem e o alcance, e mede em metros', () => {
+    const c = cenaVazia()
+    const e = efeitoArrastado(c, 'circulo', { x: 68, y: 37 }, { x: 290, y: 30 })
+    expect([e.x, e.y]).toEqual([70, 35])
+    expect(metrosDoEfeito(c, e)).toBeCloseTo(4.5)
+    expect(metrosDoEfeito(c, comMetros(c, e, 9))).toBeCloseTo(9)
+    expect(efeitoArrastado(c, 'cone', { x: 1, y: 2 }, { x: 3, y: 4 }, false)).toEqual({ tipo: 'cone', x: 1, y: 2, x2: 3, y2: 4 })
+  })
+
+  it('desenha o cone com a largura igual ao alcance e a linha com um quadrado', () => {
+    const c = cenaVazia()
+    const base = { x: 0, y: 0, x2: 140, y2: 0 }
+    expect(desenhoDoEfeito(c, { tipo: 'cone', ...base })).toBe('M0 0 L140 70 L140 -70Z')
+    expect(desenhoDoEfeito(c, { tipo: 'linha', ...base })).toBe('M0 35 L140 35 L140 -35 L0 -35Z')
+  })
+})
+
+describe('condições', () => {
+  it('Morrendo e Enlouquecendo usam o campo próprio da ficha', () => {
+    const c: Parameters<typeof condicoesDaFicha>[0] = {}
+    for (const k of ['caido', 'morrendo', 'caido']) mudarCondicaoNaFicha(c, k, true)
+    expect(c).toEqual({ dying: true, active: ['caido'] })
+    expect(condicoesDaFicha(c)).toEqual(['morrendo', 'caido'])
+    mudarCondicaoNaFicha(c, 'morrendo', false)
+    mudarCondicaoNaFicha(c, 'caido', false)
+    expect(condicoesDaFicha(c)).toEqual([])
   })
 })
 

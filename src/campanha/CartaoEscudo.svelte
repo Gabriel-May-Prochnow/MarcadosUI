@@ -89,10 +89,11 @@
     <div><dt>Esquiva</dt><dd>{r.esquiva}</dd></div>
   </dl>
 
-  {#if r.morrendo || r.enlouquecendo}
+  {#if r.morrendo || r.enlouquecendo || r.condicoes.length}
     <p class="condicoes">
       {#if r.morrendo}<span class="perigo">Morrendo ({r.marcasMorte}/3)</span>{/if}
       {#if r.enlouquecendo}<span class="loucura">Enlouquecendo ({r.marcasLoucura}/3)</span>{/if}
+      {#each r.condicoes as c (c)}<span>{c}</span>{/each}
     </p>
   {/if}
 
