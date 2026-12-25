@@ -10,6 +10,7 @@
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
   import FaixaIniciativa from './FaixaIniciativa.svelte'
+  import type { FormaNevoa } from './nevoa'
   import PainelMestre, { type Painel } from './PainelMestre.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
 
@@ -25,6 +26,8 @@
   let selecionados = $state<string[]>([])
   let painel = $state<Painel | 'pessoas' | 'regua' | 'selecao' | null>(null)
   let tipoEfeito = $state<Efeito['tipo']>('circulo')
+  let formaNevoa = $state<FormaNevoa>('retangulo')
+  let pincel = $state(1)
   /** Fichas do próprio jogador, quando ele está com a conta aberta. */
   let minhas = $state.raw<string[]>([])
   let menu = $state(false)
@@ -34,7 +37,7 @@
   let cor = $state('#e5484d')
 
   const ferramenta = $derived(
-    painel === 'regua' ? 'regua' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' ? 'desenho' : painel === 'nevoa' || (painel === 'grade' && alinhando) ? 'area' : 'mover',
+    painel === 'regua' ? 'regua' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
   )
 
   const FERRAMENTAS = [
@@ -134,6 +137,8 @@
   {ferramenta}
   {tipoEfeito}
   escolheVarios={!!mestre}
+  larguraPincel={pincel * sala.cena.grade.tamanho}
+  aoNevoa={(pontos, largura) => controles?.marcarNevoa(pontos, largura)}
   aoEfeito={(e) => controles?.criarEfeito(e)}
   {cor}
   aoMarcar={marcar}
@@ -183,6 +188,8 @@
     painel={painelMestre}
     bind:selecionados
     bind:tipoEfeito
+    bind:formaNevoa
+    bind:pincel
     bind:alinhando
     bind:cor
     centro={() => tabuleiro!.centro()}
@@ -190,6 +197,13 @@
     {ocupado}
     {tentar}
   />
+{/if}
+
+{#if mestre?.preparando}
+  <div class="preparo" role="status">
+    <span>Só você vê esta cena.</span>
+    <button class="botao-primario" onclick={() => tentar('Não foi possível mostrar a cena', () => mestre.mostrarAosJogadores())} disabled={ocupado}>Mostrar aos jogadores</button>
+  </div>
 {/if}
 
 {#if doJogador && (doJogador.condicoes.length || doJogador.pv || minhas.includes(doJogador.fichaId ?? ''))}
@@ -292,6 +306,19 @@
     flex-direction: column;
     gap: var(--space-1);
     overflow-wrap: anywhere;
+  }
+  .preparo {
+    position: absolute;
+    top: calc(max(var(--space-3), env(safe-area-inset-top)) + 62px);
+    right: var(--space-3);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--aviso);
+    border-radius: var(--raio);
+    background: var(--bg-elevado);
+    box-shadow: var(--sombra);
   }
   .rolagens {
     position: absolute;

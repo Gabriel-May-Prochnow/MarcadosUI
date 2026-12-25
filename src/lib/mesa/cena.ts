@@ -33,6 +33,8 @@ export const tokenSchema = z.object({
   tamanho: z.number().min(TOKEN_MIN).max(TOKEN_MAX),
   /** `circulo` recorta e põe borda; `livre` mostra a imagem inteira, com o fundo transparente dela. */
   formato: z.enum(['circulo', 'livre']).default('circulo'),
+  /** O mestre escolheu o formato; sem isso, imagem com fundo transparente entra como `livre`. */
+  formatoEscolhido: z.boolean().default(false),
   opacidade: z.number().min(0.1).max(1).default(1),
   jogadorMove: z.boolean(),
   /** Só o mestre vê; nem chega a ser enviado aos jogadores. */
@@ -44,15 +46,26 @@ export const tokenSchema = z.object({
   condicoes: z.array(z.string().min(1).max(40)).max(60).default([]),
   /** Com os PV liberados na mesa, os deste token aparecem para os jogadores. */
   pvVisivel: z.boolean().default(true),
+  /** Só no que vai para os jogadores: está com metade dos PV ou menos. */
+  machucado: z.boolean().default(false),
 })
 
-const areaSchema = z.object({
-  modo: z.enum(['revelar', 'cobrir']),
-  x: posicao,
-  y: posicao,
-  l: z.number().min(0).max(100_000),
-  a: z.number().min(0).max(100_000),
-})
+const modoArea = z.enum(['revelar', 'cobrir'])
+const areaSchema = z.union([
+  /** Polígono ou, com `largura`, traço de pincel. */
+  z.object({
+    modo: modoArea,
+    pontos: z.array(posicao).min(4).max(LIMITE_PONTOS),
+    largura: z.number().min(0.5).max(20_000).optional(),
+  }),
+  z.object({
+    modo: modoArea,
+    x: posicao,
+    y: posicao,
+    l: z.number().min(0).max(100_000),
+    a: z.number().min(0).max(100_000),
+  }),
+])
 
 const desenhoSchema = z.object({
   id: z.string().min(1).max(40),
@@ -217,13 +230,23 @@ export function gradePelaMarcacao(r: Retangulo, quadrados: number): { tamanho: n
   return { tamanho, x: resto(r.x), y: resto(r.y) }
 }
 
+/** Está com metade dos PV ou menos? */
+export function metadeDosPv(t: Pick<Token, 'pv'>): boolean {
+  return !!t.pv && t.pv.atual * 2 <= t.pv.max
+}
+
 /**
  * O que os jogadores podem receber: sem tokens escondidos (nem na iniciativa), sem os valores da
- * iniciativa e com PV só se o mestre liberou na mesa (`mostrarPv`) e não reservou os daquele token.
+ * iniciativa e com PV só se o mestre liberou na mesa (`mostrarPv`) e não reservou os daquele token. Com
+ * `mostrarMachucado`, quem está com metade dos PV ou menos vai marcado, sem o número.
  * O id da ficha vai junto para o dono poder abri-la; as regras do Firestore é que protegem a ficha.
  */
-export function cenaParaJogador(cena: Cena, mostrarPv: boolean): Cena {
-  const tokens = cena.tokens.filter((t) => !t.oculto).map((t) => ({ ...t, pv: mostrarPv && t.pvVisivel ? t.pv : null }))
+export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado = false): Cena {
+  const tokens = cena.tokens.filter((t) => !t.oculto).map((t) => ({
+    ...t,
+    pv: mostrarPv && t.pvVisivel ? t.pv : null,
+    machucado: mostrarMachucado && t.pvVisivel && metadeDosPv(t),
+  }))
   const visivel = (id: string | null) => tokens.some((t) => t.id === id)
   const iniciativa = cena.iniciativa && {
     ...cena.iniciativa,
@@ -253,10 +276,16 @@ export function redimensionarMapa(cena: Cena, largura: number, altura: number) {
   Object.assign(cena.mapa, { largura: l, altura: a })
   for (const t of cena.tokens) Object.assign(t, dentroDoMapa(cena, t.x * fx, t.y * fy))
   const lim = (n: number) => limitar(n, -100_000, 100_000)
-  for (const r of cena.nevoa.areas) Object.assign(r, { x: lim(r.x * fx), y: lim(r.y * fy), l: lim(r.l * fx), a: lim(r.a * fy) })
+  const pontos = (lista: number[]) => lista.map((n, i) => lim(Math.round(n * (i % 2 ? fy : fx) * 10) / 10))
+  for (const r of cena.nevoa.areas) {
+    if ('pontos' in r) {
+      r.pontos = pontos(r.pontos)
+      if (r.largura) r.largura = limitar(r.largura * Math.sqrt(fx * fy), 0.5, 20_000)
+    } else Object.assign(r, { x: lim(r.x * fx), y: lim(r.y * fy), l: lim(r.l * fx), a: lim(r.a * fy) })
+  }
   for (const e of cena.efeitos) Object.assign(e, { x: lim(e.x * fx), y: lim(e.y * fy), x2: lim(e.x2 * fx), y2: lim(e.y2 * fy) })
   for (const d of cena.desenhos) {
-    d.pontos = d.pontos.map((n, i) => lim(Math.round(n * (i % 2 ? fy : fx) * 10) / 10))
+    d.pontos = pontos(d.pontos)
     d.largura = limitar(d.largura * Math.sqrt(fx * fy), 0.5, 200)
   }
 }

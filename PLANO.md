@@ -161,10 +161,12 @@ Feito:
 3. **Extras:** névoa, régua (1 quadrado = 1,5 m, até o mestre mudar), desenho, tokens escondidos, PV (à mão ou da ficha ligada ao token) e rolagens da campanha aparecendo no mapa.
 4. **Ajustes do mapa (pedido do usuário, 25/12/2026):** metros por quadrado, opacidade da grade, tamanho livre de tokens e mapa (campos ou alça no canto), token com fundo transparente e opacidade própria, Shift inverte o encaixe na grade, duplicar token (Ctrl+D) e Delete para remover.
 5. **Segunda rodada (pedido do usuário, 25/12/2026):** token da ficha com PV e condições iguais nos dois lados (a ligação parte da ficha, como no D&D Beyond), condições também na ficha e no Escudo, desfazer/refazer, iniciativa, seleção de vários tokens, apontar no mapa e áreas de efeito.
+6. **Terceira rodada (pedido do usuário, 25/12/2026):** imagem transparente sem a bolinha colorida (opção em cada token), preparar uma cena sem os jogadores verem, névoa com polígono e pincel, marca de machucado com metade dos PV e régua/arrasto com a distância para todos.
 
 Falta:
 
 - [x] Publicar a primeira versão (regras e site, 25/12/2026). O usuário testou e funcionou.
 - [x] Publicar as melhorias do item 4 (25/12/2026).
-- [ ] Publicar as melhorias do item 5 (só o site; as regras não mudaram).
+- [x] Publicar as melhorias do item 5 (25/12/2026).
+- [ ] Publicar as melhorias do item 6 (só o site; as regras não mudaram).
 - [ ] Testar no Safari/iPhone.

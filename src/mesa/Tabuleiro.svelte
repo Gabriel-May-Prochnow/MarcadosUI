@@ -13,7 +13,11 @@
     sala: Sala
     selecionados?: string[]
     /** `area` marca um retângulo; `desenho` faz um traço livre; `selecao` escolhe vários tokens. */
-    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao'
+    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao' | 'poligono' | 'pincel'
+    /** Largura do pincel da névoa, em pixels do mapa. */
+    larguraPincel?: number
+    /** Área da névoa: polígono ou, com `largura`, pincel. */
+    aoNevoa?: (pontos: number[], largura?: number) => void
     /** Shift + clique ou arrasto também escolhe vários tokens (só o mestre). */
     escolheVarios?: boolean
     tipoEfeito?: Efeito['tipo']
@@ -33,6 +37,8 @@
     cor = '#ffffff',
     escolheVarios = false,
     tipoEfeito = 'circulo',
+    larguraPincel = 70,
+    aoNevoa,
     aoEfeito,
     aoMarcar,
     aoDesenhar,
@@ -60,7 +66,10 @@
   let medida = $state<{ de: Ponto; ate: Ponto } | null>(null)
   /** Shift apertado durante a área de efeito: troca o encaixe. */
   let soltaDaGrade = $state(false)
+  /** Traço livre em andamento ou cantos já marcados do polígono. */
   let traco = $state<number[]>([])
+  /** Onde está o ponteiro, para mostrar o próximo lado do polígono. */
+  let proximo = $state<Ponto | null>(null)
   /** Tamanho do mapa enquanto o canto é puxado; só vale ao soltar. */
   let mapaNovo = $state<{ largura: number; altura: number } | null>(null)
   const larguraTraco = $derived(Math.min(200, Math.max(0.5, lado * 0.08)))
@@ -76,32 +85,57 @@
   const novoEfeito = $derived(
     ferramenta === 'efeito' && medida ? efeitoArrastado(sala.cena, tipoEfeito, medida.de, medida.ate, sala.cena.grade.encaixar !== soltaDaGrade) : null,
   )
+  const nomesNoToken = (t: Token) => (sala.machucado(t) && !t.condicoes.includes('machucado') ? [...t.condicoes, 'machucado'] : t.condicoes)
   const linha = (pontos: number[]) => pontos.reduce((d, n, i) => d + (i % 2 ? ' ' : i ? ' L' : 'M') + n, '')
 
   $effect(() => {
     void ferramenta
     medida = null
     traco = []
+    untrack(() => sala.medir(null))
   })
 
   function comecarFerramenta(p: Ponto) {
     const m = noMapa(p)
-    if (ferramenta === 'desenho') traco = [Math.round(m.x), Math.round(m.y)]
+    if (ferramenta === 'desenho' || ferramenta === 'pincel') traco = [Math.round(m.x), Math.round(m.y)]
+    else if (ferramenta === 'poligono') proximo = m
     else medida = { de: m, ate: m }
     gesto = { tipo: 'ferramenta' }
   }
 
   function seguirFerramenta(p: Ponto) {
     const m = noMapa(p)
-    if (ferramenta === 'desenho') {
+    if (ferramenta === 'poligono') proximo = m
+    else if (ferramenta === 'desenho' || ferramenta === 'pincel') {
       const n = traco.length
-      const longe = Math.hypot(m.x - traco[n - 2], m.y - traco[n - 1]) * vista.zoom >= 3
+      const longe = Math.hypot(m.x - traco[n - 2], m.y - traco[n - 1]) * vista.zoom >= Math.max(3, ferramenta === 'pincel' ? larguraPincel * vista.zoom * 0.12 : 0)
       if (longe && n + 2 <= LIMITE_PONTOS) traco.push(Math.round(m.x), Math.round(m.y))
-    } else if (medida) medida.ate = m
+    } else if (medida) {
+      medida.ate = m
+      if (ferramenta === 'regua') sala.medir({ de: { ...medida.de }, ate: m })
+    }
+  }
+
+  /** Um canto a mais; clicar no primeiro (ou no último, de novo) fecha a forma. */
+  function marcarCanto() {
+    if (!proximo) return
+    const perto = (x: number, y: number) => Math.hypot(proximo!.x - x, proximo!.y - y) * vista.zoom < 14
+    const n = traco.length
+    if (n >= 6 && (perto(traco[0], traco[1]) || perto(traco[n - 2], traco[n - 1]))) {
+      aoNevoa?.($state.snapshot(traco))
+      traco = []
+    } else if (n + 2 <= LIMITE_PONTOS && !(n && perto(traco[n - 2], traco[n - 1]))) {
+      traco.push(Math.round(proximo.x), Math.round(proximo.y))
+    }
   }
 
   function terminarFerramenta() {
-    if (ferramenta === 'desenho') {
+    if (ferramenta === 'poligono') marcarCanto()
+    else if (ferramenta === 'pincel') {
+      // Um clique só também conta: vira um ponto da largura do pincel.
+      aoNevoa?.(traco.length < 4 ? [...traco, ...traco] : $state.snapshot(traco), larguraPincel)
+      traco = []
+    } else if (ferramenta === 'desenho') {
       if (traco.length >= 4) aoDesenhar?.($state.snapshot(traco), larguraTraco)
       traco = []
     } else if (ferramenta === 'efeito') {
@@ -198,7 +232,8 @@
       if (gesto?.tipo === 'token' && gesto.moveu) sala.soltar(gesto.id)
       if (gesto?.tipo === 'ferramenta' || gesto?.tipo === 'selecao') {
         medida = null
-        traco = []
+        if (ferramenta === 'regua') sala.medir(null)
+        if (ferramenta !== 'poligono') traco = []
       }
       mapaNovo = null
       gesto = { tipo: 'vista' }
@@ -238,6 +273,7 @@
 
   function mover(e: PointerEvent) {
     const antes = dedos.get(e.pointerId)
+    if (ferramenta === 'poligono' && !dedos.size) proximo = noMapa(naArea(e))
     if (!antes || !gesto) return
     const p = naArea(e)
     if (Math.hypot(p.x - inicioApontar.x, p.y - inicioApontar.y) > FOLGA) clearTimeout(esperaApontar)
@@ -312,8 +348,9 @@
 </script>
 
 {#snippet condicoes(t: Token)}
-  {#if t.condicoes.length}
-    {@const nomes = t.condicoes.map(nomeCondicao)}
+  {@const chaves = nomesNoToken(t)}
+  {#if chaves.length}
+    {@const nomes = chaves.map(nomeCondicao)}
     <span class="condicoes" class:grave={t.condicoes.includes('morrendo')} title={nomes.join(', ')}>
       <span class="por-extenso">{nomes.slice(0, 2).join(' · ')}{nomes.length > 2 ? ` +${nomes.length - 2}` : ''}</span>
       <span class="resumo">{nomes.length === 1 ? '1 condição' : `${nomes.length} condições`}</span>
@@ -348,7 +385,7 @@
     {#if sala.cena.desenhos.length || traco.length}
       <svg class="grade" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
         {#each sala.cena.desenhos as d (d.id)}<path d={linha(d.pontos)} stroke={d.cor} stroke-width={d.largura} />{/each}
-        {#if traco.length}<path d={linha(traco)} stroke={cor} stroke-width={larguraTraco} />{/if}
+        {#if traco.length && ferramenta === 'desenho'}<path d={linha(traco)} stroke={cor} stroke-width={larguraTraco} />{/if}
       </svg>
     {/if}
     {#if sala.cena.grade.visivel}
@@ -394,6 +431,9 @@
         {:else}
           <span class="letras" style:font-size="{px * 0.4}px">{iniciais(t.nome)}</span>
         {/if}
+        {#if nomesNoToken(t).includes('machucado')}
+          <svg class="machucado" viewBox="0 0 24 24" role="img" aria-label="Machucado"><circle cx="12" cy="12" r="11" /><path d="M12 5c3 4 4.5 6.3 4.5 8.5a4.5 4.5 0 0 1-9 0C7.5 11.3 9 9 12 5z" /></svg>
+        {/if}
         {#if t.pv && (t.pvVisivel || sala.mestre)}
           <span class="pv" title="{t.pv.atual} de {t.pv.max} PV">
             <span style:width="{Math.max(0, Math.min(100, (t.pv.atual / t.pv.max) * 100))}%"></span>
@@ -403,7 +443,7 @@
           <span class="nome" style:font-size="{Math.max(Math.min(px, lado * 1.5) * 0.2, 11 / vista.zoom)}px"
             >{t.nome}{@render condicoes(t)}</span
           >
-        {:else if t.condicoes.length}
+        {:else if nomesNoToken(t).length}
           <span class="nome" style:font-size="{Math.max(Math.min(px, lado * 1.5) * 0.2, 11 / vista.zoom)}px">{@render condicoes(t)}</span>
         {/if}
       </button>
@@ -436,12 +476,33 @@
         <mask id="nevoa-mesa" maskUnits="userSpaceOnUse" x="0" y="0" width={tamanho.largura} height={tamanho.altura}>
           <rect width="100%" height="100%" fill="white" />
           {#each sala.cena.nevoa.areas as r, i (i)}
-            <rect x={r.x} y={r.y} width={r.l} height={r.a} fill={r.modo === 'revelar' ? 'black' : 'white'} />
+            {@const tom = r.modo === 'revelar' ? 'black' : 'white'}
+            {#if !('pontos' in r)}
+              <rect x={r.x} y={r.y} width={r.l} height={r.a} fill={tom} />
+            {:else if r.largura}
+              <path d={linha(r.pontos)} fill="none" stroke={tom} stroke-width={r.largura} stroke-linecap="round" stroke-linejoin="round" />
+            {:else}
+              <path d="{linha(r.pontos)}Z" fill={tom} />
+            {/if}
           {/each}
         </mask>
         <rect width="100%" height="100%" mask="url(#nevoa-mesa)" />
       </svg>
     {/if}
+    {#if traco.length && ferramenta === 'pincel'}
+      <svg class="marcacao pincel" aria-hidden="true"><path d={linha(traco.length < 4 ? [...traco, ...traco] : traco)} stroke-width={larguraPincel} /></svg>
+    {:else if traco.length && ferramenta === 'poligono'}
+      <svg class="marcacao" aria-hidden="true" stroke-width={2 / vista.zoom}>
+        <path d={linha(proximo ? [...traco, proximo.x, proximo.y] : traco)} />
+        <circle cx={traco[0]} cy={traco[1]} r={7 / vista.zoom} />
+      </svg>
+    {/if}
+    {#each [...(sala.arrasto ? [{ quem: '', nome: '', medida: sala.arrasto }] : []), ...sala.reguas] as { quem, nome, medida: r } (quem)}
+      <svg class="marcacao" class:de-outro={quem} aria-hidden="true" stroke-width={2 / vista.zoom}><line x1={r.de.x} y1={r.de.y} x2={r.ate.x} y2={r.ate.y} /></svg>
+      <output class="distancia" class:de-outro={quem} style:left="{r.ate.x}px" style:top="{r.ate.y}px" style:font-size="{14 / vista.zoom}px"
+        >{nome && `${nome}: `}{medir(sala.cena, r.de, r.ate)}</output
+      >
+    {/each}
     {#if medida && retangulo && ferramenta !== 'efeito'}
       <svg class="marcacao" aria-hidden="true" stroke-width={2 / vista.zoom}>
         {#if ferramenta === 'regua'}
@@ -572,6 +633,29 @@
     border: calc(var(--traco) * 1.5) solid var(--aviso);
     border-radius: 50%;
     pointer-events: none;
+  }
+  /* Abaixo da névoa: o arrasto de um token coberto não pode mostrar onde ele está. */
+  .marcacao.de-outro,
+  .distancia.de-outro {
+    z-index: 1;
+  }
+  .machucado {
+    position: absolute;
+    top: -4%;
+    right: -4%;
+    width: 34%;
+    height: 34%;
+    fill: var(--bg);
+    pointer-events: none;
+  }
+  .machucado path {
+    fill: var(--perigo);
+  }
+  .pincel path {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.5;
   }
   .efeitos path {
     fill-opacity: 0.28;
