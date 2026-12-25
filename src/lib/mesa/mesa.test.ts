@@ -10,7 +10,7 @@ import { Juntador, lerDoJogador, lerDoMestre, LIMITE_IMAGEM, partir, ReceptorIma
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -178,6 +178,32 @@ describe('grade alinhada, régua e o que o jogador recebe', () => {
   it('resume a rolagem', () => {
     expect(resultadoCurto({ total: 18, attack: 18, damage: 12 })).toBe('18 · dano 12')
     expect(resultadoCurto({ total: 7, attack: null, damage: null })).toBe('7')
+  })
+})
+
+describe('névoa em formas e machucado', () => {
+  it('aceita retângulo, polígono e pincel, e o mapa redimensionado leva todos', () => {
+    const c = cenaVazia()
+    c.mapa = { imagem: H1, largura: 1000, altura: 1000 }
+    c.nevoa.areas = [
+      { modo: 'cobrir', x: 1, y: 2, l: 3, a: 4 },
+      { modo: 'revelar', pontos: [0, 0, 10, 0, 10, 10] },
+      { modo: 'revelar', pontos: [5, 5, 5, 5], largura: 20 },
+    ]
+    expect(cenaSchema.parse(c).nevoa.areas).toEqual(c.nevoa.areas)
+    redimensionarMapa(c, 2000, 2000)
+    expect(c.nevoa.areas.slice(1)).toEqual([
+      { modo: 'revelar', pontos: [0, 0, 20, 0, 20, 20] },
+      { modo: 'revelar', pontos: [10, 10, 10, 10], largura: 40 },
+    ])
+  })
+
+  it('o jogador sabe quem está com metade dos PV, sem o número', () => {
+    const c = cenaVazia()
+    const pv = (atual: number) => ({ atual, max: 11 })
+    c.tokens = [token({ pv: pv(5) }), token({ id: 't2', pv: pv(6) }), token({ id: 't3', pv: pv(0), pvVisivel: false }), token({ id: 't4' })]
+    expect(cenaParaJogador(c, false, true).tokens.map((t) => [t.pv, t.machucado])).toEqual([[null, true], [null, false], [null, false], [null, false]])
+    expect(cenaParaJogador(c, false).tokens.some((t) => t.machucado)).toBe(false)
   })
 })
 

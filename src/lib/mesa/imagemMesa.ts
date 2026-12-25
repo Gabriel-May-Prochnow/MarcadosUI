@@ -41,3 +41,19 @@ export async function prepararImagem(arquivo: Blob, lado: number): Promise<Image
   const hash = [...new Uint8Array(resumo)].map((b) => b.toString(16).padStart(2, '0')).join('')
   return { hash, blob, largura, altura }
 }
+
+/** A imagem tem fundo transparente? Olha uma versão pequena; cantos só arredondados não contam. */
+export async function temTransparencia(blob: Blob): Promise<boolean> {
+  if (blob.type === 'image/jpeg') return false
+  const lado = 48
+  const bitmap = await createImageBitmap(blob)
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = lado
+  const g = canvas.getContext('2d', { willReadFrequently: true })!
+  g.drawImage(bitmap, 0, 0, lado, lado)
+  bitmap.close()
+  const { data } = g.getImageData(0, 0, lado, lado)
+  let vazios = 0
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 128) vazios++
+  return vazios > lado * lado * 0.03
+}

@@ -7,9 +7,10 @@
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar, enderecoDa } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Efeito, type Retangulo } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Efeito, type Retangulo } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from '../lib/mesa/iniciativa'
+  import { FORMAS_NEVOA, type FormaNevoa } from './nevoa'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { gerarCodigo } from '../lib/campanhaMapeamento'
   import Condicoes from '../componentes/Condicoes.svelte'
@@ -22,6 +23,9 @@
     alinhando: boolean
     cor: string
     tipoEfeito: Efeito['tipo']
+    formaNevoa: FormaNevoa
+    /** Largura do pincel, em quadrados. */
+    pincel: number
     centro: () => { x: number; y: number }
     fechar: () => void
     ocupado: boolean
@@ -34,6 +38,8 @@
     alinhando = $bindable(),
     cor = $bindable(),
     tipoEfeito = $bindable(),
+    formaNevoa = $bindable(),
+    pincel = $bindable(),
     centro,
     fechar,
     ocupado,
@@ -58,14 +64,22 @@
     if (lista.length) sala.carregarImagens(lista.map((b) => b.hash))
   })
 
+  function mudarNevoa(area: Area) {
+    if (sala.cena.nevoa.areas.length >= LIMITE_AREAS) {
+      avisar({ tipo: 'erro', titulo: 'Névoa cheia', texto: 'Use "Cobrir tudo" para recomeçar.' })
+      return
+    }
+    sala.alterar((c) => c.nevoa.areas.push(area))
+  }
+
+  export function marcarNevoa(pontos: number[], largura?: number) {
+    mudarNevoa({ modo: modoNevoa, pontos, largura })
+  }
+
   /** Retângulo marcado no mapa: névoa ou alinhamento da grade. */
   export function marcar(r: Retangulo) {
     if (painel === 'nevoa') {
-      if (sala.cena.nevoa.areas.length >= LIMITE_AREAS) {
-        avisar({ tipo: 'erro', titulo: 'Névoa cheia', texto: 'Use "Cobrir tudo" para recomeçar.' })
-        return
-      }
-      sala.alterar((c) => c.nevoa.areas.push({ modo: modoNevoa, ...r }))
+      mudarNevoa({ modo: modoNevoa, ...r })
     } else if (alinhando) {
       const grade = gradePelaMarcacao(r, quadradosMarcados)
       if (!grade) {
@@ -274,12 +288,12 @@
       <label class="opcao">
         <input
           type="checkbox"
-          checked={token.formato === 'livre'}
+          checked={token.formato === 'circulo'}
           onchange={(e) => {
             const v = e.currentTarget.checked
-            sala.alterar(() => (token.formato = v ? 'livre' : 'circulo'))
+            sala.alterar(() => Object.assign(token, { formato: v ? 'circulo' : 'livre', formatoEscolhido: true }))
           }}
-        /> Fundo transparente, sem círculo
+        /> Bolinha colorida embaixo da imagem
       </label>
     {/if}
     {#if token.pv}
@@ -304,7 +318,7 @@
           />
         </label>
       </div>
-      {#if sala.mostrarPv}
+      {#if sala.mostrarPv || sala.mostrarMachucado}
         <label class="opcao">
           <input
             type="checkbox"
@@ -313,9 +327,10 @@
               const v = e.currentTarget.checked
               sala.alterar(() => (token.pvVisivel = v))
             }}
-          /> Jogadores veem estes PV
+          /> {sala.mostrarPv ? 'Jogadores veem estes PV' : 'Jogadores veem se está machucado'}
         </label>
-      {:else}
+      {/if}
+      {#if !sala.mostrarPv}
         <p class="fraco">Só você vê os PV. Para mostrar aos jogadores, use o botão Token.</p>
       {/if}
     {:else}
@@ -379,12 +394,14 @@
         disabled={ocupado}
         onchange={(e) => {
           const id = e.currentTarget.value
+          selecionados = []
           tentar('Não foi possível trocar de cena', () => sala.trocarCena(id))
         }}
       >
-        {#each sala.cenas as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}
+        {#each sala.cenas as c (c.id)}<option value={c.id}>{c.nome}{c.id === sala.cenaNoArId ? ' (jogadores aqui)' : ''}</option>{/each}
       </select>
     </label>
+    <p class="fraco">Ao trocar de cena, só você vê. Os jogadores mudam quando você mostrar a cena a eles.</p>
     <div class="linha">
       <button onclick={novaCena} disabled={ocupado}>Nova</button>
       <button onclick={renomearCena} disabled={ocupado}>Renomear</button>
@@ -448,6 +465,16 @@
           tentar('Não foi possível guardar a escolha', () => sala.mudarMostrarPv(v))
         }}
       /> Jogadores veem os PV dos tokens
+    </label>
+    <label class="opcao">
+      <input
+        type="checkbox"
+        checked={sala.mostrarMachucado}
+        onchange={(e) => {
+          const v = e.currentTarget.checked
+          tentar('Não foi possível guardar a escolha', () => sala.mudarMostrarMachucado(v))
+        }}
+      /> Marcar como machucado quem está com metade dos PV
     </label>
     {#if figuras.length}
       <h3>Já usados</h3>
@@ -522,7 +549,7 @@
     {/if}
   </section>
 {:else if painel === 'nevoa'}
-  <section class="painel cartao-mesa" aria-label="Névoa">
+  <section class="painel cartao-mesa largo" aria-label="Névoa">
     <label class="opcao">
       <input
         type="checkbox"
@@ -534,7 +561,20 @@
       /> Cobrir o mapa com névoa
     </label>
     {#if sala.cena.nevoa.ligada}
-      <p class="fraco">Arraste no mapa para {modoNevoa === 'revelar' ? 'revelar' : 'cobrir'} uma área.</p>
+      <div class="linha">
+        {#each Object.entries(FORMAS_NEVOA) as [forma, nome] (forma)}
+          <button aria-pressed={formaNevoa === forma} onclick={() => (formaNevoa = forma as FormaNevoa)}>{nome}</button>
+        {/each}
+      </div>
+      <p class="fraco">
+        {#if formaNevoa === 'poligono'}Clique em cada canto. Para fechar, clique de novo no primeiro.{:else}Arraste no mapa para {modoNevoa === 'revelar' ? 'revelar' : 'cobrir'}.{/if}
+      </p>
+      {#if formaNevoa === 'pincel'}
+        <label>
+          Largura do pincel: {pincel.toLocaleString('pt-BR')} {pincel === 1 ? 'quadrado' : 'quadrados'}
+          <input type="range" min="0.5" max="8" step="0.5" bind:value={pincel} />
+        </label>
+      {/if}
       <div class="linha">
         <button aria-pressed={modoNevoa === 'revelar'} onclick={() => (modoNevoa = 'revelar')}>Revelar</button>
         <button aria-pressed={modoNevoa === 'cobrir'} onclick={() => (modoNevoa = 'cobrir')}>Cobrir</button>
@@ -665,6 +705,9 @@
   }
   .linha > * {
     flex: 1;
+  }
+  .linha > button {
+    padding-inline: var(--space-1);
   }
   .linha input {
     width: 100%;

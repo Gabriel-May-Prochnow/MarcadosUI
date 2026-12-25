@@ -8,11 +8,15 @@ const id = z.string().min(1).max(40)
 const posicao = z.number().min(-100_000).max(100_000)
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
 const mover = z.object({ t: z.literal('mover'), id, x: posicao, y: posicao })
+/** Régua em uso ou arrasto de um token; null = terminou. */
+const ponto = z.object({ x: posicao, y: posicao })
+const medida = z.object({ de: ponto, ate: ponto }).nullable()
 
 const doJogador = z.discriminatedUnion('t', [
   z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40) }),
   mover,
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao }),
+  z.object({ t: z.literal('regua'), medida }),
   z.object({ t: z.literal('pedir'), imagem: hash }),
 ])
 
@@ -20,6 +24,7 @@ const doMestre = z.discriminatedUnion('t', [
   z.object({ t: z.literal('cena'), cena: cenaSchema }),
   mover,
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao, nome: z.string().max(40) }),
+  z.object({ t: z.literal('regua'), quem: id, nome: z.string().max(40), medida }),
   z.object({ t: z.literal('pessoas'), nomes: z.array(z.string().max(40)).max(50) }),
   z.object({
     t: z.literal('rolagem'),
@@ -36,6 +41,7 @@ const doMestre = z.discriminatedUnion('t', [
 
 export type MensagemJogador = z.infer<typeof doJogador>
 export type MensagemMestre = z.infer<typeof doMestre>
+export type Medida = NonNullable<z.infer<typeof medida>>
 export type RolagemMesa = Extract<MensagemMestre, { t: 'rolagem' }>['rolagem']
 
 /** Resultado de uma rolagem do log, em poucas palavras. */

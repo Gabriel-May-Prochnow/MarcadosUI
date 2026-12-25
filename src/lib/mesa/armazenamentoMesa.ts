@@ -26,9 +26,12 @@ export interface ImagemSalva extends ItemBiblioteca {
 
 export interface OpcoesMesa {
   campanhaId: string
+  /** Cena que os jogadores veem. */
   cenaId: string
   /** Os jogadores veem os PV dos tokens. */
   mostrarPv: boolean
+  /** Os jogadores veem quem está com metade dos PV ou menos. */
+  mostrarMachucado?: boolean
 }
 
 interface Esquema extends DBSchema {
