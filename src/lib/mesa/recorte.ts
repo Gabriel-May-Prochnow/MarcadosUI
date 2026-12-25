@@ -205,7 +205,8 @@ export class Olhar {
 
   /** Mesma conta da tela do jogador (`aVista`), mais a névoa. */
   veToken(t: Token, lado: number): boolean {
-    return this.foraDaNevoa(t, lado) && (!this.vistas || this.vistas.some((v) => naVista(v, t, (t.tamanho * lado) / 2)))
+    if (!this.vistas) return this.foraDaNevoa(t, lado)
+    return this.vistas.some((v) => naVista(v, t, (t.tamanho * lado) / 2, (p) => this.semNevoa(p)))
   }
 }
 
@@ -316,14 +317,25 @@ export function paredesDaSombra(cena: Cena, olhar: Olhar, luzes: { x: number; y:
   /** Paredes em que os raios que saem de `de` param primeiro e que, sem elas, chegariam a um lugar que `conta`. */
   const que = (de: Ponto, area: Ponto[], ate: number, conta: (p: Ponto, i: number) => boolean): Parede[] => {
     const vista = pintada(area)
+    // Raios em leque, e não pontos ao longo da parede: a que está colada em quem olha faz uma sombra enorme lá longe.
+    const longe = Math.min(ate, Math.hypot(largo(m) * m.px, alto(m) * m.py))
     return faltam.filter((p) => {
-      const n = Math.max(1, Math.ceil(Math.hypot(p.x2 - p.x1, p.y2 - p.y1) / (passo * 2)))
+      const a1 = Math.atan2(p.y1 - de.y, p.x1 - de.x)
+      let abertura = Math.atan2(p.y2 - de.y, p.x2 - de.x) - a1
+      if (abertura > Math.PI) abertura -= 2 * Math.PI
+      if (abertura < -Math.PI) abertura += 2 * Math.PI
+      const [sx, sy] = [p.x2 - p.x1, p.y2 - p.y1]
+      const n = Math.max(1, Math.ceil((Math.abs(abertura) * longe) / (passo * 3)))
       for (let k = 0; k <= n; k++) {
-        const q = { x: p.x1 + ((p.x2 - p.x1) * k) / n, y: p.y1 + ((p.y2 - p.y1) * k) / n }
-        const d = Math.hypot(q.x - de.x, q.y - de.y)
-        if (!d || d > ate) continue
-        const [dx, dy] = [(q.x - de.x) / d, (q.y - de.y) / d]
-        const antes = em({ x: q.x - dx * passo * 1.2, y: q.y - dy * passo * 1.2 })
+        const ang = a1 + (abertura * k) / n
+        const [dx, dy] = [Math.cos(ang), Math.sin(ang)]
+        const det = dx * sy - dy * sx
+        if (Math.abs(det) < 1e-9) continue
+        const d = ((p.x1 - de.x) * sy - (p.y1 - de.y) * sx) / det
+        if (d <= 0 || d > ate) continue
+        const q = { x: de.x + dx * d, y: de.y + dy * d }
+        const recuo = Math.min(d, passo * 1.2)
+        const antes = em({ x: q.x - dx * recuo, y: q.y - dy * recuo })
         if (antes < 0 || !vista[antes]) continue
         for (let t = d + passo * 1.5; t <= ate; t += passo * 2) {
           const r = { x: de.x + dx * t, y: de.y + dy * t }
