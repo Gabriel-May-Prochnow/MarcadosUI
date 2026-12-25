@@ -7,6 +7,8 @@ import { gerarCodigo } from '../campanhaMapeamento'
 import { calcular } from '../calculos'
 import { alterarFicha, observarFichasDaCampanha, observarLog } from '../campanhas'
 import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
+import type { Agente } from '../esquema'
+import { resumoEscudo } from '../escudo'
 import { rolarTeste } from '../dados'
 import { nomePericia } from '../regras'
 import { documentoParaAgente, type DocumentoFicha } from '../nuvemMapeamento'
@@ -268,9 +270,17 @@ export interface FichaMesa {
   iniciativa: { valorAtributo: number; bonus: number }
   /** O dono deixa o mestre mudar a ficha. */
   editavel: boolean
+  /** Outros números da ficha, só para o mestre. */
+  resumo: string
   /** Conta e nome do dono. */
   dono: string | null
   nomeDono: string
+}
+
+function resumir(agente: Agente): string {
+  const { recursos, defesa, bloqueio, esquiva } = resumoEscudo(agente)
+  const outros = recursos.filter((r) => r.chave !== 'pv').map((r) => `${r.rotulo} ${r.atual}/${r.max}`)
+  return [...outros, `Defesa ${defesa}`, `Bloqueio ${bloqueio}`, `Esquiva ${esquiva}`].join(' · ')
 }
 
 export class SalaMestre extends Sala {
@@ -804,6 +814,10 @@ export class SalaMestre extends Sala {
     return token.fichaId ? this.fichas.find((f) => f.id === token.fichaId) : undefined
   }
 
+  resumoDaFicha(token: Token): string | undefined {
+    return this.fichaDo(token)?.resumo
+  }
+
   /** Nome do dono da ficha a que o token pertence. */
   donoDaFicha(token: Token): string | undefined {
     return this.fichaDo(token)?.nomeDono
@@ -885,6 +899,7 @@ export class SalaMestre extends Sala {
           condicoes: condicoesDaFicha(agente.conditions).slice(0, 60),
           iniciativa: { valorAtributo, bonus },
           editavel: doc.gmCanEdit,
+          resumo: resumir(agente),
           dono: doc.ownerId,
           nomeDono: doc.ownerName,
         })

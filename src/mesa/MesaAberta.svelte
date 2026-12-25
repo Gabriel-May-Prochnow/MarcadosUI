@@ -67,6 +67,7 @@
 
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
   const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'selecao' ? null : painel)
+  const pinoDoJogador = $derived(mestre ? undefined : sala.cena.pinos.find((p) => p.id === pino))
   const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0]))
 
   $effect(() => {
@@ -103,6 +104,11 @@
   }
 
   function abrirPino(id: string) {
+    if (!mestre) {
+      painel = null
+      pino = pino === id ? null : id
+      return
+    }
     if (painel !== 'pino') abrir('pino')
     pino = id
   }
@@ -149,6 +155,7 @@
     if (jogador?.vendoImagem) return void (jogador.vendoImagem = false)
     painel = null
     selecionados = []
+    pino = null
     menu = false
   }
 </script>
@@ -287,6 +294,14 @@
   </div>
 {/if}
 
+{#if jogador && !painel && pinoDoJogador}
+  <section class="painel cartao-mesa" aria-label="Anotação">
+    <strong>{pinoDoJogador.titulo || 'Sem título'}</strong>
+    {#if pinoDoJogador.texto}<p class="texto-pino">{pinoDoJogador.texto}</p>{/if}
+    <button onclick={() => (pino = null)}>Fechar</button>
+  </section>
+{/if}
+
 {#if jogador && painel === 'desenho' && sala.jogadoresDesenham}
   <section class="painel cartao-mesa" aria-label="Desenho">
     <Cores {cor} usar={(c) => (cor = c)} />
@@ -301,7 +316,7 @@
   <div class="pausa" role="status"><p>O mestre pausou a mesa.</p></div>
 {/if}
 
-{#if !painel && doJogador && (doJogador.condicoes.length || doJogador.pv || minhas.includes(doJogador.fichaId ?? ''))}
+{#if !painel && !pinoDoJogador && doJogador && (doJogador.condicoes.length || doJogador.pv || minhas.includes(doJogador.fichaId ?? ''))}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
     <strong>{doJogador.nome || 'Token sem nome'}</strong>
     {#if doJogador.pv}<span>PV {doJogador.pv.atual} de {doJogador.pv.max}</span>{/if}
@@ -401,6 +416,10 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+    overflow-wrap: anywhere;
+  }
+  .texto-pino {
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
   .pausa {

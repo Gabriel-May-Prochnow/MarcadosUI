@@ -173,7 +173,7 @@
       return
     }
     const id = gerarCodigo(12)
-    sala.alterar((c) => c.pinos.push({ id, ...dentroDoMapa(c, p.x, p.y), titulo: '', texto: '' }))
+    sala.alterar((c) => c.pinos.push({ id, ...dentroDoMapa(c, p.x, p.y), titulo: '', texto: '', visivel: false }))
     pino = id
   }
 
@@ -437,6 +437,7 @@
       mudar={(chave, ligar) => sala.mudarCondicao(token.id, chave, ligar)}
     />
     {#if token.fichaId}
+      {#if sala.resumoDaFicha(token)}<p>{sala.resumoDaFicha(token)}</p>{/if}
       <p class="fraco">
         {sala.podeMudarFicha(token) ? 'PV e condições mudam também na ficha.' : 'PV e condições vêm da ficha. O dono não liberou edição pelo mestre.'}
         <a href={enderecoDa({ pagina: 'ficha', id: token.fichaId })} target="_blank">Abrir a ficha</a>
@@ -754,7 +755,16 @@
           }}
         ></textarea>
       </label>
-      <p class="fraco">Só você vê os pinos.</p>
+      <label class="opcao">
+        <input
+          type="checkbox"
+          checked={aberto.visivel}
+          onchange={(e) => {
+            const v = e.currentTarget.checked
+            sala.alterar(() => (aberto.visivel = v))
+          }}
+        /> Mostrar aos jogadores, com o texto
+      </label>
       <div class="linha">
         <button onclick={() => (pino = null)}>Ver todos</button>
         <button
@@ -767,7 +777,7 @@
         >
       </div>
     {:else}
-      <p class="fraco">Clique no mapa para pôr um pino com anotações. Só você vê.</p>
+      <p class="fraco">Clique no mapa para pôr um pino com anotações. Só você vê, até mostrar aos jogadores.</p>
       {#each sala.cena.pinos as p, i (p.id)}
         <button
           class="ficha"

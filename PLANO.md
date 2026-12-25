@@ -171,7 +171,8 @@ Feito:
    - rolar dados na própria mesa, também para quem não tem conta (quem sorteia é o navegador do mestre);
    - token com 0 PV aparece caído, aura em volta do token, pôr todas as fichas de uma vez, objetos do cenário, token preso no lugar, névoa em círculo e desenho pelos jogadores (se o mestre deixar);
    - grade hexagonal, clima por cima do mapa (chuva, neve, neblina, cinzas) e diário do grupo, com anotações só do mestre (tudo no aparelho do mestre e na cópia de segurança);
-   - achar sozinho a grade desenhada no mapa, lembrar (apagado) o que cada jogador já viu e token que acompanha outro.
+   - achar sozinho a grade desenhada no mapa, lembrar (apagado) o que cada jogador já viu e token que acompanha outro;
+   - pino que o mestre mostra aos jogadores, e SAN, PE, defesa, bloqueio e esquiva da ficha no cartão do token (só o mestre).
 
 Falta:
 

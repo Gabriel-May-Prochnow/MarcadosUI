@@ -681,10 +681,11 @@
         >{nome && `${nome}: `}{medir(sala.cena, r.de, r.ate)}</output
       >
     {/each}
-    {#each comoJogador ? [] : sala.cena.pinos as p, i (p.id)}
+    {#each comoJogador ? sala.cena.pinos.filter((p) => p.visivel) : sala.cena.pinos as p, i (p.id)}
       <button
         class="pino"
         class:aberto={pinoAberto === p.id}
+        class:so-mestre={sala.mestre && !p.visivel}
         data-pino={p.id}
         title={p.titulo}
         aria-label="Pino {i + 1}: {p.titulo || 'sem título'}"
@@ -695,7 +696,7 @@
           if (e.key !== 'Enter' && e.key !== ' ') return
           e.preventDefault()
           aoAbrirPino?.(p.id)
-        }}>{i + 1}</button
+        }}>{sala.mestre ? i + 1 : 'i'}</button
       >
     {/each}
     {#if medida && retangulo && ferramenta !== 'efeito' && ferramenta !== 'pino'}
@@ -897,6 +898,10 @@
     color: var(--bg);
     font-weight: 700;
     cursor: pointer;
+  }
+  .pino.so-mestre {
+    border-style: dashed;
+    opacity: 0.85;
   }
   .pino.aberto {
     border-color: var(--texto);

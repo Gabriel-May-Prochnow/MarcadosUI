@@ -118,13 +118,14 @@ const paredeSchema = z.object({
   porta: z.enum(['aberta', 'fechada']).nullable().default(null),
 })
 
-/** Anotação do mestre num lugar do mapa; nunca é enviada aos jogadores. */
+/** Anotação do mestre num lugar do mapa; os jogadores só recebem as que ele mostrar. */
 const pinoSchema = z.object({
   id: z.string().min(1).max(40),
   x: posicao,
   y: posicao,
   titulo: z.string().max(80),
   texto: z.string().max(LETRAS_PINO),
+  visivel: z.boolean().default(false),
 })
 
 const iniciativaSchema = z.object({
@@ -342,7 +343,7 @@ export function metadeDosPv(t: Pick<Token, 'pv'>): boolean {
 }
 
 /**
- * O que os jogadores podem receber: sem os pinos do mestre, sem tokens escondidos (nem na iniciativa), sem os valores da
+ * O que os jogadores podem receber: sem os pinos que o mestre não mostrou, sem tokens escondidos (nem na iniciativa), sem os valores da
  * iniciativa e com PV só se o mestre liberou na mesa (`mostrarPv`) e não reservou os daquele token. Com
  * `mostrarMachucado`, quem está com metade dos PV ou menos vai marcado, sem o número.
  * O id da ficha vai junto para o dono poder abri-la; as regras do Firestore é que protegem a ficha.
@@ -362,7 +363,7 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
     vez: visivel(cena.iniciativa.vez) ? cena.iniciativa.vez : null,
     ordem: cena.iniciativa.ordem.filter((o) => visivel(o.id)).map((o) => ({ ...o, valor: null })),
   }
-  return { ...cena, tokens, iniciativa, pinos: [] }
+  return { ...cena, tokens, iniciativa, pinos: cena.pinos.filter((p) => p.visivel) }
 }
 
 /** Distância em linha reta para a régua. */
