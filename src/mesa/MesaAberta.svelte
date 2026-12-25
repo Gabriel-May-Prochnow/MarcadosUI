@@ -670,7 +670,7 @@
 {/if}
 
 {#if sala.rolagens.length}
-  <ul class="rolagens" class:acima={sala.cena.iniciativa?.ordem.length} aria-live="polite" aria-label="Rolagens">
+  <ul class="rolagens" aria-live="polite" aria-label="Rolagens">
     {#each sala.rolagens as r (r.id)}
       <li class:critico={r.critico}><span>{r.nome}: {r.titulo}</span> <strong>{r.resultado}</strong></li>
     {/each}
@@ -924,6 +924,10 @@
     /* O espaço entre os avisos é do mapa. */
     pointer-events: none;
   }
+  /* A ordem de iniciativa fica no alto: os avisos descem. */
+  :global(body:has(.faixa)) .avisos {
+    top: calc(max(var(--space-3), env(safe-area-inset-top)) + 62px + var(--altura-faixa));
+  }
   /* Um painel aberto à direita ocuparia o lugar dos avisos. */
   @media (min-width: 701px) {
     .avisos.afastado {
@@ -1027,9 +1031,6 @@
     :global(body:has(.cartao-mesa:not(.a-direita))) .rolagens {
       left: 310px;
     }
-  }
-  .rolagens.acima {
-    bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + 72px);
   }
   .rolagens li {
     padding: var(--space-2) var(--space-3);

@@ -28,12 +28,16 @@ export const TABULEIRO_VAZIO = { largura: 2100, altura: 1400 }
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
 const posicao = z.number().min(-100_000).max(100_000)
 
+/** d20s (fica o maior; com 0, rola dois e fica o menor) mais o bônus. */
+const testeSchema = z.object({ dados: z.number().int().min(0).max(20), bonus: z.number().int().min(-99).max(99) })
+export type TesteMesa = z.infer<typeof testeSchema>
+
 /** O que o mestre rola pelo token com um clique: um ataque, por exemplo. */
 const acaoSchema = z.object({
   id: z.string().min(1).max(40),
   nome: z.string().max(60),
-  /** Teste: d20s (fica o maior) mais o bônus; null = só dano. */
-  teste: z.object({ dados: z.number().int().min(0).max(20), bonus: z.number().int().min(-99).max(99) }).nullable(),
+  /** null = só dano. */
+  teste: testeSchema.nullable(),
   dano: z.string().max(60),
 })
 
@@ -91,6 +95,10 @@ export const tokenSchema = z.object({
   defesa: z.number().int().min(-99).max(999).nullable().default(null),
   /** Só o mestre vê. */
   acoes: z.array(acaoSchema).max(LIMITE_ACOES).default([]),
+  /** Só o mestre vê: como rola a iniciativa; null = 1d20. Em token de ficha, vale a da ficha. */
+  iniciativa: testeSchema.nullable().default(null),
+  /** Só o mestre vê: id da ameaça do catálogo de onde o token veio. */
+  ameaca: z.string().max(80).nullable().default(null),
   /** Só no que vai para os jogadores: está com metade dos PV ou menos. */
   machucado: z.boolean().default(false),
   /** Só no que vai para os jogadores: está com 0 PV ou menos. */
@@ -418,7 +426,9 @@ export function posicaoFinal(
 /** Lugar para um token novo: o pedido ou, se já tem alguém ali, o quadrado vazio mais perto. */
 export function lugarLivre(cena: Cena, token: Pick<Token, 'tamanho'>, x: number, y: number): { x: number; y: number } {
   const lado = cena.grade.tamanho
-  const ocupado = (p: { x: number; y: number }) => cena.tokens.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < lado / 2)
+  // Encostar pode, cobrir não. Embaixo ou em cima do cenário também dá para ficar.
+  const ocupado = (p: { x: number; y: number }) =>
+    cena.tokens.some((t) => Math.max(Math.abs(t.x - p.x), Math.abs(t.y - p.y)) < lado * (t.objeto || t.porCima ? 0.5 : Math.max(0.5, (t.tamanho + token.tamanho) / 2 - 0.25)))
   const inicio = posicaoFinal(cena, token, x, y)
   for (let volta = 0; volta <= 8; volta++) {
     for (let dy = -volta; dy <= volta; dy++) {
@@ -515,6 +525,8 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
     presoA: null,
     defesa: null,
     acoes: [],
+    iniciativa: null,
+    ameaca: null,
     pv: mostrarPv && t.pvVisivel ? t.pv : null,
     temporarios: mostrarPv && t.pvVisivel ? t.temporarios : 0,
     machucado: mostrarMachucado && t.pvVisivel && metadeDosPv(t),

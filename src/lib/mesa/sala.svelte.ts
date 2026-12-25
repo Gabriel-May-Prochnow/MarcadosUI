@@ -12,6 +12,8 @@ import { ajustarAtual, resumoEscudo, type RecursoEscudo } from '../escudo'
 import { rolarTeste } from '../dados'
 import { nomePericia } from '../regras'
 import { documentoParaAgente, type DocumentoFicha } from '../nuvemMapeamento'
+import type { AmeacaCatalogo } from '../catalogo/tipos'
+import { tokenDaAmeaca } from './ameacas'
 import * as guarda from './armazenamentoMesa'
 import {
   somarVida,
@@ -1571,7 +1573,7 @@ export class SalaMestre extends Sala {
 
   // ---------- Tokens ----------
 
-  async adicionarToken(dados: { nome: string; imagem?: string; ficha?: FichaMesa }, x: number, y: number): Promise<string> {
+  async adicionarToken(dados: { nome: string; imagem?: string; ficha?: FichaMesa; /** Troca o que um token novo costuma ter. */ mais?: Partial<Token> }, x: number, y: number): Promise<string> {
     if (this.cena.tokens.length >= LIMITE_TOKENS) throw new Error(`A mesa aceita até ${LIMITE_TOKENS} tokens.`)
     const id = gerarCodigo(12)
     if (dados.imagem) await this.carregarImagens([dados.imagem])
@@ -1595,6 +1597,8 @@ export class SalaMestre extends Sala {
         porCima: false,
         defesa: null,
         acoes: [],
+        iniciativa: null,
+        ameaca: null,
         oculto: false,
         fichaId: dados.ficha?.id ?? null,
         pv: dados.ficha ? { ...dados.ficha.pv } : null,
@@ -1608,6 +1612,7 @@ export class SalaMestre extends Sala {
         presoA: null,
         objeto: false,
         aura: null,
+        ...dados.mais,
       }
       c.tokens.push({ ...base, ...lugarLivre(c, base, x, y) })
     })
@@ -1657,6 +1662,15 @@ export class SalaMestre extends Sala {
   /** A imagem pode ter sido apagada da biblioteca depois que o token foi copiado. */
   private semFiguraApagada(t: Token): Token {
     return t.imagem && !this.imagens[t.imagem] ? { ...t, imagem: null } : t
+  }
+
+  /** Criatura do catálogo, com os números prontos; `naOrdem`: já entra na iniciativa com o valor rolado. */
+  async adicionarAmeaca(a: AmeacaCatalogo, x: number, y: number, { oculto = false, naOrdem = false } = {}) {
+    const { nome, ...mais } = tokenDaAmeaca(a)
+    const id = await this.adicionarToken({ nome: nomeNumerado(this.cena, nome), mais: { ...mais, oculto } }, x, y)
+    if (!naOrdem) return
+    this.porNaOrdem([id])
+    this.rolarIniciativas([id])
   }
 
   async guardarModelo(id: string) {
@@ -1938,13 +1952,13 @@ export class SalaMestre extends Sala {
     return saem.map(({ token, chave }) => ({ nome: token.nome || 'Token', chave }))
   }
 
-  /** Rola para quem está sem valor: pela perícia da ficha ou, sem ficha, 1d20. */
-  rolarIniciativas() {
+  /** Rola para quem está sem valor (ou só para estes): pela perícia da ficha, pelo teste do token ou, sem os dois, 1d20. */
+  rolarIniciativas(so?: string[]) {
     this.alterar((c) => {
       for (const { id, valor } of [...(c.iniciativa?.ordem ?? [])]) {
         const token = c.tokens.find((t) => t.id === id)
-        if (valor !== null || !token) continue
-        const { valorAtributo, bonus } = this.fichaDo(token)?.iniciativa ?? { valorAtributo: 1, bonus: 0 }
+        if (valor !== null || !token || (so && !so.includes(id))) continue
+        const { valorAtributo, bonus } = this.fichaDo(token)?.iniciativa ?? { valorAtributo: token.iniciativa?.dados ?? 1, bonus: token.iniciativa?.bonus ?? 0 }
         definirIniciativa(c.iniciativa!, id, rolarTeste(valorAtributo, bonus).total)
       }
     })

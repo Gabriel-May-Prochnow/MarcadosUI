@@ -253,3 +253,11 @@ Falta:
 - O mestre escolhe a imagem e o tema na página da campanha; aparecem na lista, na página, no convite e (o tema) na mesa.
 - [ ] Publicar: as regras do Firestore mudaram, então primeiro as regras e depois o site (falta o ok do usuário).
 - [ ] Tema da campanha na mesa para quem entra só com o link, sem conta: hoje vê o tema do site.
+
+## Etapa 11: ameaças prontas e ordem de combate no alto (25/12/2026, pedido do usuário)
+
+- Na mesa, painel Token, "Ameaças dos livros": busca, filtro por elemento, pessoas e animais, e a criatura entra com PV, defesa, ataques e iniciativa rolada (dá para entrar escondida). No cartão do token, testes e resistências.
+- A ordem de iniciativa passou para o alto do mapa, com a figura de cada um e a de quem é a vez em destaque, para o mestre e os jogadores.
+- [ ] Publicar (falta o ok do usuário; só o site, as regras do Firestore não mudaram).
+- [ ] Ataques das 74 ameaças que estão sem eles no catálogo: precisa dos livros.
+- [ ] Conferir no livro o tamanho das criaturas colossais (6 quadrados, de memória).
