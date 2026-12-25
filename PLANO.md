@@ -190,7 +190,8 @@ Feito:
    - ficha ao lado do mapa e lista de atalhos (?);
    - telas: ferramentas com nome e em grupos, menu do celular sem rolagem, "Comece por aqui" na cena vazia, jogador acha o próprio personagem;
    - para a história: sons e música para todos, pistas para rever no Diário, bilhete que só uma pessoa lê, escada que leva o grupo a outra cena, SAN e PE das fichas no painel do token.
-   - Ficou de fora: loja de extensões, grade isométrica, dados 3D, grupo dividido em cenas diferentes ao mesmo tempo.
+   - Ficou de fora: loja de extensões, grade isométrica, dados 3D.
+10. **Grupo dividido (pedido do usuário, 25/12/2026; publicar só com aprovação dele):** jogadores em cenas diferentes ao mesmo tempo. O mestre divide pelo pino que leva a outra cena ("Levar só alguns") ou em "Quem está na mesa"; o personagem vai junto. Cada um só recebe a cena em que está; o quadro "Grupo dividido" mostra quem está onde, troca de cena com um toque e junta todos de novo. Teste: `ferramentas/teste-mesa/dividir.mjs`.
 
 Falta:
 
@@ -199,5 +200,6 @@ Falta:
 - [x] Publicar as melhorias do item 5 (25/12/2026).
 - [x] Publicar as melhorias do item 6 (25/12/2026).
 - [x] Publicar as melhorias dos itens 7 e 8 (25/12/2026).
-- [ ] Publicar as melhorias do item 9 (só o site; as regras não mudaram). Só com aprovação do usuário.
+- [x] Publicar as melhorias do item 9 (25/12/2026).
+- [ ] Publicar o item 10 (só o site; as regras não mudaram). Só com aprovação do usuário.
 - [ ] Testar no Safari/iPhone e num Android de verdade.

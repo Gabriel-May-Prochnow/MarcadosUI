@@ -99,6 +99,24 @@
     })
   }
 
+  /** Jogadores marcados para passar pelo pino sem o resto do grupo. */
+  let vaoPeloPino = $state<string[]>([])
+  let escolhendoQuemVai = $state(false)
+  $effect(() => {
+    void pino
+    escolhendoQuemVai = false
+  })
+  const nestaCena = $derived(sala.turmas.find((t) => t.cena === sala.cenaId)?.nomes ?? [])
+
+  function levarAlguns(destino: string, nomes: string[]) {
+    const cena = sala.cenas.find((c) => c.id === destino)?.nome
+    tentar('Não foi possível dividir o grupo', async () => {
+      await sala.mandarPara(nomes, destino)
+      escolhendoQuemVai = false
+      avisar({ tipo: 'info', titulo: `${nomes.join(', ')}: agora em ${cena}`, texto: 'Você continua nesta cena.' })
+    })
+  }
+
   let modoNevoa = $state<'revelar' | 'cobrir'>('revelar')
   let quadradosMarcados = $state(3)
   let proporcao = $state(true)
@@ -444,7 +462,7 @@
 
   async function apagarCena() {
     const atual = sala.cenas.find((c) => c.id === sala.cenaId)
-    if (!atual || !(await confirmar(`Apagar a cena "${atual.nome}"? O mapa e as figuras continuam na biblioteca.`, { botao: 'Apagar', perigo: true }))) return
+    if (!atual || !(await confirmar(`Apagar a cena "${atual.nome}"? O mapa e as figuras continuam na biblioteca.${sala.preparando ? '' : ' Os jogadores que estão nela vão para outra cena.'}`, { botao: 'Apagar', perigo: true }))) return
     tentar('Não foi possível apagar a cena', () => sala.apagarCena(atual.id))
   }
 
@@ -1109,7 +1127,21 @@
       {#if aberto.imagem}<button onclick={() => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(aberto.imagem))}>Abrir a imagem para todos</button>{/if}
       {#if sala.cenas.some((c) => c.id === aberto.cena)}
         {@const nome = sala.cenas.find((c) => c.id === aberto.cena)?.nome}
-        {#if sala.podeLevarGrupo}<button class="botao-primario" disabled={ocupado} onclick={() => irParaCena(aberto.cena!, true)}>Levar o grupo para {nome}</button>{/if}
+        {#if sala.podeLevarGrupo}<button class="botao-primario" disabled={ocupado} onclick={() => irParaCena(aberto.cena!, true)}>{sala.dividido ? 'Levar quem está aqui para' : 'Levar o grupo para'} {nome}</button>{/if}
+        {#if nestaCena.length > 1}
+          {#if escolhendoQuemVai}
+            <fieldset class="vao">
+              <legend>Quem vai para {nome}?</legend>
+              {#each nestaCena as n (n)}<label class="opcao"><input type="checkbox" value={n} bind:group={vaoPeloPino} /> {n}</label>{/each}
+              <div class="linha">
+                <button onclick={() => (escolhendoQuemVai = false)}>Cancelar</button>
+                <button class="botao-primario" disabled={ocupado || !vaoPeloPino.length} onclick={() => levarAlguns(aberto.cena!, vaoPeloPino)}>Levar</button>
+              </div>
+            </fieldset>
+          {:else}
+            <button disabled={ocupado} onclick={() => ((vaoPeloPino = []), (escolhendoQuemVai = true))}>Levar só alguns para {nome}</button>
+          {/if}
+        {/if}
         <button disabled={ocupado} onclick={() => irParaCena(aberto.cena!, false)}>Abrir {nome} só para mim</button>
       {/if}
       <div class="linha">
@@ -1672,6 +1704,15 @@
   }
   .quebra button {
     flex: 1 1 80px;
+  }
+  .vao {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
   }
   .segredo {
     padding: var(--space-2);

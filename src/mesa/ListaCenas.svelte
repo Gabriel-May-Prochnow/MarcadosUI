@@ -27,6 +27,8 @@
   /** O mapa da cena aberta pode ter acabado de mudar. */
   const mapaDe = (c: CenaDaLista) => (c.id === sala.cenaId ? (sala.cena.mapa?.imagem ?? null) : c.mapa)
 
+  const turma = (id: string) => sala.turmas.find((t) => t.cena === id)?.nomes.join(', ')
+
   $effect(() => sala.pedirMiniaturas(sala.cenas.flatMap((c) => mapaDe(c) ?? [])))
 
   async function mudarPasta(e: Event & { currentTarget: HTMLSelectElement }) {
@@ -74,7 +76,7 @@
           <span class="mini">
             {#if sala.miniaturas[mapaDe(c) ?? '']}<img src={sala.miniaturas[mapaDe(c)!]} alt="" draggable="false" />{:else}<Icone nome="mapa" />{/if}
           </span>
-          <span class="nome">{c.nome}{#if c.id === sala.cenaNoArId}<small>Jogadores aqui</small>{/if}</span>
+          <span class="nome">{c.nome}{#if sala.cenasNoAr.includes(c.id)}<small>{(sala.dividido && turma(c.id)) || 'Jogadores aqui'}</small>{/if}</span>
         </button>
       </li>
     {/each}
