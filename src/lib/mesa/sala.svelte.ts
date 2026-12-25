@@ -1887,6 +1887,11 @@ export class SalaMestre extends Sala {
       if (this.mostrada) jogador.ligacao.enviar({ t: 'mostrar', imagem: this.mostrada, video: this.mostradaVideo } satisfies MensagemMestre)
       jogador.ligacao.enviar(this.mensagemSons())
       jogador.ligacao.enviar({ t: 'pistas', pistas: this.pistas } satisfies MensagemMestre)
+      // Página aberta desde antes dos mapas em pedaços: não sabe montar mapas com névoa.
+      if (!m.janela) {
+        jogador.ligacao.enviar({ t: 'rolagem', rolagem: { nome: 'Aviso', titulo: 'a mesa mudou.', resultado: 'Recarregue a página', critico: false, tokens: [] } } satisfies MensagemMestre)
+        this.aoErro(`${m.nome} está com a página antiga`, new Error('Peça para recarregar a página, ou o mapa pode não aparecer.'))
+      }
       this.atualizarPessoas()
     } else if (m.t === 'tchau') {
       jogador.ligacao.fechar()
