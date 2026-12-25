@@ -95,6 +95,10 @@ describe('regras da criação', () => {
   it('perícia repetida entre origem e classe vira outra à escolha', () => {
     const e = com({ origem: 'Teórico da Conspiração', classe: 'Ocultista' })
     expect(periciasDaCriacao(e).livres).toBe(3 + 1 + 1)
+    expect(periciasDaCriacao(e).repetidas).toEqual(['ocultismo'])
+    // Também quando é o jogador que marca as perícias da origem.
+    expect(periciasDaCriacao(com({ origem: 'Experimento', periciasOrigem: ['ocultismo', 'vontade'], classe: 'Ocultista' })).livres).toBe(3 + 1 + 2)
+    expect(periciasDaCriacao(com({ origem: 'Artista', classe: 'Ocultista' }))).toMatchObject({ livres: 3 + 1, repetidas: [] })
     const militar = com({ origem: 'Militar', classe: 'Combatente', opcoesClasse: ['pontaria', 'fortitude'] })
     expect(periciasDaCriacao(militar).livres).toBe(1 + 1 + 1)
   })

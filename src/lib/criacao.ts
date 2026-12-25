@@ -166,6 +166,10 @@ export interface PericiasDaCriacao {
   classe: string[]
   /** Quantas o jogador escolhe além dessas (null = sem limite conferido). */
   livres: number | null
+  /** Vieram da origem e também da classe: cada uma vira uma escolha a mais (já somada em `livres`). */
+  repetidas: string[]
+  /** Escolhas dadas pelo poder Treinamento em Perícia (já somadas em `livres`). */
+  extras: number
   /** Quantas sobem de grau em NEX 35% e em 70% (null = sem limite conferido). */
   grau: number | null
   /** Todas as treinadas, na ordem da ficha. */
@@ -181,14 +185,16 @@ export function periciasDaCriacao(e: Escolhas): PericiasDaCriacao {
   const classe = c ? [...c.fixas, ...c.opcoes.map((par, i) => par.find((p) => p === e.opcoesClasse[i]) ?? '').filter(Boolean)] : []
   const int = atributosFinais(e).INT
   // Perícia que a origem já deu: escolhe-se outra no lugar.
-  const repetidas = classe.filter((p) => origem.includes(p)).length
+  const repetidas = classe.filter((p) => origem.includes(p))
   const extras = vagasDePoder(e).filter((v) => ehTreinamento(e.poderes[v.chave] ?? '')).length * 2
-  const livres = !c ? 0 : c.livres === null ? null : c.livres + int + repetidas + extras
+  const livres = !c ? 0 : c.livres === null ? null : c.livres + int + repetidas.length + extras
   const todas = new Set([...origem, ...classe, ...e.pericias])
   return {
     origem,
     classe,
     livres,
+    repetidas,
+    extras,
     grau: !c ? 0 : c.grau === null ? null : c.grau + int,
     treinadas: PERICIAS.map((p) => p.chave).filter((p) => todas.has(p)),
   }

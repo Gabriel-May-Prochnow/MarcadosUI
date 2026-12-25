@@ -9,6 +9,17 @@
   const p = $derived(periciasDaCriacao(e))
   const atr = $derived(atributosFinais(e))
   const cheio = $derived(p.livres !== null && e.pericias.length >= p.livres)
+  /** De onde vem o total de escolhas: "3 da classe + 1 de Intelecto + 1 no lugar de Ocultismo". */
+  const conta = $derived(
+    [
+      classe?.livres && `${classe.livres} da classe`,
+      atr.INT && `${atr.INT} de Intelecto`,
+      p.extras && `${p.extras} de Treinamento em Perícia`,
+      p.repetidas.length && `${p.repetidas.length} a mais por repetição`,
+    ]
+      .filter(Boolean)
+      .join(' + '),
+  )
   const perito = $derived(e.classe === 'Especialista')
 
   type Lista = 'grau35' | 'grau70' | 'perito'
@@ -35,6 +46,13 @@
   <section class="painel resumo">
     {#if p.origem.length}<p><span class="rotulo">Da origem</span> {p.origem.map(nomePericia).join(' e ')}</p>{/if}
     {#if classe.fixas.length}<p><span class="rotulo">Da classe</span> {classe.fixas.map(nomePericia).join(' e ')}</p>{/if}
+    {#if p.repetidas.length}
+      <p class="repetida">
+        {p.repetidas.map(nomePericia).join(' e ')}: você já tem pela origem. {p.repetidas.length === 1
+          ? 'Ganhou uma perícia a mais para escolher.'
+          : `Ganhou ${p.repetidas.length} perícias a mais para escolher.`}
+      </p>
+    {/if}
     {#each classe.opcoes as par, i (i)}
       <fieldset>
         <legend class="rotulo">Da classe, escolha uma</legend>
@@ -49,6 +67,7 @@
     <div class="topo">
       <div aria-live="polite">
         <Contagem tem={e.pericias.length} total={p.livres} um="perícia" varios="perícias" grande />
+        {#if p.livres !== null}<p class="de-onde">Total de {p.livres}: {conta}</p>{/if}
         {#each colunas as c (c.lista)}
           <Contagem tem={e[c.lista].length} total={c.limite} onde={c.ajuda} />
         {/each}
@@ -130,6 +149,16 @@
     justify-content: space-between;
     gap: var(--space-2);
     margin-bottom: var(--space-3);
+  }
+  .resumo .repetida {
+    flex-basis: 100%;
+    order: 1;
+    color: var(--sucesso);
+  }
+  .de-onde {
+    margin: 0 0 var(--space-1);
+    color: var(--texto-fraco);
+    font-size: var(--texto-p);
   }
   .sem-numero {
     margin: var(--space-1) 0 0;
