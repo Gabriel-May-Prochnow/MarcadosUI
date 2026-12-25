@@ -1,3 +1,11 @@
+<script module lang="ts">
+  /**
+   * Últimas contagens de fichas (a da conta, por uid). A página é refeita ao trocar entre conta e aparelho:
+   * lembrar daqui evita mostrar um número errado enquanto as fichas carregam.
+   */
+  const contagem = { local: null as number | null, conta: new Map<string, number>() }
+</script>
+
 <script lang="ts">
   import { confirmar } from '../lib/dialogos.svelte'
   import { onMount } from 'svelte'
@@ -51,7 +59,8 @@
   const naNuvem = $derived(conta.modo === 'nuvem')
   const logadoNoGrupo = $derived(!!conta.usuario && conta.permitido)
   /** Quantas fichas a pessoa tem na conta online (limite de LIMITE_FICHAS). */
-  let minhasNaConta = $state<number | null>(null)
+  let minhasNaConta = $state(contagem.conta.get(conta.usuario?.uid ?? '') ?? null)
+  let nesteAparelho = $state(contagem.local)
   const contaCheia = $derived(minhasNaConta !== null && minhasNaConta >= LIMITE_FICHAS)
 
   /** Fichas guardadas nos dois lugares com versões diferentes: onde está a mais atualizada. */
@@ -71,9 +80,23 @@
   }
 
   async function recarregar() {
+    const uid = conta.usuario?.uid ?? ''
+    const usadas = async () => (await (await armazenamentoNuvemDaConta()).cota?.())?.usadas ?? null
+    const contar = (total: number | null) => {
+      minhasNaConta = total
+      if (total !== null) contagem.conta.set(uid, total)
+    }
     try {
-      agentes = await listarAgentes()
-      if (logadoNoGrupo) minhasNaConta = (await (await armazenamentoNuvemDaConta()).cota?.())?.usadas ?? null
+      if (naNuvem) {
+        // A lista e a contagem mudam juntas na tela.
+        const [lista, total] = await Promise.all([listarAgentes(), usadas()])
+        agentes = lista
+        contar(total)
+      } else {
+        agentes = await listarAgentes()
+        nesteAparelho = contagem.local = agentes.length
+        if (logadoNoGrupo) contar(await usadas())
+      }
     } catch (e) {
       console.error(e)
       avisar({ tipo: 'erro', titulo: 'Não foi possível carregar as fichas', texto: mensagemAmigavel(e) })
@@ -350,12 +373,12 @@
     <h1>Agentes</h1>
     <p class="sub">
       {#if naNuvem}
-        Sua conta online: {minhasNaConta ?? '…'} de {LIMITE_FICHAS} fichas suas{agentes.length > (minhasNaConta ?? 0)
-          ? ` · ${agentes.length - (minhasNaConta ?? 0)} de outras pessoas do grupo`
-          : ''}
+        Sua conta online{minhasNaConta === null ? '' : `: ${minhasNaConta} de ${LIMITE_FICHAS} fichas suas`}
+      {:else if nesteAparelho === null}
+        &nbsp;
       {:else}
-        {agentes.length}
-        {agentes.length === 1 ? 'ficha guardada' : 'fichas guardadas'} só neste aparelho
+        {nesteAparelho}
+        {nesteAparelho === 1 ? 'ficha guardada' : 'fichas guardadas'} só neste aparelho
       {/if}
     </p>
     {#if naNuvem && contaCheia}
