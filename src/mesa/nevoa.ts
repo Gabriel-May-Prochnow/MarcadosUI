@@ -1,8 +1,12 @@
 import type { Area } from '../lib/mesa/cena'
+import { partesDoTraco } from '../lib/mesa/pincel'
 
 // Formas de revelar e cobrir a névoa.
 export const FORMAS_NEVOA = { retangulo: 'Retângulo', circulo: 'Círculo', poligono: 'Polígono', pincel: 'Pincel' } as const
 export type FormaNevoa = keyof typeof FORMAS_NEVOA
+/** Formatos do pincel; "casas" pinta quadrados (ou hexágonos) inteiros da grade. */
+export const PONTAS = { redonda: 'Redondo', quadrada: 'Quadrado', losango: 'Losango', casas: 'Casas da grade' } as const
+export type PontaNevoa = keyof typeof PONTAS
 
 /** O ponto está no polígono? Conta as voltas, como o desenho na tela. */
 function noPoligono(p: number[], x: number, y: number): boolean {
@@ -28,20 +32,22 @@ function noTraco(p: number[], raio: number, x: number, y: number): boolean {
 export function conferirNevoa(areas: Area[]): (x: number, y: number) => boolean {
   const prontas = areas
     .map((a) => {
-      if (!('pontos' in a)) return { a, x1: a.x, y1: a.y, x2: a.x + a.l, y2: a.y + a.a }
-      const folga = (a.largura ?? 0) / 2
+      if (!('pontos' in a)) return { a, partes: null, x1: a.x, y1: a.y, x2: a.x + a.l, y2: a.y + a.a }
+      // O hexágono é um pouco mais alto que largo.
+      const folga = (a.largura ?? 0) * (a.ponta === 'hexagonos' ? 0.6 : 0.5)
       let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity]
       a.pontos.forEach((n, i) => {
         if (i % 2) [y1, y2] = [Math.min(y1, n), Math.max(y2, n)]
         else [x1, x2] = [Math.min(x1, n), Math.max(x2, n)]
       })
-      return { a, x1: x1 - folga, y1: y1 - folga, x2: x2 + folga, y2: y2 + folga }
+      return { a, partes: partesDoTraco(a), x1: x1 - folga, y1: y1 - folga, x2: x2 + folga, y2: y2 + folga }
     })
     .reverse()
   return (x, y) => {
-    const ultima = prontas.find(({ a, x1, y1, x2, y2 }) => {
+    const ultima = prontas.find(({ a, partes, x1, y1, x2, y2 }) => {
       if (x < x1 || x > x2 || y < y1 || y > y2) return false
       if (!('pontos' in a)) return true
+      if (partes) return partes.some((p) => noPoligono(p, x, y))
       return a.largura ? noTraco(a.pontos, a.largura / 2, x, y) : noPoligono(a.pontos, x, y)
     })
     return ultima?.a.modo !== 'revelar'

@@ -193,9 +193,16 @@ Feito:
    - Ficou de fora: loja de extensões, grade isométrica, dados 3D.
 10. **Grupo dividido (pedido do usuário, 25/12/2026; publicar só com aprovação dele):** jogadores em cenas diferentes ao mesmo tempo. O mestre divide pelo pino que leva a outra cena ("Levar só alguns") ou em "Quem está na mesa"; o personagem vai junto. Cada um só recebe a cena em que está; o quadro "Grupo dividido" mostra quem está onde, troca de cena com um toque e junta todos de novo. Teste: `ferramentas/teste-mesa/dividir.mjs`.
 11. **Pastas e tamanho dos tokens (pedido do usuário, 25/12/2026):** janela "Organizar", aberta pelos painéis Mapa e Token, com cenas, mapas e tokens (figuras e modelos) em pastas: criar, renomear, juntar, apagar sem perder o que está dentro, arrastar ou mover vários de uma vez, renomear e apagar. O tamanho de cada token é dado na biblioteca, antes de ele ir para o mapa (como no Maps do D&D Beyond), um a um ou vários juntos. Vários mapas viram uma cena cada. No painel Token dá para arrastar da lista até o mapa. Teste: `ferramentas/teste-mesa/pastas.mjs`.
+12. **Luz, paredes, portas e pincéis (pedido do usuário, 25/12/2026):**
+   - a luz da sala ao lado não passa mais pela parede na tela do jogador, e quem está na beirada do mapa ou em cima de uma parede volta a enxergar;
+   - a porta abre mesmo com duas paredes no mesmo lugar (salas vizinhas) ou marcada na emenda de duas; apagar a porta devolve a parede; clicar nela funciona com o painel aberto;
+   - paredes novas encostam nas que já existem; luz pode ser arrastada e ter o alcance mudado, e o mestre vê até onde ela chega de verdade;
+   - token aparece quando uma parte dele está à vista, não só o meio;
+   - pincel da névoa redondo, quadrado, losango ou por casas da grade.
 
 Falta:
 
+- [ ] Publicar o item 12 (só com aprovação do usuário; as regras do Firestore não mudaram).
 - [x] Publicar a primeira versão (regras e site, 25/12/2026). O usuário testou e funcionou.
 - [x] Publicar as melhorias do item 4 (25/12/2026).
 - [x] Publicar as melhorias do item 5 (25/12/2026).

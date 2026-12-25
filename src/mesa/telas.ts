@@ -1,5 +1,6 @@
 import type { Area } from '../lib/mesa/cena'
 import { imagemDaTela } from '../lib/mesa/pedacos'
+import { partesDoTraco } from '../lib/mesa/pincel'
 import type { Vista } from '../lib/mesa/visao'
 
 // Névoa e visão pintadas numa tela fora da página e mostradas como imagem: mover um token ou o mapa não refaz
@@ -74,7 +75,16 @@ export function pintarArea(g: Pincel, a: Area) {
   g.fillStyle = g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg')
   if (!('pontos' in a)) return g.fillRect(a.x, a.y, a.l, a.a)
   const { pontos: p, largura } = a
+  const partes = partesDoTraco(a)
   g.beginPath()
+  if (partes) {
+    for (const parte of partes) {
+      g.moveTo(parte[0], parte[1])
+      for (let i = 2; i < parte.length; i += 2) g.lineTo(parte[i], parte[i + 1])
+      g.closePath()
+    }
+    return g.fill()
+  }
   for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1])
   if (!largura) return g.fill()
   g.lineWidth = largura
