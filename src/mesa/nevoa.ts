@@ -1,3 +1,55 @@
+import type { Area } from '../lib/mesa/cena'
+
 // Formas de revelar e cobrir a névoa.
 export const FORMAS_NEVOA = { retangulo: 'Retângulo', circulo: 'Círculo', poligono: 'Polígono', pincel: 'Pincel' } as const
 export type FormaNevoa = keyof typeof FORMAS_NEVOA
+
+/** O ponto está no polígono? Conta as voltas, como o desenho na tela. */
+function noPoligono(p: number[], x: number, y: number): boolean {
+  let voltas = 0
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    const lado = (p[i] - p[j]) * (y - p[j + 1]) - (x - p[j]) * (p[i + 1] - p[j + 1])
+    if (p[j + 1] <= y && p[i + 1] > y && lado > 0) voltas++
+    else if (p[j + 1] > y && p[i + 1] <= y && lado < 0) voltas--
+  }
+  return voltas !== 0
+}
+
+function noTraco(p: number[], raio: number, x: number, y: number): boolean {
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const [dx, dy] = [p[i + 2] - p[i], p[i + 3] - p[i + 1]]
+    const u = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1)))
+    if (Math.hypot(x - p[i] - u * dx, y - p[i + 1] - u * dy) <= raio) return true
+  }
+  return false
+}
+
+/** Diz se um ponto está coberto: vale a última área que passa por ele, e fora de todas é névoa. */
+export function conferirNevoa(areas: Area[]): (x: number, y: number) => boolean {
+  const prontas = areas
+    .map((a) => {
+      if (!('pontos' in a)) return { a, x1: a.x, y1: a.y, x2: a.x + a.l, y2: a.y + a.a }
+      const folga = (a.largura ?? 0) / 2
+      let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity]
+      a.pontos.forEach((n, i) => {
+        if (i % 2) [y1, y2] = [Math.min(y1, n), Math.max(y2, n)]
+        else [x1, x2] = [Math.min(x1, n), Math.max(x2, n)]
+      })
+      return { a, x1: x1 - folga, y1: y1 - folga, x2: x2 + folga, y2: y2 + folga }
+    })
+    .reverse()
+  return (x, y) => {
+    const ultima = prontas.find(({ a, x1, y1, x2, y2 }) => {
+      if (x < x1 || x > x2 || y < y1 || y > y2) return false
+      if (!('pontos' in a)) return true
+      return a.largura ? noTraco(a.pontos, a.largura / 2, x, y) : noPoligono(a.pontos, x, y)
+    })
+    return ultima?.a.modo !== 'revelar'
+  }
+}
+
+/** O token está todo embaixo da névoa? Olha o centro e pontos até perto da borda. */
+export function tokenCoberto(coberto: (x: number, y: number) => boolean, t: { x: number; y: number }, meioLado: number): boolean {
+  for (const dx of [0, -0.9, 0.9, -0.45, 0.45]) for (const dy of [0, -0.9, 0.9, -0.45, 0.45]) if (!coberto(t.x + dx * meioLado, t.y + dy * meioLado)) return false
+  return true
+}

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lugarLivre, medir, modeloDe, nomeNumerado, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
+import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, consertar, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lerCena, LIMITE_PONTOS, lugarLivre, medir, modeloDe, nomeNumerado, posicaoFinal, proximaCor, redimensionarMapa, segurarEfeitos, tamanhoPuxado, tamanhoGradeInicial, tokenSchema, type Token } from './cena'
 import { condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
 import { comMetros, desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito } from './efeitos'
 import { Historico } from './historico'
 import { definirIniciativa, passarVez, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
 import { areaVisivel, bloqueios, comPorta, grudar, naVista, paredePerto, vistasDe } from './visao'
 import { lerCopia, montarCopia } from './copia'
-import { Juntador, lerDoJogador, lerDoMestre, LIMITE_VIDEO, partir, rolarNaMesa, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
+import { Juntador, lerDoJogador, lerDoMestre, LETRAS_DO_JOGADOR, LIMITE_VIDEO, partir, rolarNaMesa, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
 
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
@@ -508,10 +508,122 @@ describe('cópia de segurança', () => {
     expect(lida.imagens[0].blob.type).toBe('image/png')
   })
 
-  it('recusa outro arquivo, cópia cortada e cena sem a imagem', async () => {
-    const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5, video: false } }
+  it('recusa outro arquivo e cópia cortada', async () => {
     const boa = montarCopia({ cenas: [], imagens: [imagem(H1, 'abc')] })
-    for (const ruim of [new Blob(['oi']), new Blob(['x'.repeat(100)]), boa.slice(0, boa.size - 1), montarCopia({ cenas: [{ nome: 'a', cena }], imagens: [] })])
+    for (const ruim of [new Blob(['oi']), new Blob(['x'.repeat(100)]), boa.slice(0, boa.size - 1)])
       await expect(lerCopia(ruim)).rejects.toThrow('não é uma cópia')
+  })
+
+  it('imagem que faltava, cena com defeito e muitas cenas não impedem de abrir o resto', async () => {
+    const mapa = { imagem: H1, largura: 5, altura: 5, video: false }
+    const ruim = { ...cenaVazia(), mapa, tokens: [token(), token({ id: 't2', cor: 'azul' })] }
+    const muitas = Array.from({ length: 300 }, (_, i) => ({ nome: `Cena ${i}`, cena: cenaVazia() }))
+    const lida = await lerCopia(montarCopia({ cenas: [{ nome: 'a', cena: ruim }, ...muitas], imagens: [], modelos: [token(), token({ cor: 'azul' })] }))
+    expect(lida.cenas).toHaveLength(301)
+    expect(lida.cenas[0].cena.mapa).toEqual(mapa)
+    expect(lida.cenas[0].cena.tokens.map((t) => t.id)).toEqual(['t1'])
+    expect(lida.modelos).toHaveLength(1)
+  })
+})
+
+describe('cena com defeito', () => {
+  const cheia = () => ({
+    ...cenaVazia(),
+    tokens: [token({ condicoes: ['caido'] }), token({ id: 't2' })],
+    nevoa: { ligada: true, areas: [{ modo: 'revelar' as const, pontos: [0, 0, 10, 0, 10, 10] }] },
+    desenhos: [{ id: 'd', cor: '#ffffff', largura: 2, pontos: [0, 0, 5, 5], autor: null }],
+    efeitos: [{ id: 'e', tipo: 'cone' as const, cor: '#ffffff', x: 0, y: 0, x2: 10, y2: 10 }],
+  })
+
+  it('inteira, volta igual e sem aviso', () => {
+    expect(lerCena(cheia())).toEqual({ cena: cheia(), inteira: true })
+  })
+
+  it('número fora do limite vai para o limite; item estragado sai sozinho', () => {
+    const c = cheia() as any
+    c.tokens[0].tamanho = 9999
+    c.tokens[0].pv = { atual: 3.7, max: 10 }
+    c.tokens[0].nome = 'x'.repeat(90)
+    c.tokens[1].cor = 'azul'
+    c.tokens[0].condicoes = ['caido', '']
+    c.efeitos[0].x2 = 9e9
+    c.desenhos[0].pontos[1] = 'oi'
+    c.nevoa.areas.push({ modo: 'apagar' })
+    c.grade.metros = null
+    c.clima = 'granizo'
+    const { cena, inteira } = lerCena(c)
+    expect(inteira).toBe(false)
+    expect(cena.tokens).toHaveLength(1)
+    expect(cena.tokens[0]).toMatchObject({ tamanho: 50, pv: { atual: 4, max: 10 }, condicoes: ['caido'] })
+    expect(cena.tokens[0].nome).toHaveLength(60)
+    expect(cena.efeitos[0].x2).toBe(100_000)
+    expect(cena.desenhos).toEqual([])
+    expect(cena.nevoa.areas).toHaveLength(1)
+    expect(cena.grade.metros).toBe(1.5)
+    expect(cena.clima).toBeNull()
+  })
+
+  it('parte ilegível não leva o resto, e névoa perdida cobre tudo', () => {
+    const { cena } = lerCena({ ...cheia(), nevoa: 'x', paredes: 7, mapa: { imagem: 'z' } })
+    expect(cena.nevoa).toEqual({ ligada: true, areas: [] })
+    expect(cena.tokens).toHaveLength(2)
+    expect(cena.mapa).toBeNull()
+    for (const nada of [null, 3, 'oi', {}, []]) expect(cenaSchema.safeParse(lerCena(nada).cena).success).toBe(true)
+  })
+
+  it('estrago ao acaso sempre dá uma cena válida', () => {
+    let semente = 7
+    const acaso = (n: number) => (semente = (semente * 48271) % 2147483647) % n
+    const lixo = [null, undefined, -1e12, 1e12, 0.5, '', 'x'.repeat(200), [], {}, true, [null], NaN]
+    for (let i = 0; i < 300; i++) {
+      const c = cheia()
+      for (let k = 0; k < 3; k++) {
+        let alvo: any = c
+        for (;;) {
+          const chaves = Object.keys(alvo)
+          const chave = chaves[acaso(chaves.length)]
+          if (chave === undefined) break
+          if (typeof alvo[chave] === 'object' && alvo[chave] && acaso(4)) alvo = alvo[chave]
+          else {
+            alvo[chave] = lixo[acaso(lixo.length)]
+            break
+          }
+        }
+      }
+      expect(cenaSchema.safeParse(lerCena(c).cena).success).toBe(true)
+    }
+  })
+
+  it('o jogador recebe o resto da cena, e modelo sem conserto é recusado', () => {
+    const c = cheia() as any
+    c.tokens[1].cor = 'azul'
+    const lida = lerDoMestre(JSON.stringify({ t: 'cena', cena: c }))
+    expect(lida?.t === 'cena' && lida.cena.tokens.map((t) => t.id)).toEqual(['t1'])
+    expect(lerDoMestre(JSON.stringify({ t: 'mover', id: 't1', x: 'a', y: 1 }))).toBeNull()
+    expect(consertar(tokenSchema, { ...token(), cor: 'azul' })).toBeNull()
+    expect(consertar(tokenSchema, 'oi')).toBeNull()
+  })
+
+  it('área de efeito enorme fica na mesma direção, dentro do limite', () => {
+    const c = cheia()
+    c.efeitos[0] = { ...c.efeitos[0], x: 100, y: 100, x2: 200_100, y2: 100_100 }
+    segurarEfeitos(c)
+    const e = c.efeitos[0]
+    expect(e.x2).toBeCloseTo(100_000)
+    expect((e.x2 - e.x) / (e.y2 - e.y)).toBeCloseTo(2)
+    expect(cenaSchema.safeParse(c).success).toBe(true)
+  })
+})
+
+describe('mensagens do jogador', () => {
+  it('o maior desenho cabe no limite', () => {
+    const texto = JSON.stringify({ t: 'desenho', cor: '#ffffff', largura: 199.123456789, pontos: Array(LIMITE_PONTOS).fill(-99_999) })
+    expect(lerDoJogador(texto)).not.toBeNull()
+    expect(texto.length).toBeLessThan(LETRAS_DO_JOGADOR)
+  })
+
+  it('aceita as de uma página antiga, sem os campos novos', () => {
+    expect(lerDoJogador(JSON.stringify({ t: 'ola', nome: 'Ana' }))).toEqual({ t: 'ola', nome: 'Ana' })
+    expect(lerDoJogador(JSON.stringify({ t: 'mover', id: 't1', x: 1, y: 2 }))).toEqual({ t: 'mover', id: 't1', x: 1, y: 2 })
   })
 })

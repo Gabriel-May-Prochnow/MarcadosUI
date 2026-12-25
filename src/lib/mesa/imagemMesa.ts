@@ -33,14 +33,28 @@ export async function prepararImagem(arquivo: Blob, lado: number): Promise<Image
     canvas.width = largura
     canvas.height = altura
     canvas.getContext('2d')!.drawImage(bitmap, 0, 0, largura, altura)
-    // Navegador sem WebP devolve PNG, que também serve.
-    const novo = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/webp', 0.88))
+    const gravar = (tipo: string) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, tipo, 0.88))
+    let novo = await gravar('image/webp')
+    // O Safari não faz WebP e devolve PNG: uma foto passaria do limite, então vai como JPEG se não tiver transparência.
+    if (novo && novo.type !== 'image/webp' && (arquivo.type === 'image/jpeg' || opaca(canvas))) novo = await gravar('image/jpeg')
     if (!novo) throw new Error('Não foi possível preparar a imagem.')
     blob = novo
   }
   bitmap.close()
   if (blob.size > LIMITE_IMAGEM) throw new Error('A imagem é grande demais. Use uma de até 25 MB.')
   return { hash: await resumir(blob), blob, largura, altura }
+}
+
+/** Nenhum ponto transparente, olhando uma versão reduzida. */
+function opaca(imagem: HTMLCanvasElement): boolean {
+  const lado = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = lado
+  const g = canvas.getContext('2d', { willReadFrequently: true })!
+  g.drawImage(imagem, 0, 0, lado, lado)
+  const { data } = g.getImageData(0, 0, lado, lado)
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 250) return false
+  return true
 }
 
 async function resumir(blob: Blob): Promise<string> {
@@ -57,12 +71,15 @@ export async function prepararVideo(arquivo: Blob): Promise<ImagemPronta> {
   const url = URL.createObjectURL(blob)
   try {
     const video = document.createElement('video')
-    video.muted = true
+    video.muted = video.playsInline = true
     video.preload = 'metadata'
     await new Promise<void>((ok, erro) => {
+      // O iPhone pode não avisar nada quando não abre o vídeo.
+      setTimeout(() => erro(new Error('O vídeo demorou demais para abrir. Tente outro arquivo.')), 20_000)
       video.onloadedmetadata = () => ok()
       video.onerror = () => erro(new Error('Este navegador não consegue abrir o vídeo. Use MP4 (H.264) ou WebM.'))
       video.src = url
+      video.load()
     })
     if (!video.videoWidth) throw new Error('Este arquivo não tem imagem, só som.')
     return { hash: await resumir(blob), blob, largura: video.videoWidth, altura: video.videoHeight, video: true }

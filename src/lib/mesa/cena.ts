@@ -221,6 +221,92 @@ export function cenaVazia(): Cena {
   return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, tipo: 'quadrada', metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], visaoLigada: false, escuro: false, lembrarVisto: true, clima: null, pinos: [] }
 }
 
+/**
+ * Lê o que não passa inteiro pelo esquema, mudando só o que está errado: número fora do limite vai para o
+ * limite, texto comprido é cortado, item estragado sai da lista e o resto volta ao padrão. Null = sem conserto.
+ */
+export function consertar<T>(esquema: z.ZodType<T>, bruto: unknown): T | null {
+  const primeira = esquema.safeParse(bruto)
+  if (primeira.success) return primeira.data
+  if (typeof bruto !== 'object' || !bruto) return null
+  let r = primeira as z.ZodSafeParseResult<T>
+  const valor = structuredClone(bruto)
+  // Cada volta conserta um problema por caminho; um conserto pode mostrar outro.
+  for (let volta = 0; volta < 20 && !r.success; volta++) {
+    const tirar = new Map<unknown[], Set<number>>()
+    for (const p of r.error.issues) if (!consertarUm(valor, p, tirar)) return null
+    for (const [lista, quais] of tirar) lista.splice(0, lista.length, ...lista.filter((_, i) => !quais.has(i)))
+    r = esquema.safeParse(valor)
+  }
+  return r.success ? r.data : null
+}
+
+function consertarUm(raiz: object, p: z.core.$ZodIssue, tirar: Map<unknown[], Set<number>>): boolean {
+  type Pai = Record<PropertyKey, unknown>
+  const pais = [raiz as Pai]
+  for (const c of p.path.slice(0, -1)) {
+    const filho = pais[pais.length - 1][c]
+    if (typeof filho !== 'object' || !filho) return false
+    pais.push(filho as Pai)
+  }
+  const pai = pais[pais.length - 1]
+  const chave = p.path[p.path.length - 1]
+  if (chave === undefined) return false
+  const atual = pai[chave]
+  const inteiro = p.code === 'invalid_type' && p.expected === 'int' && typeof atual === 'number' && Number.isFinite(atual)
+  if (inteiro) pai[chave] = Math.round(atual as number)
+  else if (p.code === 'too_big' && typeof atual === 'number') pai[chave] = Number(p.maximum)
+  else if (p.code === 'too_small' && typeof atual === 'number') pai[chave] = Number(p.minimum)
+  else if (p.code === 'too_big' && (typeof atual === 'string' || Array.isArray(atual))) pai[chave] = atual.slice(0, Number(p.maximum))
+  else {
+    // Sai o item de lista mais de dentro; número solto não sai, porque desencontraria os x dos y.
+    for (let i = p.path.length - 1; i >= 0; i--) {
+      const lista: unknown = pais[i]
+      const n = p.path[i]
+      if (!Array.isArray(lista) || typeof n !== 'number' || lista.some((v) => typeof v === 'number')) continue
+      tirar.set(lista, (tirar.get(lista) ?? new Set()).add(n))
+      return true
+    }
+    if (atual === undefined) return false
+    delete pai[chave]
+  }
+  return true
+}
+
+/** Cena guardada ou de uma cópia, mesmo com defeito. `inteira` = nada precisou mudar. */
+export function lerCena(bruto: unknown): { cena: Cena; inteira: boolean } {
+  const r = cenaSchema.safeParse(bruto)
+  if (r.success) return { cena: r.data, inteira: true }
+  const antiga = typeof bruto === 'object' && bruto ? (bruto as Record<string, unknown>) : {}
+  const padrao = cenaVazia()
+  const base: Record<string, unknown> = { ...antiga, grade: { ...padrao.grade, ...(antiga.grade as object) }, tokens: antiga.tokens ?? [], mapa: antiga.mapa ?? null }
+  // Névoa ilegível cobre tudo: melhor o mestre revelar de novo do que mostrar o que estava coberto.
+  const nevoa = antiga.nevoa as Partial<Cena['nevoa']> | null | undefined
+  if (nevoa !== undefined && typeof nevoa?.ligada !== 'boolean') base.nevoa = { ligada: true, areas: Array.isArray(nevoa?.areas) ? nevoa.areas : [] }
+  const cena = consertar(cenaSchema, base)
+  if (cena) return { cena, inteira: false }
+  // Uma parte sem conserto não leva as outras: cada uma é lida sozinha.
+  const partes = Object.entries(cenaSchema.shape).map(([k, esquema]) => {
+    const parte = consertar(z.object({ v: esquema as z.ZodType }), { v: base[k] })
+    return [k, parte ? parte.v : k === 'nevoa' ? { ligada: true, areas: [] } : padrao[k as keyof Cena]]
+  })
+  return { cena: cenaSchema.safeParse(Object.fromEntries(partes)).data ?? padrao, inteira: false }
+}
+
+const ALCANCE_EFEITO = 100_000
+
+/** Área de efeito grande demais fica com a mesma direção, até onde a mesa aceita. */
+export function segurarEfeitos(cena: Cena) {
+  for (const e of cena.efeitos) {
+    if (Math.max(Math.abs(e.x), Math.abs(e.y), Math.abs(e.x2), Math.abs(e.y2)) <= ALCANCE_EFEITO) continue
+    const [x, y] = [limitar(e.x, -ALCANCE_EFEITO, ALCANCE_EFEITO), limitar(e.y, -ALCANCE_EFEITO, ALCANCE_EFEITO)]
+    const [dx, dy] = [e.x2 - e.x, e.y2 - e.y]
+    const cabe = (de: number, d: number) => (d ? (ALCANCE_EFEITO - Math.sign(d) * de) / Math.abs(d) : 1)
+    const f = Math.min(1, cabe(x, dx), cabe(y, dy))
+    Object.assign(e, { x, y, x2: limitar(x + dx * f, -ALCANCE_EFEITO, ALCANCE_EFEITO), y2: limitar(y + dy * f, -ALCANCE_EFEITO, ALCANCE_EFEITO) })
+  }
+}
+
 export function dimensoes(cena: Cena): { largura: number; altura: number } {
   return cena.mapa ?? TABULEIRO_VAZIO
 }

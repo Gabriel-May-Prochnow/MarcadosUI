@@ -1,11 +1,11 @@
 <script lang="ts">
   // A ordem de iniciativa embaixo do mapa, com quem é a vez em destaque. O mestre passa a vez por aqui.
-  import { iniciais } from '../lib/mesa/cena'
+  import { iniciais, type Token } from '../lib/mesa/cena'
   import { passarVez } from '../lib/mesa/iniciativa'
   import type { Sala, SalaMestre } from '../lib/mesa/sala.svelte'
   import Icone from '../componentes/Icone.svelte'
 
-  let { sala, mestre, ver }: { sala: Sala; mestre: SalaMestre | null; ver: (p: { x: number; y: number }) => void } = $props()
+  let { sala, mestre, ver }: { sala: Sala; mestre: SalaMestre | null; ver: (t: Token) => void } = $props()
 
   const ini = $derived(sala.cena.iniciativa!)
   const fila = $derived(ini.ordem.flatMap((o) => sala.cena.tokens.find((t) => t.id === o.id) ?? []))
@@ -110,6 +110,7 @@
     font-weight: 600;
   }
   .faixa > button {
+    min-width: 40px;
     min-height: 40px;
   }
   @media (max-width: 700px) {

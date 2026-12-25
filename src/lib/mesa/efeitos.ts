@@ -15,7 +15,8 @@ export function metrosDoEfeito(cena: Cena, e: Forma): number {
 /** Muda o alcance mantendo a origem e a direção. */
 export function comMetros<T extends Forma>(cena: Cena, e: T, metros: number): T {
   const atual = Math.hypot(e.x2 - e.x, e.y2 - e.y)
-  const novo = (metros / cena.grade.metros) * cena.grade.tamanho
+  // O teto mantém a ponta dentro do que a cena aceita.
+  const novo = Math.min(75_000, (metros / cena.grade.metros) * cena.grade.tamanho)
   const [dx, dy] = atual > 0 ? [(e.x2 - e.x) / atual, (e.y2 - e.y) / atual] : [1, 0]
   return { ...e, x2: e.x + dx * novo, y2: e.y + dy * novo }
 }

@@ -2,7 +2,7 @@
 // (separado do das fichas). As imagens são guardadas pelo hash: a mesma imagem nunca se repete.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { cenaSchema, imagensDaCena, type Cena, type Token } from './cena'
+import { imagensDaCena, lerCena, type Cena, type Token } from './cena'
 
 export interface CenaSalva {
   id: string
@@ -10,6 +10,10 @@ export interface CenaSalva {
   nome: string
   criadaEm: string
   cena: Cena
+  /** A cena como estava guardada, quando só deu para ler uma parte dela. */
+  original?: unknown
+  /** O mestre já foi avisado do defeito. */
+  avisada?: boolean
 }
 
 export interface ItemBiblioteca {
@@ -36,6 +40,8 @@ export interface OpcoesMesa {
   /** Os jogadores veem quem está com metade dos PV ou menos. */
   mostrarMachucado?: boolean
   jogadoresDesenham?: boolean
+  /** Continua pausada se o mestre recarregar a página. */
+  pausada?: boolean
   jogadoresTrocamFigura?: boolean
   /** Diário que o grupo lê e anotações só do mestre. */
   diario?: string
@@ -52,6 +58,7 @@ interface Esquema extends DBSchema {
 }
 
 let conexao: Promise<IDBPDatabase<Esquema>> | null = null
+let aberto: IDBPDatabase<Esquema> | null = null
 
 function banco() {
   conexao ??= openDB<Esquema>('marcados-mesa', 1, {
@@ -60,20 +67,37 @@ function banco() {
       db.createObjectStore('imagens', { keyPath: 'hash' })
       db.createObjectStore('opcoes', { keyPath: 'campanhaId' })
     },
+    // O navegador fechou o banco por conta própria: abre de novo na próxima vez.
+    terminated: () => (aberto = conexao = null),
+  }).then((db) => (aberto = db), (e) => {
+    // Sem isto, uma falha passageira valeria até recarregar a página.
+    conexao = null
+    throw e
   })
   return conexao
 }
 
-/** Cenas da campanha, da mais antiga para a mais nova. */
+/** Grava sem esperar nada antes: com a página fechando, o que ficasse para depois se perderia. */
+async function gravarJa<N extends 'cenas' | 'opcoes'>(nome: N, valor: Esquema[N]['value']) {
+  const tx = (aberto ?? (await banco())).transaction(nome, 'readwrite')
+  const gravado = tx.store.put(valor)
+  tx.commit()
+  await Promise.all([gravado, tx.done])
+}
+
+/** Cenas da campanha, da mais antiga para a mais nova. A que tiver defeito vem com o que deu para ler. */
 export async function listarCenas(campanhaId: string): Promise<CenaSalva[]> {
   const lista = await (await banco()).getAllFromIndex('cenas', 'porCampanha', campanhaId)
   return lista
-    .map((c) => ({ ...c, cena: cenaSchema.parse(c.cena) }))
+    .map((c) => {
+      const { cena, inteira } = lerCena(c.cena)
+      return inteira ? { ...c, cena } : { ...c, cena, original: c.original ?? c.cena }
+    })
     .sort((a, b) => a.criadaEm.localeCompare(b.criadaEm))
 }
 
-export async function salvarCena(c: CenaSalva) {
-  await (await banco()).put('cenas', c)
+export function salvarCena(c: CenaSalva) {
+  return gravarJa('cenas', c)
 }
 
 export async function apagarCena(id: string) {
@@ -84,8 +108,8 @@ export async function lerOpcoes(campanhaId: string): Promise<OpcoesMesa | null> 
   return (await (await banco()).get('opcoes', campanhaId)) ?? null
 }
 
-export async function salvarOpcoes(opcoes: OpcoesMesa) {
-  await (await banco()).put('opcoes', opcoes)
+export function salvarOpcoes(opcoes: OpcoesMesa) {
+  return gravarJa('opcoes', opcoes)
 }
 
 export async function listarBiblioteca(): Promise<ItemBiblioteca[]> {
@@ -107,7 +131,7 @@ export async function obterImagem(hash: string): Promise<ImagemSalva | null> {
 export async function quemUsa(hash: string): Promise<string | null> {
   const cenas = await (await banco()).getAll('cenas')
   const modelos = (await (await banco()).getAll('opcoes')).flatMap((o) => o.modelos ?? [])
-  return cenas.find((c) => imagensDaCena(c.cena).includes(hash))?.nome ?? modelos.find((t) => t.imagem === hash)?.nome ?? null
+  return cenas.find((c) => imagensDaCena(lerCena(c.cena).cena).includes(hash))?.nome ?? modelos.find((t) => t.imagem === hash)?.nome ?? null
 }
 
 export async function apagarImagem(hash: string) {

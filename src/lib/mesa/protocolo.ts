@@ -3,12 +3,14 @@
 
 import { z } from 'zod'
 import { rolarExpressao, rolarTeste, type Aleatorio } from '../dados'
-import { cenaSchema, LIMITE_PONTOS, LIMITE_TOKENS } from './cena'
+import { cenaSchema, consertar, LIMITE_PONTOS, LIMITE_TOKENS } from './cena'
 
 /** Tamanho do diário do grupo e das anotações do mestre. */
 export const LETRAS_DIARIO = 50_000
 /** O que um jogador escreve no diário de cada vez. */
 export const LETRAS_TRECHO = 2000
+/** Maior mensagem de um jogador, em letras: cabe um desenho com todos os pontos. */
+export const LETRAS_DO_JOGADOR = 20_000
 const id = z.string().min(1).max(40)
 const posicao = z.number().min(-100_000).max(100_000)
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
@@ -24,8 +26,10 @@ const pedidoRolagem = z.discriminatedUnion('tipo', [
 ])
 
 const doJogador = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40), /** Conta, se tiver. */ uid: z.string().max(128).optional() }),
-  mover,
+  z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40), /** Conta, se tiver. */ uid: z.string().max(128).optional(), /** Esta janela: ao reconectar, a ligação antiga dela sai. */ janela: id.optional() }),
+  /** `junto`: tokens levados no mesmo arrasto, que mandam a própria posição. `n`: número deste movimento. */
+  mover.extend({ junto: z.array(id).max(LIMITE_TOKENS).optional(), n: z.number().int().min(0).optional() }),
+  z.object({ t: z.literal('tchau') }),
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao }),
   z.object({ t: z.literal('regua'), medida }),
   z.object({ t: z.literal('desenho'), cor: z.string().regex(/^#[0-9a-f]{6}$/i), largura: z.number().min(0.5).max(200), pontos: z.array(posicao).min(4).max(LIMITE_PONTOS) }),
@@ -43,7 +47,7 @@ const doJogador = z.discriminatedUnion('t', [
 
 const doMestre = z.discriminatedUnion('t', [
   /** `meus`: tokens que quem recebe pode mover; `olhos`: tokens pelos quais ele enxerga. */
-  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cuja figura quem recebe pode trocar. */ figuras: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false) }),
+  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cuja figura quem recebe pode trocar. */ figuras: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false), /** Último movimento de quem recebe que já está nesta cena. */ movido: z.number().int().min(0).optional() }),
   /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
   z.object({ t: z.literal('mostrar'), imagem: hash.nullable(), video: z.boolean().default(false) }),
   z.object({ t: z.literal('diario'), texto: z.string().max(LETRAS_DIARIO) }),
@@ -148,8 +152,18 @@ function ler<T>(esquema: z.ZodType<T>, texto: unknown): T | null {
 
 /** Mensagem vinda de um jogador, ou null se não for válida. */
 export const lerDoJogador = (texto: unknown): MensagemJogador | null => ler(doJogador, texto)
-/** Mensagem vinda do mestre, ou null se não for válida. */
-export const lerDoMestre = (texto: unknown): MensagemMestre | null => ler(doMestre, texto)
+/** Mensagem vinda do mestre, ou null se não for válida. Numa cena, só o que estiver estragado fica de fora. */
+export function lerDoMestre(texto: unknown): MensagemMestre | null {
+  if (typeof texto !== 'string') return null
+  try {
+    const bruto: unknown = JSON.parse(texto)
+    const r = doMestre.safeParse(bruto)
+    if (r.success) return r.data
+    return (bruto as { t?: unknown } | null)?.t === 'cena' ? consertar(doMestre, bruto) : null
+  } catch {
+    return null
+  }
+}
 
 // ---------- Imagens em pedaços ----------
 

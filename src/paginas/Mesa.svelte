@@ -78,7 +78,17 @@
     avisar({ tipo: 'info', titulo: 'Link novo pronto', texto: 'Copie e mande de novo para os jogadores.' })
   }
 
-  const gravar = () => mestre?.gravar()
+  function saindo() {
+    mestre?.gravar()
+    jogador?.sair()
+  }
+
+  /** O navegador guardou a página inteira e a trouxe de volta, com as ligações já fechadas. */
+  function voltou(e: PageTransitionEvent) {
+    if (!e.persisted) return
+    if (mestre) location.reload()
+    else jogador?.tentarDeNovo()
+  }
 
   // Só com os emuladores: os testes do navegador (`ferramentas/teste-mesa`) olham a sala por aqui.
   if (import.meta.env.MODE === 'emulador') $effect(() => void Object.assign(window, { mesaTeste: mestre ?? jogador }))
@@ -95,12 +105,14 @@
 </script>
 
 <svelte:head><title>{mesa ? `${mesa.name} · Mesa` : 'Mesa'} · {NOME_SITE}</title></svelte:head>
-<svelte:window onpagehide={gravar} />
+<!-- No celular a página pode ser encerrada escondida, sem outro aviso. -->
+<svelte:document onvisibilitychange={() => document.visibilityState === 'hidden' && mestre?.gravar()} />
+<svelte:window onpagehide={saindo} onpageshow={voltou} />
 
 <div class="tela">
   {#if estado === 'mestre' && mestre && !mestre.substituida}
     <MesaAberta sala={mestre} {mestre} {voltar} {trocarLink} />
-  {:else if estado === 'jogador' && jogador?.situacao === 'conectado'}
+  {:else if estado === 'jogador' && jogador && (jogador.situacao === 'conectado' || jogador.reconectando)}
     <MesaAberta sala={jogador} {jogador} {voltar} />
   {:else}
     <div class="painel centro">

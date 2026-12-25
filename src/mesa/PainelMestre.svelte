@@ -425,11 +425,30 @@
   }
 
   function numero(e: Event, min: number, max: number, usar: (n: number) => void) {
-    const n = (e.currentTarget as HTMLInputElement).valueAsNumber
-    if (Number.isFinite(n) && n >= min && n <= max) usar(n)
+    const campo = e.currentTarget as HTMLInputElement
+    const n = campo.valueAsNumber
+    recusado = !(Number.isFinite(n) && n >= min && n <= max)
+    if (recusado) return
+    aceito = campo.value
+    usar(n)
+  }
+  // Campo apagado ou com número fora do limite: ao sair dele, volta o último que valeu.
+  let aceito = ''
+  let recusado = false
+  const campoNumerico = (e: FocusEvent) => (e.target instanceof HTMLInputElement && e.target.type === 'number' ? e.target : null)
+  function entrarNoCampo(e: FocusEvent) {
+    aceito = campoNumerico(e)?.value ?? ''
+    recusado = false
+  }
+  function sairDoCampo(e: FocusEvent) {
+    const campo = campoNumerico(e)
+    if (campo && recusado) campo.value = aceito
+    recusado = false
   }
   const inteiro = (e: Event, min: number, max: number, usar: (n: number) => void) => numero(e, min, max, (n) => usar(Math.trunc(n)))
 </script>
+
+<svelte:document onfocusin={entrarNoCampo} onfocusout={sairDoCampo} />
 
 {#snippet biblioteca(itens: ItemBiblioteca[], usar: (i: ItemBiblioteca) => void)}
   {#if itens.length > MUITOS}<input type="search" bind:value={busca} placeholder="Procurar pelo nome" aria-label="Procurar na biblioteca" />{/if}
@@ -770,7 +789,7 @@
     {#if grupo.some((t) => t.pv && sala.podeMudarFicha(t))}
       {@render danoECura('PV para todos')}
     {/if}
-    <button onclick={() => sala.alterar((c) => porNaIniciativa(c, selecionados))}>Pôr na iniciativa</button>
+    <button onclick={() => sala.alterar((c) => porNaIniciativa(c, grupo.map((t) => t.id)))}>Pôr na iniciativa</button>
     <button onclick={copiarSelecionado}>Copiar para outra cena</button>
     <div class="linha">
       <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
@@ -1324,6 +1343,9 @@
     align-items: center;
     gap: var(--space-2);
   }
+  .opcao input {
+    flex: none;
+  }
   .linha {
     display: flex;
     gap: var(--space-2);
@@ -1466,6 +1488,25 @@
   button[aria-pressed='true'] {
     border-color: var(--destaque);
     color: var(--destaque-forte);
+  }
+  @media (pointer: coarse) {
+    /* Para o dedo. Com letra menor que 16px, o iPhone aproxima a página ao tocar no campo. */
+    :global(.cartao-mesa :is(button, select, summary, .opcao, .arquivo, a, input:not([type='checkbox'], .sr-only))) {
+      min-height: 40px;
+    }
+    :global(.cartao-mesa :is(select, textarea, input)) {
+      font-size: 16px;
+    }
+    :global(.cartao-mesa .botao-icone) {
+      min-width: 40px;
+    }
+    :global(.cartao-mesa .cor) {
+      width: 40px;
+      height: 40px;
+    }
+    summary {
+      align-content: center;
+    }
   }
   @media (max-width: 700px) {
     /* No celular o painel fica embaixo, para o mapa continuar à vista. */

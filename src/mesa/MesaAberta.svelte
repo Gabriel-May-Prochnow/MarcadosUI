@@ -68,13 +68,18 @@
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
   const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'selecao' ? null : painel)
   const pinoDoJogador = $derived(mestre ? undefined : sala.cena.pinos.find((p) => p.id === pino))
-  const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0]))
+  const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0] && tabuleiro?.mostra(t)))
 
   $effect(() => {
     if (mestre || !conta.permitido) return
     minhasFichasNaConta()
       .then((lista) => (minhas = lista.map((f) => f.id)))
       .catch((e) => console.error('Falha ao ler as fichas do jogador', e))
+  })
+
+  // Clicar num token com um destes abertos troca pelo cartão dele: os dois ficariam no mesmo lugar.
+  $effect(() => {
+    if (selecionados.length && (painel === 'dados' || painel === 'diario' || painel === 'pessoas')) painel = null
   })
 
   function abrir(p: typeof painel) {
@@ -382,7 +387,7 @@
 {/if}
 
 {#if sala.cena.iniciativa?.ordem.length}
-  <FaixaIniciativa {sala} {mestre} ver={(p) => tabuleiro?.irPara(p)} />
+  <FaixaIniciativa {sala} {mestre} ver={(t) => (mestre || tabuleiro?.mostra(t)) && tabuleiro?.irPara(t)} />
 {/if}
 
 {#if painel === 'pessoas'}
