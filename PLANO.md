@@ -184,5 +184,5 @@ Falta:
 - [x] Publicar as melhorias do item 4 (25/12/2026).
 - [x] Publicar as melhorias do item 5 (25/12/2026).
 - [x] Publicar as melhorias do item 6 (25/12/2026).
-- [ ] Publicar as melhorias do item 7 (só o site; as regras não mudaram).
+- [ ] Publicar as melhorias dos itens 7 e 8 (só o site; as regras não mudaram). Só com aprovação do usuário.
 - [ ] Testar no Safari/iPhone.
