@@ -3,7 +3,7 @@
 import { abrirJogador, abrirMestre, esperar, playwright } from './apoio.mjs'
 
 const LENTO = Number(process.env.LENTO ?? 4)
-const JOGADORES = Number(process.env.JOGADORES ?? 8)
+const JOGADORES = Number(process.env.JOGADORES ?? 10)
 const CASOS = {
   vazia: () => {},
   '200 tokens': (c) => {
@@ -45,7 +45,7 @@ const inicio = await m.pagina.evaluate(async () => {
   return blob.size
 })
 const antes = Date.now()
-const nomes = ['Ana', 'Beto', 'Caio', 'Duda', 'Eva', 'Fabi', 'Gil', 'Hugo'].slice(0, JOGADORES)
+const nomes = ['Ana', 'Beto', 'Caio', 'Duda', 'Eva', 'Fabi', 'Gil', 'Hugo', 'Iris', 'Joca'].slice(0, JOGADORES)
 const jogadores = await Promise.all(nomes.map((n) => abrirJogador(navegador, m.codigo, n, { erros })))
 await Promise.all(jogadores.map((j) => esperar(j.pagina, 'mapa no jogador', () => document.querySelector('.fundo')?.naturalWidth === 4096 || document.querySelector('.mapa canvas'), null, 30_000)))
 console.log(`mapa de ${(inicio / 1048576).toFixed(1)} MB em ${jogadores.length} jogadores: ${Date.now() - antes} ms, com a entrada na mesa`)
