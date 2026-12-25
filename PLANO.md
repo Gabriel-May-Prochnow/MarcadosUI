@@ -164,4 +164,3 @@ Falta:
 
 - [ ] Publicar: `npx firebase deploy --only firestore:rules` **antes** do site (sem as regras novas, a mesa não abre e apagar campanha falha); depois `npm run build` e `npx firebase deploy --only hosting`.
 - [ ] Testar no site publicado com duas pessoas em internets diferentes, e no Safari/iPhone.
-- [ ] Decisão do usuário: manter a entrada só com link e nome, ou exigir conta liberada.

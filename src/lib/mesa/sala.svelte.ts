@@ -145,6 +145,8 @@ export class SalaMestre extends Sala {
   cenaId = $state('')
   biblioteca = $state<guarda.ItemBiblioteca[]>([])
   fichas = $state.raw<FichaMesa[]>([])
+  /** Os jogadores veem os PV dos tokens; começa desligado. */
+  mostrarPv = $state(false)
   aoErro: (titulo: string, e: unknown) => void = () => {}
 
   private sessao = gerarCodigo(16)
@@ -206,8 +208,9 @@ export class SalaMestre extends Sala {
       lista.push(nova)
     }
     this.salvas = new Map(lista.map((c) => [c.id, c]))
-    const ativa = await guarda.cenaAtiva(campanhaId)
-    await this.mostrarCena(this.salvas.get(ativa ?? '') ?? lista[0])
+    const opcoes = await guarda.lerOpcoes(campanhaId)
+    this.mostrarPv = opcoes?.mostrarPv ?? false
+    await this.mostrarCena(this.salvas.get(opcoes?.cenaId ?? '') ?? lista[0])
     this.listarNomes()
   }
 
@@ -226,7 +229,18 @@ export class SalaMestre extends Sala {
     this.cenaId = c.id
     this.cena = cena
     this.aplicarFichas()
-    await guarda.marcarCenaAtiva(this.mesa.campaignId, c.id)
+    await this.salvarOpcoes()
+  }
+
+  private salvarOpcoes() {
+    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaId, mostrarPv: this.mostrarPv })
+  }
+
+  /** Mostra ou esconde os PV para os jogadores, em todas as cenas da campanha. */
+  async mudarMostrarPv(mostrar: boolean) {
+    this.mostrarPv = mostrar
+    this.enviarCena()
+    await this.salvarOpcoes()
   }
 
   async carregarImagens(hashes: string[]) {
@@ -284,7 +298,7 @@ export class SalaMestre extends Sala {
   }
 
   private mensagemCena(): MensagemMestre {
-    return { t: 'cena', cena: cenaParaJogador($state.snapshot(this.cena)) }
+    return { t: 'cena', cena: cenaParaJogador($state.snapshot(this.cena), this.mostrarPv) }
   }
 
   // ---------- Biblioteca ----------
@@ -509,7 +523,7 @@ export class SalaMestre extends Sala {
       jogador.ligacao.enviar(this.mensagemCena())
       this.atualizarPessoas()
     } else if (m.t === 'pedir') {
-      if (!imagensDaCena(cenaParaJogador(this.cena)).includes(m.imagem)) return
+      if (!imagensDaCena(cenaParaJogador(this.cena, this.mostrarPv)).includes(m.imagem)) return
       const img = await guarda.obterImagem(m.imagem)
       if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob)
     } else {

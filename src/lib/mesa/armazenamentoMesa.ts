@@ -24,11 +24,18 @@ export interface ImagemSalva extends ItemBiblioteca {
   blob: Blob
 }
 
+export interface OpcoesMesa {
+  campanhaId: string
+  cenaId: string
+  /** Os jogadores veem os PV dos tokens. */
+  mostrarPv: boolean
+}
+
 interface Esquema extends DBSchema {
   cenas: { key: string; value: CenaSalva; indexes: { porCampanha: string } }
   imagens: { key: string; value: ImagemSalva }
-  /** Última cena usada em cada campanha. */
-  ativas: { key: string; value: { campanhaId: string; cenaId: string } }
+  /** Última cena usada e escolhas do mestre em cada campanha. */
+  opcoes: { key: string; value: OpcoesMesa }
 }
 
 let conexao: Promise<IDBPDatabase<Esquema>> | null = null
@@ -38,7 +45,7 @@ function banco() {
     upgrade(db) {
       db.createObjectStore('cenas', { keyPath: 'id' }).createIndex('porCampanha', 'campanhaId')
       db.createObjectStore('imagens', { keyPath: 'hash' })
-      db.createObjectStore('ativas', { keyPath: 'campanhaId' })
+      db.createObjectStore('opcoes', { keyPath: 'campanhaId' })
     },
   })
   return conexao
@@ -60,12 +67,12 @@ export async function apagarCena(id: string) {
   await (await banco()).delete('cenas', id)
 }
 
-export async function cenaAtiva(campanhaId: string): Promise<string | null> {
-  return (await (await banco()).get('ativas', campanhaId))?.cenaId ?? null
+export async function lerOpcoes(campanhaId: string): Promise<OpcoesMesa | null> {
+  return (await (await banco()).get('opcoes', campanhaId)) ?? null
 }
 
-export async function marcarCenaAtiva(campanhaId: string, cenaId: string) {
-  await (await banco()).put('ativas', { campanhaId, cenaId })
+export async function salvarOpcoes(opcoes: OpcoesMesa) {
+  await (await banco()).put('opcoes', opcoes)
 }
 
 export async function listarBiblioteca(): Promise<ItemBiblioteca[]> {

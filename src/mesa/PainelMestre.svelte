@@ -230,16 +230,20 @@
         </label>
       </div>
       {#if token.fichaId}<p class="fraco">Os PV acompanham a ficha.</p>{/if}
-      <label class="opcao">
-        <input
-          type="checkbox"
-          checked={token.pvVisivel}
-          onchange={(e) => {
-            const v = e.currentTarget.checked
-            sala.alterar(() => (token.pvVisivel = v))
-          }}
-        /> Jogadores veem os PV
-      </label>
+      {#if sala.mostrarPv}
+        <label class="opcao">
+          <input
+            type="checkbox"
+            checked={token.pvVisivel}
+            onchange={(e) => {
+              const v = e.currentTarget.checked
+              sala.alterar(() => (token.pvVisivel = v))
+            }}
+          /> Jogadores veem estes PV
+        </label>
+      {:else}
+        <p class="fraco">Só você vê os PV. Para mostrar aos jogadores, use o botão Token.</p>
+      {/if}
     {:else}
       <button onclick={() => sala.alterar(() => (token.pv = { atual: 10, max: 10 }))}>Adicionar PV</button>
     {/if}
@@ -309,6 +313,16 @@
       <input class="sr-only" type="file" accept="image/*" multiple onchange={novasFiguras} disabled={ocupado} aria-label="Escolher imagens de tokens" />
     </label>
     <button onclick={tokenSemImagem}>Só com nome</button>
+    <label class="opcao">
+      <input
+        type="checkbox"
+        checked={sala.mostrarPv}
+        onchange={(e) => {
+          const v = e.currentTarget.checked
+          tentar('Não foi possível guardar a escolha', () => sala.mudarMostrarPv(v))
+        }}
+      /> Jogadores veem os PV dos tokens
+    </label>
     {#if fichasFora.length}
       <h3>Fichas da campanha</h3>
       {#each fichasFora as f (f.id)}

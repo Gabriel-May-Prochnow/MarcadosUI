@@ -127,7 +127,8 @@ describe('grade alinhada, régua e o que o jogador recebe', () => {
     const c = cenaVazia()
     const pv = { atual: 3, max: 9 }
     c.tokens = [token({ oculto: true }), token({ id: 't2', pv, pvVisivel: false, fichaId: 'f' }), token({ id: 't3', pv })]
-    expect(cenaParaJogador(c).tokens.map((t) => [t.id, t.pv, t.fichaId])).toEqual([['t2', null, null], ['t3', pv, null]])
+    expect(cenaParaJogador(c, false).tokens.map((t) => t.pv)).toEqual([null, null])
+    expect(cenaParaJogador(c, true).tokens.map((t) => [t.id, t.pv, t.fichaId])).toEqual([['t2', null, null], ['t3', pv, null]])
     expect(c.tokens).toHaveLength(3)
   })
 

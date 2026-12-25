@@ -33,7 +33,7 @@ export const tokenSchema = z.object({
   /** Ficha da campanha ligada ao token: os PV acompanham a ficha. */
   fichaId: z.string().max(100).nullable().default(null),
   pv: z.object({ atual: z.number().int().min(-9999).max(9999), max: z.number().int().min(1).max(9999) }).nullable().default(null),
-  /** Os jogadores veem a barra de PV. */
+  /** Com os PV liberados na mesa, os deste token aparecem para os jogadores. */
   pvVisivel: z.boolean().default(true),
 })
 
@@ -176,11 +176,14 @@ export function gradePelaMarcacao(r: Retangulo, quadrados: number): { tamanho: n
   return { tamanho, x: resto(r.x), y: resto(r.y) }
 }
 
-/** O que os jogadores podem receber: sem tokens escondidos, PV reservados nem a ligação com as fichas. */
-export function cenaParaJogador(cena: Cena): Cena {
+/**
+ * O que os jogadores podem receber: sem tokens escondidos nem a ligação com as fichas, e com PV só se
+ * o mestre liberou na mesa (`mostrarPv`) e não reservou os daquele token.
+ */
+export function cenaParaJogador(cena: Cena, mostrarPv: boolean): Cena {
   return {
     ...cena,
-    tokens: cena.tokens.filter((t) => !t.oculto).map((t) => ({ ...t, fichaId: null, pv: t.pvVisivel ? t.pv : null })),
+    tokens: cena.tokens.filter((t) => !t.oculto).map((t) => ({ ...t, fichaId: null, pv: mostrarPv && t.pvVisivel ? t.pv : null })),
   }
 }
 
