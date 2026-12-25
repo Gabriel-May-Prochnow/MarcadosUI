@@ -12,7 +12,7 @@
 <script lang="ts" generics="E extends { id: string; nome: string; fonte: [string, number] }">
   // Janela de catálogo: escolha de livros, abas, chips de subfiltro, busca sem acentos
   // e lista recolhível com botão de adicionar. Fica aberta para adicionar várias entradas.
-  import type { Snippet } from 'svelte'
+  import { untrack, type Snippet } from 'svelte'
   import Modal from './Modal.svelte'
   import Icone from './Icone.svelte'
   import Simbolo from './Simbolo.svelte'
@@ -36,6 +36,7 @@
     onadicionar,
     jaAdicionados = new Set<string>(),
     ordem = (e: E) => e.nome,
+    comNaoOficiais = false,
   }: {
     aberto: boolean
     titulo: string
@@ -51,10 +52,12 @@
     ordem?: (e: E) => string
     /** ids do catálogo já presentes na ficha (marcados com um visto). */
     jaAdicionados?: Set<string>
+    /** Começa com o material não oficial ligado (criação de ficha com classe do homebrew). */
+    comNaoOficiais?: boolean
   } = $props()
 
   // Livros oficiais começam ligados; material não oficial (homebrew) só aparece se a pessoa ligar.
-  let livros = $state<Record<string, boolean>>(Object.fromEntries(LIVROS.map((l) => [l.chave, l.oficial])))
+  let livros = $state<Record<string, boolean>>(Object.fromEntries(LIVROS.map((l) => [l.chave, l.oficial || untrack(() => comNaoOficiais)])))
   let abaAtual = $state(0)
   let chipAtual = $state(-1)
   let busca = $state('')

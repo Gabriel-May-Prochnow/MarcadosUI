@@ -127,7 +127,7 @@
       <dt>Tipo</dt><dd>{etiquetaPoder(p)}</dd>
       {#if p.requisitos}<dt>Pré-requisito</dt><dd>{p.requisitos}</dd>{/if}
       {#if p.custo}<dt>Custo</dt><dd>{p.custo}</dd>{/if}
-      {#if p.automacao?.length}<dt>Automação</dt><dd>{p.automacao.map((a) => `${nomeAlvo(a.target)} +${a.perNex ?? 0} por NEX`).join(', ')}</dd>{/if}
+      {#if p.automacao?.length}<dt>Automação</dt><dd>{p.automacao.map((a) => descreverAutomacao({ perNex: 0, flat: 0, ...a })).join(', ')}</dd>{/if}
     </dl>
   {/snippet}
 </Catalogo>

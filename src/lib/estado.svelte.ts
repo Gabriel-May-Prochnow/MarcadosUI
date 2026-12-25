@@ -2,6 +2,7 @@
 // Os componentes leem e alteram `ficha.agente` diretamente; o salvamento automático fica em Ficha.svelte.
 
 import { calcular, type Calculado } from './calculos'
+import { ehPasso, type Passo } from './criacaoPassos'
 import type { Agente } from './esquema'
 import { adicionarRolagem, limparRolagens, listarRolagens, type Rolagem } from './armazenamento'
 
@@ -10,6 +11,7 @@ import { adicionarRolagem, limparRolagens, listarRolagens, type Rolagem } from '
 export type Rota =
   | { pagina: 'lista' }
   | { pagina: 'ficha'; id: string }
+  | { pagina: 'criar'; passo: Passo }
   | { pagina: 'campanhas' }
   | { pagina: 'campanha'; id: string }
   | { pagina: 'convite'; id: string; codigo: string }
@@ -18,6 +20,8 @@ export type Rota =
 export function lerRota(hash = location.hash): Rota {
   let m = hash.match(/^#\/agente\/([^/?#]+)/)
   if (m) return { pagina: 'ficha', id: decodeURIComponent(m[1]) }
+  m = hash.match(/^#\/criar(?:\/([^/?#]+))?/)
+  if (m) return { pagina: 'criar', passo: ehPasso(m[1]) ? m[1] : 'inicio' }
   m = hash.match(/^#\/campanha\/([^/?#]+)/)
   if (m) return { pagina: 'campanha', id: decodeURIComponent(m[1]) }
   m = hash.match(/^#\/convite\/([^/?#]+)\/([^/?#]+)/)
@@ -37,6 +41,8 @@ export function enderecoDa(rota: Rota): string {
   switch (rota.pagina) {
     case 'ficha':
       return `#/agente/${encodeURIComponent(rota.id)}`
+    case 'criar':
+      return `#/criar/${rota.passo}`
     case 'campanhas':
       return '#/campanhas'
     case 'campanha':

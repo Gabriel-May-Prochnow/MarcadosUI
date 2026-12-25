@@ -24,6 +24,7 @@
     type ErroImportacao,
   } from '../lib/importacao'
   import { avisar, irPara } from '../lib/estado.svelte'
+  import { temRascunho } from '../criacao/rascunho.svelte'
   import { reduzirSeGrande } from '../lib/imagens'
   import Simbolo from '../componentes/Simbolo.svelte'
   import { tema } from '../lib/tema.svelte'
@@ -102,7 +103,10 @@
 
   onMount(recarregar)
 
+  let criando = $state(false)
+
   async function novo() {
+    criando = false
     await tentar('Não foi possível criar a ficha', async () => {
       const agente = criarAgente()
       await salvarAgente(agente)
@@ -363,9 +367,9 @@
   <div class="acoes">
     <button
       class="botao-primario novo"
-      onclick={novo}
+      onclick={() => (criando = true)}
       disabled={naNuvem && contaCheia}
-      title={naNuvem && contaCheia ? `Limite de ${LIMITE_FICHAS} fichas por pessoa atingido` : 'Criar uma ficha em branco'}
+      title={naNuvem && contaCheia ? `Limite de ${LIMITE_FICHAS} fichas por pessoa atingido` : 'Criar uma ficha nova'}
     >
       <Icone nome="mais" tamanho={16} /> Novo agente
     </button>
@@ -491,6 +495,25 @@
   {@const { id, info } = comFoto}
   <EditorFoto foto={info} onfechar={() => (comFoto = null)} salvar={(f) => salvarFoto(id, f)} />
 {/if}
+
+<Modal aberto={criando} titulo="Novo agente" largura="520px" onfechar={() => (criando = false)}>
+  <div class="jeitos">
+    <button onclick={() => irPara({ pagina: 'criar', passo: 'inicio' })}>
+      <Icone nome="dossie" tamanho={26} />
+      <strong>{temRascunho() ? 'Continuar o passo a passo' : 'Passo a passo'}</strong>
+      <small>
+        {temRascunho()
+          ? 'Você começou uma ficha e não terminou. As escolhas estão guardadas neste aparelho.'
+          : 'Origem, classe, atributos, perícias e equipamento, um de cada vez. O site faz as contas.'}
+      </small>
+    </button>
+    <button onclick={novo}>
+      <Icone nome="lapis" tamanho={26} />
+      <strong>Ficha em branco</strong>
+      <small>Abre a ficha vazia, para preencher do seu jeito.</small>
+    </button>
+  </div>
+</Modal>
 
 <Modal
   aberto={copia.aberta}
@@ -794,6 +817,25 @@
     display: flex;
     gap: var(--space-1);
     align-items: center;
+  }
+  .jeitos {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .jeitos button {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 var(--space-3);
+    align-items: center;
+    padding: var(--space-4);
+    text-align: left;
+  }
+  .jeitos button > :global(svg) {
+    grid-row: span 2;
+    color: var(--destaque-forte);
+  }
+  .jeitos strong {
+    font-size: var(--texto-g);
   }
   .acessar {
     flex: 1;
