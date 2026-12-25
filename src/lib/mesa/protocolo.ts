@@ -11,6 +11,8 @@ export const LETRAS_DIARIO = 50_000
 export const LETRAS_TRECHO = 2000
 /** Maior mensagem de um jogador, em letras: cabe um desenho com todos os pontos. */
 export const LETRAS_DO_JOGADOR = 20_000
+/** Sons ao mesmo tempo: uma música, um ambiente e alguns efeitos. */
+export const LIMITE_SONS = 6
 const id = z.string().min(1).max(40)
 const posicao = z.number().min(-100_000).max(100_000)
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
@@ -55,6 +57,8 @@ const doMestre = z.discriminatedUnion('t', [
   z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cuja figura quem recebe pode trocar. */ figuras: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false), /** Último movimento de quem recebe que já está nesta cena. */ movido: z.number().int().min(0).optional(), /** Luzes de tokens que quem recebe não vê. */ luzes: z.array(z.object({ x: posicao, y: posicao, tamanho: z.number().min(0).max(1000), luz: z.number().min(0.1).max(100_000) })).max(LIMITE_TOKENS + LIMITE_LUZES).default([]), /** O mestre segurou os tokens dos jogadores. */ parados: z.boolean().default(false), /** Quem cada jogador está mirando. */ alvos: z.array(alvo).max(50).default([]) }),
   /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
   z.object({ t: z.literal('mostrar'), imagem: hash.nullable(), video: z.boolean().default(false) }),
+  /** Sons que o mestre está tocando. `ha`: milissegundos desde que começou; `n` muda quando recomeça. */
+  z.object({ t: z.literal('sons'), sons: z.array(z.object({ imagem: hash, n: z.number().int().min(0), repetir: z.boolean(), volume: z.number().min(0).max(1), ha: z.number().min(0) })).max(LIMITE_SONS) }),
   z.object({ t: z.literal('diario'), texto: z.string().max(LETRAS_DIARIO) }),
   /** Com a mesa pausada, os jogadores não veem o mapa nem recebem o que muda nele. */
   z.object({ t: z.literal('pausa'), ligada: z.boolean() }),
@@ -185,13 +189,15 @@ export const LIMITE_IMAGEM = 25 * 1024 * 1024
 export const LIMITE_VIDEO = 50 * 1024 * 1024
 /** Figura de token mandada por um jogador ao mestre. */
 export const LIMITE_FIGURA = 2 * 1024 * 1024
+export const LIMITE_SOM = 25 * 1024 * 1024
+export const TIPOS_SOM = ['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav'] as const
 export const TIPOS_VIDEO = ['video/mp4', 'video/webm'] as const
 /** Só formatos de foto e vídeo: nada que possa levar código (SVG, HTML). */
 export const TIPOS_IMAGEM = ['image/webp', 'image/png', 'image/jpeg'] as const
 
 const cabecalho = z.object({
   imagem: hash,
-  tipo: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO]),
+  tipo: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO, ...TIPOS_SOM]),
   tamanho: z.number().int().min(1).max(LIMITE_VIDEO),
 })
 export type Cabecalho = z.infer<typeof cabecalho>

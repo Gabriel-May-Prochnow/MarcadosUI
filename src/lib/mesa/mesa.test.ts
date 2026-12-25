@@ -232,6 +232,24 @@ describe('imagens em pedaços', () => {
   })
 })
 
+describe('sons', () => {
+  const som = { imagem: 'a'.repeat(64), n: 1, repetir: true, volume: 0.7, ha: 1200 }
+  it('aceita a lista do mestre e recusa volume e quantidade fora do limite', () => {
+    const ler = (sons: unknown[]) => lerDoMestre(JSON.stringify({ t: 'sons', sons }))
+    expect(ler([som])).toEqual({ t: 'sons', sons: [som] })
+    expect(ler([])).toEqual({ t: 'sons', sons: [] })
+    expect(ler([{ ...som, volume: 3 }])).toBeNull()
+    expect(ler(Array(7).fill(som))).toBeNull()
+  })
+
+  it('vão na cópia de segurança com a duração', async () => {
+    const item = { hash: 'b'.repeat(64), nome: 'Chuva', tipo: 'som' as const, largura: 1, altura: 1, duracao: 61.5, blob: new Blob(['abc'], { type: 'audio/mpeg' }) }
+    const { imagens } = await lerCopia(montarCopia({ cenas: [], imagens: [item] }))
+    expect(imagens[0]).toMatchObject({ nome: 'Chuva', tipo: 'som', duracao: 61.5 })
+    expect(imagens[0].blob.type).toBe('audio/mpeg')
+  })
+})
+
 describe('grade alinhada, régua e o que o jogador recebe', () => {
   it('a marcação dá o tamanho e o início da grade, e os tokens encaixam nela', () => {
     const grade = gradePelaMarcacao({ x: 130, y: 220, l: 300, a: 300 }, 3)

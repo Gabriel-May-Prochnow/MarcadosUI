@@ -1,6 +1,6 @@
 // Prepara as imagens da mesa: confere, reduz as grandes demais (celulares não abrem) e calcula o hash.
 
-import { LIMITE_IMAGEM, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_VIDEO } from './protocolo'
+import { LIMITE_IMAGEM, LIMITE_SOM, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_SOM, TIPOS_VIDEO } from './protocolo'
 
 export interface ImagemPronta {
   hash: string
@@ -8,6 +8,7 @@ export interface ImagemPronta {
   largura: number
   altura: number
   video?: boolean
+  duracao?: number
 }
 
 export const LADO_MAPA = 4096
@@ -83,6 +84,32 @@ export async function prepararVideo(arquivo: Blob): Promise<ImagemPronta> {
     })
     if (!video.videoWidth) throw new Error('Este arquivo não tem imagem, só som.')
     return { hash: await resumir(blob), blob, largura: video.videoWidth, altura: video.videoHeight, video: true }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** Cada sistema chama o mesmo formato de um jeito. */
+const NOMES_SOM: Record<string, (typeof TIPOS_SOM)[number]> = { mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', oga: 'audio/ogg', wav: 'audio/wav' }
+
+/** Música, ambiente ou efeito: vai como está; só confere se o navegador toca. */
+export async function prepararSom(arquivo: Blob): Promise<ImagemPronta> {
+  const final = arquivo instanceof File ? (arquivo.name.split('.').pop() ?? '').toLowerCase() : ''
+  const tipo = NOMES_SOM[final] ?? TIPOS_SOM.find((t) => t === arquivo.type.split(';')[0])
+  if (!tipo) throw new Error('Use um som MP3, M4A, OGG ou WAV.')
+  if (arquivo.size > LIMITE_SOM) throw new Error('O som é grande demais. Use um de até 25 MB.')
+  const blob = arquivo.slice(0, arquivo.size, tipo)
+  const url = URL.createObjectURL(blob)
+  try {
+    const som = new Audio()
+    som.preload = 'metadata'
+    await new Promise<void>((ok, erro) => {
+      setTimeout(() => erro(new Error('O som demorou demais para abrir. Tente outro arquivo.')), 20_000)
+      som.onloadedmetadata = () => ok()
+      som.onerror = () => erro(new Error('Este navegador não consegue tocar este som. Tente em MP3.'))
+      som.src = url
+    })
+    return { hash: await resumir(blob), blob, largura: 1, altura: 1, duracao: Number.isFinite(som.duration) ? som.duration : undefined }
   } finally {
     URL.revokeObjectURL(url)
   }

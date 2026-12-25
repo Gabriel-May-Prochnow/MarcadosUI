@@ -4,7 +4,7 @@
 import { z } from 'zod'
 import type { ImagemSalva } from './armazenamentoMesa'
 import { consertar, lerCena, tokenSchema, type Cena, type Token } from './cena'
-import { LETRAS_DIARIO, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_VIDEO } from './protocolo'
+import { LETRAS_DIARIO, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_SOM, TIPOS_VIDEO } from './protocolo'
 
 const MARCA = 'MARCADOS-MESA-1\n'
 
@@ -18,12 +18,13 @@ const indice = z.object({
       z.object({
         hash: z.string().regex(/^[0-9a-f]{64}$/),
         nome: z.string().max(80),
-        tipo: z.enum(['mapa', 'token', 'imagem']),
-        tambem: z.array(z.enum(['mapa', 'token', 'imagem'])).max(3).optional(),
+        tipo: z.enum(['mapa', 'token', 'imagem', 'som']),
+        tambem: z.array(z.enum(['mapa', 'token', 'imagem', 'som'])).max(3).optional(),
         video: z.boolean().optional(),
+        duracao: z.number().min(0).optional(),
         largura: z.number().int().min(1),
         altura: z.number().int().min(1),
-        formato: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO]),
+        formato: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO, ...TIPOS_SOM]),
         tamanho: z.number().int().min(1).max(LIMITE_VIDEO),
       }),
     )

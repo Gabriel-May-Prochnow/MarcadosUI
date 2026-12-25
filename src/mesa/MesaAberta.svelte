@@ -23,6 +23,8 @@
   import FichaAoLado from './FichaAoLado.svelte'
   import Anotacao from './Anotacao.svelte'
   import Atalhos from './Atalhos.svelte'
+  import PainelSom from './PainelSom.svelte'
+  import Sons from './Sons.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
 
   let {
@@ -37,7 +39,7 @@
   let tabuleiro = $state<Tabuleiro>()
   let controles = $state<PainelMestre>()
   let selecionados = $state<string[]>([])
-  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'selecao' | null>(null)
+  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'selecao' | 'som' | null>(null)
   let tipoEfeito = $state<Efeito['tipo']>('circulo')
   let formaNevoa = $state<FormaNevoa>('retangulo')
   let pincel = $state(1)
@@ -48,9 +50,14 @@
   let minhas = $state.raw<string[]>([])
   let menu = $state(false)
   /** Sem lugar para as ferramentas do mestre: ficam todas no menu. */
+  const celular = new MediaQuery('max-width: 700px')
   const estreita = new MediaQuery('max-width: 999px')
   const toque = matchMedia('(pointer: coarse)').matches
   let atalhos = $state(false)
+  const CHAVE_VOLUME = 'mesa-volume'
+  /** Volume dos sons da mesa neste aparelho. */
+  let volume = $state(Math.min(1, Math.max(0, Number(localStorage.getItem(CHAVE_VOLUME) ?? 1) || 0)))
+  $effect(() => localStorage.setItem(CHAVE_VOLUME, String(volume)))
   /** Ficha aberta ao lado do mapa; continua ali enquanto se mexe nele. */
   let fichaAberta = $state<string | null>(null)
   let ocupado = $state(false)
@@ -73,8 +80,9 @@
     { painel: 'dados', icone: 'd20', nome: 'Dados', tecla: 'B', lugar: 'jogo' },
     { painel: 'regua', icone: 'regua', nome: 'Régua', tecla: 'R', lugar: 'jogo' },
     { painel: 'efeito', icone: 'efeito', nome: 'Área', tecla: 'O', lugar: 'jogo' },
-    { painel: 'desenho', icone: 'lapis', nome: 'Desenho', tecla: 'D', lugar: 'jogo' },
+    { painel: 'desenho', icone: 'lapis', nome: 'Desenho', tecla: 'D', lugar: 'mais' },
     { painel: 'imagem', icone: 'imagem', nome: 'Imagem', tecla: 'V', lugar: 'jogo' },
+    { painel: 'som', icone: 'som', nome: 'Som', tecla: 'N', lugar: 'jogo' },
     { painel: 'diario', icone: 'livro', nome: 'Diário', tecla: 'J', lugar: 'jogo' },
     { painel: 'grade', icone: 'grade', nome: 'Grade', tecla: 'G', lugar: 'mais' },
     { painel: 'selecao', icone: 'selecao', nome: 'Selecionar', tecla: 'S', lugar: 'mais' },
@@ -84,7 +92,7 @@
   const deLugar = (lugar: Ferramenta['lugar']) => visiveis.filter((f) => f.lugar === lugar)
 
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
-  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'selecao' ? null : painel)
+  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'selecao' || painel === 'som' ? null : painel)
   const pinoDoJogador = $derived(mestre ? undefined : sala.cena.pinos.find((p) => p.id === pino))
   const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0] && tabuleiro?.mostra(t)))
 
@@ -100,7 +108,7 @@
 
   // Clicar num token com um destes abertos troca pelo cartão dele: os dois ficariam no mesmo lugar.
   $effect(() => {
-    if (selecionados.length && (painel === 'dados' || painel === 'diario' || painel === 'pessoas')) painel = null
+    if (selecionados.length && (painel === 'dados' || painel === 'diario' || painel === 'pessoas' || painel === 'som')) painel = null
   })
 
   // Dois dedos num botão ou painel dariam zoom na página inteira, e os botões sairiam da tela.
@@ -298,8 +306,8 @@
     {#if menu}
       <div class="menu">
         {#if estreita.current}
-          <div class="grupo" role="group" aria-label="Preparar">{#each deLugar('preparo') as f (f.painel)}{@render botaoFerramenta(f)}{/each}{@render botaoFerramenta(FERRAMENTAS.find((f) => f.painel === 'grade')!)}</div>
-          <div class="grupo" role="group" aria-label="Jogar">{#each deLugar('jogo') as f (f.painel)}{@render botaoFerramenta(f)}{/each}{@render botaoFerramenta(FERRAMENTAS.find((f) => f.painel === 'selecao')!)}</div>
+          <div class="grupo" role="group" aria-label="Preparar">{#each visiveis.filter((f) => f.lugar === 'preparo' || f.painel === 'grade') as f (f.painel)}{@render botaoFerramenta(f)}{/each}</div>
+          <div class="grupo" role="group" aria-label="Jogar">{#each visiveis.filter((f) => f.lugar !== 'preparo' && f.painel !== 'grade') as f (f.painel)}{@render botaoFerramenta(f)}{/each}</div>
         {:else}
           <div class="grupo" role="group" aria-label="Mais ferramentas">{#each deLugar('mais') as f (f.painel)}{@render botaoFerramenta(f)}{/each}</div>
         {/if}
@@ -315,6 +323,9 @@
 
 <div class="barra direita">
   <button class="botao" onclick={() => tabuleiro?.enquadrar()} aria-label="Ver o mapa inteiro" title="Ver o mapa inteiro"><Icone nome="enquadrar" /></button>
+  {#if !mestre && sala.sons.length && !celular.current}
+    <button class="botao" onclick={() => abrir('som')} aria-expanded={painel === 'som'} aria-label="Volume do som" title="Volume do som"><Icone nome="som" /></button>
+  {/if}
   <button class="botao" onclick={() => abrir('pessoas')} aria-expanded={painel === 'pessoas'} aria-label="Quem está na mesa" title="Quem está na mesa">
     <Icone nome="pessoas" />{sala.pessoas.length + 1}
   </button>
@@ -400,6 +411,7 @@
       <button onclick={() => mestre.anotarCopia(false)}>Depois</button>
     </div>
   {/if}
+  <Sons {sala} {mestre} {volume} />
   {#if painel === 'regua'}<p class="dica">Arraste para medir. {toque ? 'Pare o dedo um instante' : 'Aperte Espaço'} para fazer uma curva.</p>{/if}
   {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
@@ -454,6 +466,7 @@
 {#if fichaAberta}<FichaAoLado id={fichaAberta} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
 
 {#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} />{/if}
+{#if painel === 'som' && (mestre || sala.sons.length)}<PainelSom {mestre} {ocupado} {tentar} bind:volume />{/if}
 {#if painel === 'dados'}<PainelDados {sala} {mestre} fechar={() => (painel = null)} />{/if}
 
 {#if !mestre && sala.pausada}
@@ -521,6 +534,9 @@
       <li>Mestre</li>
       {#each sala.pessoas as nome, i (i)}<li>{nome}</li>{/each}
     </ul>
+    {#if !mestre && sala.sons.length && celular.current}
+      <label>Volume do som <input type="range" min="0" max="1" step="0.05" bind:value={volume} /></label>
+    {/if}
     {#if mestre}
       <label>
         Os jogadores movem os tokens

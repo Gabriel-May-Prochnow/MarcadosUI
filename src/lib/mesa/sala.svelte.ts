@@ -47,7 +47,7 @@ import { acharParedes } from './acharParedes'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { definirIniciativa, fimDoPrazo, passarVez, porNaIniciativa, prazosVencidos, tirarDaIniciativa } from './iniciativa'
-import { fazerMiniatura, LADO_IMAGEM, LADO_MAPA, LADO_TOKEN, prepararImagem, prepararVideo, temTransparencia } from './imagemMesa'
+import { fazerMiniatura, LADO_IMAGEM, LADO_MAPA, LADO_TOKEN, prepararImagem, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
 import { acrescentar } from './diario'
 import {
@@ -56,6 +56,7 @@ import {
   lerDoJogador,
   lerDoMestre,
   LIMITE_FIGURA,
+  LIMITE_SONS,
   ReceptorImagens,
   resultadoCurto,
   rolarNaMesa,
@@ -116,6 +117,17 @@ export interface Sinal {
   nome: string
 }
 
+/** Som que está tocando para todos. */
+export interface SomNoAr {
+  hash: string
+  /** Muda quando o mesmo som recomeça. */
+  n: number
+  repetir: boolean
+  volume: number
+  /** No relógio deste aparelho. */
+  comecou: number
+}
+
 /** O que o tabuleiro usa, igual para mestre e jogador. */
 export abstract class Sala {
   abstract readonly mestre: boolean
@@ -143,6 +155,7 @@ export abstract class Sala {
   arrasto = $state.raw<Medida | null>(null)
   /** Imagem que o mestre está mostrando a todos por cima do mapa. */
   mostrada = $state<string | null>(null)
+  sons = $state.raw<SomNoAr[]>([])
   /** Mapa em pedaços e luzes de quem não está à vista (só no jogador). */
   pedacos: MapaEmPedacos | null = null
   luzes = $state.raw<CenaRecortada['luzes']>([])
@@ -1078,6 +1091,34 @@ export class SalaMestre extends Sala {
     this.repassar({ t: 'mostrar', imagem: hash, video: this.mostradaVideo })
   }
 
+  private ultimoSom = 0
+
+  private mudarSons(sons: SomNoAr[]) {
+    this.sons = sons
+    this.repassar(this.mensagemSons())
+  }
+
+  private mensagemSons(): MensagemMestre {
+    return { t: 'sons', sons: this.sons.map(({ hash, n, repetir, volume, comecou }) => ({ imagem: hash, n, repetir, volume, ha: Math.max(0, Date.now() - comecou) })) }
+  }
+
+  /** Toca um som da biblioteca para todos, do começo. */
+  async tocar(hash: string, repetir: boolean, volume = 0.7) {
+    const outros = () => this.sons.filter((s) => s.hash !== hash)
+    if (outros().length >= LIMITE_SONS) throw new Error('Já há sons demais tocando. Pare um deles antes.')
+    await this.carregarImagens([hash])
+    this.mudarSons([...outros(), { hash, n: ++this.ultimoSom, repetir, volume, comecou: Date.now() }])
+  }
+
+  mudarSom(hash: string, muda: Partial<Pick<SomNoAr, 'repetir' | 'volume'>>) {
+    this.mudarSons(this.sons.map((s) => (s.hash === hash ? { ...s, ...muda } : s)))
+  }
+
+  /** Sem `hash`, para todos. */
+  pararSom(hash?: string) {
+    this.mudarSons(this.sons.filter((s) => hash && s.hash !== hash))
+  }
+
   /** Leva a vista de todos para esta parte do mapa. */
   levarCamera(camera: Camera) {
     if (!this.preparando) this.repassar({ t: 'camera', ...camera, ...dentroDoMapa(this.cena, camera.x, camera.y) })
@@ -1088,7 +1129,8 @@ export class SalaMestre extends Sala {
   async guardarNaBiblioteca(arquivo: Blob, nome: string, tipo: guarda.ItemBiblioteca['tipo']): Promise<guarda.ItemBiblioteca> {
     const animado = arquivo.type.startsWith('video/')
     if (animado && tipo === 'token') throw new Error('Vídeo não serve como token.')
-    const { hash, blob, largura, altura, video } = animado ? await prepararVideo(arquivo) : await prepararImagem(arquivo, { mapa: LADO_MAPA, token: LADO_TOKEN, imagem: LADO_IMAGEM }[tipo])
+    const { hash, blob, largura, altura, video, duracao } =
+      tipo === 'som' ? await prepararSom(arquivo) : animado ? await prepararVideo(arquivo) : await prepararImagem(arquivo, { mapa: LADO_MAPA, token: LADO_TOKEN, imagem: LADO_IMAGEM }[tipo])
     const jaTem = this.biblioteca.find((b) => b.hash === hash)
     if (jaTem) {
       if (jaTem.tipo !== tipo && !jaTem.tambem?.includes(tipo)) {
@@ -1099,7 +1141,7 @@ export class SalaMestre extends Sala {
       await this.carregarImagens([hash])
       return jaTem
     }
-    const item = { hash, nome: nome.trim().slice(0, 80) || 'Sem nome', tipo, largura, altura, ...(video ? { video } : {}) }
+    const item = { hash, nome: nome.trim().slice(0, 80) || 'Sem nome', tipo, largura, altura, ...(video ? { video } : {}), ...(duracao ? { duracao } : {}) }
     await guarda.salvarImagem({ ...item, blob })
     guarda.pedirPersistencia()
     this.mostrarImagem(hash, blob)
@@ -1113,6 +1155,7 @@ export class SalaMestre extends Sala {
     const cena = await guarda.quemUsa(hash)
     if (cena) throw new Error(`Esta imagem está em uso em "${cena}". Tire de lá antes de apagar.`)
     if (this.mostrada === hash) await this.mostrarATodos(null)
+    if (this.sons.some((s) => s.hash === hash)) this.pararSom(hash)
     await guarda.apagarImagem(hash)
     // Um passo antigo poderia pedir de volta a imagem apagada.
     this.historico.limpar()
@@ -1720,7 +1763,7 @@ export class SalaMestre extends Sala {
       }),
     }
     const receptor = new ReceptorImagens((c, bytes) => {
-      if (!this.jogadoresTrocamFigura || c.tipo.startsWith('video/')) return
+      if (!this.jogadoresTrocamFigura || !c.tipo.startsWith('image/')) return
       jogador.figura = { imagem: c.imagem, blob: new Blob(bytes, { type: c.tipo }) }
       this.receberFigura(jogador)
     }, LIMITE_FIGURA)
@@ -1751,11 +1794,12 @@ export class SalaMestre extends Sala {
       if (this.diario) jogador.ligacao.enviar({ t: 'diario', texto: this.diario } satisfies MensagemMestre)
       if (this.pausada) jogador.ligacao.enviar({ t: 'pausa', ligada: true } satisfies MensagemMestre)
       if (this.mostrada) jogador.ligacao.enviar({ t: 'mostrar', imagem: this.mostrada, video: this.mostradaVideo } satisfies MensagemMestre)
+      jogador.ligacao.enviar(this.mensagemSons())
       this.atualizarPessoas()
     } else if (m.t === 'tchau') {
       jogador.ligacao.fechar()
     } else if (m.t === 'pedir') {
-      if (m.imagem !== this.mostrada && !jogador.recebido.imagens.has(m.imagem)) return
+      if (m.imagem !== this.mostrada && !this.sons.some((s) => s.hash === m.imagem) && !jogador.recebido.imagens.has(m.imagem)) return
       const img = await guarda.obterImagem(m.imagem)
       if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob)
     } else if (m.t === 'rolar') {
@@ -1984,6 +2028,7 @@ export class SalaJogador extends Sala {
         if (!m || !nova) {
           this.cancelar()
           this.jaViu = false
+          this.sons = []
           this.situacao = m ? 'aguardando' : 'inexistente'
         } else if (mudou) {
           this.falhas = 0
@@ -2109,6 +2154,9 @@ export class SalaJogador extends Sala {
       this.mostradaVideo = m.video
       this.vendoImagem = !!m.imagem
       this.buscarImagens()
+    } else if (m.t === 'sons') {
+      this.sons = m.sons.map(({ imagem, ha, ...s }) => ({ ...s, hash: imagem, comecou: Date.now() - ha }))
+      this.buscarImagens()
     } else if (m.t === 'camera') {
       this.camera = m
     } else if (m.t === 'diario') {
@@ -2132,7 +2180,7 @@ export class SalaJogador extends Sala {
   /** Pede as imagens em uso que faltam e solta as que saíram de uso. */
   private buscarImagens() {
     const cena = this.cena.mapa?.recortado ? { ...this.cena, mapa: null } : this.cena
-    const usadas = [...imagensDaCena(cena), ...(this.mostrada ? [this.mostrada] : [])]
+    const usadas = [...imagensDaCena(cena), ...(this.mostrada ? [this.mostrada] : []), ...this.sons.map((s) => s.hash)]
     this.soltarImagens(usadas)
     for (const h of this.pedidas) if (!usadas.includes(h)) this.pedidas.delete(h)
     for (const imagem of usadas) {

@@ -42,6 +42,9 @@
     | 'porta'
     | 'porta-aberta'
     | 'pino'
+    | 'som'
+    | 'tocar'
+    | 'parar'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -59,6 +62,12 @@
 >
   {#if nome === 'mapa'}
     <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z M9 4v13.5 M15 6.5V20" />
+  {:else if nome === 'som'}
+    <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z M15.5 9a4.2 4.2 0 0 1 0 6 M18 6.5a7.8 7.8 0 0 1 0 11" />
+  {:else if nome === 'tocar'}
+    <path d="M7 4.5v15l12-7.5z" />
+  {:else if nome === 'parar'}
+    <path d="M6 6h12v12H6z" />
   {:else if nome === 'grade'}
     <path d="M4 4h16v16H4z M4 9.3h16 M4 14.7h16 M9.3 4v16 M14.7 4v16" />
   {:else if nome === 'enquadrar'}

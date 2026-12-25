@@ -19,12 +19,12 @@ export interface CenaSalva {
   avisada?: boolean
 }
 
-type TipoImagem = 'mapa' | 'token' | 'imagem'
+type TipoImagem = 'mapa' | 'token' | 'imagem' | 'som'
 
 export interface ItemBiblioteca {
   hash: string
   nome: string
-  /** `imagem` = pista, foto ou documento para mostrar a todos. */
+  /** `imagem` = pista, foto ou documento para mostrar a todos; `som` = música, ambiente ou efeito. */
   tipo: TipoImagem
   /** Outras listas em que a mesma imagem também aparece. */
   tambem?: TipoImagem[]
@@ -32,6 +32,8 @@ export interface ItemBiblioteca {
   altura: number
   /** Mapa animado. */
   video?: boolean
+  /** Do som, em segundos. */
+  duracao?: number
 }
 
 export interface ImagemSalva extends ItemBiblioteca {
@@ -133,7 +135,7 @@ export function salvarOpcoes(opcoes: OpcoesMesa) {
 export async function listarBiblioteca(): Promise<ItemBiblioteca[]> {
   const todas = await (await banco()).getAll('imagens')
   return todas
-    .map(({ hash, nome, tipo, tambem, largura, altura, video }) => ({ hash, nome, tipo, largura, altura, ...(tambem ? { tambem } : {}), ...(video ? { video } : {}) }))
+    .map(({ hash, nome, tipo, tambem, largura, altura, video, duracao }) => ({ hash, nome, tipo, largura, altura, ...(tambem ? { tambem } : {}), ...(video ? { video } : {}), ...(duracao ? { duracao } : {}) }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
 }
 
