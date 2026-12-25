@@ -59,6 +59,26 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   await p.getByRole('heading', { name: 'Você já recebe' }).waitFor()
   await p.getByRole('button', { name: /^Ler mais/ }).first().waitFor()
   confere(`${aparelho}: lista de poderes começa resumida`, !(await fim()))
+  await p.getByRole('button', { name: /^Guerreiro/ }).click()
+  const trilha = p.locator('.trilhas .escolhida')
+  await trilha.getByText(FIM).first().waitFor()
+  confere(
+    `${aparelho}: trilha tocada mostra dentro dela os quatro poderes inteiros`,
+    (await trilha.getByText(FIM).count()) === 4 && (await trilha.getByText(/^Só no NEX (40|65|99)%/).count()) === 3 && !(await p.locator('.recebidos').getByText(/Guerreiro/).count()),
+  )
+  await p.waitForTimeout(200)
+  await foto('trilha')
+  await p.getByRole('button', { name: /^Tropa de Choque/ }).click()
+  await p.waitForTimeout(200)
+  const caixaTrilha = await trilha.boundingBox()
+  confere(`${aparelho}: a trilha trocada continua à vista`, caixaTrilha.y >= 50 && caixaTrilha.y < p.viewportSize().height * 0.6)
+  // Sem trilha, para o resto do teste contar só os outros textos.
+  await p.evaluate(() => {
+    const r = JSON.parse(localStorage.getItem('ficha-op:criacao'))
+    localStorage.setItem('ficha-op:criacao', JSON.stringify({ ...r, e: { ...r.e, trilha: '' } }))
+  })
+  await p.reload()
+  await p.getByRole('button', { name: /^Ler mais/ }).first().waitFor()
   const nome = p.locator('.recebidos button[aria-expanded]').first()
   await nome.click()
   confere(`${aparelho}: tocar no nome abre o texto inteiro`, (await fim()) === 1)

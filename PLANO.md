@@ -242,7 +242,7 @@ Falta:
 Falta:
 
 - [x] Publicar (25/12/2026).
-- [ ] Publicar o texto inteiro ao tocar no nome, os detalhes dentro da classe escolhida e a conta de quanto falta (só hosting; falta o ok do usuário).
+- [ ] Publicar o texto inteiro ao tocar no nome, os detalhes dentro da classe e da trilha escolhidas e a conta de quanto falta (só hosting; falta o ok do usuário).
 - [x] Testar com a conta logada (emuladores, `ferramentas/teste-mesa/descricoes.mjs`).
 - [ ] Terminar uma ficha num celular de verdade.
 - [ ] Quantidades de perícias e rituais de Arcano e Holista (Homebrews 1.1): precisa do PDF.
