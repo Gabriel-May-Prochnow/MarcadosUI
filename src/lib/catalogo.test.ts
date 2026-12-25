@@ -19,6 +19,7 @@ import {
 import { agenteSchema, habilidadeSchema, itemSchema, modificacaoSchema, ritualSchema } from './esquema'
 import { expressaoValida } from './dados'
 import { AMEACAS } from './catalogo/ameacas'
+import { SEM_TESTE_DE_ATAQUE } from './mesa/ameacas'
 import {
   ALCANCES_ATAQUE,
   elementosOpressores,
@@ -321,6 +322,11 @@ describe('catálogo de ameaças', () => {
     // Livro de Regras: 48 criaturas (com as 4 relíquias e a degolificada) e 18 pessoas e animais.
     expect(porLivro('base')).toBe(66)
     expect(porLivro('sah')).toBe(30)
+  })
+
+  it('no Livro de Regras, só fica sem ataques quem não tem teste de ataque', () => {
+    const sem = AMEACAS.filter((a) => a.fonte[0] === 'base' && !a.ataques.length).map((a) => a.id)
+    expect(sem.sort()).toEqual([...SEM_TESTE_DE_ATAQUE].sort())
   })
 })
 
