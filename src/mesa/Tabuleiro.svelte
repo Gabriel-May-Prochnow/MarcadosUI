@@ -2,15 +2,22 @@
   // O mapa com a grade e os tokens. Arrastar o fundo move a vista; roda do mouse ou dois dedos dão
   // zoom; arrastar um token move o token. Com uma ferramenta ligada, arrastar usa a ferramenta (dois
   // dedos e o botão do meio continuam movendo a vista). As alças mudam o tamanho do token e do mapa.
+  // Segurar o clique parado aponta o lugar para todos.
   import { onMount, untrack } from 'svelte'
-  import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Retangulo, type Token } from '../lib/mesa/cena'
+  import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
+  import { nomeCondicao } from '../lib/condicoes'
+  import { desenhoDoEfeito, efeitoArrastado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
   import type { Sala } from '../lib/mesa/sala.svelte'
 
   interface Props {
     sala: Sala
-    selecionado?: string | null
-    /** `area` marca um retângulo; `desenho` faz um traço livre. */
-    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho'
+    selecionados?: string[]
+    /** `area` marca um retângulo; `desenho` faz um traço livre; `selecao` escolhe vários tokens. */
+    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao'
+    /** Shift + clique ou arrasto também escolhe vários tokens (só o mestre). */
+    escolheVarios?: boolean
+    tipoEfeito?: Efeito['tipo']
+    aoEfeito?: (e: Forma) => void
     cor?: string
     aoMarcar?: (r: Retangulo) => void
     aoDesenhar?: (pontos: number[], largura: number) => void
@@ -19,12 +26,25 @@
     /** Quando existe, o canto do mapa pode ser puxado. */
     aoMudarMapa?: (largura: number, altura: number) => void
   }
-  let { sala, selecionado = $bindable(null), ferramenta = 'mover', cor = '#ffffff', aoMarcar, aoDesenhar, aoMudarToken, aoMudarMapa }: Props = $props()
+  let {
+    sala,
+    selecionados = $bindable([]),
+    ferramenta = 'mover',
+    cor = '#ffffff',
+    escolheVarios = false,
+    tipoEfeito = 'circulo',
+    aoEfeito,
+    aoMarcar,
+    aoDesenhar,
+    aoMudarToken,
+    aoMudarMapa,
+  }: Props = $props()
 
   const ZOOM_MIN = 0.05
   const ZOOM_MAX = 6
   /** Menos que isso é clique, não arrasto. */
   const FOLGA = 4
+  const TEMPO_APONTAR = 500
 
   let area: HTMLDivElement
   let vista = $state({ x: 0, y: 0, zoom: 1 })
@@ -32,12 +52,14 @@
   const lado = $derived(sala.cena.grade.tamanho)
   const fundo = $derived(sala.cena.mapa ? sala.imagens[sala.cena.mapa.imagem] : undefined)
 
-  type Gesto = { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'tamanho'; id: string } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
+  type Gesto = { tipo: 'selecao'; antes: string[] } | { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'tamanho'; id: string } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
   const dedos = new Map<number, { x: number; y: number }>()
   let gesto: Gesto | null = null
   type Ponto = { x: number; y: number }
   /** Régua ou retângulo em andamento; a régua fica na tela até a próxima medida. */
   let medida = $state<{ de: Ponto; ate: Ponto } | null>(null)
+  /** Shift apertado durante a área de efeito: troca o encaixe. */
+  let soltaDaGrade = $state(false)
   let traco = $state<number[]>([])
   /** Tamanho do mapa enquanto o canto é puxado; só vale ao soltar. */
   let mapaNovo = $state<{ largura: number; altura: number } | null>(null)
@@ -50,7 +72,10 @@
       a: Math.abs(medida.de.y - medida.ate.y),
     },
   )
-  const puxavel = $derived(aoMudarToken ? sala.cena.tokens.find((t) => t.id === selecionado) : undefined)
+  const puxavel = $derived(aoMudarToken && selecionados.length === 1 ? sala.cena.tokens.find((t) => t.id === selecionados[0]) : undefined)
+  const novoEfeito = $derived(
+    ferramenta === 'efeito' && medida ? efeitoArrastado(sala.cena, tipoEfeito, medida.de, medida.ate, sala.cena.grade.encaixar !== soltaDaGrade) : null,
+  )
   const linha = (pontos: number[]) => pontos.reduce((d, n, i) => d + (i % 2 ? ' ' : i ? ' L' : 'M') + n, '')
 
   $effect(() => {
@@ -79,10 +104,39 @@
     if (ferramenta === 'desenho') {
       if (traco.length >= 4) aoDesenhar?.($state.snapshot(traco), larguraTraco)
       traco = []
+    } else if (ferramenta === 'efeito') {
+      if (medida && novoEfeito && Math.hypot(medida.de.x - medida.ate.x, medida.de.y - medida.ate.y) * vista.zoom > FOLGA) aoEfeito?.(novoEfeito)
+      medida = null
     } else if (ferramenta === 'area') {
       if (retangulo && retangulo.l * vista.zoom > FOLGA && retangulo.a * vista.zoom > FOLGA) aoMarcar?.(retangulo)
       medida = null
     }
+  }
+
+  /** Leva a vista até um ponto do mapa, com o mesmo zoom. */
+  export function irPara(p: Ponto) {
+    const { width, height } = area.getBoundingClientRect()
+    vista = { zoom: vista.zoom, x: width / 2 - p.x * vista.zoom, y: height / 2 - p.y * vista.zoom }
+  }
+
+  let esperaApontar: ReturnType<typeof setTimeout> | undefined
+  let inicioApontar: Ponto = { x: 0, y: 0 }
+
+  /** Conta o tempo do clique parado; qualquer arrasto cancela. */
+  function esperarParaApontar(p: Ponto) {
+    inicioApontar = p
+    esperaApontar = setTimeout(() => {
+      const m = noMapa(p)
+      sala.apontar(m.x, m.y)
+    }, TEMPO_APONTAR)
+  }
+
+  const alternar = (id: string) => (selecionados = selecionados.includes(id) ? selecionados.filter((s) => s !== id) : [...selecionados, id])
+
+  function comecarSelecao(p: Ponto, antes: string[]) {
+    const m = noMapa(p)
+    medida = { de: m, ate: m }
+    gesto = { tipo: 'selecao', antes }
   }
 
   export function enquadrar() {
@@ -138,10 +192,11 @@
     const p = naArea(e)
     dedos.set(e.pointerId, p)
     area.setPointerCapture(e.pointerId)
+    clearTimeout(esperaApontar)
     if (dedos.size > 1) {
       // Segundo dedo: vira zoom, e o token que estava sendo arrastado é solto.
       if (gesto?.tipo === 'token' && gesto.moveu) sala.soltar(gesto.id)
-      if (gesto?.tipo === 'ferramenta') {
+      if (gesto?.tipo === 'ferramenta' || gesto?.tipo === 'selecao') {
         medida = null
         traco = []
       }
@@ -159,7 +214,8 @@
       gesto = alca === 'mapa' ? { tipo: 'mapa' } : { tipo: 'tamanho', id: alca }
       return
     }
-    if (ferramenta !== 'mover') {
+    if (ferramenta !== 'mover' && ferramenta !== 'selecao') {
+      soltaDaGrade = e.shiftKey
       comecarFerramenta(p)
       return
     }
@@ -171,21 +227,29 @@
         gesto = { tipo: 'token', id: token.id, dx: token.x - m.x, dy: token.y - m.y, inicio: p, moveu: false }
         return
       }
-      selecionado = token.id
-    } else selecionado = null
+      selecionados = [token.id]
+    } else if (ferramenta === 'selecao' || (escolheVarios && e.shiftKey)) {
+      comecarSelecao(p, e.shiftKey ? selecionados : [])
+      return
+    } else selecionados = []
     gesto = { tipo: 'vista' }
+    esperarParaApontar(p)
   }
 
   function mover(e: PointerEvent) {
     const antes = dedos.get(e.pointerId)
     if (!antes || !gesto) return
     const p = naArea(e)
+    if (Math.hypot(p.x - inicioApontar.x, p.y - inicioApontar.y) > FOLGA) clearTimeout(esperaApontar)
     if (gesto.tipo === 'token') {
       if (!gesto.moveu && Math.hypot(p.x - gesto.inicio.x, p.y - gesto.inicio.y) < FOLGA) return
       gesto.moveu = true
       const m = noMapa(p)
-      sala.arrastar(gesto.id, m.x + gesto.dx, m.y + gesto.dy)
+      sala.arrastar(gesto.id, m.x + gesto.dx, m.y + gesto.dy, selecionados.includes(gesto.id) ? selecionados : [gesto.id])
+    } else if (gesto.tipo === 'selecao') {
+      if (medida) medida.ate = noMapa(p)
     } else if (gesto.tipo === 'ferramenta') {
+      soltaDaGrade = e.shiftKey
       seguirFerramenta(p)
     } else if (gesto.tipo === 'tamanho') {
       const { id } = gesto
@@ -213,10 +277,18 @@
 
   function soltar(e: PointerEvent) {
     if (!dedos.delete(e.pointerId)) return
+    clearTimeout(esperaApontar)
     if (gesto?.tipo === 'token') {
       // Só o clique seleciona: arrastar não abre o cartão do token por cima do mapa.
       if (gesto.moveu) sala.soltar(gesto.id, trocado(e))
-      else selecionado = gesto.id
+      else if (ferramenta === 'selecao' || (escolheVarios && e.shiftKey)) alternar(gesto.id)
+      else selecionados = [gesto.id]
+    }
+    if (gesto?.tipo === 'selecao') {
+      const r = retangulo
+      const dentro = r ? sala.cena.tokens.filter((t) => t.x >= r.x && t.x <= r.x + r.l && t.y >= r.y && t.y <= r.y + r.a).map((t) => t.id) : []
+      selecionados = [...new Set([...gesto.antes, ...dentro])]
+      medida = null
     }
     if (gesto?.tipo === 'ferramenta') terminarFerramenta()
     if (gesto?.tipo === 'mapa' && mapaNovo) aoMudarMapa?.(mapaNovo.largura, mapaNovo.altura)
@@ -234,14 +306,24 @@
   function tecla(e: KeyboardEvent, token: Token) {
     if (SETAS[e.key]) {
       e.preventDefault()
-      sala.passo(token.id, ...SETAS[e.key])
+      sala.passo(token.id, ...SETAS[e.key], selecionados.includes(token.id) ? selecionados : [token.id])
     }
   }
 </script>
 
+{#snippet condicoes(t: Token)}
+  {#if t.condicoes.length}
+    {@const nomes = t.condicoes.map(nomeCondicao)}
+    <span class="condicoes" class:grave={t.condicoes.includes('morrendo')} title={nomes.join(', ')}>
+      <span class="por-extenso">{nomes.slice(0, 2).join(' · ')}{nomes.length > 2 ? ` +${nomes.length - 2}` : ''}</span>
+      <span class="resumo">{nomes.length === 1 ? '1 condição' : `${nomes.length} condições`}</span>
+    </span>
+  {/if}
+{/snippet}
+
 <div
   class="area"
-  class:com-ferramenta={ferramenta !== 'mover'}
+  class:com-ferramenta={ferramenta !== 'mover' && ferramenta !== 'selecao'}
   role="application"
   aria-label="Mapa da mesa"
   bind:this={area}
@@ -249,6 +331,7 @@
   onpointermove={mover}
   onpointerup={soltar}
   onpointercancel={soltar}
+  oncontextmenu={(e) => e.preventDefault()}
 >
   <div
     class="mapa"
@@ -279,11 +362,18 @@
         <rect width="100%" height="100%" fill="url(#grade-mesa)" />
       </svg>
     {/if}
+    {#if sala.cena.efeitos.length || novoEfeito}
+      <svg class="grade efeitos" aria-hidden="true" stroke-width={2 / vista.zoom}>
+        {#each sala.cena.efeitos as e (e.id)}<path d={desenhoDoEfeito(sala.cena, e)} fill={e.cor} stroke={e.cor} />{/each}
+        {#if novoEfeito}<path d={desenhoDoEfeito(sala.cena, novoEfeito)} fill={cor} stroke={cor} />{/if}
+      </svg>
+    {/if}
     {#each sala.cena.tokens as t (t.id)}
       {@const px = t.tamanho * lado}
       <button
         class="token"
-        class:selecionado={selecionado === t.id}
+        class:selecionado={selecionados.includes(t.id)}
+        class:da-vez={sala.cena.iniciativa?.vez === t.id}
         class:preso={!sala.podeMover(t)}
         class:oculto={t.oculto}
         class:livre={t.formato === 'livre' && t.imagem}
@@ -296,7 +386,7 @@
         style:--cor={t.cor}
         style:--opacidade={t.opacidade}
         style:--traco="{Math.max(Math.min(px, lado * 1.5) * 0.05, 1.5 / vista.zoom)}px"
-        onfocus={(e) => e.currentTarget.matches(':focus-visible') && (selecionado = t.id)}
+        onfocus={(e) => e.currentTarget.matches(':focus-visible') && !selecionados.includes(t.id) && (selecionados = [t.id])}
         onkeydown={(e) => tecla(e, t)}
       >
         {#if t.imagem && sala.imagens[t.imagem]}
@@ -310,7 +400,11 @@
           </span>
         {/if}
         {#if t.nome}
-          <span class="nome" style:font-size="{Math.max(Math.min(px, lado * 1.5) * 0.2, 11 / vista.zoom)}px">{t.nome}</span>
+          <span class="nome" style:font-size="{Math.max(Math.min(px, lado * 1.5) * 0.2, 11 / vista.zoom)}px"
+            >{t.nome}{@render condicoes(t)}</span
+          >
+        {:else if t.condicoes.length}
+          <span class="nome" style:font-size="{Math.max(Math.min(px, lado * 1.5) * 0.2, 11 / vista.zoom)}px">{@render condicoes(t)}</span>
         {/if}
       </button>
     {/each}
@@ -348,7 +442,7 @@
         <rect width="100%" height="100%" mask="url(#nevoa-mesa)" />
       </svg>
     {/if}
-    {#if medida && retangulo}
+    {#if medida && retangulo && ferramenta !== 'efeito'}
       <svg class="marcacao" aria-hidden="true" stroke-width={2 / vista.zoom}>
         {#if ferramenta === 'regua'}
           <line x1={medida.de.x} y1={medida.de.y} x2={medida.ate.x} y2={medida.ate.y} />
@@ -362,6 +456,16 @@
         >
       {/if}
     {/if}
+    {#if medida && novoEfeito}
+      <output class="distancia" style:left="{medida.ate.x}px" style:top="{medida.ate.y}px" style:font-size="{14 / vista.zoom}px"
+        >{metrosDoEfeito(sala.cena, novoEfeito).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m</output
+      >
+    {/if}
+    {#each sala.sinais as s (s.id)}
+      <span class="sinal" style:left="{s.x}px" style:top="{s.y}px" style:transform="translate(-50%, -50%) scale({1 / vista.zoom})">
+        <span class="onda"></span><span class="quem">{s.nome}</span>
+      </span>
+    {/each}
     {#each sala.rolagens as r (r.id)}
       {#each sala.cena.tokens.filter((t) => r.tokens.includes(t.id)) as t (t.id)}
         <span
@@ -384,6 +488,7 @@
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
+    -webkit-touch-callout: none;
     cursor: grab;
     background: var(--bg);
   }
@@ -459,6 +564,77 @@
     z-index: 1;
     outline: var(--traco) solid var(--texto);
     outline-offset: var(--traco);
+  }
+  .token.da-vez::after {
+    content: '';
+    position: absolute;
+    inset: calc(var(--traco) * -3);
+    border: calc(var(--traco) * 1.5) solid var(--aviso);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .efeitos path {
+    fill-opacity: 0.28;
+  }
+  .condicoes {
+    display: block;
+    text-align: center;
+    color: var(--aviso);
+  }
+  .condicoes.grave {
+    color: var(--perigo);
+  }
+  .resumo {
+    display: none;
+  }
+  .sinal {
+    position: absolute;
+    z-index: 4;
+    display: grid;
+    place-items: center;
+    width: 70px;
+    height: 70px;
+    pointer-events: none;
+  }
+  .onda {
+    width: 100%;
+    height: 100%;
+    border: 5px solid var(--aviso);
+    border-radius: 50%;
+    animation: onda 1s ease-out 3;
+  }
+  .quem {
+    position: absolute;
+    top: 100%;
+    padding: 2px var(--space-2);
+    border-radius: var(--raio-p);
+    background: var(--bg-elevado);
+    color: var(--texto);
+    white-space: nowrap;
+  }
+  @keyframes onda {
+    from {
+      transform: scale(0.15);
+      opacity: 1;
+    }
+    to {
+      transform: scale(1);
+      opacity: 0.25;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .onda {
+      animation: none;
+    }
+  }
+  @media (max-width: 700px) {
+    /* No celular o mapa fica limpo: os nomes das condições só no token escolhido. */
+    .token:not(.selecionado) .por-extenso {
+      display: none;
+    }
+    .token:not(.selecionado) .resumo {
+      display: inline;
+    }
   }
   .token img {
     position: relative;

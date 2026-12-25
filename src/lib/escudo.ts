@@ -2,6 +2,7 @@
 // Nada daqui é salvo: é recalculado a partir da ficha a cada mudança, como o resto dos derivados.
 
 import { calcular } from './calculos'
+import { condicoesDaFicha, nomeCondicao } from './condicoes'
 import type { Agente, ChaveRecurso } from './esquema'
 
 export interface RecursoEscudo {
@@ -26,6 +27,8 @@ export interface ResumoEscudo {
   enlouquecendo: boolean
   marcasMorte: number
   marcasLoucura: number
+  /** Nomes das outras condições ligadas. */
+  condicoes: string[]
 }
 
 /** Texto curto de cada entrada de `extras.resistencias` (objeto tipo → valor) e das listas do C.R.I.S. */
@@ -78,6 +81,7 @@ export function resumoEscudo(agente: Agente): ResumoEscudo {
     enlouquecendo: agente.conditions.maddening,
     marcasMorte: agente.conditions.deathMarks.filter(Boolean).length,
     marcasLoucura: agente.conditions.madnessMarks.filter(Boolean).length,
+    condicoes: condicoesDaFicha({ active: agente.conditions.active }).map(nomeCondicao),
   }
 }
 

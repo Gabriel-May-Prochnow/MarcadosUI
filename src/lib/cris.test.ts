@@ -141,7 +141,7 @@ describe('conversão', () => {
   })
 
   it('condições, compartilhamento e descrição', () => {
-    expect(a.conditions).toEqual({ dying: true, deathMarks: [true, false, false], maddening: false, madnessMarks: [false, false, false] })
+    expect(a.conditions).toEqual({ dying: true, deathMarks: [true, false, false], maddening: false, madnessMarks: [false, false, false], active: [] })
     expect(a.sharing).toEqual({ private: true, gmCanEdit: true, anyoneCanEdit: false })
     expect(a.description).toMatchObject({ appearance: 'Alto', notes: 'Linha 1\nLinha 2' })
   })

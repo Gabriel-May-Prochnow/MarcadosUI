@@ -7,6 +7,7 @@ import { z } from 'zod'
 export const LIMITE_TOKENS = 200
 export const LIMITE_AREAS = 500
 export const LIMITE_DESENHOS = 200
+export const LIMITE_EFEITOS = 50
 /** Números por traço (x e y alternados). */
 export const LIMITE_PONTOS = 1200
 /** Um quadrado da grade, em metros, até o mestre mudar (regra do Ordem Paranormal). */
@@ -36,9 +37,11 @@ export const tokenSchema = z.object({
   jogadorMove: z.boolean(),
   /** Só o mestre vê; nem chega a ser enviado aos jogadores. */
   oculto: z.boolean().default(false),
-  /** Ficha da campanha ligada ao token: os PV acompanham a ficha. */
+  /** Ficha da campanha a que o token pertence: PV e condições ficam iguais nos dois. */
   fichaId: z.string().max(100).nullable().default(null),
   pv: z.object({ atual: z.number().int().min(-9999).max(9999), max: z.number().int().min(1).max(9999) }).nullable().default(null),
+  /** Chaves de `condicoes.ts`; as de uma ficha acompanham a ficha. */
+  condicoes: z.array(z.string().min(1).max(40)).max(60).default([]),
   /** Com os PV liberados na mesa, os deste token aparecem para os jogadores. */
   pvVisivel: z.boolean().default(true),
 })
@@ -56,6 +59,25 @@ const desenhoSchema = z.object({
   cor: z.string().regex(/^#[0-9a-f]{6}$/i),
   largura: z.number().min(0.5).max(200),
   pontos: z.array(posicao).min(2).max(LIMITE_PONTOS),
+})
+
+const efeitoSchema = z.object({
+  id: z.string().min(1).max(40),
+  tipo: z.enum(['circulo', 'cone', 'linha']),
+  cor: z.string().regex(/^#[0-9a-f]{6}$/i),
+  /** Origem. */
+  x: posicao,
+  y: posicao,
+  /** Até onde vai: a borda do círculo ou a ponta do cone e da linha. */
+  x2: posicao,
+  y2: posicao,
+})
+
+const iniciativaSchema = z.object({
+  rodada: z.number().int().min(1).max(100_000),
+  /** Token da vez; null = ainda não começou (ou, para o jogador, é a vez de alguém escondido). */
+  vez: z.string().max(40).nullable(),
+  ordem: z.array(z.object({ id: z.string().min(1).max(40), valor: z.number().min(-9999).max(9999).nullable() })).max(LIMITE_TOKENS),
 })
 
 export const cenaSchema = z.object({
@@ -84,10 +106,14 @@ export const cenaSchema = z.object({
     .object({ ligada: z.boolean(), areas: z.array(areaSchema).max(LIMITE_AREAS) })
     .default({ ligada: false, areas: [] }),
   desenhos: z.array(desenhoSchema).max(LIMITE_DESENHOS).default([]),
+  efeitos: z.array(efeitoSchema).max(LIMITE_EFEITOS).default([]),
+  iniciativa: iniciativaSchema.nullable().default(null),
 })
 
 export type Token = z.infer<typeof tokenSchema>
 export type Cena = z.infer<typeof cenaSchema>
+export type Efeito = z.infer<typeof efeitoSchema>
+export type Iniciativa = z.infer<typeof iniciativaSchema>
 export type Area = z.infer<typeof areaSchema>
 export interface Retangulo {
   x: number
@@ -97,7 +123,7 @@ export interface Retangulo {
 }
 
 export function cenaVazia(): Cena {
-  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [] }
+  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null }
 }
 
 export function dimensoes(cena: Cena): { largura: number; altura: number } {
@@ -192,14 +218,19 @@ export function gradePelaMarcacao(r: Retangulo, quadrados: number): { tamanho: n
 }
 
 /**
- * O que os jogadores podem receber: sem tokens escondidos nem a ligação com as fichas, e com PV só se
- * o mestre liberou na mesa (`mostrarPv`) e não reservou os daquele token.
+ * O que os jogadores podem receber: sem tokens escondidos (nem na iniciativa), sem os valores da
+ * iniciativa e com PV só se o mestre liberou na mesa (`mostrarPv`) e não reservou os daquele token.
+ * O id da ficha vai junto para o dono poder abri-la; as regras do Firestore é que protegem a ficha.
  */
 export function cenaParaJogador(cena: Cena, mostrarPv: boolean): Cena {
-  return {
-    ...cena,
-    tokens: cena.tokens.filter((t) => !t.oculto).map((t) => ({ ...t, fichaId: null, pv: mostrarPv && t.pvVisivel ? t.pv : null })),
+  const tokens = cena.tokens.filter((t) => !t.oculto).map((t) => ({ ...t, pv: mostrarPv && t.pvVisivel ? t.pv : null }))
+  const visivel = (id: string | null) => tokens.some((t) => t.id === id)
+  const iniciativa = cena.iniciativa && {
+    ...cena.iniciativa,
+    vez: visivel(cena.iniciativa.vez) ? cena.iniciativa.vez : null,
+    ordem: cena.iniciativa.ordem.filter((o) => visivel(o.id)).map((o) => ({ ...o, valor: null })),
   }
+  return { ...cena, tokens, iniciativa }
 }
 
 /** Distância em linha reta para a régua. */
@@ -223,6 +254,7 @@ export function redimensionarMapa(cena: Cena, largura: number, altura: number) {
   for (const t of cena.tokens) Object.assign(t, dentroDoMapa(cena, t.x * fx, t.y * fy))
   const lim = (n: number) => limitar(n, -100_000, 100_000)
   for (const r of cena.nevoa.areas) Object.assign(r, { x: lim(r.x * fx), y: lim(r.y * fy), l: lim(r.l * fx), a: lim(r.a * fy) })
+  for (const e of cena.efeitos) Object.assign(e, { x: lim(e.x * fx), y: lim(e.y * fy), x2: lim(e.x2 * fx), y2: lim(e.y2 * fy) })
   for (const d of cena.desenhos) {
     d.pontos = d.pontos.map((n, i) => lim(Math.round(n * (i % 2 ? fy : fx) * 10) / 10))
     d.largura = limitar(d.largura * Math.sqrt(fx * fy), 0.5, 200)

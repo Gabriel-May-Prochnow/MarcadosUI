@@ -1,6 +1,8 @@
 <script lang="ts">
   import { ficha } from '../lib/estado.svelte'
   import { OPCOES_NEX } from '../lib/regras'
+  import { mudarCondicaoNaFicha } from '../lib/condicoes'
+  import Condicoes from '../componentes/Condicoes.svelte'
   import BarraRecurso from './BarraRecurso.svelte'
 
   const agente = $derived(ficha.agente!)
@@ -79,6 +81,14 @@
         </div>
       </div>
     {/each}
+  </div>
+
+  <div class="outras">
+    <Condicoes
+      ativas={agente.conditions.active}
+      sem={['morrendo', 'enlouquecendo']}
+      mudar={(chave, ligar) => mudarCondicaoNaFicha(agente.conditions, chave, ligar)}
+    />
   </div>
 
   <label class="opcional" title="Regra opcional de Sobrevivendo ao Horror: troca Sanidade e Esforço por Determinação">
@@ -161,6 +171,9 @@
     accent-color: var(--cor);
     width: 18px;
     height: 18px;
+  }
+  .outras {
+    margin-top: var(--space-2);
   }
   .opcional {
     margin-top: var(--space-3);

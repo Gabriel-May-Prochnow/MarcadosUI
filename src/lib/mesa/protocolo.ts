@@ -12,12 +12,14 @@ const mover = z.object({ t: z.literal('mover'), id, x: posicao, y: posicao })
 const doJogador = z.discriminatedUnion('t', [
   z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40) }),
   mover,
+  z.object({ t: z.literal('apontar'), x: posicao, y: posicao }),
   z.object({ t: z.literal('pedir'), imagem: hash }),
 ])
 
 const doMestre = z.discriminatedUnion('t', [
   z.object({ t: z.literal('cena'), cena: cenaSchema }),
   mover,
+  z.object({ t: z.literal('apontar'), x: posicao, y: posicao, nome: z.string().max(40) }),
   z.object({ t: z.literal('pessoas'), nomes: z.array(z.string().max(40)).max(50) }),
   z.object({
     t: z.literal('rolagem'),

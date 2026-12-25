@@ -29,6 +29,11 @@
     | 'nevoa'
     | 'regua'
     | 'menu'
+    | 'desfazer'
+    | 'refazer'
+    | 'selecao'
+    | 'efeito'
+    | 'iniciativa'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -57,6 +62,16 @@
     <path d="M7 14a4 4 0 0 1 .6-8A5 5 0 0 1 17 7.2 3.5 3.5 0 0 1 17 14z M5 17.5h11 M9 20.5h10" />
   {:else if nome === 'regua'}
     <path d="M3 16 16 3l5 5L8 21z M7 12l2 2 M10 9l2.5 2.5 M13 6l2 2" />
+  {:else if nome === 'desfazer'}
+    <path d="M8.5 5 4 9.5 8.5 14 M4 9.5h10a5 5 0 0 1 0 10h-4" />
+  {:else if nome === 'refazer'}
+    <path d="M15.5 5 20 9.5 15.5 14 M20 9.5H10a5 5 0 0 0 0 10h4" />
+  {:else if nome === 'selecao'}
+    <path d="M4 8V4h4 M12 4h4 M20 4v4 M20 12v1 M4 12v4 M4 20h4 M12 12l8 3.2-3.4 1.4L15.2 20z" />
+  {:else if nome === 'efeito'}
+    <path d="M4 12 19 4.5a17 17 0 0 1 0 15z" />
+  {:else if nome === 'iniciativa'}
+    <path d="M10 6h10 M10 12h10 M10 18h10 M3.5 6h3 M3.5 12h3 M3.5 18h3" />
   {:else if nome === 'menu'}
     <path d="M4 7h16 M4 12h16 M4 17h16" />
   {:else if nome === 'd20'}
