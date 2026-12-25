@@ -33,11 +33,12 @@
   let {
     sala,
     voltar,
+    sair,
     mestre = null,
     jogador = null,
     trocarLink,
     campanha,
-  }: { sala: Sala; voltar: string; mestre?: SalaMestre | null; jogador?: SalaJogador | null; trocarLink?: () => Promise<void>; /** Id da campanha desta mesa. */ campanha: string } = $props()
+  }: { sala: Sala; voltar: string; sair: (e: MouseEvent) => void; mestre?: SalaMestre | null; jogador?: SalaJogador | null; trocarLink?: () => Promise<void>; /** Id da campanha desta mesa. */ campanha: string } = $props()
 
   let tabuleiro = $state<Tabuleiro>()
   let controles = $state<PainelMestre>()
@@ -327,7 +328,7 @@
 {/snippet}
 
 <div class="barra esquerda">
-  <a class="botao" href={voltar} aria-label="Sair da mesa" title="Sair da mesa"><Icone nome="voltar" /></a>
+  <a class="botao" href={voltar} onclick={sair} aria-label="Sair da mesa" title="Sair da mesa"><Icone nome="voltar" /></a>
   {#if !mestre}
     {#each visiveis as f (f.painel)}{@render botaoFerramenta(f)}{/each}
   {:else}

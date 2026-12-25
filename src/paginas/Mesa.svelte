@@ -2,6 +2,7 @@
   // Mesa virtual (`#/mesa/:codigo`). O mestre abre o mapa que está neste aparelho; quem tem o link
   // digita um nome e entra, sem precisar de conta.
   import { onDestroy, onMount } from 'svelte'
+  import { paginaDeOrigem } from '../lib/aba'
   import { conta } from '../lib/conta.svelte'
   import { avisar, enderecoDa, irPara } from '../lib/estado.svelte'
   import { NOME_SITE } from '../lib/marca'
@@ -81,6 +82,21 @@
     avisar({ tipo: 'info', titulo: 'Link novo pronto', texto: 'Copie e mande de novo para os jogadores.' })
   }
 
+  /** Se a mesa abriu numa aba só dela, sair fecha a aba e volta para a página da campanha. */
+  async function sair(e: MouseEvent) {
+    const origem = paginaDeOrigem()
+    if (!origem || e.ctrlKey || e.metaKey || e.shiftKey) return // o link leva para a campanha aqui mesmo
+    e.preventDefault()
+    saindo()
+    saiu = true
+    // Espera a gravação terminar, mas não prende a pessoa se a internet estiver fora.
+    await Promise.race([mestre?.encerrar(), new Promise((ok) => setTimeout(ok, 1500))])
+    origem.focus()
+    window.close()
+    // O navegador não deixou fechar.
+    setTimeout(() => (location.hash = voltar), 300)
+  }
+
   function saindo() {
     mestre?.sair()
     jogador?.sair()
@@ -114,9 +130,9 @@
 
 <div class="tela">
   {#if estado === 'mestre' && mestre && !mestre.substituida}
-    <MesaAberta sala={mestre} {mestre} {voltar} {trocarLink} campanha={mesa!.campaignId} />
+    <MesaAberta sala={mestre} {mestre} {voltar} {sair} {trocarLink} campanha={mesa!.campaignId} />
   {:else if estado === 'jogador' && jogador && (jogador.situacao === 'conectado' || jogador.reconectando)}
-    <MesaAberta sala={jogador} {jogador} {voltar} campanha={mesa!.campaignId} />
+    <MesaAberta sala={jogador} {jogador} {voltar} {sair} campanha={mesa!.campaignId} />
   {:else}
     <div class="painel centro">
       <span class="simbolo"><Simbolo elemento={tema.atual} tamanho={110} selo /></span>
@@ -146,7 +162,7 @@
       {:else}
         <p>{jogador ? 'Conectando com o mestre…' : 'Abrindo a mesa…'}</p>
       {/if}
-      {#if estado !== 'erro'}<a href={voltar}>Sair</a>{/if}
+      {#if estado !== 'erro'}<a href={voltar} onclick={sair}>Sair</a>{/if}
     </div>
   {/if}
 </div>

@@ -5,6 +5,7 @@
   // Jogador: escolher a ficha, ver os jogadores e o log ao vivo, sair.
   import { onDestroy, onMount } from 'svelte'
   import { podeEditar } from '../lib/acesso'
+  import { abrirAbaDaMesa } from '../lib/aba'
   import { ativarCampanha, campanhaAtiva } from '../lib/campanhaAtiva.svelte'
   import { linkConvite, type Campanha, type Membro } from '../lib/campanhaMapeamento'
   import { apiCampanhas, conta, minhasFichasNaConta, quemSou, recarregarCampanhas, usuarioAcesso } from '../lib/conta.svelte'
@@ -157,14 +158,15 @@
   }
 
   function abrirMesa() {
+    const aba = abrirAbaDaMesa(id)
     executar('Não foi possível abrir a mesa', async () => {
       if (!campanha) return
       const { db } = await apiCampanhas()
       const { mesaDaCampanha, criarMesa } = await import('../lib/mesa/sinal')
       const mesa = (await mesaDaCampanha(db, id)) ?? (souMestre ? await criarMesa(db, campanha) : null)
-      if (mesa) irPara({ pagina: 'mesa', id: mesa.id })
+      if (mesa) aba.ir(enderecoDa({ pagina: 'mesa', id: mesa.id }))
       else avisar({ tipo: 'info', titulo: 'O mestre ainda não criou a mesa' })
-    })
+    }).finally(() => aba.desistir())
   }
 
   function usarFicha() {
@@ -275,7 +277,7 @@
         <div>
           <h2 class="titulo-secao"><Icone nome="mapa" tamanho={20} /> Mesa</h2>
           <p class="fraco">
-            {souMestre ? 'Abra um mapa, coloque tokens e chame todos com um link.' : 'O mapa e os tokens da sessão, ao vivo.'}
+            {souMestre ? 'Abra um mapa, coloque tokens e chame todos com um link.' : 'O mapa e os tokens da sessão, ao vivo.'} Abre em outra aba.
           </p>
         </div>
         <button class="botao-primario abrir-mesa" onclick={abrirMesa} disabled={ocupado}>{souMestre ? 'Abrir a mesa' : 'Entrar na mesa'}</button>

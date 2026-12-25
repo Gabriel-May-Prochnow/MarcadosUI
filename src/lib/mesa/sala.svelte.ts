@@ -2378,14 +2378,16 @@ export class SalaMestre extends Sala {
     this.desligar()
   }
 
-  encerrar() {
+  /** A promessa termina quando a cena está gravada e a mesa, marcada como fechada. */
+  async encerrar() {
     if (this.encerrada) return
     this.encerrada = true
     this.gravar()
     this.desligar()
     this.soltarImagens()
     for (const url of Object.values(this.miniaturas)) URL.revokeObjectURL(url)
-    if (!this.substituida) sinal.marcarAberta(this.db, this.mesa.id, null).catch(() => {})
+    const fechada = this.substituida ? undefined : sinal.marcarAberta(this.db, this.mesa.id, null).catch(() => {})
+    await Promise.all([this.gravacao, fechada])
   }
 }
 

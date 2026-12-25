@@ -3,8 +3,9 @@
   // Trabalha num rascunho: nada muda na ficha até "Salvar".
   import type { Agente } from '../lib/esquema'
   import { avisar } from '../lib/estado.svelte'
-  import { arrastarFoto, estiloDaFoto, FOCO_PADRAO, posicaoDaFoto, ZOOM_MAXIMO, type FocoFoto } from '../lib/foto'
+  import { arrastarFoto, FOCO_PADRAO, posicaoDaFoto, ZOOM_MAXIMO, ZOOM_MINIMO, type FocoFoto } from '../lib/foto'
   import { reduzirImagem } from '../lib/imagens'
+  import FotoEnquadrada from './FotoEnquadrada.svelte'
   import Icone from './Icone.svelte'
   import Modal from './Modal.svelte'
 
@@ -99,15 +100,15 @@
       onpointerup={(e) => e.isPrimary && (ponto = null)}
       onpointercancel={() => (ponto = null)}
     >
-      <img bind:this={imagem} src={url} alt="" draggable="false" style={estiloDaFoto(foco)} />
+      <FotoEnquadrada {url} {foco} />
     </div>
     <div class="ajustes">
       <label>
-        <span>Aproximar</span>
-        <input type="range" min="1" max={ZOOM_MAXIMO} step="0.05" bind:value={foco.zoom} oninput={() => (mexeu = true)} />
+        <span>Afastar ou aproximar</span>
+        <input type="range" min={ZOOM_MINIMO} max={ZOOM_MAXIMO} step="0.05" bind:value={foco.zoom} oninput={() => (mexeu = true)} />
       </label>
       <figure>
-        <img src={url} alt="" style:object-position={mexeu ? posicaoDaFoto(foco) : undefined} />
+        <img bind:this={imagem} src={url} alt="" style:object-position={mexeu ? posicaoDaFoto(foco) : undefined} />
         <figcaption>Na ficha</figcaption>
       </figure>
     </div>
@@ -142,6 +143,7 @@
     color: var(--texto-suave);
   }
   .moldura {
+    position: relative;
     aspect-ratio: 2;
     overflow: hidden;
     border: 2px solid var(--destaque);
@@ -153,13 +155,6 @@
   }
   .moldura.arrastando {
     cursor: grabbing;
-  }
-  img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    pointer-events: none;
   }
   .ajustes {
     display: flex;
@@ -184,6 +179,8 @@
     font-size: var(--texto-p);
   }
   figure img {
+    display: block;
+    object-fit: cover;
     width: 72px;
     height: 72px;
     border: 1px solid var(--borda-forte);

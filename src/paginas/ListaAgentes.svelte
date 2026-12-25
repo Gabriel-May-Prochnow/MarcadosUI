@@ -27,8 +27,8 @@
   import { reduzirSeGrande } from '../lib/imagens'
   import Simbolo from '../componentes/Simbolo.svelte'
   import { tema } from '../lib/tema.svelte'
-  import { estiloDaFoto } from '../lib/foto'
   import EditorFoto from '../componentes/EditorFoto.svelte'
+  import FotoEnquadrada from '../componentes/FotoEnquadrada.svelte'
   import Icone from '../componentes/Icone.svelte'
   import MenuMais from '../componentes/MenuMais.svelte'
   import Modal from '../componentes/Modal.svelte'
@@ -427,7 +427,7 @@
         <a class="capa" href="#/agente/{encodeURIComponent(agente.id)}" tabindex="-1" aria-hidden="true">
           <span class="selo-capa"><Simbolo {elemento} tamanho={190} selo /></span>
           {#if agente.info.photoUrl}
-            <img src={agente.info.photoUrl} alt="" style={estiloDaFoto(agente.info.photoFocus)} />
+            <FotoEnquadrada url={agente.info.photoUrl} foco={agente.info.photoFocus} />
           {/if}
           <span class="nex">NEX {agente.nex}%</span>
         </a>
@@ -711,13 +711,6 @@
   .selo-capa {
     display: grid;
     opacity: 0.55;
-  }
-  .capa img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
   .nex {
     position: absolute;
