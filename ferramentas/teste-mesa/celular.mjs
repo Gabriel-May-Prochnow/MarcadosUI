@@ -137,6 +137,10 @@ await parte('Jogador acha o personagem dele', async () => {
   await botao('É a sua vez!', A).tap()
   conferir(await noMeio(), 'o aviso da vez também')
   await foto('celular-achar', A)
+  await A.locator('[data-token][aria-label=Ana]').tap()
+  const cartao = await A.locator('.cartao-mesa').last().boundingBox()
+  conferir((await A.locator('[data-token][aria-label=Ana]').boundingBox()).y + 40 < cartao.y, 'o cartão não cobre o token tocado')
+  await tecla('Escape', A)
   await botao('Ver o mapa inteiro', A).tap()
 })
 

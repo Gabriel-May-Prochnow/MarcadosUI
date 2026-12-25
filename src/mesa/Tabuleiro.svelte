@@ -91,6 +91,8 @@
   /** Lado do quadrado na tela, em pixels: menor que isso não dá para tocar; o outro é bom para jogar. */
   const LADO_MIUDO = 26
   const LADO_BOM = 40
+  /** Quadrado menor que isso: os nomes cobririam os tokens vizinhos. */
+  const LADO_NOMES = 18
   const ZOOM_MIN = 0.05
   const ZOOM_MAX = 6
   /** Menos que isso é clique, não arrasto. */
@@ -546,6 +548,15 @@
     dedos.set(e.pointerId, p)
   }
 
+  /** No celular o cartão do token cobre a parte de baixo da tela: o mapa sobe se o token ficaria atrás dele. */
+  function livrarDoCartao(id: string) {
+    const { width, height } = area.getBoundingClientRect()
+    const t = sala.cena.tokens.find((t) => t.id === id)
+    if (width > 700 || !t) return
+    const base = vista.y + (t.y + (t.tamanho * lado) / 2) * vista.zoom
+    if (base > height / 2) vista.y -= base - height * 0.4
+  }
+
   function soltar(e: PointerEvent) {
     if (!dedos.delete(e.pointerId)) return
     clearTimeout(esperaApontar)
@@ -554,7 +565,10 @@
       // Só o clique seleciona: arrastar não abre o cartão do token por cima do mapa.
       if (gesto.moveu) sala.soltar(gesto.id, trocado(e))
       else if (ferramenta === 'selecao' || (escolheVarios && e.shiftKey)) alternar(gesto.id)
-      else selecionados = [gesto.id]
+      else {
+        selecionados = [gesto.id]
+        livrarDoCartao(gesto.id)
+      }
       // O Safari não põe o foco em botões clicados, e as setas do teclado movem o token com foco.
       area.querySelector<HTMLElement>(`[data-token="${gesto.id}"]`)?.focus({ preventScroll: true })
     }
@@ -650,6 +664,7 @@
   <div
     class="mapa"
     class:sem-mapa={!sala.cena.mapa}
+    class:de-longe={lado * vista.zoom < LADO_NOMES}
     style:width="{tamanho.largura}px"
     style:height="{tamanho.altura}px"
     style:transform="translate({vista.x}px, {vista.y}px) scale({vista.zoom})"
@@ -1351,6 +1366,9 @@
     font-weight: 700;
     color: var(--bg);
     line-height: 1;
+  }
+  .de-longe .token:not(.selecionado, .da-vez, :hover, :focus-visible) > .nome {
+    display: none;
   }
   .nome {
     position: absolute;
