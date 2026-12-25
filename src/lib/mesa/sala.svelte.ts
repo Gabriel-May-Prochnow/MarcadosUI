@@ -54,6 +54,7 @@ import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { definirIniciativa, fimDoPrazo, passarVez, porNaIniciativa, prazosVencidos } from './iniciativa'
 import { fazerMiniatura, LADO_IMAGEM, LADO_MAPA, LADO_TOKEN, prepararImagem, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
+import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
 import { acrescentar } from './diario'
 import { cenaDoNome, chegada, chegar, ehPersonagem, mesmoPersonagem, mudarLugares, mudarTurma, quemVai, tirarTokens, type Lugar } from './divisao'
@@ -523,6 +524,7 @@ export class SalaMestre extends Sala {
   /** Todos os tokens que são de alguém: é o que se vê sem ser dono de nenhum. */
   get olhos(): string[] {
     void this.pessoas
+    if (this.vendoToken && this.cena.tokens.some((t) => t.id === this.vendoToken)) return [this.vendoToken]
     const nome = this.vendoComo
     const jogador = nome === null ? undefined : [...this.jogadores.values()].find((j) => j.nome === nome)
     return this.olhosEm(this.cena, nome === null ? undefined : { nome, uid: jogador?.uid })
@@ -530,6 +532,8 @@ export class SalaMestre extends Sala {
 
   /** Na conferência do que os jogadores veem: o nome de um deles, ou null = todos juntos. */
   vendoComo = $state<string | null>(null)
+  /** Na mesma conferência, o que um só token vê, com ou sem dono. */
+  vendoToken = $state<string | null>(null)
 
   private olhosEm(cena: Cena, jogador?: Pick<Jogador, 'nome' | 'uid'>): string[] {
     const visiveis = cena.tokens.filter((t) => !t.oculto)
@@ -885,6 +889,34 @@ export class SalaMestre extends Sala {
     this.salvas.set(nova.id, nova)
     this.listarNomes()
     await this.trocarCena(nova.id)
+  }
+
+  // ---------- Treino de paredes e luz ----------
+
+  /** A cena aberta é a do treino. */
+  readonly noTreino: boolean = $derived(ehTreino(this.cena))
+  treinoFeito = $state.raw<PassoTreino[]>([])
+
+  /** Abre a cena de treino do começo, só para o mestre. */
+  async abrirTreino() {
+    const mapa = await this.guardarNaBiblioteca(await desenharMapaTreino(), NOME_TREINO, 'mapa')
+    // Sobra de um treino que não foi fechado pelo botão.
+    for (const [id, c] of [...this.salvas]) if (ehTreino(c.cena)) await this.apagarCena(id)
+    this.treinoFeito = []
+    const nova = this.cenaNova(NOME_TREINO, cenaDeTreino(mapa.hash))
+    await guarda.salvarCena(nova)
+    this.salvas.set(nova.id, nova)
+    this.listarNomes()
+    await this.trocarCena(nova.id)
+  }
+
+  /** Fecha e apaga a cena de treino e o mapa dela; `volta` = cena que estava aberta antes. */
+  async sairDoTreino(volta: string | null) {
+    const id = this.cenaId
+    const mapa = this.cena.mapa?.imagem
+    if (volta) await this.trocarCena(volta)
+    await this.apagarCena(id)
+    if (mapa && !(await guarda.quemUsa(mapa))) await this.apagarDaBiblioteca(mapa)
   }
 
   /** Uma cena para cada mapa, com o nome dele e numa pasta igual à dele. A cena aberta não muda. */

@@ -1,6 +1,5 @@
 <script lang="ts" module>
   export type Painel = 'mapa' | 'token' | 'grade' | 'nevoa' | 'desenho' | 'efeito' | 'iniciativa' | 'imagem' | 'pino' | 'parede'
-  export type ModoParede = 'parede' | 'sala' | 'porta' | 'luz' | 'apagar'
 </script>
 
 <script lang="ts">
@@ -25,6 +24,7 @@
   import Icone from '../componentes/Icone.svelte'
   import Cores from './Cores.svelte'
   import TopoCartao from './TopoCartao.svelte'
+  import PainelParedes, { type ModoParede } from './PainelParedes.svelte'
   import Anotacao from './Anotacao.svelte'
   import ListaBiblioteca from './ListaBiblioteca.svelte'
   import ListaCenas from './ListaCenas.svelte'
@@ -50,6 +50,11 @@
     /** Luz parada aberta no painel. */
     luz: string | null
     modoParede: ModoParede
+    /** Quem está na mesa ou é dono de algum token. */
+    jogadores: string[]
+    verTela: () => void
+    treinar: () => void
+    sairDoTreino: () => void
     /** Pino aberto. */
     pino: string | null
     ver: (p: { x: number; y: number }) => void
@@ -78,6 +83,10 @@
     luz = $bindable(),
     pino = $bindable(),
     modoParede = $bindable(),
+    jogadores,
+    verTela,
+    treinar,
+    sairDoTreino,
     ver,
     centro,
     fechar,
@@ -221,18 +230,9 @@
     sala.alterar((c) => c.efeitos.push({ id: gerarCodigo(12), cor, ...forma }))
   }
 
-  const MODOS_PAREDE: Record<ModoParede, { nome: string; ajuda: string }> = {
-    parede: { nome: 'Parede', ajuda: 'Arraste de uma ponta à outra. As pontas grudam nas paredes vizinhas.' },
-    sala: { nome: 'Sala', ajuda: 'Arraste em volta de uma sala: faz as quatro paredes.' },
-    porta: { nome: 'Porta', ajuda: 'Arraste em cima de uma parede para abrir o vão. Depois, clique na porta para abrir e fechar.' },
-    luz: { nome: 'Luz', ajuda: 'Clique para pôr uma luz, ou arraste do centro até onde ela ilumina. Uma luz já posta pode ser arrastada para outro lugar; clique nela para mudar o alcance.' },
-    apagar: { nome: 'Apagar', ajuda: 'Clique em uma parede, porta ou luz. No lugar da porta, a parede volta.' },
-  }
-
   /** Dois riscos mais perto que isto são os lados da mesma parede. */
   const grossura = $derived(sala.cena.grade.tamanho * 0.3)
   const novoId = () => gerarCodigo(12)
-  const luzAberta = $derived(painel === 'parede' && modoParede === 'luz' ? sala.cena.luzes.find((l) => l.id === luz) : undefined)
 
   function novasParedes(todas: { x1: number; y1: number; x2: number; y2: number }[]) {
     const lista = semRepetir(sala.cena.paredes, todas)
@@ -1110,94 +1110,7 @@
     </label>
   </section>
 {:else if painel === 'parede'}
-  <section class="painel cartao-mesa largo" aria-label="Paredes">
-    <TopoCartao titulo="Paredes" fechar={sair} />
-    <label class="opcao">
-      <input
-        type="checkbox"
-        checked={sala.cena.visaoLigada}
-        onchange={(e) => {
-          const v = e.currentTarget.checked
-          sala.alterar((c) => (c.visaoLigada = v))
-        }}
-      /> Cada jogador vê só o que o token dele enxerga
-    </label>
-    {#if sala.cena.visaoLigada}
-      <label class="opcao">
-        <input
-          type="checkbox"
-          checked={sala.cena.lembrarVisto}
-          onchange={(e) => {
-            const v = e.currentTarget.checked
-            sala.alterar((c) => (c.lembrarVisto = v))
-          }}
-        /> Lembrar os lugares já vistos
-      </label>
-      <label class="opcao">
-        <input
-          type="checkbox"
-          checked={sala.cena.escuro}
-          onchange={(e) => {
-            const v = e.currentTarget.checked
-            sala.alterar((c) => (c.escuro = v))
-          }}
-        /> Está escuro: só aparece o que tiver luz
-      </label>
-      {#if sala.cena.escuro}
-        <p class="fraco">Use "Luz" para lugares iluminados. Para tocha ou lanterna, clique num token e preencha "Ilumina até".</p>
-      {/if}
-    {/if}
-    <label class="opcao">
-      <input
-        type="checkbox"
-        checked={sala.cena.paredesSeguram}
-        onchange={(e) => {
-          const v = e.currentTarget.checked
-          sala.alterar((c) => (c.paredesSeguram = v))
-        }}
-      /> Os jogadores não atravessam paredes
-    </label>
-    {#if sala.cena.visaoLigada}
-      {#if sala.cena.mapa?.video}
-        <p class="fraco">Um mapa em vídeo vai inteiro para os jogadores: o que está coberto só some na tela.</p>
-      {/if}
-    {/if}
-    {#if sala.cena.visaoLigada && !sala.olhos.length}
-      <p class="aviso-visao">Nenhum token tem dono, então os jogadores não veem nada. Clique num token e escolha o dono.</p>
-    {/if}
-    <div class="linha quebra">
-      {#each Object.entries(MODOS_PAREDE) as [modo, { nome }] (modo)}
-        <button aria-pressed={modoParede === modo} onclick={() => (modoParede = modo as ModoParede)}>{nome}</button>
-      {/each}
-    </div>
-    <p class="fraco">{MODOS_PAREDE[modoParede].ajuda}</p>
-    {#if modoParede === 'luz'}
-      {#if luzAberta}
-        {@const aberta = luzAberta}
-        <label>
-          Esta luz ilumina até, em metros
-          <input
-            type="number"
-            min="0.1"
-            step="any"
-            value={aberta.metros}
-            oninput={(e) => {
-              const n = e.currentTarget.valueAsNumber
-              if (n > 0) sala.alterar((c) => (c.luzes.find((l) => l.id === aberta.id)!.metros = Math.max(0.1, Math.min(100_000, n))), `luz-${aberta.id}`)
-            }}
-          />
-        </label>
-      {/if}
-      {#if !sala.cena.visaoLigada || !sala.cena.escuro}
-        <p class="aviso-visao">Com o mapa claro, as luzes não mudam nada para os jogadores.</p>
-        <button onclick={() => sala.alterar((c) => (c.visaoLigada = c.escuro = true))}>Deixar o mapa escuro</button>
-      {/if}
-    {/if}
-    {#if sala.cena.mapa && !sala.cena.mapa.video}
-      <button onclick={acharParedes} disabled={ocupado}>Achar as paredes do mapa</button>
-    {/if}
-    <button onclick={() => sala.alterar((c) => ((c.paredes = []), (c.luzes = [])))} disabled={!sala.cena.paredes.length && !sala.cena.luzes.length}>Apagar tudo</button>
-  </section>
+  <PainelParedes {sala} bind:modo={modoParede} {luz} {jogadores} {ocupado} fechar={sair} {acharParedes} {verTela} {treinar} {sairDoTreino} />
 {:else if painel === 'pino'}
   {@const aberto = sala.cena.pinos.find((p) => p.id === pino)}
   {@const lendo = !!aberto && !editandoPino && !!(aberto.titulo || aberto.texto || aberto.segredo || aberto.cena)}
@@ -1725,9 +1638,6 @@
     max-height: 200px;
     object-fit: contain;
     border-radius: var(--raio);
-  }
-  .aviso-visao {
-    color: var(--aviso);
   }
   .linha > * {
     flex: 1;

@@ -215,8 +215,8 @@ Feito:
 
 Falta:
 
-- [ ] Publicar o item 13 (só hosting; falta o ok do usuário).
-- [ ] Publicar o item 14 (só hosting; falta o ok do usuário).
+- [x] Publicar o item 13 (25/12/2026).
+- [x] Publicar o item 14 (25/12/2026).
 - [x] Publicar o item 12 (25/12/2026).
 - [x] Publicar a primeira versão (regras e site, 25/12/2026). O usuário testou e funcionou.
 - [x] Publicar as melhorias do item 4 (25/12/2026).
@@ -276,5 +276,14 @@ Falta:
 
 - Todo painel tem nome e botão de fechar no alto, e um toque no mapa também fecha. Com a anotação de um pino aberta, o toque não põe mais outro pino. Na lista de pinos, um botão apaga os vazios.
 - As regras do Firestore não mudaram.
-- [ ] Publicar.
-- [ ] Conferir o gesto de voltar num Android de verdade.
+- [x] Publicar (25/12/2026).
+- [x] Conferir o gesto de voltar num Android de verdade (o usuário, 25/12/2026).
+
+## Etapa 14: paredes e luz fáceis de entender (25/12/2026, pedido do usuário)
+
+O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouco intuitivo". O mapa do mestre nunca mostrava sombra, só a tela dos jogadores.
+
+- [x] Com o painel "Paredes e luz" aberto, o mapa do mestre escurece o que os jogadores não veem, e acompanha tokens, portas e luzes na hora.
+- [x] Painel em três passos: desenhar, escolher o que cada jogador vê (mapa inteiro, só o que o token enxerga, no escuro) e conferir, com "Ver a tela dos jogadores". Sem dono nenhum, a sombra aparece pelos olhos de um token.
+- [x] "Treinar numa cena pronta": duas salas e quatro passos que dizem o que deve aparecer. Ao terminar, a cena e o mapa dela somem.
+- [ ] Publicar (só hosting; falta o ok do usuário).
