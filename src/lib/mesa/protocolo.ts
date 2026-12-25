@@ -1,0 +1,147 @@
+// Mensagens trocadas direto entre o navegador do mestre e o de cada jogador. Tudo que chega é
+// conferido aqui: quem tem o link pode mandar qualquer coisa. Puro, testado no Vitest.
+
+import { z } from 'zod'
+import { cenaSchema } from './cena'
+
+const id = z.string().min(1).max(40)
+const posicao = z.number().min(-100_000).max(100_000)
+const hash = z.string().regex(/^[0-9a-f]{64}$/)
+const mover = z.object({ t: z.literal('mover'), id, x: posicao, y: posicao })
+
+const doJogador = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40) }),
+  mover,
+  z.object({ t: z.literal('pedir'), imagem: hash }),
+])
+
+const doMestre = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('cena'), cena: cenaSchema }),
+  mover,
+  z.object({ t: z.literal('pessoas'), nomes: z.array(z.string().max(40)).max(50) }),
+  z.object({
+    t: z.literal('rolagem'),
+    rolagem: z.object({
+      nome: z.string().max(200),
+      titulo: z.string().max(200),
+      resultado: z.string().max(80),
+      critico: z.boolean(),
+      /** Tokens da ficha que rolou: o resultado aparece em cima deles. */
+      tokens: z.array(id).max(20),
+    }),
+  }),
+])
+
+export type MensagemJogador = z.infer<typeof doJogador>
+export type MensagemMestre = z.infer<typeof doMestre>
+export type RolagemMesa = Extract<MensagemMestre, { t: 'rolagem' }>['rolagem']
+
+/** Resultado de uma rolagem do log, em poucas palavras. */
+export function resultadoCurto(r: { total: number; attack: number | null; damage: number | null }): string {
+  if (r.attack !== null) return r.damage === null ? String(r.attack) : `${r.attack} · dano ${r.damage}`
+  return String(r.damage ?? r.total)
+}
+
+// ---------- Mensagens compridas ----------
+// Um canal de dados só garante mensagens pequenas; uma cena cheia de desenhos passa disso.
+
+const TAMANHO_PARTE = 16_000
+
+/** Divide o texto em partes: `+` = tem mais, `.` = última. */
+export function partir(texto: string): string[] {
+  const partes: string[] = []
+  let i = 0
+  do {
+    let fim = Math.min(i + TAMANHO_PARTE, texto.length)
+    // Não corta um emoji ao meio: cada metade sozinha se perderia no envio.
+    if (fim < texto.length && /[\uD800-\uDBFF]/.test(texto[fim - 1])) fim--
+    partes.push((fim < texto.length ? '+' : '.') + texto.slice(i, fim))
+    i = fim
+  } while (i < texto.length)
+  return partes
+}
+
+/** Junta as partes de volta; passa do limite, descarta a mensagem inteira. */
+export class Juntador {
+  private partes: string[] = []
+  private tamanho = 0
+
+  constructor(
+    private limite: number,
+    private aoCompletar: (texto: string) => void,
+  ) {}
+
+  receber(dado: unknown) {
+    if (typeof dado !== 'string') return
+    this.tamanho += dado.length
+    if (this.tamanho <= this.limite) this.partes.push(dado.slice(1))
+    else this.partes = []
+    if (dado[0] === '+') return
+    const [texto, coube] = [this.partes.join(''), this.tamanho <= this.limite]
+    this.partes = []
+    this.tamanho = 0
+    if (coube) this.aoCompletar(texto)
+  }
+}
+
+function ler<T>(esquema: z.ZodType<T>, texto: unknown): T | null {
+  if (typeof texto !== 'string') return null
+  try {
+    const r = esquema.safeParse(JSON.parse(texto))
+    return r.success ? r.data : null
+  } catch {
+    return null
+  }
+}
+
+/** Mensagem vinda de um jogador, ou null se não for válida. */
+export const lerDoJogador = (texto: unknown): MensagemJogador | null => ler(doJogador, texto)
+/** Mensagem vinda do mestre, ou null se não for válida. */
+export const lerDoMestre = (texto: unknown): MensagemMestre | null => ler(doMestre, texto)
+
+// ---------- Imagens em pedaços ----------
+
+/** Pedaço que todos os navegadores aceitam num canal de dados. */
+export const TAMANHO_PEDACO = 16 * 1024
+export const LIMITE_IMAGEM = 25 * 1024 * 1024
+/** Só formatos de foto: nada que possa levar código (SVG, HTML). */
+export const TIPOS_IMAGEM = ['image/webp', 'image/png', 'image/jpeg'] as const
+
+const cabecalho = z.object({
+  imagem: hash,
+  tipo: z.enum(TIPOS_IMAGEM),
+  tamanho: z.number().int().min(1).max(LIMITE_IMAGEM),
+})
+export type Cabecalho = z.infer<typeof cabecalho>
+
+/** Junta os pedaços de cada imagem: um cabeçalho em texto e depois os bytes, uma imagem por vez. */
+export class ReceptorImagens {
+  private atual: Cabecalho | null = null
+  private pedacos: ArrayBuffer[] = []
+  private recebido = 0
+
+  constructor(private aoCompletar: (c: Cabecalho, bytes: ArrayBuffer[]) => void) {}
+
+  receber(dado: unknown) {
+    if (typeof dado === 'string') {
+      this.atual = ler(cabecalho, dado)
+      this.pedacos = []
+      this.recebido = 0
+      return
+    }
+    if (!(dado instanceof ArrayBuffer) || !this.atual) return
+    this.recebido += dado.byteLength
+    if (this.recebido > this.atual.tamanho) {
+      this.atual = null
+      this.pedacos = []
+      return
+    }
+    this.pedacos.push(dado)
+    if (this.recebido === this.atual.tamanho) {
+      const [c, bytes] = [this.atual, this.pedacos]
+      this.atual = null
+      this.pedacos = []
+      this.aoCompletar(c, bytes)
+    }
+  }
+}

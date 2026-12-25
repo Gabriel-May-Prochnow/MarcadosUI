@@ -1,0 +1,195 @@
+// Mesa virtual: a cena (mapa, grade e tokens). Partes puras, testadas no Vitest.
+// A cena fica no aparelho do mestre (`armazenamentoMesa.ts`) e vai direto para os jogadores
+// (`conexao.ts`); nada dela passa pelo Firestore. Posições em pixels do mapa, no centro do token.
+
+import { z } from 'zod'
+
+export const LIMITE_TOKENS = 200
+export const LIMITE_AREAS = 500
+export const LIMITE_DESENHOS = 200
+/** Números por traço (x e y alternados). */
+export const LIMITE_PONTOS = 1200
+/** Um quadrado da grade, em metros (regra do Ordem Paranormal). */
+export const METROS_POR_QUADRADO = 1.5
+/** Tabuleiro usado enquanto não há mapa. */
+export const TABULEIRO_VAZIO = { largura: 2100, altura: 1400 }
+
+const hash = z.string().regex(/^[0-9a-f]{64}$/)
+const posicao = z.number().min(-100_000).max(100_000)
+
+export const tokenSchema = z.object({
+  id: z.string().min(1).max(40),
+  nome: z.string().max(60),
+  /** Hash da imagem; null = círculo colorido com as iniciais. */
+  imagem: hash.nullable(),
+  cor: z.string().regex(/^#[0-9a-f]{6}$/i),
+  x: posicao,
+  y: posicao,
+  /** Lado do token, em quadrados da grade. */
+  tamanho: z.number().min(0.5).max(10),
+  jogadorMove: z.boolean(),
+  /** Só o mestre vê; nem chega a ser enviado aos jogadores. */
+  oculto: z.boolean().default(false),
+  /** Ficha da campanha ligada ao token: os PV acompanham a ficha. */
+  fichaId: z.string().max(100).nullable().default(null),
+  pv: z.object({ atual: z.number().int().min(-9999).max(9999), max: z.number().int().min(1).max(9999) }).nullable().default(null),
+  /** Com os PV liberados na mesa, os deste token aparecem para os jogadores. */
+  pvVisivel: z.boolean().default(true),
+})
+
+const areaSchema = z.object({
+  modo: z.enum(['revelar', 'cobrir']),
+  x: posicao,
+  y: posicao,
+  l: z.number().min(0).max(100_000),
+  a: z.number().min(0).max(100_000),
+})
+
+const desenhoSchema = z.object({
+  id: z.string().min(1).max(40),
+  cor: z.string().regex(/^#[0-9a-f]{6}$/i),
+  largura: z.number().min(0.5).max(200),
+  pontos: z.array(posicao).min(2).max(LIMITE_PONTOS),
+})
+
+export const cenaSchema = z.object({
+  mapa: z
+    .object({
+      imagem: hash,
+      largura: z.number().int().min(1).max(20_000),
+      altura: z.number().int().min(1).max(20_000),
+    })
+    .nullable(),
+  grade: z.object({
+    visivel: z.boolean(),
+    encaixar: z.boolean(),
+    /** Lado do quadrado, em pixels do mapa. */
+    tamanho: z.number().min(10).max(1000),
+    /** Onde a primeira linha passa, para casar com a grade já desenhada no mapa. */
+    x: z.number().min(0).max(1000).default(0),
+    y: z.number().min(0).max(1000).default(0),
+  }),
+  tokens: z.array(tokenSchema).max(LIMITE_TOKENS),
+  /** Ligada, cobre o mapa todo; as áreas valem na ordem em que foram feitas. */
+  nevoa: z
+    .object({ ligada: z.boolean(), areas: z.array(areaSchema).max(LIMITE_AREAS) })
+    .default({ ligada: false, areas: [] }),
+  desenhos: z.array(desenhoSchema).max(LIMITE_DESENHOS).default([]),
+})
+
+export type Token = z.infer<typeof tokenSchema>
+export type Cena = z.infer<typeof cenaSchema>
+export type Area = z.infer<typeof areaSchema>
+export interface Retangulo {
+  x: number
+  y: number
+  l: number
+  a: number
+}
+
+export function cenaVazia(): Cena {
+  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [] }
+}
+
+export function dimensoes(cena: Cena): { largura: number; altura: number } {
+  return cena.mapa ?? TABULEIRO_VAZIO
+}
+
+/** Hashes de todas as imagens usadas na cena, sem repetir; o mapa vem primeiro. */
+export function imagensDaCena(cena: Cena): string[] {
+  const lista = [cena.mapa?.imagem, ...cena.tokens.map((t) => t.imagem)]
+  return [...new Set(lista.filter((h): h is string => !!h))]
+}
+
+const limitar = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
+
+/** Mantém o centro do token dentro do mapa. */
+export function dentroDoMapa(cena: Cena, x: number, y: number): { x: number; y: number } {
+  const { largura, altura } = dimensoes(cena)
+  return { x: limitar(x, 0, largura), y: limitar(y, 0, altura) }
+}
+
+/** Encaixa um eixo: tokens de lado ímpar (ou menor que 1) no meio do quadrado, de lado par na linha. */
+function encaixarEixo(valor: number, tamanho: number, inicio: number, lado: number, limite: number): number {
+  const desvio = inicio + (Math.max(1, Math.round(lado)) % 2 === 1 ? tamanho / 2 : 0)
+  let n = Math.round((valor - desvio) / tamanho)
+  // Na beirada, volta para o último ponto que ainda cai dentro do mapa.
+  while (n * tamanho + desvio > limite) n--
+  while (n * tamanho + desvio < 0) n++
+  return n * tamanho + desvio
+}
+
+/** Onde o token fica ao ser solto: dentro do mapa e, se ligado, encaixado na grade. */
+export function posicaoFinal(cena: Cena, token: Pick<Token, 'tamanho'>, x: number, y: number): { x: number; y: number } {
+  const p = dentroDoMapa(cena, x, y)
+  if (!cena.grade.encaixar) return p
+  const { largura, altura } = dimensoes(cena)
+  return dentroDoMapa(
+    cena,
+    encaixarEixo(p.x, cena.grade.tamanho, cena.grade.x, token.tamanho, largura),
+    encaixarEixo(p.y, cena.grade.tamanho, cena.grade.y, token.tamanho, altura),
+  )
+}
+
+/** Lugar para um token novo: o pedido ou, se já tem alguém ali, o quadrado vazio mais perto. */
+export function lugarLivre(cena: Cena, token: Pick<Token, 'tamanho'>, x: number, y: number): { x: number; y: number } {
+  const lado = cena.grade.tamanho
+  const ocupado = (p: { x: number; y: number }) => cena.tokens.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < lado / 2)
+  const inicio = posicaoFinal(cena, token, x, y)
+  for (let volta = 0; volta <= 8; volta++) {
+    for (let dy = -volta; dy <= volta; dy++) {
+      for (let dx = -volta; dx <= volta; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== volta) continue
+        const p = posicaoFinal(cena, token, inicio.x + dx * lado, inicio.y + dy * lado)
+        if (!ocupado(p)) return p
+      }
+    }
+  }
+  return inicio
+}
+
+/** Quadrado inicial para um mapa novo: cerca de 30 quadrados no lado maior. */
+export function tamanhoGradeInicial(largura: number, altura: number): number {
+  return Math.round(limitar(Math.max(largura, altura) / 30, 10, 1000))
+}
+
+export function iniciais(nome: string): string {
+  const palavras = nome.trim().split(/\s+/).filter(Boolean)
+  if (!palavras.length) return '?'
+  const letras = palavras.length === 1 ? [palavras[0][0]] : [palavras[0][0], palavras[palavras.length - 1][0]]
+  return letras.join('').toUpperCase()
+}
+
+const CORES = ['#2fbfa5', '#e5484d', '#f5a524', '#3fa7d6', '#8bc34a', '#d96fb0', '#c98b5a', '#8f9bb3']
+
+/** Cor de um token novo: a menos usada na cena. */
+export function proximaCor(cena: Cena): string {
+  const usos = (cor: string) => cena.tokens.filter((t) => t.cor === cor).length
+  return CORES.reduce((melhor, cor) => (usos(cor) < usos(melhor) ? cor : melhor))
+}
+
+/** Grade que casa com um retângulo marcado em volta de `quadrados` × `quadrados` do mapa. */
+export function gradePelaMarcacao(r: Retangulo, quadrados: number): { tamanho: number; x: number; y: number } | null {
+  const tamanho = (r.l + r.a) / 2 / quadrados
+  if (!(tamanho >= 10 && tamanho <= 1000)) return null
+  const resto = (n: number) => ((n % tamanho) + tamanho) % tamanho
+  return { tamanho, x: resto(r.x), y: resto(r.y) }
+}
+
+/**
+ * O que os jogadores podem receber: sem tokens escondidos nem a ligação com as fichas, e com PV só se
+ * o mestre liberou na mesa (`mostrarPv`) e não reservou os daquele token.
+ */
+export function cenaParaJogador(cena: Cena, mostrarPv: boolean): Cena {
+  return {
+    ...cena,
+    tokens: cena.tokens.filter((t) => !t.oculto).map((t) => ({ ...t, fichaId: null, pv: mostrarPv && t.pvVisivel ? t.pv : null })),
+  }
+}
+
+/** Distância em linha reta para a régua. */
+export function medir(cena: Cena, a: { x: number; y: number }, b: { x: number; y: number }): string {
+  const quadrados = Math.hypot(a.x - b.x, a.y - b.y) / cena.grade.tamanho
+  const n = (v: number) => (Math.round(v * 10) / 10).toLocaleString('pt-BR')
+  return `${n(quadrados)} ${Math.round(quadrados * 10) === 10 ? 'quadrado' : 'quadrados'} · ${n(quadrados * METROS_POR_QUADRADO)} m`
+}

@@ -156,6 +156,17 @@
     })
   }
 
+  function abrirMesa() {
+    executar('Não foi possível abrir a mesa', async () => {
+      if (!campanha) return
+      const { db } = await apiCampanhas()
+      const { mesaDaCampanha, criarMesa } = await import('../lib/mesa/sinal')
+      const mesa = (await mesaDaCampanha(db, id)) ?? (souMestre ? await criarMesa(db, campanha) : null)
+      if (mesa) irPara({ pagina: 'mesa', id: mesa.id })
+      else avisar({ tipo: 'info', titulo: 'O mestre ainda não criou a mesa' })
+    })
+  }
+
   function usarFicha() {
     executar('Não foi possível trocar a ficha', async () => {
       const { db, vincularFicha } = await apiCampanhas()
@@ -260,6 +271,15 @@
 
   <div class="layout">
     <div class="principal">
+      <section class="painel mesa">
+        <div>
+          <h2 class="titulo-secao"><Icone nome="mapa" tamanho={14} /> Mesa</h2>
+          <p class="fraco">
+            {souMestre ? 'Abra um mapa, coloque tokens e chame todos com um link.' : 'O mapa e os tokens da sessão, ao vivo.'}
+          </p>
+        </div>
+        <button class="botao-primario" onclick={abrirMesa} disabled={ocupado}>{souMestre ? 'Abrir a mesa' : 'Entrar na mesa'}</button>
+      </section>
       {#if souMestre}
         <section class="painel">
           <h2 class="titulo-secao"><Icone nome="link" tamanho={14} /> Convidar jogadores</h2>
@@ -432,6 +452,15 @@
     flex-direction: column;
     gap: var(--space-4);
     min-width: 0;
+  }
+  .mesa {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .mesa .titulo-secao {
+    margin-bottom: var(--space-1);
   }
   .convite {
     display: flex;

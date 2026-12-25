@@ -22,6 +22,13 @@
     | 'olho-fechado'
     | 'pessoas'
     | 'link'
+    | 'mapa'
+    | 'grade'
+    | 'enquadrar'
+    | 'token'
+    | 'nevoa'
+    | 'regua'
+    | 'menu'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -37,7 +44,22 @@
   stroke-linejoin="round"
   aria-hidden="true"
 >
-  {#if nome === 'd20'}
+  {#if nome === 'mapa'}
+    <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z M9 4v13.5 M15 6.5V20" />
+  {:else if nome === 'grade'}
+    <path d="M4 4h16v16H4z M4 9.3h16 M4 14.7h16 M9.3 4v16 M14.7 4v16" />
+  {:else if nome === 'enquadrar'}
+    <path d="M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5" />
+  {:else if nome === 'token'}
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 8v8 M8 12h8" />
+  {:else if nome === 'nevoa'}
+    <path d="M7 14a4 4 0 0 1 .6-8A5 5 0 0 1 17 7.2 3.5 3.5 0 0 1 17 14z M5 17.5h11 M9 20.5h10" />
+  {:else if nome === 'regua'}
+    <path d="M3 16 16 3l5 5L8 21z M7 12l2 2 M10 9l2.5 2.5 M13 6l2 2" />
+  {:else if nome === 'menu'}
+    <path d="M4 7h16 M4 12h16 M4 17h16" />
+  {:else if nome === 'd20'}
     <path d="M12 2.5 20.5 7.5v9L12 21.5 3.5 16.5v-9z" />
     <path d="M12 2.5 7.5 15h9z M3.5 7.5 7.5 15 M20.5 7.5 16.5 15 M7.5 15 12 21.5 16.5 15" />
   {:else if nome === 'lapis'}

@@ -3,6 +3,8 @@ import {
   alteracaoPermitida,
   campanhaDaFichaValida,
   podeEntrar,
+  podeMestrarMesa,
+  podePedirEntrada,
   podeRetirar,
   podeUsarLog,
   podeUsarSecretas,
@@ -160,5 +162,19 @@ describe('campanhas', () => {
     expect(podeRetirar(camp, mestre, 'jogador')).toBe(true)
     expect(podeRetirar(camp, dono, 'jogador')).toBe(false)
     expect(podeRetirar(camp, mestre, 'dono')).toBe(false)
+  })
+})
+
+describe('mesa virtual', () => {
+  it('só o mestre da campanha cuida da mesa', () => {
+    const camp: MetaCampanha = { gmUid: 'mestre', members: ['jogador'] }
+    expect(podeMestrarMesa(camp, mestre)).toBe(true)
+    expect(podeMestrarMesa(camp, jogador)).toBe(false)
+  })
+
+  it('pedir entrada só vale na sessão aberta', () => {
+    expect(podePedirEntrada({ aberta: 's1' }, 's1')).toBe(true)
+    expect(podePedirEntrada({ aberta: 's2' }, 's1')).toBe(false)
+    expect(podePedirEntrada({ aberta: null }, '')).toBe(false)
   })
 })
