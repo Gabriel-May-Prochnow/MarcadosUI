@@ -233,3 +233,14 @@ Falta:
 - Cinco temas (Sangue, Morte, Conhecimento, Energia, Medo), para o site inteiro e, separado, para cada ficha. Símbolos e ícones próprios.
 - Ficha com cabeçalho grande, vida no alto, botões −5/−1/+1/+5 e, no celular, barra de partes embaixo. Lista de agentes em cartões com foto. Rituais e habilidades com a cor e o símbolo do elemento.
 - As regras do Firestore não mudaram. O programa de backup do Pixel precisa ser reenviado para o tema entrar nas fichas prontas para importar (o documento bruto do backup já guarda o tema).
+
+## Etapa 9: criação de ficha passo a passo (25/12/2026, pedido do usuário)
+
+- "Novo agente" oferece o passo a passo ou a ficha em branco. Nove passos: Começo, Origem, Classe, Atributos, Perícias, Poderes, Equipamento, Detalhes e Revisão, para qualquer NEX.
+- Regras conferidas no Livro de Regras 1.2. As regras do Firestore não mudaram.
+
+Falta:
+
+- [ ] Publicar (só hosting; falta o ok do usuário).
+- [ ] Testar com a conta logada e num celular de verdade.
+- [ ] Perícias das origens dos suplementos (Sobrevivendo ao Horror e Arquivos Secretos): precisa dos livros. Por enquanto a pessoa escolhe as duas.

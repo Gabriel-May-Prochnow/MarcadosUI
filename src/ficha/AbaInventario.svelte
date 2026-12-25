@@ -2,10 +2,11 @@
   import { descricaoDe } from '../lib/descricoes.svelte'
   import { avisarJanela, confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
-  import { novaArma, novaModificacao, novoAtaque, novoDanoAdicional, novoItem, type Ataque, type Item } from '../lib/esquema'
+  import { novaArma, novaModificacao, novoDanoAdicional, novoItem, type Item } from '../lib/esquema'
   import { limitesDaPatente } from '../lib/calculos'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { expressaoValida } from '../lib/dados'
+  import { ataqueDaArma } from '../lib/equipar'
   import { ELEMENTOS } from '../lib/regras'
   import {
     ALCANCES_ATAQUE,
@@ -28,13 +29,12 @@
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import CampoImagem from '../componentes/CampoImagem.svelte'
   import Catalogo, { type AbaCatalogo } from '../componentes/Catalogo.svelte'
+  import CatalogoItens from '../componentes/CatalogoItens.svelte'
   import {
     ALVOS_MODIFICACAO,
-    ITENS,
     MODIFICACOES,
     alvoDoItem,
     aplicarModificacao,
-    bonusDeAtaque,
     conflitoModificacao,
     itemDoCatalogo,
     type ItemCatalogo,
@@ -77,34 +77,6 @@
 
   // ---------- Armas e ataques ----------
 
-  /** Ataque da arma equipada. Bônus e danos das modificações do catálogo e o dano extra da própria
-   *  arma (armas amaldiçoadas) vêm do item; danos adicionais criados à mão no ataque são mantidos. */
-  function ataqueDaArma(item: Item, base: Ataque = novoAtaque()): Ataque {
-    const w = item.weapon!
-    const bonus = bonusDeAtaque(item.mods)
-    return {
-      ...base,
-      attackBonus: bonus.attackBonus + w.attackBonus,
-      attackDice: w.attackDice,
-      damageTable: [...w.damageTable],
-      extraDamage: bonus.extraDamage,
-      additionalDamage: [
-        ...base.additionalDamage.filter((d) => !d.id.startsWith('mod-') && !d.id.startsWith('arma-')),
-        ...w.additionalDamage.map((d) => ({ ...d, id: d.id.startsWith('arma-') ? d.id : `arma-${d.id}` })),
-        ...bonus.additionalDamage,
-      ],
-      name: item.name,
-      skill: w.skill,
-      damage: w.damage,
-      damageAttr: w.damageAttr,
-      damageType: w.damageType,
-      critMargin: w.critMargin,
-      critMult: w.critMult,
-      range: w.range,
-      itemId: item.id,
-    }
-  }
-
   function alternarEquipar(item: Item) {
     if (item.equipped) {
       item.equipped = false
@@ -118,38 +90,6 @@
   // ---------- Catálogo ----------
   let catalogoAberto = $state(false)
   const naFicha = $derived(new Set(inv.items.map((i) => i.catalogId).filter(Boolean)))
-
-  /** Chips a partir de um campo das entradas que passam no filtro da aba. */
-  function chipsPor(filtro: (i: ItemCatalogo) => boolean, campo: (i: ItemCatalogo) => string | undefined) {
-    const valores = [...new Set(ITENS.filter(filtro).map(campo).filter((v): v is string => !!v))]
-    return valores.map((v) => ({ nome: v, filtro: (i: ItemCatalogo) => campo(i) === v }))
-  }
-  const ehArma = (i: ItemCatalogo) => i.tipo === 'arma'
-  const ehGeral = (i: ItemCatalogo) => i.tipo === 'geral' && i.grupo !== 'Itens paranormais'
-  const ehParanormal = (i: ItemCatalogo) => i.tipo === 'geral' && i.grupo === 'Itens paranormais'
-  const ehAmaldicoado = (i: ItemCatalogo) => i.tipo === 'amaldicoado'
-  const abasCatalogo: AbaCatalogo<ItemCatalogo>[] = [
-    {
-      nome: 'Armas',
-      filtro: ehArma,
-      chips: [
-        ...['Armas simples', 'Armas táticas', 'Armas pesadas'].map((g) => ({ nome: g, filtro: (i: ItemCatalogo) => i.grupo === g })),
-        ...TIPOS_ARMA.map((t) => ({ nome: t, filtro: (i: ItemCatalogo) => i.arma?.tipoArma === t })),
-      ],
-    },
-    { nome: 'Munições', filtro: (i) => i.tipo === 'municao' },
-    { nome: 'Proteções', filtro: (i) => i.tipo === 'protecao' },
-    { nome: 'Equipamento geral', filtro: ehGeral, chips: chipsPor(ehGeral, (i) => i.grupo) },
-    { nome: 'Itens paranormais', filtro: ehParanormal },
-    { nome: 'Amaldiçoados', filtro: ehAmaldicoado, chips: chipsPor(ehAmaldicoado, (i) => i.elemento) },
-  ]
-  function etiquetaItem(i: ItemCatalogo) {
-    const partes = [`Cat. ${CATEGORIAS[i.categoria]}`]
-    if (i.arma) partes.unshift(i.arma.dano)
-    if (i.defesa) partes.unshift(`Defesa +${i.defesa}`)
-    if (i.elemento) partes.unshift(i.elemento)
-    return partes.join(' · ')
-  }
 
   function usarDoCatalogo(i: ItemCatalogo) {
     rascunho = { ...itemDoCatalogo(i), description: descricaoDe(i.id) }
@@ -333,33 +273,7 @@
   {/each}
 </div>
 
-<Catalogo
-  aberto={catalogoAberto}
-  titulo="Adicionar item do catálogo"
-  onfechar={() => (catalogoAberto = false)}
-  entradas={ITENS}
-  abas={abasCatalogo}
-  etiqueta={etiquetaItem}
-  jaAdicionados={naFicha}
-  onadicionar={usarDoCatalogo}
->
-  {#snippet detalhes(i)}
-    <dl>
-      <dt>Grupo</dt><dd>{i.grupo}</dd>
-      <dt>Categoria</dt><dd>{CATEGORIAS[i.categoria]}</dd>
-      <dt>Espaços</dt><dd>{i.espacos}</dd>
-      {#if i.elemento}<dt>Elemento</dt><dd>{i.elemento}</dd>{/if}
-      {#if i.defesa}<dt>Defesa</dt><dd>+{i.defesa}</dd>{/if}
-      {#if i.arma}
-        <dt>Arma</dt><dd>{i.arma.proficiencia} · {i.arma.tipoArma} · {i.arma.empunhadura}</dd>
-        <dt>Dano</dt><dd>{i.arma.dano}{i.arma.danoSecundario ? ` / ${i.arma.danoSecundario}` : ''} {i.arma.tipoDano}</dd>
-        <dt>Crítico</dt><dd>{i.arma.critico[0]} / x{i.arma.critico[1]}</dd>
-        <dt>Alcance</dt><dd>{i.arma.alcance}</dd>
-        {#if i.arma.municao}<dt>Munição</dt><dd>{i.arma.municao}</dd>{/if}
-      {/if}
-    </dl>
-  {/snippet}
-</Catalogo>
+<CatalogoItens aberto={catalogoAberto} onfechar={() => (catalogoAberto = false)} jaAdicionados={naFicha} onadicionar={usarDoCatalogo} />
 
 <input class="filtro" type="search" placeholder="Filtrar itens" bind:value={filtro} />
 
