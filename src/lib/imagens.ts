@@ -15,6 +15,16 @@ export async function reduzirImagem(origem: Blob | string, lado = 320, qualidade
   return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', qualidade)
 }
 
+/** Reduz até o data URL caber em `limite` caracteres, começando pelo maior tamanho. */
+export async function reduzirAteCaber(origem: Blob, limite: number, lados = [900, 700, 500, 320]): Promise<string> {
+  let url = ''
+  for (const lado of lados) {
+    url = await reduzirImagem(origem, lado, 0.8)
+    if (url.length <= limite) break
+  }
+  return url
+}
+
 /** Data URLs muito grandes (vindos de importação) são reduzidos; os pequenos ficam como estão. */
 const LIMITE_DATA_URL = 120_000
 

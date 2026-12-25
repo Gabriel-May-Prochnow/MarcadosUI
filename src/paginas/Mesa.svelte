@@ -25,6 +25,9 @@
   let jogador = $state.raw<SalaJogador | null>(null)
   let saiu = false
 
+  // O tema da campanha vale na mesa para quem é dela e entrou com a conta.
+  $effect.pre(() => tema.usarDaCampanha(conta.campanhas.find((c) => c.id === mesa?.campaignId)?.theme ?? ''))
+
   async function api() {
     const { servicos } = await import('../lib/firebase')
     return { db: servicos().db, ...(await import('../lib/mesa/sinal')) }

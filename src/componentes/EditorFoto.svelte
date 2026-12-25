@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Janela da foto do agente: arrastar e aproximar para escolher a parte que aparece, trocar e remover.
-  // Trabalha num rascunho: nada muda na ficha até "Salvar".
+  // Janela da foto do agente ou da imagem da campanha: arrastar e aproximar para escolher a parte que aparece, trocar e remover.
+  // Trabalha num rascunho: nada muda até "Salvar".
   import type { Agente } from '../lib/esquema'
   import { avisar } from '../lib/estado.svelte'
   import { arrastarFoto, FOCO_PADRAO, posicaoDaFoto, ZOOM_MAXIMO, ZOOM_MINIMO, type FocoFoto } from '../lib/foto'
@@ -14,9 +14,27 @@
     foto: Foto
     onfechar: () => void
     salvar: (foto: Foto) => void
+    titulo?: string
+    coisa?: string
+    dica?: string
+    semFoto?: string
+    /** Mostra também o corte quadrado que a ficha usa. */
+    naFicha?: boolean
+    /** Como guardar o arquivo escolhido: até 320 px, dentro da própria ficha. */
+    reduzir?: (arquivo: File) => Promise<string>
   }
   /** Montar só quando for abrir ({#if}): o rascunho nasce da foto daquele momento. */
-  let { foto, onfechar, salvar }: Props = $props()
+  let {
+    foto,
+    onfechar,
+    salvar,
+    titulo = 'Foto do agente',
+    coisa = 'foto',
+    dica = 'Arraste a foto para escolher a parte que aparece na tela Agentes.',
+    semFoto = 'Este agente está sem foto.',
+    naFicha = true,
+    reduzir = (arquivo) => reduzirImagem(arquivo, 320),
+  }: Props = $props()
 
   // svelte-ignore state_referenced_locally
   let url = $state(foto.photoUrl)
@@ -62,8 +80,7 @@
       return
     }
     try {
-      // Até 320 px, guardada dentro da própria ficha.
-      url = await reduzirImagem(arquivo, 320)
+      url = await reduzir(arquivo)
       foco = { ...FOCO_PADRAO }
       mexeu = false
     } catch {
@@ -79,9 +96,9 @@
   }
 </script>
 
-<Modal aberto titulo="Foto do agente" {onfechar} largura="460px">
+<Modal aberto {titulo} {onfechar} largura="460px">
   {#if url}
-    <p class="dica">Arraste a foto para escolher a parte que aparece na tela Agentes.</p>
+    <p class="dica">{dica}</p>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       bind:this={moldura}
@@ -107,17 +124,17 @@
         <span>Afastar ou aproximar</span>
         <input type="range" min={ZOOM_MINIMO} max={ZOOM_MAXIMO} step="0.05" bind:value={foco.zoom} oninput={() => (mexeu = true)} />
       </label>
-      <figure>
+      <figure hidden={!naFicha}>
         <img bind:this={imagem} src={url} alt="" style:object-position={mexeu ? posicaoDaFoto(foco) : undefined} />
         <figcaption>Na ficha</figcaption>
       </figure>
     </div>
   {:else}
-    <p class="dica">Este agente está sem foto.</p>
+    <p class="dica">{semFoto}</p>
   {/if}
   <div class="acoes">
     <button type="button" onclick={() => entrada?.click()}>
-      <Icone nome="imagem" tamanho={16} /> {url ? 'Trocar foto' : 'Escolher foto'}
+      <Icone nome="imagem" tamanho={16} /> {url ? 'Trocar' : 'Escolher'} {coisa}
     </button>
     {#if url}
       <button type="button" class="botao-perigo" onclick={() => (url = '')}><Icone nome="lixeira" tamanho={16} /> Remover</button>

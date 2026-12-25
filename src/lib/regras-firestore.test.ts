@@ -275,6 +275,21 @@ comEmulador('firestore.rules (emulador)', () => {
     await assertFails(criarCampanha(como('dono'), 'dono', 'cz', null, campanhaDoc({ gmUid: 'dono', members: ['jogador'] })))
   })
 
+  it('campanhas: só o mestre muda o tema e a imagem, e só com valores que valem', async () => {
+    const mudar = (uid: string, m: Record<string, unknown>) => updateDoc(doc(como(uid), 'campanhas', 'camp1'), m)
+    const photo = `data:image/webp;base64,${'A'.repeat(200_000)}`
+    await assertSucceeds(mudar('mestre', { theme: 'energia', photo, photoFocus: { x: 50, y: 25.5, zoom: 1 } }))
+    await assertFails(mudar('dono', { theme: 'morte' }))
+    await assertFails(mudar('jogador', { photo: '' }))
+    await assertFails(mudar('mestre', { theme: 'outro' }))
+    await assertFails(mudar('mestre', { photo: 'https://exemplo.com/a.png' }))
+    await assertFails(mudar('mestre', { photo: `data:image/webp;base64,${'A'.repeat(300_000)}` }))
+    await assertFails(mudar('mestre', { photoFocus: { x: 'a', y: 0, zoom: 1 } }))
+    // Com tema e imagem, entrar pelo convite continua funcionando.
+    await assertSucceeds(entrar(como('jogador'), 'jogador', 'camp1', ['dono']))
+    await assertSucceeds(mudar('mestre', { theme: '', photo: '', photoFocus: null }))
+  })
+
   it('campanhas: só o mestre renomeia; ninguém troca o mestre', async () => {
     await assertFails(updateDoc(doc(como('jogador'), 'campanhas', 'camp1'), { name: 'Tomada' }))
     await assertSucceeds(updateDoc(doc(como('mestre'), 'campanhas', 'camp1'), { name: 'Nova' }))

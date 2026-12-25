@@ -7,18 +7,24 @@
   import { podeEditar } from '../lib/acesso'
   import { abrirAbaDaMesa } from '../lib/aba'
   import { ativarCampanha, campanhaAtiva } from '../lib/campanhaAtiva.svelte'
-  import { linkConvite, type Campanha, type Membro } from '../lib/campanhaMapeamento'
+  import { LIMITE_IMAGEM_CAMPANHA, linkConvite, type Campanha, type Membro } from '../lib/campanhaMapeamento'
   import { apiCampanhas, conta, minhasFichasNaConta, quemSou, recarregarCampanhas, usuarioAcesso } from '../lib/conta.svelte'
   import type { Agente } from '../lib/esquema'
   import { avisar, enderecoDa, irPara, log } from '../lib/estado.svelte'
   import { mensagemAmigavel } from '../lib/mensagens'
   import { documentoParaAgente, metaDoAgente, type DocumentoFicha } from '../lib/nuvemMapeamento'
   import { rolarLivre } from '../lib/rolagens'
+  import { reduzirAteCaber } from '../lib/imagens'
+  import { tema } from '../lib/tema.svelte'
+  import { nomeTema, type Tema } from '../lib/temas'
   import AvisoConta from '../campanha/AvisoConta.svelte'
+  import CapaCampanha from '../campanha/CapaCampanha.svelte'
   import CartaoEscudo from '../campanha/CartaoEscudo.svelte'
   import EscolherFicha from '../campanha/EscolherFicha.svelte'
+  import EditorFoto from '../componentes/EditorFoto.svelte'
   import Icone from '../componentes/Icone.svelte'
   import LogLista from '../componentes/LogLista.svelte'
+  import SeletorTema from '../componentes/SeletorTema.svelte'
 
   let { id }: { id: string } = $props()
 
@@ -31,12 +37,18 @@
   let link = $state('')
   let expressao = $state('')
   let ocupado = $state(false)
+  let imagemAberta = $state(false)
+  let temaAberto = $state(false)
 
   const pode = $derived(!!conta.usuario && conta.permitido)
   const uid = $derived(conta.usuario?.uid ?? '')
   const souMestre = $derived(!!campanha && campanha.gmUid === uid)
   const participo = $derived(!!campanha && (souMestre || campanha.members.includes(uid)))
   const vinculadas = $derived(minhas.filter((f) => f.campaignId === id))
+
+  // Antes de a campanha chegar, vale o que a lista de campanhas já sabe, para a página não piscar.
+  const temaDela = $derived((campanha ?? conta.campanhas.find((c) => c.id === id))?.theme ?? '')
+  $effect.pre(() => tema.usarDaCampanha(temaDela))
 
   const paradas: (() => void)[] = []
   let desativarLog: (() => void) | undefined
@@ -227,6 +239,22 @@
     })
   }
 
+  function mudarAparencia(mudanca: Partial<Pick<Campanha, 'theme' | 'photo' | 'photoFocus'>>) {
+    if (!campanha) return
+    const antes = campanha
+    campanha = { ...campanha, ...mudanca }
+    executar('Não foi possível mudar a campanha', async () => {
+      try {
+        const api = await apiCampanhas()
+        await api.mudarAparencia(api.db, id, mudanca)
+      } catch (e) {
+        campanha = antes
+        throw e
+      }
+      await recarregarCampanhas()
+    })
+  }
+
   function rolar(e: SubmitEvent) {
     e.preventDefault()
     if (expressao.trim() && rolarLivre(expressao)) expressao = ''
@@ -259,7 +287,8 @@
   </div>
 
   <header class="cabecalho">
-    <div>
+    {#if campanha.photo}<div class="capa"><CapaCampanha {campanha} /></div>{/if}
+    <div class="titulo">
       <h1>{campanha.name}</h1>
       <p class="fraco">
         {souMestre ? 'Você é o mestre' : `Mestre: ${campanha.gmName || 'sem nome'}`} ·
@@ -267,7 +296,15 @@
       </p>
     </div>
     {#if souMestre}
-      <button onclick={renomear} disabled={ocupado}><Icone nome="lapis" tamanho={14} /> Renomear</button>
+      <div class="mudar">
+        <button onclick={() => (imagemAberta = true)} disabled={ocupado}><Icone nome="imagem" tamanho={14} /> {campanha.photo ? 'Mudar imagem' : 'Pôr imagem'}</button>
+        <button
+          onclick={() => (temaAberto = true)}
+          disabled={ocupado}
+          aria-label="Tema da campanha: {campanha.theme ? nomeTema(campanha.theme) : 'igual ao site'}"><Icone nome="paleta" tamanho={14} /> Tema</button
+        >
+        <button onclick={renomear} disabled={ocupado}><Icone nome="lapis" tamanho={14} /> Renomear</button>
+      </div>
     {/if}
   </header>
 
@@ -395,6 +432,31 @@
       {/if}
     </aside>
   </div>
+
+  {#if souMestre}
+    {#if imagemAberta}
+      <EditorFoto
+        foto={{ photoUrl: campanha.photo, photoFocus: campanha.photoFocus }}
+        titulo="Imagem da campanha"
+        coisa="imagem"
+        dica="Arraste a imagem para escolher a parte que aparece."
+        semFoto="Esta campanha está sem imagem."
+        naFicha={false}
+        reduzir={(arquivo) => reduzirAteCaber(arquivo, LIMITE_IMAGEM_CAMPANHA)}
+        onfechar={() => (imagemAberta = false)}
+        salvar={(f) => mudarAparencia({ photo: f.photoUrl, photoFocus: f.photoFocus })}
+      />
+    {/if}
+    <SeletorTema
+      aberto={temaAberto}
+      onfechar={() => (temaAberto = false)}
+      titulo="Tema da campanha"
+      explicacao="Todos da campanha veem estas cores na página dela e na mesa. Fichas com tema próprio continuam com o delas."
+      escolhido={campanha.theme}
+      podeSeguirSite
+      escolher={(t: Tema | '') => mudarAparencia({ theme: t })}
+    />
+  {/if}
 {/if}
 
 <style>
@@ -417,10 +479,26 @@
   }
   .cabecalho {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: var(--space-3);
+    align-items: center;
+    gap: var(--space-4);
     margin-bottom: var(--space-4);
+  }
+  .capa {
+    flex: 0 0 300px;
+    overflow: hidden;
+    border: 2px solid var(--destaque);
+    border-radius: var(--raio);
+  }
+  .titulo {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .mudar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
   }
   .cabecalho button {
     display: inline-flex;
@@ -570,6 +648,27 @@
     padding: 0 var(--space-3) var(--space-3);
     font-size: var(--texto-p);
     color: var(--texto-suave);
+  }
+  @media (max-width: 760px) {
+    .cabecalho {
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--space-3);
+    }
+    .capa {
+      flex: none;
+    }
+    .mudar {
+      display: grid;
+      grid-template-columns: repeat(3, auto);
+      justify-content: stretch;
+    }
+    .mudar button {
+      justify-content: center;
+      min-height: 42px;
+      padding-inline: var(--space-1);
+      white-space: nowrap;
+    }
   }
   @media (max-width: 480px) {
     .mesa {

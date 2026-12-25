@@ -6,7 +6,10 @@
   import { avisar, enderecoDa, irPara } from '../lib/estado.svelte'
   import { mensagemAmigavel } from '../lib/mensagens'
   import Icone from '../componentes/Icone.svelte'
+  import type { Campanha } from '../lib/campanhaMapeamento'
+  import { tema } from '../lib/tema.svelte'
   import AvisoConta from '../campanha/AvisoConta.svelte'
+  import CapaCampanha from '../campanha/CapaCampanha.svelte'
 
   let nome = $state('')
   let ocupado = $state(false)
@@ -41,6 +44,14 @@
 
 <svelte:head><title>Campanhas · {NOME_SITE}</title></svelte:head>
 
+{#snippet cartao(c: Campanha, sub: string)}
+  <a class="campanha" data-tema={c.theme || tema.site} href={enderecoDa({ pagina: 'campanha', id: c.id })}>
+    <CapaCampanha campanha={c} />
+    <span class="nome">{c.name}</span>
+    <span class="sub">{sub}</span>
+  </a>
+{/snippet}
+
 <div class="pagina">
   <h1>Campanhas</h1>
 
@@ -49,15 +60,13 @@
   {:else}
     <section class="painel">
       <h2 class="titulo-secao">Você é o mestre</h2>
+      <div class="grade">
       {#each comoMestre as c (c.id)}
-        <a class="campanha" href={enderecoDa({ pagina: 'campanha', id: c.id })}>
-          <Icone nome="escudo" tamanho={24} />
-          <span class="nome">{c.name}</span>
-          <span class="fraco">{c.members.length} {c.members.length === 1 ? 'jogador' : 'jogadores'}</span>
-        </a>
+        {@render cartao(c, `${c.members.length} ${c.members.length === 1 ? 'jogador' : 'jogadores'}`)}
       {:else}
         <p class="fraco">Você ainda não mestra nenhuma campanha.</p>
       {/each}
+      </div>
 
       <form class="criar" onsubmit={criar}>
         <input
@@ -82,15 +91,13 @@
 
     <section class="painel">
       <h2 class="titulo-secao">Você joga</h2>
+      <div class="grade">
       {#each comoJogador as c (c.id)}
-        <a class="campanha" href={enderecoDa({ pagina: 'campanha', id: c.id })}>
-          <Icone nome="pessoas" tamanho={24} />
-          <span class="nome">{c.name}</span>
-          <span class="fraco">Mestre: {c.gmName || 'sem nome'}</span>
-        </a>
+        {@render cartao(c, `Mestre: ${c.gmName || 'sem nome'}`)}
       {:else}
         <p class="fraco">Você ainda não entrou em nenhuma campanha.</p>
       {/each}
+      </div>
       <p class="fraco pequeno">Para entrar na campanha de alguém, abra o link de convite que o mestre mandar.</p>
     </section>
   {/if}
@@ -104,37 +111,38 @@
     flex-direction: column;
     gap: var(--space-4);
   }
+  .grade {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: var(--space-3);
+  }
   .campanha {
     display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-3);
-    border: 1px solid var(--borda);
-    border-left: 3px solid var(--destaque);
-    border-radius: var(--raio-p);
-    background: var(--bg-campo);
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--borda-forte);
+    border-radius: var(--raio);
+    background: var(--bg-elevado);
     color: var(--texto);
     text-decoration: none;
-    margin-bottom: var(--space-2);
   }
   .campanha:hover {
-    background: var(--bg-hover);
     border-color: var(--destaque);
   }
-  .campanha :global(svg) {
-    color: var(--destaque-forte);
-    flex: none;
+  .campanha > :global(.capa) {
+    border-bottom: 3px solid var(--destaque);
   }
   .nome {
+    padding: var(--space-3) var(--space-3) 0;
     font-family: var(--fonte-titulo);
-    font-size: calc(18px * var(--escala-titulo));
+    font-size: calc(19px * var(--escala-titulo));
     font-weight: var(--peso-titulo);
     line-height: 1.2;
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+  }
+  .sub {
+    padding: var(--space-1) var(--space-3) var(--space-3);
+    color: var(--texto-suave);
   }
   .fraco {
     color: var(--texto-fraco);

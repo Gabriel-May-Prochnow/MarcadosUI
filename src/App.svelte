@@ -88,7 +88,7 @@
   aberto={tema.escolhendo}
   onfechar={() => (tema.escolhendo = false)}
   titulo="Tema do site"
-  explicacao="Vale para o site inteiro neste aparelho. Cada ficha também pode ter o tema dela: é o botão Tema da ficha, dentro dela."
+  explicacao="Vale para o site inteiro neste aparelho. Cada ficha e cada campanha também pode ter o tema dela, escolhido dentro dela."
   escolhido={tema.site}
   escolher={(t) => t && tema.mudarSite(t)}
 />

@@ -7,7 +7,9 @@
   import { apiCampanhas, conta, minhasFichasNaConta, quemSou, recarregarCampanhas } from '../lib/conta.svelte'
   import { avisar, enderecoDa, irPara } from '../lib/estado.svelte'
   import { mensagemAmigavel } from '../lib/mensagens'
+  import { tema } from '../lib/tema.svelte'
   import AvisoConta from '../campanha/AvisoConta.svelte'
+  import CapaCampanha from '../campanha/CapaCampanha.svelte'
   import EscolherFicha from '../campanha/EscolherFicha.svelte'
 
   let { id, codigo }: { id: string; codigo: string } = $props()
@@ -22,6 +24,8 @@
   const pode = $derived(!!conta.usuario && conta.permitido)
   const souMestre = $derived(!!campanha && campanha.gmUid === conta.usuario?.uid)
   const jaEstou = $derived(!!campanha && !!conta.usuario && campanha.members.includes(conta.usuario.uid))
+
+  $effect.pre(() => tema.usarDaCampanha(campanha?.theme ?? ''))
 
   onMount(async () => {
     if (!pode) return
@@ -84,6 +88,7 @@
     </div>
   {:else}
     <section class="painel">
+      {#if campanha.photo}<div class="capa"><CapaCampanha {campanha} /></div>{/if}
       <p class="fraco">Convite para a campanha</p>
       <h1>{campanha.name}</h1>
       <p class="fraco">Mestre: {campanha.gmName || 'sem nome'}</p>
@@ -121,6 +126,11 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+  }
+  .capa {
+    margin-bottom: var(--space-3);
+    overflow: hidden;
+    border-radius: var(--raio-p);
   }
   h1 {
     margin-bottom: var(--space-1);

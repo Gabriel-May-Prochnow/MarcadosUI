@@ -5,6 +5,8 @@
 
 import { LIMITE_LOG } from './acesso'
 import type { DadoRolado, Rolagem } from './armazenamento'
+import type { FocoFoto } from './foto'
+import { ehTema, type Tema } from './temas'
 
 /** Campanha como fica no Firestore (`campanhas/{id}`), com o id. */
 export interface Campanha {
@@ -14,6 +16,32 @@ export interface Campanha {
   gmName: string
   members: string[]
   createdAt: string
+  /** Tema da campanha, escolhido pelo mestre ('' = o do site de cada um). */
+  theme: Tema | ''
+  /** Imagem da campanha (data URL), ou ''. */
+  photo: string
+  photoFocus: FocoFoto | null
+}
+
+/** Maior imagem que cabe na campanha, em caracteres do data URL (as regras conferem). */
+export const LIMITE_IMAGEM_CAMPANHA = 300_000
+
+/** Documento do Firestore → campanha. As antigas não têm tema nem imagem. */
+export function documentoParaCampanha(id: string, d: Partial<Omit<Campanha, 'id'>>): Campanha {
+  const f = d.photoFocus
+  const focoValido = !!f && [f.x, f.y, f.zoom].every(Number.isFinite)
+  return {
+    id,
+    name: d.name ?? '',
+    gmUid: d.gmUid ?? '',
+    gmName: d.gmName ?? '',
+    members: d.members ?? [],
+    createdAt: d.createdAt ?? '',
+    theme: ehTema(d.theme) ? d.theme : '',
+    // Só imagem embutida: um endereço de fora mostraria a quem abre a campanha uma página de terceiros.
+    photo: typeof d.photo === 'string' && d.photo.startsWith('data:image/') ? d.photo : '',
+    photoFocus: focoValido ? { x: f.x, y: f.y, zoom: f.zoom } : null,
+  }
 }
 
 /** Entrada de um jogador (`campanhas/{id}/membros/{uid}`). */

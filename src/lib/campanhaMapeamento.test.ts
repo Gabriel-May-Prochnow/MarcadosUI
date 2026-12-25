@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  documentoParaCampanha,
   documentoParaRolagem,
   gerarCodigo,
   juntarLog,
@@ -79,5 +80,20 @@ describe('rolagens do log da campanha', () => {
   it('cada lista entra com no máximo o limite do log', () => {
     const muitas = Array.from({ length: 5 }, (_, i) => rolagem({ id: i, createdAt: `2026-12-16T10:0${i}:00.000Z` }))
     expect(juntarLog(muitas, [], 3).map((r) => r.id)).toEqual([2, 3, 4])
+  })
+})
+
+describe('tema e imagem da campanha', () => {
+  const doc = { name: 'Vila', gmUid: 'm', gmName: 'M', members: ['a'], createdAt: '2026-12-16' }
+
+  it('campanha antiga abre sem tema e sem imagem', () => {
+    expect(documentoParaCampanha('c1', doc)).toEqual({ id: 'c1', ...doc, theme: '', photo: '', photoFocus: null })
+  })
+
+  it('lê o que vale e descarta o que não vale', () => {
+    const certo = { theme: 'morte' as const, photo: 'data:image/webp;base64,AA', photoFocus: { x: 10, y: 20, zoom: 0.5 } }
+    expect(documentoParaCampanha('c1', { ...doc, ...certo })).toMatchObject(certo)
+    const errado = { theme: 'x', photo: 'https://exemplo.com/a.png', photoFocus: { x: 1 } } as never
+    expect(documentoParaCampanha('c1', { ...doc, ...(errado as object) })).toMatchObject({ theme: '', photo: '', photoFocus: null })
   })
 })
