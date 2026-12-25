@@ -1,7 +1,7 @@
 <script lang="ts">
   import { NOME_SITE } from '../lib/marca'
   import { onDestroy, onMount, untrack } from 'svelte'
-  import { armazenamentoAtual } from '../lib/armazenamento'
+  import { armazenamentoAtual, type ArmazenamentoAgentes } from '../lib/armazenamento'
   import type { Agente } from '../lib/esquema'
   import { enderecoDa, ficha, log } from '../lib/estado.svelte'
   import { conta, usuarioAcesso } from '../lib/conta.svelte'
@@ -17,14 +17,21 @@
   import Pericias from '../ficha/Pericias.svelte'
   import Abas from '../ficha/Abas.svelte'
 
-  let { id }: { id: string } = $props()
+  interface Props {
+    id: string
+    /** Ao lado do mapa, na mesa: uma coluna só, sem os atalhos do site. */
+    compacta?: boolean
+    /** De onde ler; sem isto, do modo em uso. */
+    origem?: ArmazenamentoAgentes
+  }
+  let { id, compacta = false, origem }: Props = $props()
 
   let estado = $state<'carregando' | 'pronto' | 'inexistente'>('carregando')
   let situacaoSalvamento = $state<'salvo' | 'salvando' | 'erro'>('salvo')
   let erroSalvamento = $state('')
 
   // O modo (local/nuvem) é fixado ao abrir: a última gravação pendente nunca vai para o outro modo.
-  const armazenamento = armazenamentoAtual()
+  const armazenamento = untrack(() => origem) ?? armazenamentoAtual()
   const naNuvem = armazenamento.tipo === 'nuvem'
 
   /** Na nuvem, só grava quem pode editar (as regras recusariam de qualquer jeito). */
@@ -74,7 +81,8 @@
   )
   $effect(() => {
     const c = campanhaDaFicha
-    if (!c) return
+    // Na mesa, quem cuida do destino das rolagens é o painel.
+    if (!c || compacta) return
     let cancelado = false
     let desativar: (() => void) | undefined
     untrack(() => ativarCampanha(c)).then((d) => (cancelado ? d() : (desativar = d)))
@@ -132,7 +140,7 @@
 </script>
 
 <svelte:head>
-  <title>{ficha.agente?.info.name ? `${ficha.agente.info.name} · ${NOME_SITE}` : NOME_SITE}</title>
+  {#if !compacta}<title>{ficha.agente?.info.name ? `${ficha.agente.info.name} · ${NOME_SITE}` : NOME_SITE}</title>{/if}
 </svelte:head>
 
 {#if estado === 'carregando'}
@@ -140,7 +148,15 @@
 {:else if estado === 'inexistente' || !ficha.agente}
   <div class="vazio painel">
     <p>{naNuvem ? 'Esta ficha não está na sua conta ou não está visível para você.' : 'Esta ficha não está guardada neste aparelho.'}</p>
-    <a href="#/">Voltar para a lista de agentes</a>
+    {#if !compacta}<a href="#/">Voltar para a lista de agentes</a>{/if}
+  </div>
+{:else if compacta}
+  <p class="salvamento {somenteLeitura ? 'leitura' : situacaoSalvamento}" title={erroSalvamento}>
+    {somenteLeitura ? 'Somente leitura: o que você mudar aqui não fica' : textoSalvamento[situacaoSalvamento]}
+  </p>
+  <div class="coluna">
+    <Status />
+    <Abas compacta />
   </div>
 {:else}
   <div class="barra">
@@ -237,6 +253,10 @@
   }
   .voltar:hover {
     color: var(--texto);
+  }
+  p.salvamento {
+    margin: 0;
+    text-align: right;
   }
   .salvamento {
     margin-left: auto;

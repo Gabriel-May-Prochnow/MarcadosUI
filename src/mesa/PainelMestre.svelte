@@ -6,12 +6,12 @@
 <script lang="ts">
   // Controles do mestre: cenas e mapas, tokens, grade, névoa, desenho e o token selecionado.
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
-  import { avisar, enderecoDa } from '../lib/estado.svelte'
+  import { avisar } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
   import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, grudar, paredePerto } from '../lib/mesa/visao'
-  import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from '../lib/mesa/iniciativa'
+  import { definirIniciativa, encerrarIniciativa, rodadasRestantes, tirarDaIniciativa } from '../lib/mesa/iniciativa'
   import { contemTexto } from '../lib/agentes'
   import { expressaoValida } from '../lib/dados'
   import { FORMAS_NEVOA, type FormaNevoa } from './nevoa'
@@ -20,6 +20,7 @@
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Cores from './Cores.svelte'
+  import DanoCura from './DanoCura.svelte'
   import { CORES } from './cores'
 
   interface Props {
@@ -38,6 +39,7 @@
     ver: (p: { x: number; y: number }) => void
     centro: () => { x: number; y: number }
     fechar: () => void
+    abrirFicha: (id: string) => void
     ocupado: boolean
     tentar: (titulo: string, acao: () => Promise<unknown>) => Promise<void>
   }
@@ -55,6 +57,7 @@
     ver,
     centro,
     fechar,
+    abrirFicha,
     ocupado,
     tentar,
   }: Props = $props()
@@ -71,6 +74,8 @@
   const figuras = $derived(sala.biblioteca.filter((b) => b.tipo === 'token'))
   const pistas = $derived(sala.biblioteca.filter((b) => b.tipo === 'imagem'))
   const fichasFora = $derived(sala.fichas.filter((f) => !sala.cena.tokens.some((t) => t.fichaId === f.id)))
+  /** Sem PV e sem ficha: um personagem caído continua na ordem. */
+  const caidos = $derived(sala.cena.tokens.filter((t) => t.pv && t.pv.atual <= 0 && !t.fichaId && sala.cena.iniciativa?.ordem.some((o) => o.id === t.id)).map((t) => t.id))
   const foraDaIniciativa = $derived(sala.cena.tokens.filter((t) => !t.objeto && !sala.cena.iniciativa?.ordem.some((o) => o.id === t.id)))
 
   // As miniaturas só são lidas quando o painel abre.
@@ -235,12 +240,6 @@
   })
   /** Rolar as ações dos tokens sem os jogadores verem. */
   let acaoSecreta = $state(false)
-  let valorPv = $state<number | null>(null)
-  function pvDoGrupo(sentido: 1 | -1) {
-    if (!valorPv || valorPv < 1) return
-    sala.somarPv(selecionados, sentido * Math.min(9999, Math.floor(valorPv)))
-    valorPv = null
-  }
 
   /** Lado do mapa digitado em quadrados; com a proporção mantida, o outro lado acompanha. */
   function ladoDoMapa(e: Event, lado: 'largura' | 'altura') {
@@ -467,14 +466,6 @@
   </ul>
 {/snippet}
 
-{#snippet danoECura(rotulo: string)}
-  <div class="linha">
-    <input type="number" min="1" max="9999" bind:value={valorPv} placeholder="Quanto" aria-label={rotulo} />
-    <button onclick={() => pvDoGrupo(-1)} disabled={!valorPv}>Dano</button>
-    <button onclick={() => pvDoGrupo(1)} disabled={!valorPv}>Cura</button>
-  </div>
-{/snippet}
-
 {#snippet cores()}<Cores {cor} usar={(c) => (cor = c)} />{/snippet}
 
 {#if token}
@@ -511,8 +502,18 @@
             oninput={(e) => inteiro(e, 1, 9999, (n) => sala.alterar(() => (token.pv!.max = n), 'pv-max'))}
           />
         </label>
+        <label title="O dano gasta estes primeiro">
+          Extras
+          <input
+            type="number"
+            min="0"
+            value={token.temporarios}
+            aria-label="PV temporários"
+            oninput={(e) => inteiro(e, 0, 9999, (n) => sala.alterar(() => (token.temporarios = n), 'pv-extras'))}
+          />
+        </label>
       </div>
-      {#if sala.podeMudarFicha(token)}{@render danoECura('Dano ou cura')}{/if}
+      {#if sala.podeMudarFicha(token)}<DanoCura aplicar={(n) => sala.somarPv([token.id], n)} />{/if}
       {#if sala.mostrarPv || sala.mostrarMachucado}
         <label class="opcao">
           <input
@@ -565,14 +566,16 @@
     <Condicoes
       ativas={token.condicoes}
       editavel={sala.podeMudarFicha(token)}
-      mudar={(chave, ligar) => sala.mudarCondicao(token.id, chave, ligar)}
+      rodadas={(chave) => rodadasRestantes(sala.cena.iniciativa, token, chave)}
+      mudar={(chave, ligar, rodadas) => sala.mudarCondicao([token.id], chave, ligar, rodadas)}
     />
     {#if token.fichaId}
       {#if sala.resumoDaFicha(token)}<p>{sala.resumoDaFicha(token)}</p>{/if}
       <p class="fraco">
         {sala.podeMudarFicha(token) ? 'PV e condições mudam também na ficha.' : 'PV e condições vêm da ficha. O dono não liberou edição pelo mestre.'}
-        <a href={enderecoDa({ pagina: 'ficha', id: token.fichaId })} target="_blank">Abrir a ficha</a>
-      </p>
+        </p>
+      {@const id = token.fichaId}
+      <button onclick={() => abrirFicha(id)}>Abrir a ficha ao lado</button>
     {/if}
     <label>
       Quem pode mover
@@ -787,9 +790,16 @@
       <button onclick={() => sala.alterar(() => grupo.forEach((t) => (t.oculto = false)))} disabled={!grupo.some((t) => t.oculto)}>Mostrar</button>
     </div>
     {#if grupo.some((t) => t.pv && sala.podeMudarFicha(t))}
-      {@render danoECura('PV para todos')}
+      <DanoCura rotulo="PV para todos" aplicar={(n) => sala.somarPv(selecionados, n)} />
     {/if}
-    <button onclick={() => sala.alterar((c) => porNaIniciativa(c, grupo.map((t) => t.id)))}>Pôr na iniciativa</button>
+    {#if grupo.some((t) => sala.podeMudarFicha(t))}
+      <Condicoes
+        ativas={grupo[0].condicoes.filter((chave) => grupo.every((t) => t.condicoes.includes(chave)))}
+        rodadas={() => null}
+        mudar={(chave, ligar, rodadas) => sala.mudarCondicao(selecionados, chave, ligar, rodadas)}
+      />
+    {/if}
+    <button onclick={() => sala.porNaOrdem(grupo.map((t) => t.id))}>Pôr na iniciativa</button>
     <button onclick={copiarSelecionado}>Copiar para outra cena</button>
     <div class="linha">
       <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
@@ -1269,7 +1279,7 @@
   {@const ini = sala.cena.iniciativa}
   <section class="painel cartao-mesa largo" aria-label="Iniciativa">
     {#if !ini}
-      <button class="botao-primario" onclick={() => sala.alterar((c) => porNaIniciativa(c, c.tokens.filter((t) => !t.objeto).map((t) => t.id)))} disabled={!sala.cena.tokens.length}>
+      <button class="botao-primario" onclick={() => sala.porNaOrdem(foraDaIniciativa.map((t) => t.id))} disabled={!sala.cena.tokens.length}>
         Começar com todos os tokens
       </button>
       <p class="fraco">Para usar só alguns, selecione os tokens e use "Pôr na iniciativa".</p>
@@ -1299,16 +1309,20 @@
           onchange={(e) => {
             const id = e.currentTarget.value
             e.currentTarget.value = ''
-            if (id) sala.alterar((c) => porNaIniciativa(c, [id]))
+            if (id) sala.porNaOrdem(id === 'todos' ? foraDaIniciativa.map((t) => t.id) : [id])
           }}
         >
           <option value="">Adicionar token…</option>
+          {#if foraDaIniciativa.length > 1}<option value="todos">Todos os {foraDaIniciativa.length} que estão fora</option>{/if}
           {#each foraDaIniciativa as t (t.id)}<option value={t.id}>{t.nome || 'Token sem nome'}</option>{/each}
         </select>
       {/if}
       <button onclick={() => sala.rolarIniciativas()} disabled={!ini.ordem.some((o) => o.valor === null)}>Rolar os que faltam</button>
-      <p class="fraco">Iniciativa rolada na ficha entra sozinha aqui.</p>
-      <button onclick={() => sala.alterar((c) => (c.iniciativa = null))}>Encerrar</button>
+      <p class="fraco">Iniciativa rolada na ficha entra sozinha aqui, até a de pouco antes do combate.</p>
+      {#if caidos.length}
+        <button onclick={() => sala.alterar((c) => tirarDaIniciativa(c.iniciativa!, caidos))}>Tirar quem caiu ({caidos.length})</button>
+      {/if}
+      <button onclick={() => sala.alterar(encerrarIniciativa)}>Encerrar</button>
     {/if}
   </section>
 {/if}

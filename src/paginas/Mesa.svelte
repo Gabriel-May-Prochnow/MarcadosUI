@@ -111,9 +111,9 @@
 
 <div class="tela">
   {#if estado === 'mestre' && mestre && !mestre.substituida}
-    <MesaAberta sala={mestre} {mestre} {voltar} {trocarLink} />
+    <MesaAberta sala={mestre} {mestre} {voltar} {trocarLink} campanha={mesa!.campaignId} />
   {:else if estado === 'jogador' && jogador && (jogador.situacao === 'conectado' || jogador.reconectando)}
-    <MesaAberta sala={jogador} {jogador} {voltar} />
+    <MesaAberta sala={jogador} {jogador} {voltar} campanha={mesa!.campaignId} />
   {:else}
     <div class="painel centro">
       {#if mesa}<h1>{mesa.name}</h1>{/if}

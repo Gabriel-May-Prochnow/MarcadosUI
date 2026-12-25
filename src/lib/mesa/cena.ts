@@ -3,6 +3,7 @@
 // (`conexao.ts`); nada dela passa pelo Firestore. Posições em pixels do mapa, no centro do token.
 
 import { z } from 'zod'
+import { iniciativaVista } from './iniciativa'
 
 export const LIMITE_TOKENS = 200
 export const LIMITE_AREAS = 500
@@ -71,8 +72,12 @@ export const tokenSchema = z.object({
   /** Ficha da campanha a que o token pertence: PV e condições ficam iguais nos dois. */
   fichaId: z.string().max(100).nullable().default(null),
   pv: z.object({ atual: z.number().int().min(-9999).max(9999), max: z.number().int().min(1).max(9999) }).nullable().default(null),
+  /** PV a mais, só da mesa: o dano gasta estes primeiro. */
+  temporarios: z.number().int().min(0).max(9999).default(0),
   /** Chaves de `condicoes.ts`; as de uma ficha acompanham a ficha. */
   condicoes: z.array(z.string().min(1).max(40)).max(60).default([]),
+  /** Condições com hora de acabar: a última rodada delas, contada pela iniciativa. */
+  prazos: z.array(z.object({ chave: z.string().min(1).max(40), fim: z.number().int().min(1).max(200_000) })).max(60).default([]),
   /** Com os PV liberados na mesa, os deste token aparecem para os jogadores. */
   pvVisivel: z.boolean().default(true),
   /** Até onde enxerga, em metros, com a visão por personagem ligada; null = sem limite. */
@@ -152,7 +157,7 @@ const pinoSchema = z.object({
 
 const iniciativaSchema = z.object({
   rodada: z.number().int().min(1).max(100_000),
-  /** Token da vez; null = ainda não começou (ou, para o jogador, é a vez de alguém escondido). */
+  /** Token da vez; null = ainda não começou. */
   vez: z.string().max(40).nullable(),
   ordem: z.array(z.object({ id: z.string().min(1).max(40), valor: z.number().min(-9999).max(9999).nullable() })).max(LIMITE_TOKENS),
 })
@@ -315,16 +320,17 @@ export function dimensoes(cena: Cena): { largura: number; altura: number } {
 
 /** O token como modelo para usar de novo: sem dono, ficha, companhia e com os PV cheios. */
 export function modeloDe(token: Token): Token {
-  return { ...token, fichaId: null, presoA: null, dono: null, oculto: false, fixo: false, condicoes: [], pv: token.pv && { ...token.pv, atual: token.pv.max } }
+  return { ...token, fichaId: null, presoA: null, dono: null, oculto: false, fixo: false, condicoes: [], prazos: [], temporarios: 0, pv: token.pv && { ...token.pv, atual: token.pv.max } }
 }
 
-/** "Goblin", depois "Goblin 2", "Goblin 3"... */
+/** "Zumbi", depois "Zumbi 2", "Zumbi 3"...; a cópia do "Zumbi 2" também segue a conta. */
 export function nomeNumerado(cena: Cena, nome: string): string {
   const usados = new Set(cena.tokens.map((t) => t.nome))
   if (!nome || !usados.has(nome)) return nome
+  const base = nome.replace(/ \d{1,3}$/, '').slice(0, 55)
   let n = 2
-  while (usados.has(`${nome.slice(0, 55)} ${n}`)) n++
-  return `${nome.slice(0, 55)} ${n}`
+  while (usados.has(`${base} ${n}`)) n++
+  return `${base} ${n}`
 }
 
 /** Hashes de todas as imagens usadas na cena, sem repetir; o mapa vem primeiro. */
@@ -464,6 +470,14 @@ export function acompanhantes(cena: Cena, ids: string[]): string[] {
   return [...todos].filter((id) => !ids.includes(id))
 }
 
+/** PV depois de um dano (negativo), que gasta os temporários primeiro, ou de uma cura; entre 0 e o máximo. */
+export function somarVida(t: Pick<Token, 'pv' | 'temporarios'>, soma: number): { atual: number; temporarios: number } {
+  const { atual, max } = t.pv!
+  if (soma >= 0) return { atual: Math.max(atual, Math.min(max, atual + soma)), temporarios: t.temporarios }
+  const temporarios = Math.max(0, t.temporarios + soma)
+  return { atual: Math.min(atual, Math.max(0, atual + soma + t.temporarios - temporarios)), temporarios }
+}
+
 /** Está com metade dos PV ou menos? */
 export function metadeDosPv(t: Pick<Token, 'pv'>): boolean {
   return !!t.pv && t.pv.atual * 2 <= t.pv.max
@@ -483,15 +497,12 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
     defesa: null,
     acoes: [],
     pv: mostrarPv && t.pvVisivel ? t.pv : null,
+    temporarios: mostrarPv && t.pvVisivel ? t.temporarios : 0,
     machucado: mostrarMachucado && t.pvVisivel && metadeDosPv(t),
     semPv: mostrarMachucado && t.pvVisivel && !!t.pv && t.pv.atual <= 0,
   }))
-  const visivel = (id: string | null) => tokens.some((t) => t.id === id)
-  const iniciativa = cena.iniciativa && {
-    ...cena.iniciativa,
-    vez: visivel(cena.iniciativa.vez) ? cena.iniciativa.vez : null,
-    ordem: cena.iniciativa.ordem.filter((o) => visivel(o.id)).map((o) => ({ ...o, valor: null })),
-  }
+  const visivel = (id: string) => tokens.some((t) => t.id === id)
+  const iniciativa = cena.iniciativa && iniciativaVista(cena.iniciativa, visivel)
   return { ...cena, tokens, iniciativa, pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, cena: null })) }
 }
 

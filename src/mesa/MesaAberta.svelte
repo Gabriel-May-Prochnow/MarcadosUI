@@ -2,8 +2,9 @@
   // A tela da mesa: o mapa ocupa tudo e os botões flutuam por cima. No celular, as ferramentas do
   // mestre ficam guardadas num botão só, para o mapa aparecer limpo.
   import { confirmar } from '../lib/dialogos.svelte'
-  import { avisar, enderecoDa } from '../lib/estado.svelte'
-  import type { Efeito, Retangulo } from '../lib/mesa/cena'
+  import { avisar } from '../lib/estado.svelte'
+  import { somarVida, type Efeito, type Retangulo } from '../lib/mesa/cena'
+  import { rodadasRestantes } from '../lib/mesa/iniciativa'
   import type { Sala, SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
   import { mensagemAmigavel } from '../lib/mensagens'
   import { conta, minhasFichasNaConta } from '../lib/conta.svelte'
@@ -13,8 +14,11 @@
   import type { FormaNevoa } from './nevoa'
   import PainelMestre, { type ModoParede, type Painel } from './PainelMestre.svelte'
   import Cores from './Cores.svelte'
+  import DanoCura from './DanoCura.svelte'
+  import DanoRolado from './DanoRolado.svelte'
   import PainelDiario from './PainelDiario.svelte'
   import PainelDados from './PainelDados.svelte'
+  import FichaAoLado from './FichaAoLado.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
 
   let {
@@ -23,7 +27,8 @@
     mestre = null,
     jogador = null,
     trocarLink,
-  }: { sala: Sala; voltar: string; mestre?: SalaMestre | null; jogador?: SalaJogador | null; trocarLink?: () => Promise<void> } = $props()
+    campanha,
+  }: { sala: Sala; voltar: string; mestre?: SalaMestre | null; jogador?: SalaJogador | null; trocarLink?: () => Promise<void>; /** Id da campanha desta mesa. */ campanha: string } = $props()
 
   let tabuleiro = $state<Tabuleiro>()
   let controles = $state<PainelMestre>()
@@ -38,6 +43,8 @@
   /** Fichas do próprio jogador, quando ele está com a conta aberta. */
   let minhas = $state.raw<string[]>([])
   let menu = $state(false)
+  /** Ficha aberta ao lado do mapa; continua ali enquanto se mexe nele. */
+  let fichaAberta = $state<string | null>(null)
   let ocupado = $state(false)
   /** Ligado pelo painel da grade enquanto o mestre marca os quadrados do mapa. */
   let alinhando = $state(false)
@@ -165,6 +172,11 @@
     if (mestre && selecionados.length && !painelMestre && !digitando) {
       if (letra === 'h' && e.shiftKey && !comCtrl) return controles?.esconderSelecionado()
       if (letra === 'c' && comCtrl && !getSelection()?.toString()) return controles?.copiarSelecionado()
+      if (e.key === 'Enter' && !comCtrl && (alvo === document.body || alvo.closest('[data-token]'))) {
+        const campo = document.querySelector<HTMLInputElement>('[data-dano]')
+        if (campo) e.preventDefault()
+        return campo?.focus()
+      }
       if (e.key === 'Delete') return controles?.removerSelecionado()
       if (letra === 'd' && comCtrl) {
         e.preventDefault()
@@ -268,6 +280,7 @@
     ver={(p) => tabuleiro?.irPara(p)}
     bind:alinhando
     bind:cor
+    abrirFicha={(id) => (fichaAberta = id)}
     centro={() => tabuleiro!.centro()}
     fechar={() => (painel = null)}
     {ocupado}
@@ -294,6 +307,7 @@
       <button class="botao-primario" onclick={() => tentar('Não foi possível mostrar a cena', () => mestre.mostrarAosJogadores())} disabled={ocupado}>Mostrar aos jogadores</button>
     </div>
   {/if}
+  {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
   {#if jogador?.suaVez}
     <div class="preparo sua-vez" role="status">É a sua vez!</div>
   {/if}
@@ -340,8 +354,10 @@
   </section>
 {/if}
 
+{#if fichaAberta}<FichaAoLado id={fichaAberta} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
+
 {#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} />{/if}
-{#if painel === 'dados'}<PainelDados {sala} />{/if}
+{#if painel === 'dados'}<PainelDados {sala} {mestre} fechar={() => (painel = null)} />{/if}
 
 {#if !mestre && sala.pausada}
   <div class="pausa" role="status"><p>O mestre pausou a mesa.</p></div>
@@ -363,7 +379,14 @@
           }}
         />
       </label>
+      <DanoCura
+        aplicar={(n) => {
+          const { atual, temporarios } = somarVida(doJogador, n)
+          jogador.mudarPv(doJogador, atual, temporarios)
+        }}
+      />
     {:else if doJogador.pv}<span>PV {doJogador.pv.atual} de {doJogador.pv.max}</span>{/if}
+    {#if doJogador.temporarios}<span>E mais {doJogador.temporarios} PV temporários</span>{/if}
     {#if jogador?.figuras.includes(doJogador.id)}
       <label class="trocar">
         <Icone nome="imagem" tamanho={16} /> Trocar imagem
@@ -379,15 +402,16 @@
         />
       </label>
     {/if}
-    {#if doJogador.condicoes.length}<Condicoes ativas={doJogador.condicoes} editavel={false} />{/if}
+    {#if doJogador.condicoes.length}<Condicoes ativas={doJogador.condicoes} editavel={false} rodadas={(chave) => rodadasRestantes(sala.cena.iniciativa, doJogador, chave)} />{/if}
     {#if doJogador.fichaId && minhas.includes(doJogador.fichaId)}
-      <a href={enderecoDa({ pagina: 'ficha', id: doJogador.fichaId })} target="_blank">Abrir a minha ficha</a>
+      {@const id = doJogador.fichaId}
+      <button class="botao-primario" onclick={() => ((fichaAberta = id), (selecionados = []))}>Abrir a minha ficha</button>
     {/if}
   </section>
 {/if}
 
 {#if sala.cena.iniciativa?.ordem.length}
-  <FaixaIniciativa {sala} {mestre} ver={(t) => (mestre || tabuleiro?.mostra(t)) && tabuleiro?.irPara(t)} />
+  <FaixaIniciativa {sala} {mestre} abrirLista={() => abrir('iniciativa')} ver={(t) => (mestre || tabuleiro?.mostra(t)) && tabuleiro?.irPara(t)} />
 {/if}
 
 {#if painel === 'pessoas'}

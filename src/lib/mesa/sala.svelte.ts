@@ -14,6 +14,7 @@ import { nomePericia } from '../regras'
 import { documentoParaAgente, type DocumentoFicha } from '../nuvemMapeamento'
 import * as guarda from './armazenamentoMesa'
 import {
+  somarVida,
   acompanhantes,
   cenaParaJogador,
   cenaVazia,
@@ -44,7 +45,7 @@ import { acharGrade } from './acharGrade'
 import { acharParedes } from './acharParedes'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
-import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
+import { definirIniciativa, fimDoPrazo, passarVez, porNaIniciativa, prazosVencidos, tirarDaIniciativa } from './iniciativa'
 import { LADO_IMAGEM, LADO_MAPA, LADO_TOKEN, prepararImagem, prepararVideo, temTransparencia } from './imagemMesa'
 import { lerCopia, montarCopia } from './copia'
 import {
@@ -96,6 +97,8 @@ const TENTATIVAS = 3
 const ESPERA_LONGA = [30_000, 60_000, 120_000]
 const INTERVALO_FIGURA = 2000
 const DURACAO_ROLAGEM = 9000
+/** Por quanto tempo vale a iniciativa rolada antes de entrar na ordem. */
+const VALE_INICIATIVA = 15 * 60_000
 const DURACAO_SINAL = 3000
 const INTERVALO_SINAL = 300
 
@@ -114,9 +117,9 @@ export abstract class Sala {
   imagens = $state<Record<string, string>>({})
   pessoas = $state<string[]>([])
   /** Rolagens que acabaram de sair, da mais antiga para a mais nova. */
-  rolagens = $state.raw<(RolagemMesa & { id: number })[]>([])
+  rolagens = $state.raw<(RolagemMesa & { id: number; /** Só no mestre: o que dá para tirar dos PV. */ dano?: number })[]>([])
   /** Rolagens desde que a mesa abriu, da mais nova para a mais antiga. */
-  ultimasRolagens = $state.raw<(RolagemMesa & { id: number })[]>([])
+  ultimasRolagens = $state.raw<(RolagemMesa & { id: number; dano?: number })[]>([])
   /** Diário do grupo: o mestre escreve, todos leem. */
   diario = $state('')
   /** Os jogadores podem desenhar no mapa. */
@@ -278,7 +281,7 @@ export abstract class Sala {
   }
 
   /** Mostra a rolagem por alguns segundos. */
-  protected mostrarRolagem(rolagem: RolagemMesa) {
+  protected mostrarRolagem(rolagem: RolagemMesa & { dano?: number }) {
     const id = ++this.ultimoId
     this.rolagens = [...this.rolagens.slice(-3), { ...rolagem, id }]
     this.ultimasRolagens = [{ ...rolagem, id }, ...this.ultimasRolagens.slice(0, 29)]
@@ -821,8 +824,9 @@ export class SalaMestre extends Sala {
     return m
   }
 
-  private vezDe(jogador: Jogador): boolean {
-    const token = this.noAr().tokens.find((t) => t.id === this.noAr().iniciativa?.vez)
+  /** `vista`: a cena como ele a recebe. */
+  private vezDe(jogador: Jogador, vista: Cena): boolean {
+    const token = this.noAr().tokens.find((t) => t.id === vista.iniciativa?.vez)
     return !this.pausada && !!token && !token.oculto && !!jogador.nome && ehDono(token, { nome: jogador.nome, uid: jogador.uid }, this.fichaDo(token)?.dono ?? undefined)
   }
 
@@ -861,7 +865,7 @@ export class SalaMestre extends Sala {
     const enviada = cenaParaJogador(cena, this.mostrarPv, this.mostrarMachucado)
     // Os próprios PV cada um sempre vê.
     const seus = cena.tokens.filter((t) => this.pvDoJogador(jogador, t))
-    for (const t of seus) enviada.tokens.find((x) => x.id === t.id)!.pv = t.pv
+    for (const t of seus) Object.assign(enviada.tokens.find((x) => x.id === t.id)!, { pv: t.pv, temporarios: t.temporarios })
     const pvs = seus.filter((t) => this.podeMudarFicha(t)).map((t) => t.id)
     const olhos = this.olhosEm(cena, jogador)
     const mapa = cena.mapa && !cena.mapa.video ? this.biblioteca.find((b) => b.hash === cena.mapa!.imagem) : undefined
@@ -873,7 +877,7 @@ export class SalaMestre extends Sala {
     if (vista.mapa) vista.mapa = { ...vista.mapa, recortado: recebido.serie || undefined }
     const tem = (ids: string[]) => ids.filter((id) => recebido.tokens.has(id))
     if (!seMudou || resumo !== recebido.resumo || serie !== recebido.serie)
-      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, suaVez: this.vezDe(jogador), desenhar: this.jogadoresDesenham, movido: jogador.movido ?? 0 } satisfies MensagemMestre)
+      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, suaVez: this.vezDe(jogador, vista), desenhar: this.jogadoresDesenham, movido: jogador.movido ?? 0 } satisfies MensagemMestre)
     this.mandarPedacos(jogador, cena)
   }
 
@@ -898,15 +902,24 @@ export class SalaMestre extends Sala {
   rolarAcao(token: Token, acao: Acao, parte: 'teste' | 'dano', secreta: boolean) {
     const pedido: PedidoRolagem = parte === 'teste' ? { tipo: 'teste', ...acao.teste! } : { tipo: 'soma', expressao: acao.dano }
     const rotulo = parte === 'dano' && acao.teste ? `${acao.nome || 'Ação'} (dano)` : acao.nome || 'Ação'
-    this.rolarPor(token.nome || 'Token', pedido, secreta || token.oculto || this.preparando, rotulo, [token.id])
+    this.rolarPor(token.nome || 'Token', pedido, secreta || token.oculto || this.preparando, rotulo, [token.id], parte === 'dano')
   }
 
-  private rolarPor(nome: string, pedido: PedidoRolagem, secreta = false, rotulo = '', tokens: string[] = []) {
+  private rolarPor(nome: string, pedido: PedidoRolagem, secreta = false, rotulo = '', tokens: string[] = [], ehDano = false) {
     const r = rolarNaMesa(pedido)
     if (!r) return
     const rolagem: RolagemMesa = { nome, ...r, titulo: (rotulo ? `${rotulo}: ${r.titulo}` : r.titulo).slice(0, 200), tokens }
-    this.mostrarRolagem(secreta ? { ...rolagem, nome: `${nome} (só você vê)` } : rolagem)
+    const dano = pedido.tipo === 'soma' ? Number(r.resultado) : undefined
+    this.mostrarRolagem({ ...rolagem, dano, ...(secreta ? { nome: `${nome} (só você vê)` } : {}) })
+    if (ehDano) this.separarDano(rolagem, dano)
     if (!secreta) this.repassar({ t: 'rolagem', rolagem })
+  }
+
+  /** Dano rolado, à espera de o mestre escolher quem o leva. `de`: tokens de quem rolou. */
+  danoRolado = $state.raw<{ valor: number; titulo: string; de: string[] } | null>(null)
+
+  separarDano(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'>, valor?: number) {
+    if (valor && valor > 0) this.danoRolado = { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens }
   }
 
   /** Mostra uma imagem da biblioteca a todos, por cima do mapa; null para de mostrar. */
@@ -1019,7 +1032,9 @@ export class SalaMestre extends Sala {
         oculto: false,
         fichaId: dados.ficha?.id ?? null,
         pv: dados.ficha ? { ...dados.ficha.pv } : null,
+        temporarios: 0,
         condicoes: [...(dados.ficha?.condicoes ?? [])],
+        prazos: [],
         pvVisivel: true,
         machucado: false,
         semPv: false,
@@ -1061,7 +1076,7 @@ export class SalaMestre extends Sala {
   duplicarTokens(ids: string[]): string[] {
     const copias = this.copias($state.snapshot(this.cena.tokens).filter((t) => ids.includes(t.id)))
     this.alterar((c) => {
-      for (const t of copias) c.tokens.push({ ...t, ...lugarLivre(c, t, t.x + c.grade.tamanho * Math.max(1, t.tamanho), t.y) })
+      for (const t of copias) c.tokens.push({ ...t, nome: nomeNumerado(c, t.nome), ...lugarLivre(c, t, t.x + c.grade.tamanho * Math.max(1, t.tamanho), t.y) })
     })
     return copias.map((t) => t.id)
   }
@@ -1114,7 +1129,7 @@ export class SalaMestre extends Sala {
     const meio = (eixo: 'x' | 'y') => (Math.min(...originais.map((t) => t[eixo])) + Math.max(...originais.map((t) => t[eixo]))) / 2
     const [dx, dy] = [x - meio('x'), y - meio('y')]
     this.alterar((c) => {
-      for (const t of copias) c.tokens.push({ ...t, ...lugarLivre(c, t, t.x + dx, t.y + dy) })
+      for (const t of copias) c.tokens.push({ ...t, nome: nomeNumerado(c, t.nome), ...lugarLivre(c, t, t.x + dx, t.y + dy) })
     })
     this.atualizarFichas()
     return copias.map((t) => t.id)
@@ -1186,21 +1201,40 @@ export class SalaMestre extends Sala {
 
   /** Soma aos PV de vários tokens de uma vez (negativo = dano), entre 0 e o máximo. */
   async somarPv(ids: string[], soma: number) {
-    const novo = (pv: { atual: number; max: number }) => (soma < 0 ? Math.min(pv.atual, Math.max(0, pv.atual + soma)) : Math.max(pv.atual, Math.min(pv.max, pv.atual + soma)))
     const fichas = new Set<string>()
     // Dois tokens da mesma ficha têm os mesmos PV: contam uma vez.
     const alvos = this.cena.tokens.filter((t) => ids.includes(t.id) && t.pv && this.podeMudarFicha(t) && !(t.fichaId && (fichas.has(t.fichaId) || !fichas.add(t.fichaId))))
-    const comuns = alvos.filter((t) => !t.fichaId)
-    if (comuns.length) this.alterar(() => comuns.forEach((t) => (t.pv!.atual = novo(t.pv!))))
-    for (const t of alvos) if (t.fichaId) await this.mudarPv(t.id, novo(t.pv!))
+    const novos = new Map(alvos.map((t) => [t.id, somarVida(t, soma)]))
+    // Os temporários são da mesa, até em token de ficha.
+    if (alvos.some((t) => !t.fichaId || t.temporarios !== novos.get(t.id)!.temporarios))
+      this.alterar(() => {
+        for (const t of alvos) {
+          const { atual, temporarios } = novos.get(t.id)!
+          t.temporarios = temporarios
+          if (!t.fichaId) t.pv!.atual = atual
+        }
+      })
+    for (const t of alvos) if (t.fichaId && t.pv!.atual !== novos.get(t.id)!.atual) await this.mudarPv(t.id, novos.get(t.id)!.atual)
   }
 
   /** Liga ou desliga uma condição: na ficha, se o token for de uma. */
-  async mudarCondicao(id: string, chave: string, ligar: boolean) {
-    const token = this.cena.tokens.find((t) => t.id === id)
-    if (!token || !this.podeMudarFicha(token)) return
-    const ficha = this.fichaDo(token)
-    if (!ficha) return this.alterar(() => (token.condicoes = comCondicao(token.condicoes, chave, ligar)))
+  async mudarCondicao(ids: string[], chave: string, ligar: boolean, rodadas: number | null = null) {
+    const tokens = this.cena.tokens.filter((t) => ids.includes(t.id) && this.podeMudarFicha(t))
+    if (!tokens.length) return
+    this.alterar((c) => {
+      for (const t of tokens) {
+        if (!t.fichaId) t.condicoes = comCondicao(t.condicoes, chave, ligar)
+        t.prazos = t.prazos.filter((p) => p.chave !== chave)
+        if (ligar && rodadas) t.prazos.push({ chave, fim: fimDoPrazo(c.iniciativa, t.id, rodadas) })
+      }
+    })
+    for (const id of new Set(tokens.map((t) => t.fichaId))) {
+      const ficha = this.fichas.find((f) => f.id === id)
+      if (ficha && ficha.condicoes.includes(chave) !== ligar) await this.mudarCondicaoDaFicha(ficha, chave, ligar)
+    }
+  }
+
+  private async mudarCondicaoDaFicha(ficha: FichaMesa, chave: string, ligar: boolean) {
     await this.mudarFicha(ficha, { condicoes: comCondicao(ficha.condicoes, chave, ligar) }, (bruto) => {
       bruto.conditions ??= {}
       mudarCondicaoNaFicha(bruto.conditions, chave, ligar)
@@ -1208,6 +1242,50 @@ export class SalaMestre extends Sala {
   }
 
   // ---------- Iniciativa ----------
+
+  /** Iniciativas roladas na ficha antes de o token entrar na ordem. */
+  private roladasAntes = new Map<string, { total: number; quando: number }>()
+
+  /** Põe na ordem; quem rolou a iniciativa na ficha há pouco já entra com o valor. */
+  porNaOrdem(ids: string[]) {
+    this.alterar((c) => {
+      porNaIniciativa(c, ids)
+      for (const t of c.tokens) {
+        const rolada = ids.includes(t.id) && t.fichaId && this.roladasAntes.get(t.fichaId)
+        if (!rolada || Date.now() - rolada.quando > VALE_INICIATIVA || c.iniciativa!.ordem.some((o) => o.id === t.id && o.valor !== null)) continue
+        definirIniciativa(c.iniciativa!, t.id, rolada.total)
+        this.roladasAntes.delete(t.fichaId!)
+      }
+    })
+  }
+
+  /** Passa a vez e tira as condições que acabaram. Devolve as que saíram. */
+  passarVez(sentido: 1 | -1): { nome: string; chave: string }[] {
+    let vencidos: { id: string; chave: string }[] = []
+    let saem: { token: Token; chave: string }[] = []
+    this.alterar((c) => {
+      passarVez(c.iniciativa!, sentido)
+      vencidos = prazosVencidos(c)
+      saem = vencidos.flatMap(({ id, chave }) => {
+        const token = c.tokens.find((t) => t.id === id)!
+        return token.condicoes.includes(chave) ? [{ token, chave }] : []
+      })
+      for (const t of c.tokens) {
+        const chaves = vencidos.filter((v) => v.id === t.id).map((v) => v.chave)
+        if (!chaves.length) continue
+        t.prazos = t.prazos.filter((p) => !chaves.includes(p.chave))
+        if (!t.fichaId) t.condicoes = t.condicoes.filter((x) => !chaves.includes(x))
+      }
+    })
+    // Na ficha a gravação vai pela conta, uma de cada vez.
+    void (async () => {
+      for (const { token, chave } of saem) {
+        const ficha = this.fichaDo(token)
+        if (ficha && this.podeMudarFicha(token)) await this.mudarCondicaoDaFicha(ficha, chave, false)
+      }
+    })()
+    return saem.map(({ token, chave }) => ({ nome: token.nome || 'Token', chave }))
+  }
 
   /** Rola para quem está sem valor: pela perícia da ficha ou, sem ficha, 1d20. */
   rolarIniciativas() {
@@ -1271,13 +1349,14 @@ export class SalaMestre extends Sala {
       if (!ficha) continue
       const { pv, condicoes } = ficha
       if (t.pv?.atual === pv.atual && t.pv.max === pv.max && t.condicoes.join() === condicoes.join()) continue
-      Object.assign(t, { pv: { ...pv }, condicoes: [...condicoes] })
+      Object.assign(t, { pv: { ...pv }, condicoes: [...condicoes], prazos: t.prazos.filter((p) => condicoes.includes(p.chave)) })
       mudou = true
     }
     return mudou
   }
 
-  private receberRolagem(r: Rolagem) {
+  /** Rolagem de uma ficha: do log da campanha ou, `secreta` ou não, da ficha aberta nesta janela. */
+  receberRolagem(r: Rolagem, secreta = false) {
     const rolagem: RolagemMesa = {
       nome: r.characterName.slice(0, 200),
       titulo: r.label.slice(0, 200),
@@ -1285,8 +1364,9 @@ export class SalaMestre extends Sala {
       critico: r.critical,
       tokens: r.sheetId ? this.noAr().tokens.filter((t) => t.fichaId === r.sheetId && !t.oculto).map((t) => t.id).slice(0, 20) : [],
     }
-    this.mostrarRolagem(rolagem)
-    this.repassar({ t: 'rolagem', rolagem })
+    this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) })
+    if (r.damage !== null) this.separarDano(rolagem, r.damage)
+    if (!secreta) this.repassar({ t: 'rolagem', rolagem })
     if (r.kind === 'skill' && r.label === nomePericia('iniciativa')) this.receberIniciativa(r.sheetId, r.total)
   }
 
@@ -1294,7 +1374,10 @@ export class SalaMestre extends Sala {
   private receberIniciativa(fichaId: string | null, total: number) {
     const cena = this.noAr()
     const ids = cena.tokens.filter((t) => fichaId && t.fichaId === fichaId).map((t) => t.id)
-    if (!cena.iniciativa || !ids.length) return
+    if (!cena.iniciativa || !ids.length) {
+      if (fichaId) this.roladasAntes.set(fichaId, { total: Math.max(-9999, Math.min(9999, total)), quando: Date.now() })
+      return
+    }
     this.mudarNoAr((c) => {
       porNaIniciativa(c, ids)
       for (const id of ids) definirIniciativa(c.iniciativa!, id, Math.max(-9999, Math.min(9999, total)))
@@ -1486,7 +1569,11 @@ export class SalaMestre extends Sala {
       await this.receberFigura(jogador)
     } else if (m.t === 'pv') {
       const token = this.noAr().tokens.find((t) => t.id === m.id)
-      if (token && this.pvDoJogador(jogador, token) && this.podeMudarFicha(token)) await this.gravarPv(token, m.atual, (mudar) => this.mudarNoAr(mudar))
+      if (token && this.pvDoJogador(jogador, token) && this.podeMudarFicha(token)) {
+        const { temporarios } = m
+        if (temporarios !== undefined && temporarios !== token.temporarios) this.mudarNoAr(() => (token.temporarios = temporarios))
+        if (token.pv!.atual !== m.atual) await this.gravarPv(token, m.atual, (mudar) => this.mudarNoAr(mudar))
+      }
       // Recusado: a tela dele volta ao valor certo.
       else this.enviarCenaPara(jogador)
     } else if (m.t === 'apontar') {
@@ -1815,10 +1902,11 @@ export class SalaJogador extends Sala {
     this.ligacao?.enviar({ t: 'apagarDesenhos' } satisfies MensagemJogador)
   }
 
-  mudarPv(token: Token, atual: number) {
+  mudarPv(token: Token, atual: number, temporarios = token.temporarios) {
     if (!token.pv) return
     token.pv.atual = atual
-    this.ligacao?.enviar({ t: 'pv', id: token.id, atual } satisfies MensagemJogador)
+    token.temporarios = temporarios
+    this.ligacao?.enviar({ t: 'pv', id: token.id, atual, temporarios } satisfies MensagemJogador)
   }
 
   async mandarFigura(id: string, arquivo: Blob) {

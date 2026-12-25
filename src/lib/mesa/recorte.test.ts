@@ -168,7 +168,7 @@ describe('o que cada jogador recebe', () => {
   it('sem quem está atrás da parede, nem na iniciativa, nem a figura, nem o que há em volta', () => {
     const { cena: c, r } = montar(sala())
     expect(c.tokens.map((t) => t.id)).toEqual(['a', 'perto'])
-    expect(c.iniciativa).toEqual({ rodada: 2, vez: null, ordem: [{ id: 'a', valor: null }] })
+    expect(c.iniciativa).toEqual({ rodada: 1, vez: 'a', ordem: [{ id: 'a', valor: null }] })
     expect(c.efeitos).toEqual([])
     expect(c.desenhos.map((d) => d.id)).toEqual(['d2', 'd3'])
     expect([...r.imagens]).toEqual([])

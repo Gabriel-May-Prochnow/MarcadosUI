@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, consertar, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lerCena, LIMITE_PONTOS, lugarLivre, medir, modeloDe, nomeNumerado, posicaoFinal, proximaCor, redimensionarMapa, segurarEfeitos, tamanhoPuxado, tamanhoGradeInicial, tokenSchema, type Token } from './cena'
-import { condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
+import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, consertar, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lerCena, LIMITE_PONTOS, lugarLivre, medir, modeloDe, nomeNumerado, posicaoFinal, proximaCor, redimensionarMapa, segurarEfeitos, somarVida, tamanhoPuxado, tamanhoGradeInicial, tokenSchema, type Token } from './cena'
+import { chaveDaCondicao, condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
 import { comMetros, desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito } from './efeitos'
 import { Historico } from './historico'
-import { definirIniciativa, passarVez, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
+import { definirIniciativa, encerrarIniciativa, fimDoPrazo, iniciativaVista, passarVez, porNaIniciativa, prazosVencidos, rodadasRestantes, tirarDaIniciativa } from './iniciativa'
 import { areaVisivel, bloqueios, comPorta, grudar, naVista, paredePerto, vistasDe } from './visao'
 import { lerCopia, montarCopia } from './copia'
 import { Juntador, lerDoJogador, lerDoMestre, LETRAS_DO_JOGADOR, LIMITE_VIDEO, partir, rolarNaMesa, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
@@ -11,7 +11,7 @@ import { Juntador, lerDoJogador, lerDoMestre, LETRAS_DO_JOGADOR, LIMITE_VIDEO, p
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, angulo: 0, luz: null, defesa: null, acoes: [], oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, aura: null, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, angulo: 0, luz: null, defesa: null, acoes: [], oculto: false, fichaId: null, pv: null, pvVisivel: true, temporarios: 0, prazos: [], formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, aura: null, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -361,6 +361,68 @@ describe('desfazer', () => {
     let conta = 0
     while (h.desfazer(n) !== undefined) conta++
     expect(conta).toBe(50)
+  })
+})
+
+describe('PV e condições na mesa', () => {
+  it('o dano gasta os temporários primeiro e não passa de 0; a cura não passa do máximo', () => {
+    const t = { pv: { atual: 10, max: 12 }, temporarios: 5 }
+    expect(somarVida(t, -3)).toEqual({ atual: 10, temporarios: 2 })
+    expect(somarVida(t, -8)).toEqual({ atual: 7, temporarios: 0 })
+    expect(somarVida(t, -99)).toEqual({ atual: 0, temporarios: 0 })
+    expect(somarVida(t, 9)).toEqual({ atual: 12, temporarios: 5 })
+    expect(somarVida({ pv: { atual: -4, max: 12 }, temporarios: 0 }, -2)).toEqual({ atual: -4, temporarios: 0 })
+    expect(somarVida({ pv: { atual: 20, max: 12 }, temporarios: 0 }, 2)).toEqual({ atual: 20, temporarios: 0 })
+  })
+
+  it('condição digitada: da lista, mesmo sem acento, ou texto livre', () => {
+    expect(chaveDaCondicao(' imovel ')).toBe('imovel')
+    expect(chaveDaCondicao('Em Chamas')).toBe('em-chamas')
+    expect(chaveDaCondicao('Marcado  pelo culto')).toBe('Marcado pelo culto')
+  })
+
+  it('a condição acaba no fim da vez do token, na última rodada dela', () => {
+    const c = cenaVazia()
+    c.tokens = ['a', 'b', 'c'].map((id) => token({ id, condicoes: ['lento'] }))
+    c.iniciativa = { rodada: 1, vez: 'b', ordem: ['a', 'b'].map((id) => ({ id, valor: 1 })) }
+    for (const t of c.tokens) t.prazos = [{ chave: 'lento', fim: fimDoPrazo(c.iniciativa, t.id, 1) }]
+    const restam = () => c.tokens.map((t) => rodadasRestantes(c.iniciativa, t, 'lento'))
+    expect(restam()).toEqual([1, 1, 1])
+    const passos: string[] = []
+    for (let i = 0; i < 4; i++) {
+      passarVez(c.iniciativa, 1)
+      const acabaram = prazosVencidos(c).map((p) => p.id)
+      for (const t of c.tokens) if (acabaram.includes(t.id)) t.prazos = []
+      passos.push(`${c.iniciativa.rodada}${c.iniciativa.vez}:${acabaram}`)
+    }
+    expect(passos).toEqual(['2a:c', '2b:a', '3a:b', '3b:'])
+  })
+
+  it('voltar a vez não gasta o prazo, e encerrar guarda o que faltava', () => {
+    const c = cenaVazia()
+    c.tokens = [token({ id: 'a', prazos: [{ chave: 'lento', fim: 7 }] })]
+    c.iniciativa = { rodada: 5, vez: 'a', ordem: [{ id: 'a', valor: 1 }] }
+    passarVez(c.iniciativa, -1)
+    passarVez(c.iniciativa, 1)
+    expect(rodadasRestantes(c.iniciativa, c.tokens[0], 'lento')).toBe(2)
+    encerrarIniciativa(c)
+    expect(c.iniciativa).toBeNull()
+    expect(rodadasRestantes(null, c.tokens[0], 'lento')).toBe(2)
+  })
+
+  it('na vez de um escondido, a ordem dos jogadores segue marcando o anterior', () => {
+    const ordem = ['x', 'a', 'y', 'b', 'z'].map((id) => ({ id, valor: 3 }))
+    const ve = (rodada: number, vez: string | null) => {
+      const r = iniciativaVista({ rodada, vez, ordem }, (id) => 'ab'.includes(id))
+      expect(r.ordem).toEqual([{ id: 'a', valor: null }, { id: 'b', valor: null }])
+      return `${r.rodada}${r.vez}`
+    }
+    expect(ve(1, 'x')).toBe('1null')
+    expect(ve(1, 'y')).toBe('1a')
+    expect(ve(1, 'z')).toBe('1b')
+    expect(ve(2, 'x')).toBe('1b')
+    expect(ve(2, 'a')).toBe('2a')
+    expect(iniciativaVista({ rodada: 3, vez: 'x', ordem }, () => false)).toEqual({ rodada: 2, vez: null, ordem: [] })
   })
 })
 

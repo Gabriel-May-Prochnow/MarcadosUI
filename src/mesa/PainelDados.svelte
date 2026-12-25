@@ -1,9 +1,9 @@
 <script lang="ts">
   // Dados da mesa: qualquer pessoa rola, com ou sem conta. Quem sorteia é sempre o mestre.
   import { expressaoValida } from '../lib/dados'
-  import type { Sala } from '../lib/mesa/sala.svelte'
+  import type { Sala, SalaMestre } from '../lib/mesa/sala.svelte'
 
-  let { sala }: { sala: Sala } = $props()
+  let { sala, mestre, fechar }: { sala: Sala; mestre: SalaMestre | null; fechar: () => void } = $props()
 
   const LADOS = [4, 6, 8, 10, 12, 20, 100]
   let dados = $state(1)
@@ -41,7 +41,10 @@
   {#if sala.ultimasRolagens.length}
     <ul>
       {#each sala.ultimasRolagens as r (r.id)}
-        <li><span>{r.nome}: {r.titulo}</span> <strong class:critico={r.critico}>{r.resultado}</strong></li>
+        <li>
+          <span>{r.nome}: {r.titulo}</span> <strong class:critico={r.critico}>{r.resultado}</strong>
+          {#if r.dano && mestre}<button class="usar" onclick={() => (mestre.separarDano(r, r.dano), fechar())}>Usar como dano</button>{/if}
+        </li>
       {/each}
     </ul>
   {/if}
@@ -90,6 +93,10 @@
     flex-direction: column;
     gap: var(--space-2);
     overflow-wrap: anywhere;
+  }
+  .usar {
+    padding: 0 var(--space-2);
+    font-size: var(--texto-p);
   }
   .critico {
     color: var(--aviso);

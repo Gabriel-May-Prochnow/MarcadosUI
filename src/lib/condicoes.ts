@@ -45,6 +45,13 @@ export const CONDICOES = [
 const NOMES = new Map<string, string>(CONDICOES.map((c) => [c.chave, c.nome]))
 export const nomeCondicao = (chave: string): string => NOMES.get(chave) ?? chave
 
+/** O que a pessoa digitou: uma condição da lista, mesmo sem acento, ou um texto dela. */
+export function chaveDaCondicao(texto: string): string {
+  const limpo = texto.trim().replace(/\s+/g, ' ').slice(0, 40)
+  const igual = new Intl.Collator('pt-BR', { sensitivity: 'base' })
+  return CONDICOES.find((c) => igual.compare(c.nome, limpo) === 0)?.chave ?? limpo
+}
+
 interface CondicoesDaFicha {
   dying?: boolean
   maddening?: boolean

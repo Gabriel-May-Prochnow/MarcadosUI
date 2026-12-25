@@ -4,6 +4,7 @@
 // O mapa é dividido em células (até 128 por lado) e cada uma em 4 × 4 amostras. Uma célula vai inteira
 // se alguma amostra dela estiver à vista: é o tamanho do que pode sobrar além da névoa.
 
+import { iniciativaVista } from './iniciativa'
 import { bloqueios, naVista, vistasDe, type Segmento, type Vista } from './visao'
 import { dimensoes, imagensDaCena, tokenSchema, type Area, type Cena, type Parede, type Token } from './cena'
 
@@ -402,7 +403,7 @@ export class Recebido {
       enviada = {
         ...enviada,
         tokens,
-        iniciativa: ini && { ...ini, vez: ini.vez && ficam.has(ini.vez) ? ini.vez : null, ordem: ini.ordem.filter((o) => ficam.has(o.id)) },
+        iniciativa: ini && iniciativaVista(ini, (id) => ficam.has(id)),
         paredes: cena.visaoLigada ? emendar(bloqueios(cena).filter((p) => this.paredes.has(p.id))) : [],
         desenhos: enviada.desenhos.filter((d) => d.autor === dele.nome || d.pontos.some((x, i) => !(i % 2) && this.viu({ x, y: d.pontos[i + 1] }, olhar))),
         efeitos: enviada.efeitos.filter((e) => {

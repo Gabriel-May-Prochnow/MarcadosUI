@@ -3,6 +3,7 @@
   // zoom; arrastar um token move o token. Com uma ferramenta ligada, arrastar usa a ferramenta (dois
   // dedos e o botão do meio continuam movendo a vista). As alças mudam o tamanho do token e do mapa.
   // Segurar o clique parado aponta o lugar para todos.
+  import { rodadasRestantes } from '../lib/mesa/iniciativa'
   import { onMount, untrack } from 'svelte'
   import Icone from '../componentes/Icone.svelte'
   import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Area, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
@@ -132,6 +133,18 @@
   /** Durante a iniciativa, o mestre vê a defesa de quem está nela. */
   const defesa = (t: Token) => (!comoJogador && sala instanceof SalaMestre && sala.cena.iniciativa?.ordem.some((o) => o.id === t.id) ? sala.defesaDe(t) : null)
   const nomesNoToken = (t: Token) => (sala.machucado(t) && !sala.semPv(t) && !t.condicoes.includes('machucado') ? [...t.condicoes, 'machucado'] : t.condicoes)
+  const comPrazo = (t: Token, chave: string) => {
+    const n = rodadasRestantes(sala.cena.iniciativa, t, chave)
+    return n ? `${nomeCondicao(chave)} ${n}` : nomeCondicao(chave)
+  }
+  /** Ao parar o mouse em cima: o que não cabe no token. */
+  const aoPassar = (t: Token) => {
+    const nomes = nomesNoToken(t).map((c) => {
+      const n = rodadasRestantes(sala.cena.iniciativa, t, c)
+      return n ? `${nomeCondicao(c)} (${n} rodada${n === 1 ? '' : 's'})` : nomeCondicao(c)
+    })
+    return nomes.length ? [t.nome, ...nomes].filter(Boolean).join('\n') : undefined
+  }
   /** Objetos do cenário primeiro, para ficarem embaixo. */
   const tokensNaTela = $derived([true, false].flatMap((objeto) => sala.cena.tokens.filter((t) => t.objeto === objeto && !(comoJogador && t.oculto))))
   // Texto em vez da cena: ela chega inteira a cada mudança do mestre, e só mapa ou tamanho novo recomeça.
@@ -545,8 +558,8 @@
 {#snippet condicoes(t: Token)}
   {@const chaves = nomesNoToken(t)}
   {#if chaves.length}
-    {@const nomes = chaves.map(nomeCondicao)}
-    <span class="condicoes" class:grave={t.condicoes.includes('morrendo')} title={nomes.join(', ')}>
+    {@const nomes = chaves.map((c) => comPrazo(t, c))}
+    <span class="condicoes" class:grave={t.condicoes.includes('morrendo')}>
       <span class="por-extenso">{nomes.slice(0, 2).join(' · ')}{nomes.length > 2 ? ` +${nomes.length - 2}` : ''}</span>
       <span class="resumo">{nomes.length === 1 ? '1 condição' : `${nomes.length} condições`}</span>
     </span>
@@ -626,6 +639,7 @@
         class:livre={t.formato === 'livre' && t.imagem}
         data-token={t.id}
         aria-label={t.nome || 'Token sem nome'}
+        title={aoPassar(t)}
         style:left="{t.x - px / 2}px"
         style:top="{t.y - px / 2}px"
         style:width="{px}px"
@@ -648,8 +662,9 @@
         {/if}
         {#if defesa(t) !== null}<span class="defesa" style:font-size="{px * 0.22}px" title="Defesa">{defesa(t)}</span>{/if}
         {#if t.pv && (comoJogador ? t.pvVisivel && sala instanceof SalaMestre && sala.mostrarPv : t.pvVisivel || sala.mestre)}
-          <span class="pv" title="{t.pv.atual} de {t.pv.max} PV">
-            <span style:width="{Math.max(0, Math.min(100, (t.pv.atual / t.pv.max) * 100))}%"></span>
+          <span class="pv" title="{t.pv.atual} de {t.pv.max} PV{t.temporarios ? ` e ${t.temporarios} temporários` : ''}">
+            <span style:width="{Math.max(0, Math.min(100, (t.pv.atual / Math.max(t.pv.max, t.pv.atual + t.temporarios)) * 100))}%"></span>
+            {#if t.temporarios}<span class="extras" style:width="{Math.min(100, (t.temporarios / Math.max(t.pv.max, t.pv.atual + t.temporarios)) * 100)}%"></span>{/if}
           </span>
         {/if}
         {#if t.nome}
@@ -1124,15 +1139,18 @@
     bottom: 0;
     width: 90%;
     height: 12%;
+    display: flex;
     border-radius: 1em;
     overflow: hidden;
     background: rgb(14 16 19 / 85%);
     pointer-events: none;
   }
   .pv span {
-    display: block;
     height: 100%;
     background: var(--pv);
+  }
+  .pv .extras {
+    background: var(--destaque);
   }
   .nevoa,
   .marcacao {

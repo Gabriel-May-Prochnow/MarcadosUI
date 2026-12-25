@@ -37,7 +37,7 @@ const doJogador = z.discriminatedUnion('t', [
   z.object({ t: z.literal('apagarDesenhos') }),
   z.object({ t: z.literal('rolar'), pedido: pedidoRolagem }),
   /** PV atuais de um token de quem pede. */
-  z.object({ t: z.literal('pv'), id, atual: z.number().int().min(-9999).max(9999) }),
+  z.object({ t: z.literal('pv'), id, atual: z.number().int().min(-9999).max(9999), temporarios: z.number().int().min(0).max(9999).optional() }),
   /** Trocar a figura de um token de quem pede; a imagem vai no outro canal. */
   z.object({ t: z.literal('figura'), id, imagem: hash }),
   /** Acrescenta um trecho ao diário do grupo. */
