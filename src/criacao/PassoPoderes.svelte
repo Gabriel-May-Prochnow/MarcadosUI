@@ -42,7 +42,8 @@
   const opcoes = $derived(vagaAberta ? opcoesDaVaga(e, vagaAberta) : [])
   const abas = $derived.by(() => {
     const todas: AbaCatalogo<PoderCatalogo>[] = [
-      { nome: `Poderes de ${e.classe}`, filtro: (p) => p.tipo === 'classe' },
+      { nome: `Poderes de ${e.classe}`, filtro: (p) => p.tipo === 'classe' && p.classe === e.classe },
+      { nome: `Poderes de ${classe?.versatilidade}`, filtro: (p) => p.tipo === 'classe' && p.classe !== e.classe },
       { nome: 'Outra trilha', filtro: (p) => p.tipo === 'trilha' },
       { nome: 'Poderes gerais', filtro: (p) => p.tipo === 'geral' },
       {
@@ -133,17 +134,22 @@
   </section>
 {/if}
 
-{#if classe?.rituais}
+{#if classe?.rituais && !cota}
+  <section class="painel">
+    <h2 class="titulo-secao">Rituais</h2>
+    <p class="sem-rituais">{e.classe} começa a aprender rituais no NEX 10%.</p>
+  </section>
+{/if}
+
+{#if cota}
   <section class="painel">
     <div class="topo">
       <h2 class="titulo-secao">Rituais</h2>
-      <button type="button" class:botao-primario={!cota || rituais.length < cota.total} onclick={() => (rituaisAbertos = true)}><Icone nome="mais" tamanho={14} /> Escolher rituais</button>
+      <button type="button" class:botao-primario={rituais.length < cota.total} onclick={() => (rituaisAbertos = true)}><Icone nome="mais" tamanho={14} /> Escolher rituais</button>
     </div>
-    {#if cota}
-      <p class="conta" class:falta={rituais.length !== cota.total || circulosDemais(e).length > 0} aria-live="polite">
-        <b>{Math.abs(cota.total - rituais.length)}</b> {rituais.length > cota.total ? 'a mais' : 'para escolher'}{#each [2, 3, 4] as c (c)}{#if cota.doCirculo[c - 1]}, no máximo {cota.doCirculo[c - 1]} de {c}º círculo{c < 4 ? ' ou maior' : ''}{/if}{/each}
-      </p>
-    {/if}
+    <p class="conta" class:falta={rituais.length !== cota.total || circulosDemais(e).length > 0} aria-live="polite">
+      <b>{Math.abs(cota.total - rituais.length)}</b> {rituais.length > cota.total ? 'a mais' : 'para escolher'}{#each [2, 3, 4] as c (c)}{#if cota.doCirculo[c - 1]}, no máximo {cota.doCirculo[c - 1]} de {c}º círculo{c < 4 ? ' ou maior' : ''}{/if}{/each}
+    </p>
     <ul class="rituais">
       {#each rituais as r (r.id)}
         {@const el = elementoDe(r.elemento)}
@@ -175,7 +181,7 @@
     {abas}
     {etiqueta}
     onadicionar={usar}
-    comNaoOficiais={classe?.livres === null}
+    comNaoOficiais={!!classe?.versatilidade}
   >
     {#snippet detalhes(p)}
       <dl>
@@ -283,6 +289,9 @@
     display: flex;
     justify-content: space-between;
     align-items: start;
+  }
+  .sem-rituais {
+    margin: 0;
   }
   .conta {
     color: var(--texto-suave);

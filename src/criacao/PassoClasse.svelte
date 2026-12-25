@@ -8,6 +8,7 @@
   import { escolher, rascunho } from './rascunho.svelte'
 
   const e = $derived(rascunho.e)
+  const naoOficial = (c: ClasseCalculo) => (NOMES_CLASSES_HOMEBREW as readonly string[]).includes(c)
   let lista: HTMLElement | undefined = $state()
   const classes = $derived<ClasseCalculo[]>([
     ...NOMES_CLASSES_OFICIAIS,
@@ -21,7 +22,6 @@
 
   function textoPericias(classe: ClasseCalculo) {
     const c = CRIACAO_CLASSES[classe]
-    if (c.livres === null) return 'À escolha, conforme o PDF'
     const certas = [...c.fixas.map(nomePericia), ...c.opcoes.map((par) => par.map(nomePericia).join(' ou '))]
     return `${certas.length ? `${certas.join(', ')} e mais ` : ''}${c.livres} + Intelecto à escolha`
   }
@@ -38,7 +38,7 @@
           <strong class="letra-tema">{classe}</strong>
           {#if escolhida}<Icone nome="check" tamanho={22} />{/if}
         </span>
-        {#if regra.livres === null}<small class="aviso">Não oficial</small>{/if}
+        {#if naoOficial(classe)}<small class="aviso">Não oficial</small>{/if}
         <span class="resumo">{regra.resumo}</span>
         <span class="numeros">
           <span><b>{c.pvInicial}</b> + VIG <small>Vida</small></span>

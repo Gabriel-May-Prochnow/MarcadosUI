@@ -137,6 +137,27 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   f = await ler()
   confere(`${aparelho}: números da Celeste (${f.pv}/${f.pe}/${f.san})`, f.pv === 14 + 5 * 4 + 6 * 2 && f.pe === 8 + 5 * 8 && f.san === 20 + 5 * 5 - 5)
   confere(`${aparelho}: oito rituais e a trilha`, f.a.rituals.list.length === 8 && !!f.a.info.track)
+
+  // Arcano (não oficial) de NEX 50%: perícias, graus e rituais com número certo, contando para baixo.
+  await p.goto(`${SITE}/#/criar/pericias`)
+  await p.getByRole('heading', { name: 'O que sabe fazer?' }).waitFor()
+  await p.waitForTimeout(600) // o rascunho aberto já foi gravado
+  await p.evaluate(() =>
+    localStorage.setItem('ficha-op:criacao', JSON.stringify({ ate: 8, e: { nome: 'Rui', nex: 50, classe: 'Arcano', origem: 'Cultista Arrependido', naoOficial: true, base: { AGI: 2, FOR: 2, INT: 1, PRE: 2, VIG: 2 } } })),
+  )
+  await p.reload()
+  await p.getByText('4 perícias para escolher').waitFor()
+  confere(`${aparelho}: Arcano, 2 da classe, 1 de Intelecto e 1 pelo Ocultismo repetido`, (await p.getByText('Ganhou uma perícia a mais para escolher').count()) === 1)
+  confere(`${aparelho}: Arcano, 3 sobem de grau`, (await p.getByText('3 para subir de grau no NEX 35%').count()) === 1)
+  await foto('arcano-pericias')
+  await p.getByRole('radio', { name: 'Luta' }).check()
+  await p.getByRole('button', { name: 'Completar com sugestões' }).click()
+  await p.getByText('0 perícias para escolher').waitFor()
+  await p.goto(`${SITE}/#/criar/poderes`)
+  await p.getByText(/^6 para escolher, no máximo 3 de 2º círculo/).waitFor()
+  await botao('Escolher: Versatilidade, NEX 50%').click()
+  confere(`${aparelho}: Versatilidade do Arcano traz os poderes de Combatente`, (await p.getByRole('dialog').getByRole('button', { name: /^Poderes de Combatente/ }).count()) === 1)
+  await foto('arcano-versatilidade')
   await p.goto(`${SITE}/#/`)
   await p.getByRole('heading', { name: 'Celeste' }).waitFor()
   await contexto.close()

@@ -1,5 +1,6 @@
 // Dados de regra da criação de personagem: perícias das origens e o que cada classe recebe.
-// Só números e nomes; conferidos no livro básico v1.2 (p. 14 a 35 e 52).
+// Só números e nomes; conferidos no livro básico v1.2 (p. 14 a 35 e 52) e, para Arcano e Holista,
+// no PDF Homebrews 1.1 (p. 1 a 9).
 
 import type { Atributo, ClasseCalculo } from '../regras'
 
@@ -43,15 +44,20 @@ export interface CriacaoDaClasse {
   fixas: string[]
   /** Pares em que se escolhe uma. */
   opcoes: [string, string][]
-  /** Perícias à escolha, fora o Intelecto (null = não conferido: sem limite). */
-  livres: number | null
-  /** Perícias que sobem de grau em NEX 35% e 70%, fora o Intelecto (null = sem limite). */
-  grau: number | null
+  /** Perícias à escolha, fora o Intelecto. */
+  livres: number
+  /** Perícias que sobem de grau em NEX 35% e 70%, fora o Intelecto. */
+  grau: number
   proficiencias: string
   /** Habilidades recebidas sem escolha: id do catálogo e NEX. */
   habilidades: [id: string, nex: number][]
-  /** 'cota' = 3 de 1º círculo e mais um por NEX; 'livre' = quantos quiser; null = não aprende pela classe. */
-  rituais: 'cota' | 'livre' | null
+  /**
+   * 'ocultista' = 3 de 1º círculo e mais um a cada NEX; 'marcado' = 2 de 1º círculo no NEX 10%
+   * e mais um a cada NEX par (Homebrews 1.1); null = não aprende pela classe.
+   */
+  rituais: 'ocultista' | 'marcado' | null
+  /** Classe oficial de onde a Versatilidade também tira poderes e trilhas (Homebrews 1.1). */
+  versatilidade?: ClasseCalculo
   /** Distribuição sugerida (9 no total: 5 iniciais + 4 pontos). */
   atributos: Record<Atributo, number>
   /** Perícias sugeridas, da mais para a menos importante. */
@@ -97,33 +103,40 @@ export const CRIACAO_CLASSES: Record<ClasseCalculo, CriacaoDaClasse> = {
     grau: 3,
     proficiencias: 'Armas simples',
     habilidades: [['ocultista-escolhido-pelo-outro-lado', 5]],
-    rituais: 'cota',
+    rituais: 'ocultista',
     atributos: { AGI: 1, FOR: 1, INT: 2, PRE: 3, VIG: 2 },
     pericias: ['investigacao', 'percepcao', 'fortitude', 'reflexos', 'religiao', 'intuicao', 'ciencias', 'diplomacia', 'iniciativa', 'medicina'],
   },
-  // Homebrews 1.1 (não oficiais): o que não foi conferido no material fica sem limite.
+  // Homebrews 1.1 (não oficiais).
   Arcano: {
     resumo: 'Mistura combate com o paranormal.',
-    fixas: [],
-    opcoes: [],
-    livres: null,
-    grau: null,
-    proficiencias: '',
-    habilidades: [['hb-arcano-ataque-especial', 5], ['hb-arcano-marcado-pelo-outro-lado', 5]],
-    rituais: 'livre',
+    fixas: ['ocultismo'],
+    opcoes: [['luta', 'pontaria']],
+    livres: 2,
+    grau: 2,
+    proficiencias: 'Armas simples, armas táticas e proteções leves',
+    habilidades: [['hb-arcano-ataque-especial', 5], ['hb-arcano-marcado-pelo-outro-lado', 10]],
+    rituais: 'marcado',
+    versatilidade: 'Combatente',
     atributos: { AGI: 2, FOR: 2, INT: 1, PRE: 2, VIG: 2 },
-    pericias: ['luta', 'ocultismo', 'vontade', 'fortitude', 'iniciativa'],
+    pericias: ['vontade', 'fortitude', 'iniciativa', 'reflexos', 'percepcao', 'atletismo', 'tatica', 'intimidacao'],
   },
   Holista: {
     resumo: 'Mistura perícias e estudo com o paranormal.',
-    fixas: [],
+    fixas: ['ocultismo'],
     opcoes: [],
-    livres: null,
-    grau: null,
-    proficiencias: '',
-    habilidades: [['hb-holista-estudo-individual', 5], ['hb-holista-marcado-pelo-outro-lado', 5]],
-    rituais: 'livre',
+    livres: 5,
+    grau: 5,
+    proficiencias: 'Armas simples e proteções leves',
+    habilidades: [
+      ['hb-holista-estudo-individual', 5],
+      ['hb-holista-marcado-pelo-outro-lado', 10],
+      ['hb-holista-expansao-de-repertorio', 25],
+      ['hb-holista-estudo-ampliado', 40],
+    ],
+    rituais: 'marcado',
+    versatilidade: 'Especialista',
     atributos: { AGI: 2, FOR: 1, INT: 2, PRE: 2, VIG: 2 },
-    pericias: ['ocultismo', 'investigacao', 'vontade', 'percepcao', 'furtividade'],
+    pericias: ['investigacao', 'percepcao', 'vontade', 'tecnologia', 'ciencias', 'furtividade', 'reflexos', 'medicina', 'intuicao', 'fortitude', 'enganacao', 'diplomacia'],
   },
 }

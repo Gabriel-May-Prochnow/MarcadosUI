@@ -245,5 +245,5 @@ Falta:
 - [ ] Publicar o texto inteiro ao tocar no nome, os detalhes dentro da classe e da trilha escolhidas e a conta de quanto falta (só hosting; falta o ok do usuário).
 - [x] Testar com a conta logada (emuladores, `ferramentas/teste-mesa/descricoes.mjs`).
 - [ ] Terminar uma ficha num celular de verdade.
-- [ ] Quantidades de perícias e rituais de Arcano e Holista (Homebrews 1.1): precisa do PDF.
+- [x] Quantidades de perícias e rituais de Arcano e Holista (Homebrews 1.1, 25/12/2026).
 - [ ] Perícias das origens dos suplementos (Sobrevivendo ao Horror e Arquivos Secretos): precisa dos livros. Por enquanto a pessoa escolhe as duas.

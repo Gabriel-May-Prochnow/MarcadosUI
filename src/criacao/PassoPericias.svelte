@@ -8,7 +8,7 @@
   const classe = $derived(criacaoDaClasse(e))
   const p = $derived(periciasDaCriacao(e))
   const atr = $derived(atributosFinais(e))
-  const cheio = $derived(p.livres !== null && e.pericias.length >= p.livres)
+  const cheio = $derived(e.pericias.length >= p.livres)
   /** De onde vem o total de escolhas: "3 da classe + 1 de Intelecto + 1 no lugar de Ocultismo". */
   const conta = $derived(
     [
@@ -67,11 +67,10 @@
     <div class="topo">
       <div aria-live="polite">
         <Contagem tem={e.pericias.length} total={p.livres} um="perícia" varios="perícias" grande />
-        {#if p.livres !== null}<p class="de-onde">Total de {p.livres}: {conta}</p>{/if}
+        <p class="de-onde">Total de {p.livres}: {conta}</p>
         {#each colunas as c (c.lista)}
           <Contagem tem={e[c.lista].length} total={c.limite} onde={c.ajuda} />
         {/each}
-        {#if p.livres === null}<p class="sem-numero">O site ainda não sabe quantas perícias {e.classe} treina. Escolha conforme o PDF.</p>{/if}
       </div>
       <button type="button" disabled={cheio} onclick={() => escolher({ pericias: sugerirPericias(e) })}>Completar com sugestões</button>
     </div>
@@ -104,7 +103,7 @@
                     class:ativo={marcada}
                     aria-pressed={marcada}
                     aria-label="{c.nome}: {d.nome}"
-                    disabled={!marcada && c.limite !== null && e[c.lista].length >= c.limite}
+                    disabled={!marcada && e[c.lista].length >= c.limite}
                     onclick={() => escolher({ [c.lista]: alternar(e[c.lista], d.chave) })}>{c.nome}</button
                   >
                 {/if}
@@ -159,10 +158,6 @@
     margin: 0 0 var(--space-1);
     color: var(--texto-fraco);
     font-size: var(--texto-p);
-  }
-  .sem-numero {
-    margin: var(--space-1) 0 0;
-    color: var(--aviso);
   }
   ul {
     list-style: none;
