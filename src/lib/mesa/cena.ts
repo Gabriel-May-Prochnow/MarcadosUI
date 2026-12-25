@@ -3,6 +3,7 @@
 // (`conexao.ts`); nada dela passa pelo Firestore. Posições em pixels do mapa, no centro do token.
 
 import { z } from 'zod'
+import { CHAVES_ALCANCE } from './alcance'
 import { iniciativaVista } from './iniciativa'
 
 export const LIMITE_TOKENS = 200
@@ -39,6 +40,8 @@ const acaoSchema = z.object({
   /** null = só dano. */
   teste: testeSchema.nullable(),
   dano: z.string().max(60),
+  /** Até onde chega; null = não se sabe. */
+  alcance: z.enum(CHAVES_ALCANCE).nullable().default(null),
 })
 
 export const tokenSchema = z.object({

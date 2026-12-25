@@ -3,6 +3,7 @@
 
 import type { Firestore, Unsubscribe } from 'firebase/firestore'
 import type { Rolagem } from '../armazenamento'
+import { alcancesDaFicha, noAlcance, type ChaveAlcance } from './alcance'
 import { gerarCodigo } from '../campanhaMapeamento'
 import { calcular } from '../calculos'
 import { alterarFicha, observarFichasDaCampanha, observarLog } from '../campanhas'
@@ -152,9 +153,9 @@ export abstract class Sala {
   imagens = $state<Record<string, string>>({})
   pessoas = $state<string[]>([])
   /** Rolagens que acabaram de sair, da mais antiga para a mais nova. */
-  rolagens = $state.raw<(RolagemMesa & { id: number; /** Só no mestre: o que dá para tirar dos PV. */ dano?: number })[]>([])
+  rolagens = $state.raw<(RolagemMesa & { id: number; /** Só no mestre: o que dá para tirar dos PV e até onde o ataque chega. */ dano?: number; alcance?: AlcanceDoDano })[]>([])
   /** Rolagens desde que a mesa abriu, da mais nova para a mais antiga. */
-  ultimasRolagens = $state.raw<(RolagemMesa & { id: number; dano?: number })[]>([])
+  ultimasRolagens = $state.raw<(RolagemMesa & { id: number; dano?: number; alcance?: AlcanceDoDano })[]>([])
   /** Diário do grupo: o mestre escreve, todos leem. */
   diario = $state('')
   /** Os jogadores podem desenhar no mapa. */
@@ -345,7 +346,7 @@ export abstract class Sala {
   }
 
   /** Mostra a rolagem por alguns segundos. */
-  protected mostrarRolagem(rolagem: RolagemMesa & { dano?: number }) {
+  protected mostrarRolagem(rolagem: RolagemMesa & { dano?: number; alcance?: AlcanceDoDano }) {
     const id = ++this.ultimoId
     this.rolagens = [...this.rolagens.slice(-3), { ...rolagem, id }]
     this.ultimasRolagens = [{ ...rolagem, id }, ...this.ultimasRolagens.slice(0, 29)]
@@ -400,6 +401,12 @@ interface VistasDaCena {
 }
 
 /** Ficha da campanha, no que interessa à mesa. */
+/** Quem atacou (o mesmo personagem pode estar em mais de uma cena) e até onde o ataque chega. */
+export interface AlcanceDoDano {
+  tokens: string[]
+  chave: ChaveAlcance
+}
+
 export interface FichaMesa {
   id: string
   nome: string
@@ -412,6 +419,8 @@ export interface FichaMesa {
   /** O dono deixa o mestre mudar a ficha. */
   editavel: boolean
   defesa: number
+  /** Até onde chega cada ataque, pelo nome. */
+  alcances: Map<string, ChaveAlcance | null>
   /** Outros números da ficha, só para o mestre. */
   resumo: string
   /** Conta e nome do dono. */
@@ -1381,24 +1390,31 @@ export class SalaMestre extends Sala {
   rolarAcao(token: Token, acao: Acao, parte: 'teste' | 'dano', secreta: boolean) {
     const pedido: PedidoRolagem = parte === 'teste' ? { tipo: 'teste', ...acao.teste! } : { tipo: 'soma', expressao: acao.dano }
     const rotulo = parte === 'dano' && acao.teste ? `${acao.nome || 'Ação'} (dano)` : acao.nome || 'Ação'
-    this.rolarPor(token.nome || 'Token', pedido, secreta || token.oculto || this.preparando, rotulo, [token.id], parte === 'dano', this.cenaId)
+    this.rolarPor(token.nome || 'Token', pedido, secreta || token.oculto || this.preparando, rotulo, [token.id], parte === 'dano', this.cenaId, acao.alcance ? { tokens: [token.id], chave: acao.alcance } : undefined)
   }
 
-  private rolarPor(nome: string, pedido: PedidoRolagem, secreta = false, rotulo = '', tokens: string[] = [], ehDano = false, so?: string) {
+  private rolarPor(nome: string, pedido: PedidoRolagem, secreta = false, rotulo = '', tokens: string[] = [], ehDano = false, so?: string, alcance?: AlcanceDoDano) {
     const r = rolarNaMesa(pedido)
     if (!r) return
     const rolagem: RolagemMesa = { nome, ...r, titulo: (rotulo ? `${rotulo}: ${r.titulo}` : r.titulo).slice(0, 200), tokens }
     const dano = pedido.tipo === 'soma' ? Number(r.resultado) : undefined
-    this.mostrarRolagem({ ...rolagem, dano, ...(secreta ? { nome: `${nome} (só você vê)` } : {}) })
-    if (ehDano) this.separarDano(rolagem, dano)
+    this.mostrarRolagem({ ...rolagem, dano, alcance, ...(secreta ? { nome: `${nome} (só você vê)` } : {}) })
+    if (ehDano) this.separarDano({ ...rolagem, alcance }, dano)
     if (!secreta) this.repassar({ t: 'rolagem', rolagem }, { cena: so })
   }
 
   /** Dano rolado, à espera de o mestre escolher quem o leva. `de`: tokens de quem rolou; `alvos`: em quem mirava, na `cena`. */
-  danoRolado = $state.raw<{ valor: number; titulo: string; de: string[]; alvos: string[]; cena: string } | null>(null)
+  danoRolado = $state.raw<{ valor: number; titulo: string; de: string[]; alvos: string[]; cena: string; alcance?: AlcanceDoDano } | null>(null)
 
-  separarDano(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'>, valor?: number) {
-    if (valor && valor > 0) this.danoRolado = { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId }
+  /** Quem pode levar este dano: só quem está no alcance do ataque. Null = ataque sem alcance conhecido ou feito em outra cena. */
+  get alcanceDoDano(): { token: Token; chave: ChaveAlcance; alvos: Token[] } | null {
+    const alcance = this.danoRolado?.alcance
+    const token = alcance && this.cena.tokens.find((t) => alcance.tokens.includes(t.id))
+    return token ? { token, chave: alcance.chave, alvos: noAlcance(this.cena, token, alcance.chave) } : null
+  }
+
+  separarDano(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & { alcance?: AlcanceDoDano }, valor?: number) {
+    if (valor && valor > 0) this.danoRolado = { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance }
   }
 
   /** Mostra uma imagem da biblioteca a todos, por cima do mapa; null para de mostrar. */
@@ -1983,6 +1999,7 @@ export class SalaMestre extends Sala {
           editavel: doc.gmCanEdit,
           ...resumir(agente),
           defesa: calc.defesa,
+          alcances: alcancesDaFicha(agente.attacks),
           dono: doc.ownerId,
           nomeDono: doc.ownerName,
         })
@@ -2029,8 +2046,11 @@ export class SalaMestre extends Sala {
       critico: r.critical,
       tokens: r.sheetId ? this.cenasNoAr.flatMap((id) => this.viva(id).tokens).filter((t) => t.fichaId === r.sheetId && !t.oculto).map((t) => t.id).slice(0, 20) : [],
     }
-    this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) })
-    if (r.damage !== null) this.separarDano(rolagem, r.damage)
+    const chave = r.kind === 'attack' ? this.fichas.find((f) => f.id === r.sheetId)?.alcances.get(r.label) : null
+    const cenas = [...new Set([...this.cenasNoAr, this.cenaId])]
+    const alcance = chave ? { tokens: cenas.flatMap((id) => this.viva(id).tokens).filter((t) => t.fichaId === r.sheetId).map((t) => t.id), chave } : undefined
+    this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) })
+    if (r.damage !== null) this.separarDano({ ...rolagem, alcance }, r.damage)
     if (!secreta) this.repassar({ t: 'rolagem', rolagem })
     if (r.kind === 'skill' && r.label === nomePericia('iniciativa')) this.receberIniciativa(r.sheetId, r.total)
   }

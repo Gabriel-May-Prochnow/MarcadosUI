@@ -5,12 +5,14 @@
   import { confirmar } from '../lib/dialogos.svelte'
   import { avisar } from '../lib/estado.svelte'
   import { somarVida, type Efeito, type Retangulo } from '../lib/mesa/cena'
+  import { noAlcance, nomeDoAlcance, raioDoAlcance, type AlcanceVisto } from '../lib/mesa/alcance'
   import { rodadasRestantes } from '../lib/mesa/iniciativa'
   import type { Sala, SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
   import type { Movimento } from '../lib/mesa/armazenamentoMesa'
   import { mensagemAmigavel } from '../lib/mensagens'
   import { MediaQuery } from 'svelte/reactivity'
   import { conta, minhasFichasNaConta } from '../lib/conta.svelte'
+  import AlcanceToken from './AlcanceToken.svelte'
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
   import FaixaIniciativa from './FaixaIniciativa.svelte'
@@ -108,10 +110,39 @@
   const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'dados' || f.painel === 'diario' || (f.painel === 'desenho' && sala.jogadoresDesenham)))
   const deLugar = (lugar: Ferramenta['lugar']) => visiveis.filter((f) => f.lugar === lugar)
 
+  /** Ferramenta em uso que está guardada no menu: o botão dele mostra qual é. */
+  const atual = $derived(mestre ? visiveis.find((f) => f.painel === painel && (estreita.current || f.lugar === 'mais')) : undefined)
+
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
   const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'selecao' || painel === 'som' ? null : painel)
   const pinoDoJogador = $derived(mestre ? undefined : sala.cena.pinos.find((p) => p.id === pino))
   const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0] && tabuleiro?.mostra(t)))
+
+  /** Alcance que se está conferindo no mapa, só nesta tela. Continua ao escolher outro token, para mirar em quem está nele. */
+  let alcance = $state.raw<AlcanceVisto | null>(null)
+  const quemAtaca = $derived(alcance ? sala.cena.tokens.find((t) => t.id === alcance!.token && !t.objeto && tabuleiro?.mostra(t)) : undefined)
+  /** Só quem aparece nesta tela: a lista não pode entregar quem a névoa esconde. */
+  const alcancados = $derived(alcance && quemAtaca ? noAlcance(sala.cena, quemAtaca, alcance.chave).filter((t) => tabuleiro?.mostra(t)) : [])
+
+  /** O círculo do mapa: o que se está conferindo ou, para o mestre, o do dano que espera alvo. */
+  const circulo = $derived.by(() => {
+    const v = alcance && quemAtaca ? { token: quemAtaca, chave: alcance.chave, alvos: alcancados } : comoJogador ? null : mestre?.alcanceDoDano
+    return v ? { token: v.token, raio: raioDoAlcance(sala.cena, v.token, v.chave), alvos: v.alvos.map((t) => t.id) } : null
+  })
+
+  const daFichaAberta = $derived(fichaAberta ? sala.cena.tokens.find((t) => t.fichaId === fichaAberta && !t.objeto && tabuleiro?.mostra(t)) : undefined)
+
+  /** Botão de alcance de um ataque, na ficha aberta ao lado. */
+  function verAlcanceDaFicha(chave: AlcanceVisto['chave'], ataque: { id: string; nome: string }) {
+    const t = daFichaAberta
+    if (!t) return
+    if (alcance?.ataque?.id === ataque.id) return void (alcance = null)
+    alcance = { token: t.id, chave, ataque }
+    // No celular a ficha cobre o mapa.
+    if (celular.current) fichaAberta = null
+    const v = tabuleiro!.visivel()
+    if (celular.current || Math.abs(t.x - v.x) > v.l / 2 || Math.abs(t.y - v.y) > v.a / 2) tabuleiro!.irPara(t)
+  }
 
   /** Mirar mostra a todos quem vai ser atacado; o dano rolado já vem com ele escolhido para o mestre. */
   const podeMirar = $derived(!!jogador && !!doJogador && !doJogador.objeto && !jogador.podeMover(doJogador) && !jogador.olhos.includes(doJogador.id))
@@ -278,6 +309,7 @@
     selecionados = []
     pino = null
     menu = false
+    alcance = null
   }
 </script>
 
@@ -306,6 +338,7 @@
   larguraPincel={pincel * sala.cena.grade.tamanho}
   {ponta}
   luzEscolhida={luz}
+  alcance={circulo}
   aoNevoa={(pontos, largura, ponta) => controles?.marcarNevoa(pontos, largura, ponta)}
   aoEfeito={(e) => controles?.criarEfeito(e)}
   {cor}
@@ -341,11 +374,12 @@
     <button
       class="botao rotulado"
       onclick={() => (menu = !menu)}
-      aria-expanded={menu || (!estreita.current && deLugar('mais').some((f) => f.painel === painel))}
+      class:atual
+      aria-expanded={menu}
       aria-label={estreita.current ? 'Ferramentas' : 'Mais'}
-      title={estreita.current ? 'Ferramentas' : 'Mais ferramentas'}
+      title={atual ? `Em uso: ${atual.nome}` : estreita.current ? 'Ferramentas' : 'Mais ferramentas'}
     >
-      <Icone nome="menu" /><span>Mais</span>
+      <Icone nome={atual?.icone ?? 'menu'} /><span>{atual?.nome ?? 'Mais'}</span>
     </button>
     {@render voltas()}
     {#if menu}
@@ -360,6 +394,9 @@
           <button class="botao" onclick={levarCamera} disabled={mestre.preparando || mestre.pausada || !sala.pessoas.length}><Icone nome="trazer" /> {mestre.dividido ? 'Trazer quem está nesta cena' : 'Trazer todos para cá'}</button>
           <button class="botao" onclick={() => (mestre.pausar(!mestre.pausada), (menu = false))} aria-pressed={mestre.pausada}><Icone nome="pausa" /> Pausar para os jogadores</button>
           <button class="botao" onclick={() => (verComoJogador(!comoJogador), abrir(null))} aria-pressed={comoJogador}><Icone nome="olho" /> Ver como os jogadores</button>
+        </div>
+        <div class="lista">
+          <button class="botao tirar" onclick={() => ((menu = false), controles?.tirarTodos())} disabled={!sala.cena.tokens.length}><Icone nome="lixeira" /> Tirar todos os tokens</button>
         </div>
       </div>
     {/if}
@@ -401,6 +438,9 @@
     bind:alinhando
     bind:cor
     abrirFicha={(id) => (fichaAberta = id)}
+    {alcance}
+    verAlcance={(v) => (alcance = v)}
+    {alcancados}
     centro={() => tabuleiro!.centro()}
     fechar={() => (painel = null)}
     {ocupado}
@@ -480,6 +520,12 @@
     </div>
   {/each}
   {#if painel === 'regua'}<p class="dica">Arraste para medir. {toque ? 'Pare o dedo um instante' : 'Aperte Espaço'} para fazer uma curva.</p>{/if}
+  {#if alcance && quemAtaca && !(selecionados.length === 1 && selecionados[0] === quemAtaca.id && !painel)}
+    <div class="preparo" role="status">
+      <span><strong>{alcance.ataque?.nome || quemAtaca.nome || 'Alcance'}</strong> ({nomeDoAlcance(alcance.chave).toLowerCase()}): {alcancados.length ? `alcança ${alcancados.length}` : 'ninguém no alcance'}</span>
+      <button onclick={() => (alcance = null)}>Fechar</button>
+    </div>
+  {/if}
   {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
   {#if jogador?.suaVez}
@@ -540,7 +586,7 @@
 
 <Atalhos aberto={atalhos} ferramentas={visiveis} mestre={!!mestre} fechar={() => (atalhos = false)} />
 
-{#if fichaAberta}<FichaAoLado id={fichaAberta} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
+{#if fichaAberta}<FichaAoLado id={fichaAberta} noMapa={!!daFichaAberta} vendo={alcance?.ataque?.id} verAlcance={verAlcanceDaFicha} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
 
 {#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} verPista={(hash) => (mestre ? tentar('Não foi possível mostrar a imagem', () => mestre.mostrarATodos(hash)) : (pista = hash))} />{/if}
 {#if painel === 'som' && (mestre || sala.sons.length)}<PainelSom {mestre} {ocupado} {tentar} bind:volume />{/if}
@@ -550,7 +596,7 @@
   <div class="pausa" role="status"><p>O mestre pausou a mesa.</p></div>
 {/if}
 
-{#if !painel && !pinoDoJogador && doJogador && (doJogador.condicoes.length || doJogador.pv || podeMirar || minhas.includes(doJogador.fichaId ?? '') || jogador?.figuras.includes(doJogador.id))}
+{#if !painel && !pinoDoJogador && doJogador && (!doJogador.objeto || doJogador.condicoes.length || doJogador.pv || podeMirar || minhas.includes(doJogador.fichaId ?? '') || jogador?.figuras.includes(doJogador.id))}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
     <strong>{doJogador.nome || 'Token sem nome'}</strong>
     {#if doJogador.pv && jogador?.pvs.includes(doJogador.id) && !jogador.semSinal}
@@ -589,9 +635,11 @@
         />
       </label>
     {/if}
+    {#if !doJogador.objeto}<AlcanceToken token={doJogador.id} visto={alcance} ver={(v) => (alcance = v)} alvos={alcancados} />{/if}
     {#if podeMirar}
       {@const mirando = sala.alvos.some((a) => a.quem === jogador?.nome && a.id === doJogador.id)}
-      <button aria-pressed={mirando} onclick={() => jogador?.mirar(doJogador.id)}>{mirando ? 'Deixar de mirar' : 'Mirar'}</button>
+      {@const foraDoAlcance = !!alcance && !!quemAtaca && !alcancados.includes(doJogador)}
+      <button aria-pressed={mirando} disabled={foraDoAlcance && !mirando} onclick={() => jogador?.mirar(doJogador.id)}>{foraDoAlcance && !mirando ? 'Fora do alcance' : mirando ? 'Deixar de mirar' : 'Mirar'}</button>
     {/if}
     {#if doJogador.condicoes.length}<Condicoes ativas={doJogador.condicoes} editavel={false} rodadas={(chave) => rodadasRestantes(sala.cena.iniciativa, doJogador, chave)} />{/if}
     {#if doJogador.fichaId && minhas.includes(doJogador.fichaId)}
@@ -780,11 +828,15 @@
   .botao:not(.botao-primario) {
     background: transparent;
   }
+  .tirar:not(:disabled) {
+    color: var(--perigo);
+  }
   .botao:not(.botao-primario):hover,
   .botao[aria-pressed='true'],
   .botao[aria-expanded='true'] {
     background: var(--bg-hover);
   }
+  .botao.atual,
   .botao[aria-expanded='true'] {
     color: var(--acento-2);
     background: var(--destaque-fundo);
@@ -1054,7 +1106,7 @@
     }
   }
   @media (max-width: 1099px) {
-    .barra > .rotulado span {
+    .barra > .rotulado:not(.atual) span {
       display: none;
     }
     .barra {
@@ -1067,6 +1119,12 @@
     }
     .barra > .botao {
       padding: 0 var(--space-2);
+    }
+    .barra > .atual {
+      padding: 0 2px;
+    }
+    .atual span {
+      font-size: 10px;
     }
   }
 </style>

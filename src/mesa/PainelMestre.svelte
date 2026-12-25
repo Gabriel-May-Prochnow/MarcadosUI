@@ -30,6 +30,8 @@
   import Organizar from './Organizar.svelte'
   import TamanhoToken from './TamanhoToken.svelte'
   import DanoCura from './DanoCura.svelte'
+  import { ALCANCES, type AlcanceVisto, type ChaveAlcance } from '../lib/mesa/alcance'
+  import AlcanceToken from './AlcanceToken.svelte'
   import AmeacaDoToken from './AmeacaDoToken.svelte'
   import { CORES } from './cores'
 
@@ -53,6 +55,10 @@
     centro: () => { x: number; y: number }
     fechar: () => void
     abrirFicha: (id: string) => void
+    /** Alcance mostrado no mapa e quem ele pega. */
+    alcance: AlcanceVisto | null
+    verAlcance: (v: AlcanceVisto | null) => void
+    alcancados: Token[]
     ocupado: boolean
     tentar: (titulo: string, acao: () => Promise<unknown>) => Promise<void>
   }
@@ -73,6 +79,9 @@
     centro,
     fechar,
     abrirFicha,
+    alcance,
+    verAlcance,
+    alcancados,
     ocupado,
     tentar,
   }: Props = $props()
@@ -300,6 +309,15 @@
     sala.removerTokens(selecionados)
     selecionados = []
     avisar({ tipo: 'info', titulo: n === 1 ? 'Token removido' : `${n} tokens removidos`, texto: 'Use Desfazer para voltar.' })
+  }
+
+  export async function tirarTodos() {
+    const n = sala.cena.tokens.length
+    const oque = n === 1 ? 'o único token' : `os ${n} tokens`
+    if (!(await confirmar(`Tirar ${oque} desta cena? As outras cenas, as fichas e os tokens guardados continuam como estão.`, { titulo: 'Tirar todos os tokens?', botao: 'Tirar todos', perigo: true }))) return
+    sala.removerTokens(sala.cena.tokens.map((t) => t.id))
+    selecionados = []
+    avisar({ tipo: 'info', titulo: 'Mapa sem tokens', texto: 'Use Desfazer para voltar.' })
   }
 
   /** Esconde dos jogadores; se todos já estão escondidos, mostra. */
@@ -631,6 +649,7 @@
     {:else}
       <button onclick={() => sala.alterar(() => (token.pv = { atual: 10, max: 10 }))}>Adicionar PV</button>
     {/if}
+    {#if !token.objeto}<AlcanceToken token={token.id} visto={alcance} ver={verAlcance} alvos={alcancados} />{/if}
     {#if token.acoes.length || token.ameaca}
       <div class="acoes">
         {#each token.acoes as a (a.id)}
@@ -641,12 +660,17 @@
             {#if expressaoValida(a.dano)}
               <button onclick={() => sala.rolarAcao(token, a, 'dano', acaoSecreta)}>{a.teste ? a.dano : `${a.nome || 'Ação'} ${a.dano}`}</button>
             {/if}
+            {#if a.alcance && !token.objeto}
+              {@const vendo = alcance?.ataque?.id === a.id}
+              {@const chave = a.alcance}
+              <button class="botao-icone ver-alcance" aria-pressed={vendo} onclick={() => verAlcance(vendo ? null : { token: token.id, chave, ataque: { id: a.id, nome: a.nome } })} aria-label="Ver o alcance: {a.nome}" title="Ver o alcance no mapa ({ALCANCES.find((x) => x.chave === chave)!.nome.toLowerCase()})"><Icone nome="alcance" /></button>
+            {/if}
           </div>
         {/each}
         <label class="opcao"><input type="checkbox" bind:checked={acaoSecreta} /> Só eu vejo o resultado</label>
       </div>
     {/if}
-    {#if token.ameaca}<AmeacaDoToken id={token.ameaca} rolar={(nome, teste) => sala.rolarAcao(token, { id: 'teste', nome, teste, dano: '' }, 'teste', acaoSecreta)} />{/if}
+    {#if token.ameaca}<AmeacaDoToken id={token.ameaca} rolar={(nome, teste) => sala.rolarAcao(token, { id: 'teste', nome, teste, dano: '', alcance: null }, 'teste', acaoSecreta)} />{/if}
     {#if !token.fichaId}
       <label>
         Defesa, só para você
@@ -880,11 +904,18 @@
               Dano
               <input value={a.dano} maxlength="60" placeholder="1d8+3" aria-invalid={!!a.dano && !expressaoValida(a.dano)} oninput={(e) => { const v = e.currentTarget.value; sala.alterar(() => (a.dano = v), `acao-${a.id}`) }} />
             </label>
+            <label>
+              Alcance
+              <select value={a.alcance ?? ''} onchange={(e) => { const v = (e.currentTarget.value || null) as ChaveAlcance | null; sala.alterar(() => (a.alcance = v)) }}>
+                <option value="">Sem alcance</option>
+                {#each ALCANCES as x (x.chave)}<option value={x.chave}>{x.nome} ({x.metros.toLocaleString('pt-BR')} m)</option>{/each}
+              </select>
+            </label>
           </div>
         {/each}
         <button
           disabled={token.acoes.length >= LIMITE_ACOES}
-          onclick={() => sala.alterar(() => token.acoes.push({ id: gerarCodigo(12), nome: '', teste: { dados: 1, bonus: 0 }, dano: '' }))}>Adicionar ação</button
+          onclick={() => sala.alterar(() => token.acoes.push({ id: gerarCodigo(12), nome: '', teste: { dados: 1, bonus: 0 }, dano: '', alcance: null }))}>Adicionar ação</button
         >
         <button onclick={() => guardarModelo(token.id)} disabled={ocupado}>Guardar como modelo</button>
         <button onclick={copiarSelecionado}>Copiar para outra cena</button>
