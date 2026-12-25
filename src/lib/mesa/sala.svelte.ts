@@ -47,7 +47,8 @@ import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { definirIniciativa, fimDoPrazo, passarVez, porNaIniciativa, prazosVencidos, tirarDaIniciativa } from './iniciativa'
 import { LADO_IMAGEM, LADO_MAPA, LADO_TOKEN, prepararImagem, prepararVideo, temTransparencia } from './imagemMesa'
-import { lerCopia, montarCopia } from './copia'
+import { lerCopia, montarCopia, precisaDeCopia } from './copia'
+import { acrescentar } from './diario'
 import {
   LETRAS_DIARIO,
   LETRAS_DO_JOGADOR,
@@ -61,6 +62,8 @@ import {
   type Camera,
   type MensagemJogador,
   type MensagemMestre,
+  comCurva,
+  pontosDaMedida,
   type Medida,
   type RolagemMesa,
 } from './protocolo'
@@ -182,7 +185,7 @@ export abstract class Sala {
     const de = this.arrasto?.de ?? { x: token.x, y: token.y }
     const p = dentroDoMapa(this.cena, x, y)
     this.deslocar(this.arrastados(), p.x - token.x, p.y - token.y)
-    this.arrasto = { de, ate: posicaoFinal(this.cena, token, token.x, token.y) }
+    this.arrasto = { de, ate: posicaoFinal(this.cena, token, token.x, token.y), cantos: this.arrasto?.cantos }
     if (!token.oculto) this.medir(this.arrasto)
     if (this.envioPendente) return
     this.envioPendente = setTimeout(
@@ -193,6 +196,13 @@ export abstract class Sala {
       },
       Math.max(0, this.ultimoEnvio + INTERVALO_MOVER - Date.now()),
     )
+  }
+
+  /** O caminho do arrasto faz uma curva aqui: a distância soma os trechos. */
+  marcarCurva() {
+    if (!this.arrasto) return
+    this.arrasto = comCurva(this.arrasto)
+    if (!this.arrastados().some((t) => t.oculto)) this.medir(this.arrasto)
   }
 
   /** `encaixar` troca, só desta vez, a escolha da grade (Shift ao soltar). */
@@ -412,6 +422,7 @@ export class SalaMestre extends Sala {
     await this.lerCenas()
     this.biblioteca = await guarda.listarBiblioteca()
     if (this.encerrada) return
+    this.conferirCopia()
     await sinal.limparEntradas(this.db, this.mesa.id)
     await sinal.marcarAberta(this.db, this.mesa.id, this.sessao)
     if (this.encerrada) {
@@ -462,6 +473,7 @@ export class SalaMestre extends Sala {
     this.pausada = opcoes?.pausada ?? false
     this.diario = opcoes?.diario ?? ''
     this.notas = opcoes?.notas ?? ''
+    this.copia = { copiaEm: opcoes?.copiaEm, copiaAdiadaEm: opcoes?.copiaAdiadaEm }
     this.modelos = (opcoes?.modelos ?? []).flatMap((t) => consertar(tokenSchema, t) ?? [])
     const comDefeito = lista.filter((c) => c.original !== undefined && !c.avisada)
     if (comDefeito.length) {
@@ -548,7 +560,7 @@ export class SalaMestre extends Sala {
   }
 
   private salvarOpcoes() {
-    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, pausada: this.pausada, diario: this.diario, notas: this.notas, modelos: $state.snapshot(this.modelos) as Token[] })
+    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, pausada: this.pausada, diario: this.diario, notas: this.notas, modelos: $state.snapshot(this.modelos) as Token[], ...this.copia })
   }
 
   /** Mostra ou esconde os PV para os jogadores, em todas as cenas da campanha. */
@@ -574,6 +586,14 @@ export class SalaMestre extends Sala {
   mudarNotas(texto: string) {
     this.notas = texto.slice(0, LETRAS_DIARIO)
     this.gravarDiarioDepois()
+  }
+
+  /** Acrescenta um trecho no fim, na sessão de hoje. */
+  anotar(onde: 'diario' | 'notas', trecho: string) {
+    const novo = acrescentar(this[onde], trecho, new Date())
+    if (novo.length > LETRAS_DIARIO) return this.aoErro('O diário está cheio', new Error('Apague uma parte antiga para continuar anotando.'))
+    if (onde === 'diario') this.mudarDiario(novo)
+    else this.mudarNotas(novo)
   }
 
   private gravarDiarioDepois() {
@@ -814,7 +834,7 @@ export class SalaMestre extends Sala {
       return token && j.recebido.recebeMovimento(token, cena.grade.tamanho) ? m : null
     }
     const { olhar } = j.recebido
-    if (m.t === 'regua' && m.medida && olhar && !olhar.ve(m.medida.de) && !olhar.ve(m.medida.ate)) return { ...m, medida: null }
+    if (m.t === 'regua' && m.medida && olhar && !pontosDaMedida(m.medida).some((p) => olhar.ve(p))) return { ...m, medida: null }
     if (m.t === 'rolagem') {
       const tokens = m.rolagem.tokens.filter((id) => j.recebido.tokens.has(id))
       // Ataque de quem ele não vê: sem o nome nem a ação.
@@ -1402,6 +1422,24 @@ export class SalaMestre extends Sala {
 
   // ---------- Cópia de segurança ----------
 
+  private copia: Pick<guarda.OpcoesMesa, 'copiaEm' | 'copiaAdiadaEm'> = {}
+  /** Faz tempo que o mestre não guarda uma cópia, e não há ninguém jogando agora. */
+  lembrarCopia = $state(false)
+
+  private conferirCopia() {
+    const desde = [...this.salvas.values()].map((c) => c.criadaEm).sort()[0]
+    const temAlgo = this.biblioteca.length > 0 || [...this.salvas.values()].some((c) => c.cena.tokens.length)
+    this.lembrarCopia = temAlgo && !this.pessoas.length && precisaDeCopia({ desde, copiaEm: this.copia.copiaEm, adiadaEm: this.copia.copiaAdiadaEm })
+  }
+
+  /** A cópia foi baixada (ou ficou para depois): o lembrete some por uns dias. */
+  async anotarCopia(feita: boolean) {
+    const agora = new Date().toISOString()
+    this.copia = feita ? { copiaEm: agora } : { ...this.copia, copiaAdiadaEm: agora }
+    this.lembrarCopia = false
+    await this.salvarOpcoes()
+  }
+
   /** Arquivo com todas as cenas desta campanha e a biblioteca inteira. */
   async copiaDeSeguranca(): Promise<Blob> {
     this.gravar()
@@ -1551,7 +1589,7 @@ export class SalaMestre extends Sala {
     } else if (m.t === 'escrever') {
       if (!jogador.nome || Date.now() - jogador.ultimoTrecho < INTERVALO_SINAL) return
       jogador.ultimoTrecho = Date.now()
-      this.mudarDiario(`${this.diario.trimEnd()}\n\n${jogador.nome}: ${m.texto}`.trimStart())
+      this.anotar('diario', `${jogador.nome}: ${m.texto}`)
     } else if (this.pausada) {
       if (m.t === 'mover') jogador.movido = m.n
       // Nada do mapa anda com a mesa pausada; ao voltar, a cena vai inteira para todos.
@@ -1630,6 +1668,7 @@ export class SalaMestre extends Sala {
   private atualizarPessoas() {
     this.pessoas = [...this.jogadores.values()].flatMap((j) => (j.nome ? [j.nome] : []))
     this.repassar({ t: 'pessoas', nomes: $state.snapshot(this.pessoas) })
+    this.conferirCopia()
   }
 
   private desligar() {

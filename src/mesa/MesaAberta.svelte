@@ -19,6 +19,7 @@
   import PainelDiario from './PainelDiario.svelte'
   import PainelDados from './PainelDados.svelte'
   import FichaAoLado from './FichaAoLado.svelte'
+  import Atalhos from './Atalhos.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
 
   let {
@@ -43,6 +44,8 @@
   /** Fichas do próprio jogador, quando ele está com a conta aberta. */
   let minhas = $state.raw<string[]>([])
   let menu = $state(false)
+  const toque = matchMedia('(pointer: coarse)').matches
+  let atalhos = $state(false)
   /** Ficha aberta ao lado do mapa; continua ali enquanto se mexe nele. */
   let fichaAberta = $state<string | null>(null)
   let ocupado = $state(false)
@@ -165,6 +168,7 @@
       e.preventDefault()
       return controles?.colar()
     }
+    if (e.key === '?' && !digitando) return void (atalhos = true)
     if (!digitando && !comCtrl && !e.altKey && !e.shiftKey) {
       const f = visiveis.find((v) => v.tecla === e.key.toUpperCase())
       if (f) return abrir(f.painel)
@@ -307,6 +311,20 @@
       <button class="botao-primario" onclick={() => tentar('Não foi possível mostrar a cena', () => mestre.mostrarAosJogadores())} disabled={ocupado}>Mostrar aos jogadores</button>
     </div>
   {/if}
+  {#if jogador?.reconectando}
+    <div class="preparo" role="status">
+      <span>A conexão caiu. Voltando…</span>
+      <button onclick={() => jogador.tentarDeNovo()}>Tentar agora</button>
+    </div>
+  {/if}
+  {#if mestre?.lembrarCopia}
+    <div class="preparo copia" role="status">
+      <span>Os mapas ficam só neste aparelho. Guarde uma cópia da mesa em outro lugar.</span>
+      <button class="botao-primario" onclick={() => controles?.baixarCopia()} disabled={ocupado}>Baixar cópia</button>
+      <button onclick={() => mestre.anotarCopia(false)}>Depois</button>
+    </div>
+  {/if}
+  {#if painel === 'regua'}<p class="dica">Arraste para medir. {toque ? 'Pare o dedo um instante' : 'Aperte Espaço'} para fazer uma curva.</p>{/if}
   {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
   {#if jogador?.suaVez}
     <div class="preparo sua-vez" role="status">É a sua vez!</div>
@@ -353,6 +371,8 @@
     <button onclick={() => jogador.apagarMeusDesenhos()} disabled={!sala.cena.desenhos.some((d) => d.autor === jogador.nome)}>Apagar os meus</button>
   </section>
 {/if}
+
+<Atalhos aberto={atalhos} ferramentas={visiveis} mestre={!!mestre} fechar={() => (atalhos = false)} />
 
 {#if fichaAberta}<FichaAoLado id={fichaAberta} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
 
@@ -420,6 +440,7 @@
       <li>Mestre</li>
       {#each sala.pessoas as nome, i (i)}<li>{nome}</li>{/each}
     </ul>
+    <button class="so-com-teclado" onclick={() => ((atalhos = true), (painel = null))}>Atalhos do teclado (?)</button>
     {#if trocarLink}
       <button onclick={novoLink} disabled={ocupado}>Gerar link novo</button>
     {/if}
@@ -487,6 +508,11 @@
   }
   .so-celular {
     display: none;
+  }
+  @media (pointer: coarse) {
+    .so-com-teclado {
+      display: none;
+    }
   }
   .a-direita {
     left: auto;
@@ -585,6 +611,22 @@
     gap: var(--space-2);
     min-height: 40px;
   }
+  .copia {
+    flex-wrap: wrap;
+    max-width: min(360px, calc(100vw - 2 * var(--space-3)));
+  }
+  .copia span {
+    flex: 1 1 100%;
+  }
+  .dica {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--raio);
+    background: var(--bg-elevado);
+    box-shadow: var(--sombra);
+    color: var(--texto-suave);
+    pointer-events: none;
+  }
   .preparo {
     display: flex;
     align-items: center;
@@ -641,6 +683,20 @@
       display: none;
     }
   }
+  /* Notebook pequeno e tablet deitado: todos os botões, mais juntos. */
+  @media (max-width: 1240px) {
+    .direita .botao-primario span {
+      display: none;
+    }
+    .esquerda .botao:not(.aberto *) {
+      min-width: 38px;
+      padding: 0 var(--space-2);
+    }
+    .ferramentas:not(.aberto),
+    .esquerda {
+      gap: 0;
+    }
+  }
   @media (max-width: 700px) {
     .barra {
       box-shadow: none;
@@ -648,6 +704,9 @@
     .barra > .botao {
       padding: 0 var(--space-2);
     }
+  }
+  /* Sem lugar para as ferramentas do mestre: ficam guardadas num botão. */
+  @media (max-width: 999px) {
     .so-celular {
       display: inline-flex;
     }

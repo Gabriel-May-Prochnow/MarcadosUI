@@ -506,9 +506,9 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
   return { ...cena, tokens, iniciativa, pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, cena: null })) }
 }
 
-/** Distância em linha reta para a régua. */
-export function medir(cena: Cena, a: { x: number; y: number }, b: { x: number; y: number }): string {
-  const quadrados = Math.hypot(a.x - b.x, a.y - b.y) / cena.grade.tamanho
+/** Distância pelos pontos, de um em um, para a régua. */
+export function medir(cena: Cena, ...pontos: { x: number; y: number }[]): string {
+  const quadrados = pontos.reduce((d, p, i) => d + (i ? Math.hypot(p.x - pontos[i - 1].x, p.y - pontos[i - 1].y) : 0), 0) / cena.grade.tamanho
   const n = (v: number) => (Math.round(v * 10) / 10).toLocaleString('pt-BR')
   const nome = cena.grade.tipo === 'hexagonal' ? 'hexágono' : 'quadrado'
   return `${n(quadrados)} ${nome}${Math.round(quadrados * 10) === 10 ? '' : 's'} · ${n(quadrados * cena.grade.metros)} m`

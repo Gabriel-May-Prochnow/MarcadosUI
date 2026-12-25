@@ -3,6 +3,7 @@
   // zoom; arrastar um token move o token. Com uma ferramenta ligada, arrastar usa a ferramenta (dois
   // dedos e o botão do meio continuam movendo a vista). As alças mudam o tamanho do token e do mapa.
   // Segurar o clique parado aponta o lugar para todos.
+  import { comCurva, pontosDaMedida, type Medida } from '../lib/mesa/protocolo'
   import { rodadasRestantes } from '../lib/mesa/iniciativa'
   import { onMount, untrack } from 'svelte'
   import Icone from '../componentes/Icone.svelte'
@@ -108,7 +109,7 @@
   let gesto: Gesto | null = null
   type Ponto = { x: number; y: number }
   /** Régua ou retângulo em andamento; a régua fica na tela até a próxima medida. */
-  let medida = $state<{ de: Ponto; ate: Ponto } | null>(null)
+  let medida = $state<Medida | null>(null)
   /** Shift apertado durante a área de efeito: troca o encaixe. */
   let soltaDaGrade = $state(false)
   /** Traço livre em andamento ou cantos já marcados do polígono. */
@@ -218,8 +219,32 @@
       if (longe && n + 2 <= LIMITE_PONTOS) traco.push(Math.round(m.x), Math.round(m.y))
     } else if (medida) {
       medida.ate = m
-      if (ferramenta === 'regua') sala.medir({ de: { ...medida.de }, ate: m })
+      if (ferramenta === 'regua') {
+        sala.medir($state.snapshot(medida))
+        esperarCurva(p)
+      }
     }
+  }
+
+  // Curvas no caminho da régua ou do token: barra de espaço, botão direito ou, na régua, o dedo parado.
+  let esperaCurva: ReturnType<typeof setTimeout> | undefined
+  let paradoEm: Ponto = { x: 0, y: 0 }
+  let noToque = false
+
+  function marcarCurva(): boolean {
+    if (gesto?.tipo === 'token' && gesto.moveu) sala.marcarCurva()
+    else if (gesto?.tipo === 'ferramenta' && ferramenta === 'regua' && medida) {
+      medida = comCurva($state.snapshot(medida))
+      sala.medir($state.snapshot(medida))
+    } else return false
+    return true
+  }
+
+  function esperarCurva(p: Ponto) {
+    if (!noToque || Math.hypot(p.x - paradoEm.x, p.y - paradoEm.y) < FOLGA) return
+    paradoEm = p
+    clearTimeout(esperaCurva)
+    esperaCurva = setTimeout(() => marcarCurva() && navigator.vibrate?.(20), 600)
   }
 
   /** Um canto a mais; clicar no primeiro (ou no último, de novo) fecha a forma. */
@@ -379,6 +404,7 @@
 
   function apertar(e: PointerEvent) {
     if (e.button > 1) return
+    noToque = e.pointerType === 'touch'
     const p = naArea(e)
     dedos.set(e.pointerId, p)
     area.setPointerCapture(e.pointerId)
@@ -444,6 +470,7 @@
     const antes = dedos.get(e.pointerId)
     if (ferramenta === 'poligono' && !dedos.size) proximo = noMapa(naArea(e))
     if (!antes || !gesto) return
+    if (e.button === 2 && e.buttons & 2) marcarCurva()
     const p = naArea(e)
     if (Math.hypot(p.x - inicioApontar.x, p.y - inicioApontar.y) > FOLGA) clearTimeout(esperaApontar)
     if (gesto.tipo === 'token') {
@@ -493,6 +520,7 @@
   function soltar(e: PointerEvent) {
     if (!dedos.delete(e.pointerId)) return
     clearTimeout(esperaApontar)
+    clearTimeout(esperaCurva)
     if (gesto?.tipo === 'token') {
       // Só o clique seleciona: arrastar não abre o cartão do token por cima do mapa.
       if (gesto.moveu) sala.soltar(gesto.id, trocado(e))
@@ -555,6 +583,11 @@
   <path d={v.d} fill={cor} clip-path={v.luz || v.raio !== null ? `url(#${id})` : undefined} />
 {/snippet}
 
+{#snippet caminho(m: Medida)}
+  <polyline points={pontosDaMedida(m).map((p) => `${p.x},${p.y}`).join(' ')} fill="none" />
+  {#each m.cantos ?? [] as c, i (i)}<circle class="curva" cx={c.x} cy={c.y} r={4 / vista.zoom} />{/each}
+{/snippet}
+
 {#snippet condicoes(t: Token)}
   {@const chaves = nomesNoToken(t)}
   {#if chaves.length}
@@ -565,6 +598,12 @@
     </span>
   {/if}
 {/snippet}
+
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key === ' ' && marcarCurva()) e.preventDefault()
+  }}
+/>
 
 <div
   class="area"
@@ -783,9 +822,9 @@
       </svg>
     {/if}
     {#each [...(sala.arrasto ? [{ quem: '', nome: '', medida: sala.arrasto }] : []), ...sala.reguas] as { quem, nome, medida: r } (quem)}
-      <svg class="marcacao" class:de-outro={quem} aria-hidden="true" stroke-width={2 / vista.zoom}><line x1={r.de.x} y1={r.de.y} x2={r.ate.x} y2={r.ate.y} /></svg>
+      <svg class="marcacao" class:de-outro={quem} aria-hidden="true" stroke-width={2 / vista.zoom}>{@render caminho(r)}</svg>
       <output class="distancia" class:de-outro={quem} style:left="{r.ate.x}px" style:top="{r.ate.y}px" style:font-size="{14 / vista.zoom}px"
-        >{nome && `${nome}: `}{medir(sala.cena, r.de, r.ate)}</output
+        >{nome && `${nome}: `}{medir(sala.cena, ...pontosDaMedida(r))}</output
       >
     {/each}
     {#each comoJogador ? sala.cena.pinos.filter((p) => p.visivel) : sala.cena.pinos as p, i (p.id)}
@@ -811,14 +850,14 @@
         {#if ferramenta === 'circulo'}
           <circle cx={medida.de.x} cy={medida.de.y} r={Math.hypot(medida.de.x - medida.ate.x, medida.de.y - medida.ate.y)} />
         {:else if ferramenta === 'regua' || ferramenta === 'parede'}
-          <line x1={medida.de.x} y1={medida.de.y} x2={medida.ate.x} y2={medida.ate.y} />
+          {@render caminho(medida)}
         {:else}
           <rect x={retangulo.x} y={retangulo.y} width={retangulo.l} height={retangulo.a} />
         {/if}
       </svg>
       {#if ferramenta === 'regua'}
         <output class="distancia" style:left="{medida.ate.x}px" style:top="{medida.ate.y}px" style:font-size="{14 / vista.zoom}px"
-          >{medir(sala.cena, medida.de, medida.ate)}</output
+          >{medir(sala.cena, ...pontosDaMedida(medida))}</output
         >
       {/if}
     {/if}
@@ -1023,6 +1062,9 @@
   }
   /* Abaixo da névoa: o arrasto de um token coberto não pode mostrar onde ele está. */
   .marcacao.de-outro,
+  .marcacao .curva {
+    fill: currentColor;
+  }
   .distancia.de-outro {
     z-index: 1;
   }

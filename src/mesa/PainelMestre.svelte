@@ -403,7 +403,7 @@
     })
   }
 
-  function baixarCopia() {
+  export function baixarCopia() {
     tentar('Não foi possível baixar a cópia', async () => {
       const url = URL.createObjectURL(await sala.copiaDeSeguranca())
       const a = document.createElement('a')
@@ -411,6 +411,7 @@
       a.download = `mesa-${new Date().toISOString().slice(0, 10)}.mesa`
       a.click()
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      await sala.anotarCopia(true)
     })
   }
 

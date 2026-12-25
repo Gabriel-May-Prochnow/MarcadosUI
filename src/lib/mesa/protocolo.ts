@@ -17,7 +17,7 @@ const hash = z.string().regex(/^[0-9a-f]{64}$/)
 const mover = z.object({ t: z.literal('mover'), id, x: posicao, y: posicao })
 /** Régua em uso ou arrasto de um token; null = terminou. */
 const ponto = z.object({ x: posicao, y: posicao })
-const medida = z.object({ de: ponto, ate: ponto }).nullable()
+const medida = z.object({ de: ponto, ate: ponto, /** Curvas do caminho, na ordem. */ cantos: z.array(ponto).max(30).optional() }).nullable()
 
 const pedidoRolagem = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('soma'), expressao: z.string().min(1).max(60) }),
@@ -76,6 +76,12 @@ export type MensagemJogador = z.infer<typeof doJogador>
 export type MensagemMestre = z.infer<typeof doMestre>
 export type Camera = Omit<Extract<MensagemMestre, { t: 'camera' }>, 't'>
 export type Medida = NonNullable<z.infer<typeof medida>>
+export const pontosDaMedida = (m: Medida) => [m.de, ...(m.cantos ?? []), m.ate]
+/** A medida com uma curva onde ela está agora. */
+export function comCurva(m: Medida): Medida {
+  const antes = m.cantos?.at(-1) ?? m.de
+  return (m.cantos?.length ?? 0) >= 30 || (antes.x === m.ate.x && antes.y === m.ate.y) ? m : { ...m, cantos: [...(m.cantos ?? []), { ...m.ate }] }
+}
 export type RolagemMesa = Extract<MensagemMestre, { t: 'rolagem' }>['rolagem']
 
 export type PedidoRolagem = z.infer<typeof pedidoRolagem>

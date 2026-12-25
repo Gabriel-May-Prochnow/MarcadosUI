@@ -51,6 +51,9 @@ export interface OpcoesMesa {
   notas?: string
   /** Tokens guardados para usar de novo. */
   modelos?: Token[]
+  /** Última cópia de segurança e última vez que o mestre deixou para depois. */
+  copiaEm?: string
+  copiaAdiadaEm?: string
 }
 
 interface Esquema extends DBSchema {

@@ -73,3 +73,12 @@ export async function lerCopia(arquivo: Blob): Promise<ConteudoCopia> {
   const cenas = lido.cenas.map((c) => ({ ...c, cena: lerCena(c.cena).cena }))
   return { cenas, imagens, diario: lido.diario, notas: lido.notas, modelos: lido.modelos.flatMap((t) => consertar(tokenSchema, t) ?? []) }
 }
+
+const DIA = 86_400_000
+
+/** Hora de lembrar o mestre de guardar uma cópia? `desde` = quando a mesa ganhou a primeira cena. */
+export function precisaDeCopia({ desde, copiaEm, adiadaEm }: { desde: string; copiaEm?: string; adiadaEm?: string }, agora = new Date()): boolean {
+  const dias = (quando: string) => (agora.getTime() - Date.parse(quando)) / DIA
+  if (adiadaEm && dias(adiadaEm) < 2) return false
+  return copiaEm ? dias(copiaEm) >= 5 : dias(desde) >= 1
+}
