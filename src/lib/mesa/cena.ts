@@ -45,6 +45,12 @@ export const tokenSchema = z.object({
   soDono: z.boolean().default(true),
   /** Nome na mesa do jogador dono. Token de ficha também é de quem é dono dela. */
   dono: z.string().max(40).nullable().default(null),
+  /** Ninguém arrasta, nem o mestre, até soltar no cartão do token. */
+  fixo: z.boolean().default(false),
+  /** Parte do cenário: fica embaixo dos outros e não entra na iniciativa. */
+  objeto: z.boolean().default(false),
+  /** Círculo em volta, medido da borda do token. */
+  aura: z.object({ metros: z.number().min(0.1).max(10_000), cor: z.string().regex(/^#[0-9a-f]{6}$/i) }).nullable().default(null),
   /** Só o mestre vê; nem chega a ser enviado aos jogadores. */
   oculto: z.boolean().default(false),
   /** Ficha da campanha a que o token pertence: PV e condições ficam iguais nos dois. */
@@ -58,6 +64,8 @@ export const tokenSchema = z.object({
   alcance: z.number().min(0).max(100_000).nullable().default(null),
   /** Só no que vai para os jogadores: está com metade dos PV ou menos. */
   machucado: z.boolean().default(false),
+  /** Só no que vai para os jogadores: está com 0 PV ou menos. */
+  semPv: z.boolean().default(false),
 })
 
 const modoArea = z.enum(['revelar', 'cobrir'])
@@ -82,6 +90,8 @@ const desenhoSchema = z.object({
   cor: z.string().regex(/^#[0-9a-f]{6}$/i),
   largura: z.number().min(0.5).max(200),
   pontos: z.array(posicao).min(2).max(LIMITE_PONTOS),
+  /** Nome do jogador que fez; null = o mestre. */
+  autor: z.string().max(40).nullable().default(null),
 })
 
 const efeitoSchema = z.object({
@@ -275,11 +285,11 @@ export function ehDono(token: Pick<Token, 'dono'>, jogador: { nome: string; uid?
 
 /** Este jogador pode mover o token? */
 export function jogadorPodeMover(
-  token: Pick<Token, 'jogadorMove' | 'soDono' | 'dono' | 'oculto'>,
+  token: Pick<Token, 'jogadorMove' | 'soDono' | 'dono' | 'oculto' | 'fixo'>,
   jogador: { nome: string; uid?: string },
   donoDaFicha?: string,
 ): boolean {
-  if (token.oculto || !token.jogadorMove) return false
+  if (token.oculto || token.fixo || !token.jogadorMove) return false
   return !token.soDono || ehDono(token, jogador, donoDaFicha)
 }
 
@@ -300,6 +310,7 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
     dono: null,
     pv: mostrarPv && t.pvVisivel ? t.pv : null,
     machucado: mostrarMachucado && t.pvVisivel && metadeDosPv(t),
+    semPv: mostrarMachucado && t.pvVisivel && !!t.pv && t.pv.atual <= 0,
   }))
   const visivel = (id: string | null) => tokens.some((t) => t.id === id)
   const iniciativa = cena.iniciativa && {

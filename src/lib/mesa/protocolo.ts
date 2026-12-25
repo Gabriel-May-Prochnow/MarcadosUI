@@ -3,7 +3,7 @@
 
 import { z } from 'zod'
 import { rolarExpressao, rolarTeste, type Aleatorio } from '../dados'
-import { cenaSchema, LIMITE_TOKENS } from './cena'
+import { cenaSchema, LIMITE_PONTOS, LIMITE_TOKENS } from './cena'
 
 const id = z.string().min(1).max(40)
 const posicao = z.number().min(-100_000).max(100_000)
@@ -24,13 +24,16 @@ const doJogador = z.discriminatedUnion('t', [
   mover,
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao }),
   z.object({ t: z.literal('regua'), medida }),
+  z.object({ t: z.literal('desenho'), cor: z.string().regex(/^#[0-9a-f]{6}$/i), largura: z.number().min(0.5).max(200), pontos: z.array(posicao).min(4).max(LIMITE_PONTOS) }),
+  /** Apaga os desenhos de quem pede. */
+  z.object({ t: z.literal('apagarDesenhos') }),
   z.object({ t: z.literal('rolar'), pedido: pedidoRolagem }),
   z.object({ t: z.literal('pedir'), imagem: hash }),
 ])
 
 const doMestre = z.discriminatedUnion('t', [
   /** `meus`: tokens que quem recebe pode mover; `olhos`: tokens pelos quais ele enxerga. */
-  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]) }),
+  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false) }),
   /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
   z.object({ t: z.literal('mostrar'), imagem: hash.nullable() }),
   /** Com a mesa pausada, os jogadores não veem o mapa nem recebem o que muda nele. */

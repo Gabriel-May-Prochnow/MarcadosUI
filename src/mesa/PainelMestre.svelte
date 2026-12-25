@@ -17,6 +17,8 @@
   import { gerarCodigo } from '../lib/campanhaMapeamento'
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
+  import Cores from './Cores.svelte'
+  import { CORES } from './cores'
 
   interface Props {
     sala: SalaMestre
@@ -67,8 +69,7 @@
   const figuras = $derived(sala.biblioteca.filter((b) => b.tipo === 'token'))
   const pistas = $derived(sala.biblioteca.filter((b) => b.tipo === 'imagem'))
   const fichasFora = $derived(sala.fichas.filter((f) => !sala.cena.tokens.some((t) => t.fichaId === f.id)))
-  const foraDaIniciativa = $derived(sala.cena.tokens.filter((t) => !sala.cena.iniciativa?.ordem.some((o) => o.id === t.id)))
-  const CORES = ['#e5484d', '#f5a524', '#46a758', '#3fa7d6', '#ffffff', '#0e1013']
+  const foraDaIniciativa = $derived(sala.cena.tokens.filter((t) => !t.objeto && !sala.cena.iniciativa?.ordem.some((o) => o.id === t.id)))
 
   // As miniaturas só são lidas quando o painel abre.
   $effect(() => {
@@ -116,7 +117,7 @@
       avisar({ tipo: 'erro', titulo: 'Muitos desenhos', texto: 'Apague alguns para continuar.' })
       return
     }
-    sala.alterar((c) => c.desenhos.push({ id: gerarCodigo(12), cor, largura, pontos }))
+    sala.alterar((c) => c.desenhos.push({ id: gerarCodigo(12), cor, largura, pontos, autor: null }))
   }
 
   export function criarEfeito(forma: Forma) {
@@ -263,6 +264,13 @@
     tentar('Não foi possível adicionar o token', () => acao(c.x, c.y))
   }
 
+  function todasAsFichas() {
+    const lista = [...fichasFora]
+    por(async (x, y) => {
+      for (const f of lista) await sala.adicionarFicha(f, x, y)
+    })
+  }
+
   async function tokenSemImagem() {
     fechar()
     const nome = (await perguntar('Nome do token', '', { botao: 'Adicionar' }))?.trim()
@@ -334,13 +342,7 @@
   </ul>
 {/snippet}
 
-{#snippet cores()}
-  <div class="cores">
-    {#each CORES as c, i (c)}
-      <button class="cor" style:background={c} aria-pressed={cor === c} aria-label="Cor {i + 1}" onclick={() => (cor = c)}></button>
-    {/each}
-  </div>
-{/snippet}
+{#snippet cores()}<Cores {cor} usar={(c) => (cor = c)} />{/snippet}
 
 {#if token}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
@@ -493,6 +495,44 @@
         }}
       /> Escondido dos jogadores
     </label>
+    <label class="opcao">
+      <input
+        type="checkbox"
+        checked={token.fixo}
+        onchange={(e) => {
+          const v = e.currentTarget.checked
+          sala.alterar(() => (token.fixo = v))
+        }}
+      /> Preso no lugar
+    </label>
+    <label class="opcao">
+      <input
+        type="checkbox"
+        checked={token.objeto}
+        onchange={(e) => {
+          const v = e.currentTarget.checked
+          sala.alterar(() => (token.objeto = v))
+        }}
+      /> Objeto do cenário, embaixo dos outros
+    </label>
+    <label class="opcao">
+      <input
+        type="checkbox"
+        checked={!!token.aura}
+        onchange={(e) => {
+          const v = e.currentTarget.checked
+          sala.alterar(() => (token.aura = v ? { metros: 3, cor: CORES[3] } : null))
+        }}
+      /> Aura em volta
+    </label>
+    {#if token.aura}
+      {@const aura = token.aura}
+      <label>
+        Alcance da aura, em metros
+        <input type="number" min="0.1" step="any" value={aura.metros} oninput={(e) => numero(e, 0.1, 10_000, (n) => sala.alterar(() => (aura.metros = n), 'aura'))} />
+      </label>
+      <Cores cor={aura.cor} usar={(c) => sala.alterar(() => (aura.cor = c))} />
+    {/if}
     <div class="linha">
       <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
       <button class="botao-perigo" onclick={removerSelecionado}><Icone nome="lixeira" tamanho={14} /> Remover</button>
@@ -576,6 +616,9 @@
           <span>{f.nome}</span> <small>{f.pv.atual}/{f.pv.max} PV</small>
         </button>
       {/each}
+      {#if fichasFora.length > 1}
+        <button onclick={todasAsFichas} disabled={ocupado}>Pôr todas ({fichasFora.length})</button>
+      {/if}
       <h3>Outros tokens</h3>
     {/if}
     <label class="arquivo botao-primario">
@@ -601,7 +644,7 @@
           const v = e.currentTarget.checked
           tentar('Não foi possível guardar a escolha', () => sala.mudarMostrarMachucado(v))
         }}
-      /> Marcar como machucado quem está com metade dos PV
+      /> Marcar como machucado quem está com metade dos PV, e quem chegou a 0
     </label>
     {#if figuras.length}
       <h3>Já usados</h3>
@@ -772,13 +815,13 @@
       /> Cobrir o mapa com névoa
     </label>
     {#if sala.cena.nevoa.ligada}
-      <div class="linha">
+      <div class="linha quebra">
         {#each Object.entries(FORMAS_NEVOA) as [forma, nome] (forma)}
           <button aria-pressed={formaNevoa === forma} onclick={() => (formaNevoa = forma as FormaNevoa)}>{nome}</button>
         {/each}
       </div>
       <p class="fraco">
-        {#if formaNevoa === 'poligono'}Clique em cada canto. Para fechar, clique de novo no primeiro.{:else}Arraste no mapa para {modoNevoa === 'revelar' ? 'revelar' : 'cobrir'}.{/if}
+        {#if formaNevoa === 'poligono'}Clique em cada canto. Para fechar, clique de novo no primeiro.{:else if formaNevoa === 'circulo'}Arraste do centro para a borda.{:else}Arraste no mapa para {modoNevoa === 'revelar' ? 'revelar' : 'cobrir'}.{/if}
       </p>
       {#if formaNevoa === 'pincel'}
         <label>
@@ -797,6 +840,16 @@
 {:else if painel === 'desenho'}
   <section class="painel cartao-mesa" aria-label="Desenho">
     {@render cores()}
+    <label class="opcao">
+      <input
+        type="checkbox"
+        checked={sala.jogadoresDesenham}
+        onchange={(e) => {
+          const v = e.currentTarget.checked
+          tentar('Não foi possível guardar a escolha', () => sala.mudarJogadoresDesenham(v))
+        }}
+      /> Jogadores podem desenhar
+    </label>
     <div class="linha">
       <button onclick={() => sala.alterar((c) => c.desenhos.pop())} disabled={!sala.cena.desenhos.length}>Desfazer</button>
       <button onclick={() => sala.alterar((c) => (c.desenhos = []))} disabled={!sala.cena.desenhos.length}>Apagar tudo</button>
@@ -836,7 +889,7 @@
   {@const ini = sala.cena.iniciativa}
   <section class="painel cartao-mesa largo" aria-label="Iniciativa">
     {#if !ini}
-      <button class="botao-primario" onclick={() => sala.alterar((c) => porNaIniciativa(c, c.tokens.map((t) => t.id)))} disabled={!sala.cena.tokens.length}>
+      <button class="botao-primario" onclick={() => sala.alterar((c) => porNaIniciativa(c, c.tokens.filter((t) => !t.objeto).map((t) => t.id)))} disabled={!sala.cena.tokens.length}>
         Começar com todos os tokens
       </button>
       <p class="fraco">Para usar só alguns, selecione os tokens e use "Pôr na iniciativa".</p>
@@ -1025,20 +1078,6 @@
   button[aria-pressed='true'] {
     border-color: var(--destaque);
     color: var(--destaque-forte);
-  }
-  .cores {
-    display: flex;
-    justify-content: space-between;
-  }
-  .cor {
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    border-radius: 50%;
-  }
-  .cor[aria-pressed='true'] {
-    outline: 2px solid var(--destaque-forte);
-    outline-offset: 2px;
   }
   @media (max-width: 700px) {
     /* No celular o painel fica embaixo, para o mapa continuar à vista. */

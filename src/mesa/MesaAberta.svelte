@@ -12,6 +12,7 @@
   import FaixaIniciativa from './FaixaIniciativa.svelte'
   import type { FormaNevoa } from './nevoa'
   import PainelMestre, { type ModoParede, type Painel } from './PainelMestre.svelte'
+  import Cores from './Cores.svelte'
   import PainelDados from './PainelDados.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
 
@@ -42,7 +43,7 @@
   let cor = $state('#e5484d')
 
   const ferramenta = $derived(
-    painel === 'regua' ? 'regua' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : 'parede') : painel === 'pino' ? 'pino' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
+    painel === 'regua' ? 'regua' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : 'parede') : painel === 'pino' ? 'pino' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' && (mestre || sala.jogadoresDesenham) ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
   )
 
   const FERRAMENTAS = [
@@ -60,7 +61,7 @@
     { painel: 'imagem', icone: 'imagem', nome: 'Imagem' },
     { painel: 'pino', icone: 'pino', nome: 'Pinos' },
   ] as const
-  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'dados'))
+  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'dados' || (f.painel === 'desenho' && sala.jogadoresDesenham)))
 
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
   const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'regua' || painel === 'selecao' ? null : painel)
@@ -173,7 +174,7 @@
   aoEfeito={(e) => controles?.criarEfeito(e)}
   {cor}
   aoMarcar={marcar}
-  aoDesenhar={(pontos, largura) => controles?.desenhar(pontos, largura)}
+  aoDesenhar={(pontos, largura) => (jogador ? jogador.desenhar(pontos, largura, cor) : controles?.desenhar(pontos, largura))}
   aoMudarToken={mestre && !painelMestre ? (id, tamanho) => controles?.mudarToken(id, tamanho) : undefined}
   aoMudarMapa={mestre && painel === 'mapa' ? (l, a) => controles?.mudarMapa(l, a) : undefined}
 />
@@ -282,6 +283,13 @@
     {/if}
     <button onclick={() => (jogador.vendoImagem = false)}><Icone nome="fechar" /> Fechar</button>
   </div>
+{/if}
+
+{#if jogador && painel === 'desenho' && sala.jogadoresDesenham}
+  <section class="painel cartao-mesa" aria-label="Desenho">
+    <Cores {cor} usar={(c) => (cor = c)} />
+    <button onclick={() => jogador.apagarMeusDesenhos()} disabled={!sala.cena.desenhos.some((d) => d.autor === jogador.nome)}>Apagar os meus</button>
+  </section>
 {/if}
 
 {#if painel === 'dados'}<PainelDados {sala} />{/if}

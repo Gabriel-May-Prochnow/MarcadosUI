@@ -16,7 +16,7 @@
     sala: Sala
     selecionados?: string[]
     /** `area` marca um retângulo; `desenho` faz um traço livre; `selecao` escolhe vários tokens. */
-    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao' | 'poligono' | 'pincel' | 'pino' | 'parede'
+    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao' | 'poligono' | 'pincel' | 'pino' | 'parede' | 'circulo'
     /** Para onde o mestre levou a vista de todos. */
     camera?: Camera | null
     /** Largura do pincel da névoa, em pixels do mapa. */
@@ -111,8 +111,9 @@
   const novoEfeito = $derived(
     ferramenta === 'efeito' && medida ? efeitoArrastado(sala.cena, tipoEfeito, medida.de, medida.ate, sala.cena.grade.encaixar !== soltaDaGrade) : null,
   )
-  const nomesNoToken = (t: Token) => (sala.machucado(t) && !t.condicoes.includes('machucado') ? [...t.condicoes, 'machucado'] : t.condicoes)
-  const tokensNaTela = $derived(comoJogador ? sala.cena.tokens.filter((t) => !t.oculto) : sala.cena.tokens)
+  const nomesNoToken = (t: Token) => (sala.machucado(t) && !sala.semPv(t) && !t.condicoes.includes('machucado') ? [...t.condicoes, 'machucado'] : t.condicoes)
+  /** Objetos do cenário primeiro, para ficarem embaixo. */
+  const tokensNaTela = $derived([true, false].flatMap((objeto) => sala.cena.tokens.filter((t) => t.objeto === objeto && !(comoJogador && t.oculto))))
   /** O que os olhos enxergam; null = visão por personagem desligada ou o mestre vendo tudo. */
   const visto = $derived.by(() => {
     if (!sala.cena.visaoLigada || (sala.mestre && !comoJogador)) return null
@@ -171,7 +172,12 @@
 
   function terminarFerramenta() {
     if (ferramenta === 'poligono') marcarCanto()
-    else if (ferramenta === 'parede') {
+    else if (ferramenta === 'circulo') {
+      // Um ponto só do pincel, da largura do círculo.
+      const r = medida ? Math.hypot(medida.de.x - medida.ate.x, medida.de.y - medida.ate.y) : 0
+      if (medida && r * vista.zoom > FOLGA) aoNevoa?.([medida.de.x, medida.de.y, medida.de.x, medida.de.y], Math.max(0.5, Math.min(20_000, r * 2)))
+      medida = null
+    } else if (ferramenta === 'parede') {
       if (medida) aoParede?.({ ...medida.de }, { ...medida.ate }, 10 / vista.zoom)
       medida = null
     } else if (ferramenta === 'pino') {
@@ -492,6 +498,13 @@
         {#if novoEfeito}<path d={desenhoDoEfeito(sala.cena, novoEfeito)} fill={cor} stroke={cor} />{/if}
       </svg>
     {/if}
+    {#if tokensNaTela.some((t) => t.aura)}
+      <svg class="grade efeitos" aria-hidden="true" stroke-width={2 / vista.zoom}>
+        {#each tokensNaTela as t (t.id)}
+          {#if t.aura}<circle cx={t.x} cy={t.y} r={(t.tamanho / 2 + t.aura.metros / sala.cena.grade.metros) * lado} fill={t.aura.cor} stroke={t.aura.cor} />{/if}
+        {/each}
+      </svg>
+    {/if}
     {#each tokensNaTela as t (t.id)}
       {@const px = t.tamanho * lado}
       <button
@@ -500,6 +513,7 @@
         class:da-vez={sala.cena.iniciativa?.vez === t.id}
         class:preso={!sala.podeMover(t)}
         class:oculto={t.oculto}
+        class:sem-pv={sala.semPv(t)}
         class:na-mao={sala.arrasto && sala.arrastando.includes(t.id)}
         class:livre={t.formato === 'livre' && t.imagem}
         data-token={t.id}
@@ -519,7 +533,9 @@
         {:else}
           <span class="letras" style:font-size="{px * 0.4}px">{iniciais(t.nome)}</span>
         {/if}
-        {#if nomesNoToken(t).includes('machucado')}
+        {#if sala.semPv(t)}
+          <svg class="x-sem-pv" viewBox="0 0 24 24" role="img" aria-label="Sem PV"><path d="M5 5l14 14 M19 5 5 19" /></svg>
+        {:else if nomesNoToken(t).includes('machucado')}
           <svg class="machucado" viewBox="0 0 24 24" role="img" aria-label="Machucado"><circle cx="12" cy="12" r="11" /><path d="M12 5c3 4 4.5 6.3 4.5 8.5a4.5 4.5 0 0 1-9 0C7.5 11.3 9 9 12 5z" /></svg>
         {/if}
         {#if t.pv && (t.pvVisivel || (sala.mestre && !comoJogador))}
@@ -648,7 +664,9 @@
     {/each}
     {#if medida && retangulo && ferramenta !== 'efeito' && ferramenta !== 'pino'}
       <svg class="marcacao" aria-hidden="true" stroke-width={2 / vista.zoom}>
-        {#if ferramenta === 'regua' || ferramenta === 'parede'}
+        {#if ferramenta === 'circulo'}
+          <circle cx={medida.de.x} cy={medida.de.y} r={Math.hypot(medida.de.x - medida.ate.x, medida.de.y - medida.ate.y)} />
+        {:else if ferramenta === 'regua' || ferramenta === 'parede'}
           <line x1={medida.de.x} y1={medida.de.y} x2={medida.ate.x} y2={medida.ate.y} />
         {:else}
           <rect x={retangulo.x} y={retangulo.y} width={retangulo.l} height={retangulo.a} />
@@ -778,6 +796,19 @@
     inset: calc(var(--traco) * -3);
     border: calc(var(--traco) * 1.5) solid var(--aviso);
     border-radius: 50%;
+    pointer-events: none;
+  }
+  .token.sem-pv > :is(img, .letras),
+  .token.sem-pv::before {
+    filter: grayscale(1) brightness(0.6);
+  }
+  .x-sem-pv {
+    position: absolute;
+    inset: 12%;
+    fill: none;
+    stroke: var(--perigo);
+    stroke-width: 3;
+    stroke-linecap: round;
     pointer-events: none;
   }
   .token.na-mao {

@@ -18,6 +18,7 @@ import {
   dimensoes,
   imagensDaCena,
   jogadorPodeMover,
+  LIMITE_DESENHOS,
   LIMITE_TOKENS,
   lugarLivre,
   metadeDosPv,
@@ -74,6 +75,8 @@ export abstract class Sala {
   rolagens = $state.raw<(RolagemMesa & { id: number })[]>([])
   /** Rolagens desde que a mesa abriu, da mais nova para a mais antiga. */
   ultimasRolagens = $state.raw<(RolagemMesa & { id: number })[]>([])
+  /** Os jogadores podem desenhar no mapa. */
+  jogadoresDesenham = $state(false)
   /** Pausada, os jogadores não veem o mapa. */
   pausada = $state(false)
   /** Lugares do mapa que alguém acabou de apontar. */
@@ -190,6 +193,11 @@ export abstract class Sala {
     return token.machucado
   }
 
+  /** O token aparece como sem PV? */
+  semPv(token: Token): boolean {
+    return token.semPv
+  }
+
   /** O mestre guarda a posição para o desfazer. */
   protected antesDeMover(_chave?: string) {}
 
@@ -290,8 +298,8 @@ export class SalaMestre extends Sala {
   private salvas = new Map<string, guarda.CenaSalva>()
   private historico = new Historico<Cena>()
 
-  podeMover() {
-    return true
+  podeMover(token: Token) {
+    return !token.fixo
   }
 
   /** Todos os tokens que são de alguém: é o que se vê sem ser dono de nenhum. */
@@ -359,6 +367,7 @@ export class SalaMestre extends Sala {
     const opcoes = await guarda.lerOpcoes(campanhaId)
     this.mostrarPv = opcoes?.mostrarPv ?? false
     this.mostrarMachucado = opcoes?.mostrarMachucado ?? true
+    this.jogadoresDesenham = opcoes?.jogadoresDesenham ?? false
     const noAr = this.salvas.get(opcoes?.cenaId ?? '') ?? lista[0]
     this.cenaNoArId = noAr.id
     await this.mostrarCena(noAr)
@@ -434,7 +443,7 @@ export class SalaMestre extends Sala {
   }
 
   private salvarOpcoes() {
-    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado })
+    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham })
   }
 
   /** Mostra ou esconde os PV para os jogadores, em todas as cenas da campanha. */
@@ -448,6 +457,16 @@ export class SalaMestre extends Sala {
     this.mostrarMachucado = mostrar
     this.enviarCena()
     await this.salvarOpcoes()
+  }
+
+  async mudarJogadoresDesenham(podem: boolean) {
+    this.jogadoresDesenham = podem
+    this.enviarCena()
+    await this.salvarOpcoes()
+  }
+
+  semPv(token: Token): boolean {
+    return this.mostrarMachucado && token.pvVisivel && !!token.pv && token.pv.atual <= 0
   }
 
   machucado(token: Token): boolean {
@@ -573,7 +592,7 @@ export class SalaMestre extends Sala {
     // Quem entra com a mesa pausada recebe um mapa vazio, para nada da surpresa vazar.
     const cena = this.pausada ? cenaVazia() : ($state.snapshot(this.noAr()) as Cena)
     const meus = cena.tokens.filter((t) => this.jogadorMove(jogador, t)).map((t) => t.id)
-    jogador.ligacao.enviar({ t: 'cena', cena: cenaParaJogador(cena, this.mostrarPv, this.mostrarMachucado), meus, olhos: this.olhosEm(cena, jogador) } satisfies MensagemMestre)
+    jogador.ligacao.enviar({ t: 'cena', cena: cenaParaJogador(cena, this.mostrarPv, this.mostrarMachucado), meus, olhos: this.olhosEm(cena, jogador), desenhar: this.jogadoresDesenham } satisfies MensagemMestre)
   }
 
   private jogadorMove(jogador: Jogador, token: Token): boolean {
@@ -688,6 +707,10 @@ export class SalaMestre extends Sala {
         condicoes: [...(dados.ficha?.condicoes ?? [])],
         pvVisivel: true,
         machucado: false,
+        semPv: false,
+        fixo: false,
+        objeto: false,
+        aura: null,
       }
       c.tokens.push({ ...base, ...lugarLivre(c, base, x, y) })
     })
@@ -996,6 +1019,13 @@ export class SalaMestre extends Sala {
       this.rolarPor(jogador.nome, m.pedido)
     } else if (this.pausada) {
       // Nada do mapa anda com a mesa pausada; ao voltar, a cena vai inteira para todos.
+    } else if (m.t === 'desenho' || m.t === 'apagarDesenhos') {
+      const { nome } = jogador
+      if (!nome || !this.jogadoresDesenham) return
+      if (m.t === 'apagarDesenhos') this.mudarNoAr((c) => (c.desenhos = c.desenhos.filter((d) => d.autor !== nome)))
+      else if (this.noAr().desenhos.length < LIMITE_DESENHOS) {
+        this.mudarNoAr((c) => c.desenhos.push({ id: gerarCodigo(12), cor: m.cor, largura: m.largura, pontos: m.pontos, autor: nome }))
+      }
     } else if (m.t === 'apontar') {
       if (!jogador.nome || Date.now() - jogador.ultimoSinal < INTERVALO_SINAL) return
       jogador.ultimoSinal = Date.now()
@@ -1077,7 +1107,7 @@ export class SalaJogador extends Sala {
   constructor(
     private db: Firestore,
     private mesaId: string,
-    private nome: string,
+    readonly nome: string,
     private uid?: string,
   ) {
     super()
@@ -1192,6 +1222,7 @@ export class SalaJogador extends Sala {
       this.cena = m.cena
       this.meus = m.meus
       this.olhos = m.olhos
+      this.jogadoresDesenham = m.desenhar
       this.situacao = 'conectado'
       this.falhas = 0
       this.buscarImagens()
@@ -1232,6 +1263,14 @@ export class SalaJogador extends Sala {
   apontar(x: number, y: number) {
     this.mostrarSinal({ x, y, nome: this.nome })
     this.ligacao?.enviar({ t: 'apontar', x, y } satisfies MensagemJogador)
+  }
+
+  desenhar(pontos: number[], largura: number, cor: string) {
+    this.ligacao?.enviar({ t: 'desenho', cor, largura, pontos } satisfies MensagemJogador)
+  }
+
+  apagarMeusDesenhos() {
+    this.ligacao?.enviar({ t: 'apagarDesenhos' } satisfies MensagemJogador)
   }
 
   rolar(pedido: PedidoRolagem) {

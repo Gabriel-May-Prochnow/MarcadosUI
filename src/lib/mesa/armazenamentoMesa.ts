@@ -35,6 +35,7 @@ export interface OpcoesMesa {
   mostrarPv: boolean
   /** Os jogadores veem quem está com metade dos PV ou menos. */
   mostrarMachucado?: boolean
+  jogadoresDesenham?: boolean
 }
 
 interface Esquema extends DBSchema {

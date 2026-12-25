@@ -168,7 +168,8 @@ Feito:
    - paredes, portas e visão por personagem, e o mestre pode ver a mesa como os jogadores;
    - mapa animado (vídeo MP4 ou WebM de até 50 MB);
    - pausar a mesa para os jogadores;
-   - rolar dados na própria mesa, também para quem não tem conta (quem sorteia é o navegador do mestre).
+   - rolar dados na própria mesa, também para quem não tem conta (quem sorteia é o navegador do mestre);
+   - token com 0 PV aparece caído, aura em volta do token, pôr todas as fichas de uma vez, objetos do cenário, token preso no lugar, névoa em círculo e desenho pelos jogadores (se o mestre deixar).
 
 Falta:
 

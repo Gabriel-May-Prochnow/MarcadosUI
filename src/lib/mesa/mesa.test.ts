@@ -11,7 +11,7 @@ import { Juntador, lerDoJogador, lerDoMestre, LIMITE_VIDEO, partir, rolarNaMesa,
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, objeto: false, aura: null, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -126,6 +126,7 @@ describe('quem move o token', () => {
     expect(jogadorPodeMover(token({ soDono: false }), ana)).toBe(true)
     expect(jogadorPodeMover(token({ soDono: false, jogadorMove: false }), ana)).toBe(false)
     expect(jogadorPodeMover(token({ dono: 'Ana', oculto: true }), ana)).toBe(false)
+    expect(jogadorPodeMover(token({ dono: 'Ana', fixo: true }), ana)).toBe(false)
   })
 })
 
@@ -140,7 +141,7 @@ describe('mensagens da mesa', () => {
   it('o jogador não consegue mandar uma cena', () => {
     const cena = JSON.stringify({ t: 'cena', cena: cenaVazia() })
     expect(lerDoJogador(cena)).toBeNull()
-    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), meus: [], olhos: [] })
+    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), meus: [], olhos: [], desenhar: false })
   })
 })
 
@@ -233,7 +234,7 @@ describe('grade alinhada, régua e o que o jogador recebe', () => {
     c.mapa = { imagem: H1, largura: 1000, altura: 500, video: false }
     c.tokens = [token({ x: 500, y: 250 })]
     c.nevoa.areas = [{ modo: 'revelar', x: 100, y: 100, l: 200, a: 50 }]
-    c.desenhos = [{ id: 'd', cor: '#ffffff', largura: 4, pontos: [10, 20, 30, 40] }]
+    c.desenhos = [{ id: 'd', cor: '#ffffff', largura: 4, pontos: [10, 20, 30, 40], autor: null }]
     redimensionarMapa(c, 2000, 500)
     expect(c.mapa).toMatchObject({ largura: 2000, altura: 500 })
     expect(c.tokens[0]).toMatchObject({ x: 1000, y: 250, tamanho: 1 })
