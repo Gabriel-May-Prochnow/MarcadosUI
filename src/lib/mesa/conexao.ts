@@ -13,7 +13,7 @@ const ESPERA_ENDERECOS = 3000
 const FILA_MAXIMA = 1024 * 1024
 /** Quanto da imagem fica na memória de cada vez. */
 const FATIA = 1024 * 1024
-/** Sem sinal do outro lado por este tempo, a ligação conta como perdida. */
+/** Sem sinal do outro lado por este tempo, a ligação conta como perdida. Antes disso ela costuma voltar sozinha. */
 const ESPERA_VOLTAR = 8000
 
 interface Eventos {
@@ -21,6 +21,8 @@ interface Eventos {
   limiteMensagem: number
   aoAbrir(): void
   aoFechar(): void
+  /** O sinal do outro lado sumiu ou voltou, com a ligação ainda de pé. */
+  aoMudarSinal(): void
   aoMensagem(texto: string): void
   aoPedacoImagem(dado: unknown): void
 }
@@ -34,6 +36,8 @@ export class Ligacao {
   private filaImagens = new Promise<void>((ok) => (this.avisarPronta = ok))
   private aberta = false
   private fechada = false
+  /** Sem sinal do outro lado, à espera de ele voltar. */
+  sumida = false
   private semSinal: ReturnType<typeof setTimeout> | undefined
 
   constructor(private eventos: Eventos) {
@@ -42,6 +46,9 @@ export class Ligacao {
       clearTimeout(this.semSinal)
       if (estado === 'failed' || estado === 'closed') this.fechar()
       else if (estado === 'disconnected') this.semSinal = setTimeout(() => this.fechar(), ESPERA_VOLTAR)
+      if (this.fechada || this.sumida === (estado === 'disconnected')) return
+      this.sumida = !this.sumida
+      this.eventos.aoMudarSinal()
     })
     this.pc.addEventListener('datachannel', (e) => this.usarCanal(e.channel))
   }

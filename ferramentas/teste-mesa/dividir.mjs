@@ -141,7 +141,7 @@ await parte('Névoa em cada cena', async () => {
 
 await parte('Cair e voltar, e o mestre recarregar', async () => {
   await jogadores[0].contexto.close()
-  await esperar(P, 'Ana saiu', () => window.mesaTeste.pessoas.length === 2, null, 15_000)
+  await esperar(P, 'Ana saiu', () => window.mesaTeste.pessoas.length === 2, null, 25_000)
   const nova = await abrirJogador(navegador, m.codigo, 'Ana', { erros })
   jogadores[0] = nova
   await cenaCom(nova.pagina, 'Ana,Cão,Vulto', 'Ana volta para o porão')

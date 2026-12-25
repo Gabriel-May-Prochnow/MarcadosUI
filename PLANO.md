@@ -199,9 +199,15 @@ Feito:
    - paredes novas encostam nas que já existem; luz pode ser arrastada e ter o alcance mudado, e o mestre vê até onde ela chega de verdade;
    - token aparece quando uma parte dele está à vista, não só o meio;
    - pincel da névoa redondo, quadrado, losango ou por casas da grade.
+13. **Saídas e quedas (pedido do usuário, 25/12/2026; publicar só com aprovação dele):**
+   - quem cai de repente aparece "(sem sinal)" em "Quem está na mesa" até voltar ou sair da lista (a demora é só na queda; quem fecha a página some na hora);
+   - o jogador sem sinal vê o aviso e o token dele não anda, para o movimento não se perder; o que ele moveu nos 5 a 8 s antes do aviso ainda se perde se a queda for longa;
+   - o mestre que fecha a página avisa os jogadores, que voltam sozinhos quando ele abre de novo;
+   - quem cai e abre a mesa outra vez deixa de aparecer repetido em até uns 8 s. Teste: `ferramentas/teste-mesa/quedas.mjs`.
 
 Falta:
 
+- [ ] Publicar o item 13 (só hosting; falta o ok do usuário).
 - [ ] Publicar o item 12 (só com aprovação do usuário; as regras do Firestore não mudaram).
 - [x] Publicar a primeira versão (regras e site, 25/12/2026). O usuário testou e funcionou.
 - [x] Publicar as melhorias do item 4 (25/12/2026).
