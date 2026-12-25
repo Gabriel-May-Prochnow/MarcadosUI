@@ -29,6 +29,26 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   await p.getByText('2 de 5 fichas suas').waitFor()
   await p.getByRole('heading', { name: 'Celeste' }).waitFor()
   confere(`${aparelho}: enviar para a conta num toque`, true)
+
+  // Trocar entre conta e aparelho: a linha do alto vai direto para o texto certo.
+  await p.evaluate(() => {
+    window.vistos = []
+    const ver = () => {
+      const t = document.querySelector('.cabecalho .sub')?.textContent.replace(/\s+/g, ' ').trim()
+      // Em branco só na primeira vez, até as fichas do aparelho carregarem.
+      if (t && t !== window.vistos.at(-1)) window.vistos.push(t)
+    }
+    ver()
+    new MutationObserver(ver).observe(document.body, { subtree: true, childList: true, characterData: true })
+  })
+  for (const lado of ['Neste aparelho', 'Na conta', 'Neste aparelho', 'Na conta']) {
+    await p.getByRole('button', { name: lado, exact: true }).click()
+    await p.getByRole('heading', { name: 'Celeste' }).waitFor()
+    await p.waitForTimeout(700)
+  }
+  const vistos = await p.evaluate(() => window.vistos)
+  const [naConta, noAparelho] = ['Sua conta online: 2 de 5 fichas suas', '2 fichas guardadas só neste aparelho']
+  confere(`${aparelho}: textos da troca: ${vistos.join(' | ')}`, vistos.join() === [naConta, noAparelho, naConta, noAparelho, naConta].join())
   confere(`${aparelho}: baixar e copiar fora da vista`, !(await p.getByText(/Baixar|Fazer uma cópia|Abrir arquivo/).filter({ visible: true }).count()))
   if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}-${aparelho}.png` })
 
