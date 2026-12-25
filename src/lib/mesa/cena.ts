@@ -9,6 +9,7 @@ export const LIMITE_AREAS = 500
 export const LIMITE_DESENHOS = 200
 export const LIMITE_EFEITOS = 50
 export const LIMITE_PAREDES = 1000
+export const LIMITE_MODELOS = 200
 export const LIMITE_PINOS = 100
 export const LETRAS_PINO = 5000
 /** Números por traço (x e y alternados). */
@@ -207,6 +208,20 @@ export function cenaVazia(): Cena {
 
 export function dimensoes(cena: Cena): { largura: number; altura: number } {
   return cena.mapa ?? TABULEIRO_VAZIO
+}
+
+/** O token como modelo para usar de novo: sem dono, ficha, companhia e com os PV cheios. */
+export function modeloDe(token: Token): Token {
+  return { ...token, fichaId: null, presoA: null, dono: null, oculto: false, fixo: false, condicoes: [], pv: token.pv && { ...token.pv, atual: token.pv.max } }
+}
+
+/** "Goblin", depois "Goblin 2", "Goblin 3"... */
+export function nomeNumerado(cena: Cena, nome: string): string {
+  const usados = new Set(cena.tokens.map((t) => t.nome))
+  if (!nome || !usados.has(nome)) return nome
+  let n = 2
+  while (usados.has(`${nome.slice(0, 55)} ${n}`)) n++
+  return `${nome.slice(0, 55)} ${n}`
 }
 
 /** Hashes de todas as imagens usadas na cena, sem repetir; o mapa vem primeiro. */

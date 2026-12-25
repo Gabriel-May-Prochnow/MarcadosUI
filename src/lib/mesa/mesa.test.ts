@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lugarLivre, medir, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
+import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lugarLivre, medir, modeloDe, nomeNumerado, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
 import { condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
 import { comMetros, desenhoDoEfeito, efeitoArrastado, metrosDoEfeito } from './efeitos'
 import { Historico } from './historico'
@@ -452,6 +452,17 @@ describe('mensagens compridas', () => {
   })
 })
 
+describe('modelos de token', () => {
+  it('perde o que é daquela cena e numera os repetidos', () => {
+    const m = modeloDe(token({ nome: 'Goblin', dono: 'Ana', fichaId: 'f', presoA: 'x', oculto: true, condicoes: ['caido'], pv: { atual: 2, max: 9 }, defesa: 14 }))
+    expect(m).toMatchObject({ dono: null, fichaId: null, presoA: null, oculto: false, condicoes: [], pv: { atual: 9, max: 9 }, defesa: 14 })
+    const c = cenaVazia()
+    expect(nomeNumerado(c, 'Goblin')).toBe('Goblin')
+    c.tokens = [token({ nome: 'Goblin' }), token({ nome: 'Goblin 2' })]
+    expect([nomeNumerado(c, 'Goblin'), nomeNumerado(c, '')]).toEqual(['Goblin 3', ''])
+  })
+})
+
 describe('luz', () => {
   it('no escuro, só se vê o que está iluminado e sem parede no meio', () => {
     const c = cenaVazia()
@@ -483,6 +494,7 @@ describe('cópia de segurança', () => {
     const lida = await lerCopia(montarCopia({ diario: 'Sessão 1', cenas: [{ nome: 'Praça', cena }], imagens: [imagem(H1, 'abc'), imagem(H2, 'defg')] }))
     expect(lida.diario).toBe('Sessão 1')
     expect(lida.cenas).toEqual([{ nome: 'Praça', cena }])
+    expect(lida.modelos).toEqual([])
     expect(await Promise.all(lida.imagens.map((i) => i.blob.text()))).toEqual(['abc', 'defg'])
     expect(lida.imagens[0].blob.type).toBe('image/png')
   })

@@ -354,9 +354,10 @@
       </label>
     {:else if doJogador.pv}<span>PV {doJogador.pv.atual} de {doJogador.pv.max}</span>{/if}
     {#if jogador?.figuras.includes(doJogador.id)}
-      <label>
-        Trocar imagem
+      <label class="trocar">
+        <Icone nome="imagem" tamanho={16} /> Trocar imagem
         <input
+          class="sr-only"
           type="file"
           accept="image/*"
           disabled={ocupado}
@@ -465,8 +466,21 @@
     gap: var(--space-1);
     overflow-wrap: anywhere;
   }
-  .cartao-mesa input {
+  .cartao-mesa input:not(.sr-only) {
     width: 100%;
+  }
+  .trocar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 40px;
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    cursor: pointer;
+  }
+  .trocar:focus-within {
+    outline: 2px solid var(--destaque);
   }
   .sua-vez {
     border-color: var(--aviso);

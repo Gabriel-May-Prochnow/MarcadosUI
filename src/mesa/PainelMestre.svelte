@@ -8,7 +8,7 @@
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar, enderecoDa } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, dentroDoMapa, LETRAS_PINO, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, dentroDoMapa, LETRAS_PINO, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, grudar, paredePerto } from '../lib/mesa/visao'
   import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from '../lib/mesa/iniciativa'
@@ -316,6 +316,19 @@
     fechar()
     const c = centro()
     tentar('Não foi possível adicionar o token', () => acao(c.x, c.y))
+  }
+
+  /** O painel continua aberto: cada clique põe mais um. */
+  function usarModelo(modelo: Token) {
+    const c = centro()
+    tentar('Não foi possível adicionar o token', () => sala.usarModelo(modelo, c.x, c.y))
+  }
+
+  function guardarModelo(id: string) {
+    tentar('Não foi possível guardar o modelo', async () => {
+      await sala.guardarModelo(id)
+      avisar({ tipo: 'info', titulo: 'Modelo guardado', texto: 'Para usar de novo, em qualquer cena, abra o botão Token.' })
+    })
   }
 
   function todasAsFichas() {
@@ -651,6 +664,7 @@
           </label>
           <Cores cor={aura.cor} usar={(c) => sala.alterar(() => (aura.cor = c))} />
         {/if}
+        <button onclick={() => guardarModelo(token.id)} disabled={ocupado}>Guardar como modelo</button>
         <button onclick={copiarSelecionado}>Copiar para outra cena</button>
       </div>
     </details>
@@ -774,6 +788,17 @@
     <button onclick={tokenSemImagem}>Só com nome</button>
     {#if sala.copiados.length}
       <button onclick={colar} disabled={ocupado}>Colar {sala.copiados.length === 1 ? sala.copiados[0].nome || 'token copiado' : `${sala.copiados.length} tokens copiados`}</button>
+    {/if}
+    {#if sala.modelos.length}
+      <h3>Modelos</h3>
+      {#each sala.modelos as t (t.id)}
+        <div class="linha modelo">
+          <button class="ficha" onclick={() => usarModelo(t)} disabled={ocupado}>
+            <span>{t.nome || 'Sem nome'}</span> {#if t.pv}<small>{t.pv.max} PV</small>{/if}
+          </button>
+          <button class="botao-icone" onclick={() => tentar('Não foi possível apagar', () => sala.apagarModelo(t.id))} aria-label="Apagar o modelo {t.nome}" title="Apagar o modelo"><Icone nome="lixeira" tamanho={14} /></button>
+        </div>
+      {/each}
     {/if}
     <label class="opcao">
       <input
@@ -1237,6 +1262,9 @@
   }
   .linha > * {
     flex: 1;
+  }
+  .modelo > .botao-icone {
+    flex: none;
   }
   .linha > button {
     padding-inline: var(--space-1);

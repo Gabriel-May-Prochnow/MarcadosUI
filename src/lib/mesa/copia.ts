@@ -3,7 +3,7 @@
 
 import { z } from 'zod'
 import type { ImagemSalva } from './armazenamentoMesa'
-import { cenaSchema, imagensDaCena, type Cena } from './cena'
+import { cenaSchema, imagensDaCena, LIMITE_MODELOS, tokenSchema, type Cena, type Token } from './cena'
 import { LETRAS_DIARIO, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_VIDEO } from './protocolo'
 
 const MARCA = 'MARCADOS-MESA-1\n'
@@ -11,7 +11,8 @@ const MARCA = 'MARCADOS-MESA-1\n'
 const indice = z.object({
   diario: z.string().max(LETRAS_DIARIO).default(''),
   notas: z.string().max(LETRAS_DIARIO).default(''),
-  cenas: z.array(z.object({ nome: z.string().max(80), cena: cenaSchema })).max(200),
+  modelos: z.array(tokenSchema).max(LIMITE_MODELOS).default([]),
+  cenas: z.array(z.object({ /** Para os pinos que levam a outra cena. */ id: z.string().max(40).optional(), nome: z.string().max(80), cena: cenaSchema })).max(200),
   imagens: z
     .array(
       z.object({
@@ -31,14 +32,16 @@ const indice = z.object({
 export interface ConteudoCopia {
   diario?: string
   notas?: string
-  cenas: { nome: string; cena: Cena }[]
+  modelos?: Token[]
+  cenas: { id?: string; nome: string; cena: Cena }[]
   imagens: ImagemSalva[]
 }
 
-export function montarCopia({ cenas, imagens, diario = '', notas = '' }: ConteudoCopia): Blob {
+export function montarCopia({ cenas, imagens, diario = '', notas = '', modelos = [] }: ConteudoCopia): Blob {
   const dados = {
     diario,
     notas,
+    modelos,
     cenas,
     imagens: imagens.map(({ blob, ...i }) => ({ ...i, formato: blob.type, tamanho: blob.size })),
   }
@@ -66,6 +69,6 @@ export async function lerCopia(arquivo: Blob): Promise<ConteudoCopia> {
     return { ...i, blob }
   })
   const tem = new Set(imagens.map((i) => i.hash))
-  if (posicao !== arquivo.size || lido.cenas.some((c) => imagensDaCena(c.cena).some((h) => !tem.has(h)))) throw invalido()
-  return { cenas: lido.cenas, imagens, diario: lido.diario, notas: lido.notas }
+  if (posicao !== arquivo.size || [...lido.cenas.flatMap((c) => imagensDaCena(c.cena)), ...lido.modelos.flatMap((t) => t.imagem ?? [])].some((h) => !tem.has(h))) throw invalido()
+  return { cenas: lido.cenas, imagens, diario: lido.diario, notas: lido.notas, modelos: lido.modelos }
 }

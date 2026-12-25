@@ -20,6 +20,10 @@ import {
   dentroDoMapa,
   dimensoes,
   imagensDaCena,
+  LIMITE_MODELOS,
+  modeloDe,
+  nomeNumerado,
+  tokenSchema,
   jogadorPodeMover,
   LIMITE_DESENHOS,
   LIMITE_TOKENS,
@@ -328,6 +332,8 @@ export class SalaMestre extends Sala {
 
   /** Cada jogador pode trocar a figura do próprio token. */
   jogadoresTrocamFigura = $state(false)
+  /** Tokens guardados para usar de novo, em qualquer cena da campanha. */
+  modelos = $state.raw<Token[]>([])
   /** Tokens copiados, prontos para colar. */
   copiados = $state.raw<Token[]>([])
 
@@ -404,6 +410,7 @@ export class SalaMestre extends Sala {
     this.jogadoresTrocamFigura = opcoes?.jogadoresTrocamFigura ?? false
     this.diario = opcoes?.diario ?? ''
     this.notas = opcoes?.notas ?? ''
+    this.modelos = (opcoes?.modelos ?? []).map((t) => tokenSchema.parse(t))
     const noAr = this.salvas.get(opcoes?.cenaId ?? '') ?? lista[0]
     this.cenaNoArId = noAr.id
     await this.mostrarCena(noAr)
@@ -479,7 +486,7 @@ export class SalaMestre extends Sala {
   }
 
   private salvarOpcoes() {
-    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, diario: this.diario, notas: this.notas })
+    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, diario: this.diario, notas: this.notas, modelos: $state.snapshot(this.modelos) as Token[] })
   }
 
   /** Mostra ou esconde os PV para os jogadores, em todas as cenas da campanha. */
@@ -767,7 +774,7 @@ export class SalaMestre extends Sala {
   async apagarDaBiblioteca(hash: string) {
     this.gravar()
     await this.gravacao
-    const cena = await guarda.cenaQueUsa(hash)
+    const cena = await guarda.quemUsa(hash)
     if (cena) throw new Error(`Esta imagem está em uso em "${cena}". Tire de lá antes de apagar.`)
     if (this.mostrada === hash) await this.mostrarATodos(null)
     await guarda.apagarImagem(hash)
@@ -884,6 +891,30 @@ export class SalaMestre extends Sala {
     return originais.map((t) => ({ ...t, id: novos.get(t.id)!, fichaId: null, presoA: novos.get(t.presoA ?? '') ?? null }))
   }
 
+  /** A imagem pode ter sido apagada da biblioteca depois que o token foi copiado. */
+  private semFiguraApagada(t: Token): Token {
+    return t.imagem && !this.imagens[t.imagem] ? { ...t, imagem: null } : t
+  }
+
+  async guardarModelo(id: string) {
+    const token = $state.snapshot(this.cena.tokens).find((t) => t.id === id)
+    if (!token) return
+    if (this.modelos.length >= LIMITE_MODELOS) throw new Error(`Dá para guardar até ${LIMITE_MODELOS} modelos.`)
+    this.modelos = [...this.modelos, { ...modeloDe(token), id: gerarCodigo(12) }].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
+    await this.salvarOpcoes()
+  }
+
+  async apagarModelo(id: string) {
+    this.modelos = this.modelos.filter((t) => t.id !== id)
+    await this.salvarOpcoes()
+  }
+
+  async usarModelo(modelo: Token, x: number, y: number) {
+    if (modelo.imagem) await this.carregarImagens([modelo.imagem])
+    const [t] = this.copias([modelo])
+    this.alterar((c) => c.tokens.push({ ...this.semFiguraApagada(t), nome: nomeNumerado(c, t.nome), ...lugarLivre(c, t, x, y) }))
+  }
+
   /** Guarda os tokens para colar depois, nesta cena ou em outra. */
   copiarTokens(ids: string[]) {
     this.copiados = $state.snapshot(this.cena.tokens).filter((t) => ids.includes(t.id))
@@ -894,7 +925,7 @@ export class SalaMestre extends Sala {
     const originais = this.copiados
     if (!originais.length) return []
     await this.carregarImagens(originais.flatMap((t) => t.imagem ?? []))
-    const copias = this.copias(originais)
+    const copias = this.copias(originais).map((t) => this.semFiguraApagada(t))
     originais.forEach((t, i) => {
       if (t.fichaId && this.fichaDo(t) && !this.cena.tokens.some((o) => o.fichaId === t.fichaId)) copias[i].fichaId = t.fichaId
     })
@@ -1112,16 +1143,18 @@ export class SalaMestre extends Sala {
       const img = await guarda.obterImagem(item.hash)
       if (img) imagens.push(img)
     }
-    return montarCopia({ diario: this.diario, notas: this.notas, cenas: [...this.salvas.values()].map(({ nome, cena }) => ({ nome, cena })), imagens })
+    return montarCopia({ diario: this.diario, notas: this.notas, modelos: this.modelos, cenas: [...this.salvas.values()].map(({ id, nome, cena }) => ({ id, nome, cena })), imagens })
   }
 
   /** Acrescenta o que está na cópia; nada do que já existe é trocado. */
   async abrirCopia(arquivo: Blob): Promise<number> {
-    const { cenas, imagens, diario, notas } = await lerCopia(arquivo)
+    const { cenas, imagens, diario, notas, modelos = [] } = await lerCopia(arquivo)
     for (const img of imagens) if (!(await guarda.obterImagem(img.hash))) await guarda.salvarImagem(img)
     guarda.pedirPersistencia()
-    for (const { nome, cena } of cenas) {
-      const nova = this.cenaNova(nome, cena)
+    const novas = cenas.map(({ id, nome, cena }) => ({ antigo: id, nova: this.cenaNova(nome, cena) }))
+    for (const { nova } of novas) {
+      // Os pinos levavam às cenas pelos números antigos.
+      for (const p of nova.cena.pinos) p.cena = novas.find((n) => n.antigo && n.antigo === p.cena)?.nova.id ?? null
       await guarda.salvarCena(nova)
       this.salvas.set(nova.id, nova)
     }
@@ -1129,6 +1162,9 @@ export class SalaMestre extends Sala {
     const juntar = (meu: string, novo = '') => (!novo.trim() || meu.includes(novo) ? meu : [meu, novo].filter((t) => t.trim()).join('\n\n'))
     this.mudarDiario(juntar(this.diario, diario))
     this.mudarNotas(juntar(this.notas, notas))
+    const igual = (a: Token, b: Token) => JSON.stringify({ ...a, id: '' }) === JSON.stringify({ ...b, id: '' })
+    this.modelos = [...this.modelos, ...modelos.filter((t) => !this.modelos.some((m) => igual(m, t))).map((t) => ({ ...t, id: gerarCodigo(12) }))].slice(0, LIMITE_MODELOS)
+    await this.salvarOpcoes()
     this.biblioteca = await guarda.listarBiblioteca()
     this.listarNomes()
     return cenas.length

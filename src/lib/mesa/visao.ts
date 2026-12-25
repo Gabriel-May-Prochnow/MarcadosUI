@@ -13,6 +13,9 @@ interface Ponto {
   y: number
 }
 
+/** Em quantas direções os segmentos são separados. */
+const FATIAS = 360
+
 /** Área que se vê de um ponto: a luz para em cada segmento. O contorno fecha a conta (a beirada do mapa). */
 export function areaVisivel(de: Ponto, segmentos: Segmento[], contorno: { largura: number; altura: number }): Ponto[] {
   const { largura: l, altura: a } = contorno
@@ -23,6 +26,19 @@ export function areaVisivel(de: Ponto, segmentos: Segmento[], contorno: { largur
     { x1: l, y1: a, x2: 0, y2: a },
     { x1: 0, y1: a, x2: 0, y2: 0 },
   ]
+  // Cada raio só confere os segmentos que ficam na direção dele: com centenas de paredes, a conta inteira travaria o arrasto.
+  const fatias: Segmento[][] = Array.from({ length: FATIAS }, () => [])
+  const fatia = (ang: number) => Math.floor(((ang + Math.PI) / (2 * Math.PI)) * FATIAS)
+  for (const s of todos) {
+    const a1 = Math.atan2(s.y1 - de.y, s.x1 - de.x)
+    let abertura = Math.atan2(s.y2 - de.y, s.x2 - de.x) - a1
+    if (abertura > Math.PI) abertura -= 2 * Math.PI
+    if (abertura < -Math.PI) abertura += 2 * Math.PI
+    // Em cima da parede (ou quase), a direção das pontas não diz nada: vale para todos os lados.
+    const tudo = projetar(de, s).distancia < 1
+    const [i, f] = tudo ? [0, FATIAS - 1] : [fatia(Math.min(a1, a1 + abertura)) - 1, fatia(Math.max(a1, a1 + abertura)) + 1]
+    for (let k = i; k <= f; k++) fatias[((k % FATIAS) + FATIAS) % FATIAS].push(s)
+  }
   // Um raio em cada ponta e outros dois logo ao lado, para passar rente à quina.
   const angulos: number[] = []
   for (const s of todos) {
@@ -37,7 +53,7 @@ export function areaVisivel(de: Ponto, segmentos: Segmento[], contorno: { largur
     const dx = Math.cos(ang)
     const dy = Math.sin(ang)
     let perto = Infinity
-    for (const s of todos) {
+    for (const s of fatias[((fatia(ang) % FATIAS) + FATIAS) % FATIAS]) {
       const sx = s.x2 - s.x1
       const sy = s.y2 - s.y1
       const det = dx * sy - dy * sx
