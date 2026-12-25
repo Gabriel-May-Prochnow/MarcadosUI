@@ -202,6 +202,24 @@ await parte('Durante o arrasto', async () => {
   await telasCertas('ao soltar, vê de lá')
 })
 
+await parte('Aparelho ocupado', async () => {
+  // Com pouco descanso, o navegador leva segundos para transformar a tela em imagem.
+  await duasSalas()
+  await telasCertas('antes')
+  await A.evaluate(() => {
+    const original = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (...a) { setTimeout(() => original.apply(this, a), 5000) }
+    window.voltarAoNormal = () => (HTMLCanvasElement.prototype.toBlob = original)
+  })
+  await porta('aberta')
+  await telasCertas('a porta abre na hora, mesmo com a imagem atrasada')
+  await porta('fechada')
+  await telasCertas('e fecha na hora')
+  await A.evaluate(() => window.voltarAoNormal())
+  await esperar(A, 'a imagem no lugar da tela', () => document.querySelector('[data-camada=visao] > img'), null, 15_000)
+  await telasCertas('a imagem atrasada chega certa')
+})
+
 await parte('Lembrar o que já viu', async () => {
   await duasSalas({ lembrarVisto: true })
   await porta('aberta')

@@ -209,7 +209,8 @@ Feito:
    - perto demais da ponta de uma parede, a luz ou o personagem deixava de ver o que está logo depois dela;
    - parede colada em quem olha ou numa luz podia não chegar à tela do jogador, que mostrava lugares a mais (sem o mapa embaixo);
    - token com uma parte na névoa e a outra atrás da parede aparecia;
-   - "Enxerga até" conta da borda do token, como já era em "Ilumina até".
+   - "Enxerga até" conta da borda do token, como já era em "Ilumina até";
+   - com o aparelho ocupado, a tela do jogador podia levar segundos para acompanhar a porta ou o personagem.
    Testes: `src/lib/mesa/muralha.test.ts` e `ferramentas/teste-mesa/muralha.mjs`.
 
 Falta:
