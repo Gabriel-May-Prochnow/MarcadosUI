@@ -286,7 +286,7 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Com o painel "Paredes e luz" aberto, o mapa do mestre escurece o que os jogadores não veem, e acompanha tokens, portas e luzes na hora.
 - [x] Painel em três passos: desenhar, escolher o que cada jogador vê (mapa inteiro, só o que o token enxerga, no escuro) e conferir, com "Ver a tela dos jogadores". Sem dono nenhum, a sombra aparece pelos olhos de um token.
 - [x] "Treinar numa cena pronta": duas salas e quatro passos que dizem o que deve aparecer. Ao terminar, a cena e o mapa dela somem.
-- [ ] Publicar (só hosting; falta o ok do usuário).
+- [x] Publicar (25/12/2026).
 
 ## Etapa 15: a mesa sem internet (25/12/2026, pedido do usuário)
 
