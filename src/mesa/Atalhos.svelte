@@ -13,7 +13,7 @@
         ['Botão do meio', 'Mover o mapa, com qualquer ferramenta'],
         ['Segurar o clique', 'Apontar um lugar para todos'],
         ['Espaço ou botão direito', 'Fazer uma curva ao medir ou arrastar'],
-        ['Esc', 'Fechar o que está aberto'],
+        ['Esc ou clicar fora', 'Fechar o que está aberto'],
       ],
     },
     {

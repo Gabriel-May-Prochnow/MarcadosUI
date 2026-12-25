@@ -269,5 +269,12 @@ Falta:
 - O dano rolado só vai para quem está no alcance do ataque; a mira também, com o círculo aberto.
 - "Tirar todos os tokens" em "Mais", com confirmação. O botão do menu mostra a ferramenta em uso.
 - Distâncias conferidas no Livro de Regras 1.2. As regras do Firestore não mudaram.
-- [ ] Publicar.
+- [x] Publicar (25/12/2026).
 - [ ] Decidir o ataque até o dobro do alcance, com penalidade, que o livro permite: hoje fica fora.
+
+## Etapa 13: sair dos painéis da mesa (25/12/2026, pedido do usuário)
+
+- Todo painel tem nome e botão de fechar no alto, e um toque no mapa também fecha. Com a anotação de um pino aberta, o toque não põe mais outro pino. Na lista de pinos, um botão apaga os vazios.
+- As regras do Firestore não mudaram.
+- [ ] Publicar.
+- [ ] Conferir o gesto de voltar num Android de verdade.

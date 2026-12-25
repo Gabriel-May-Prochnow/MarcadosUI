@@ -24,6 +24,7 @@
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Cores from './Cores.svelte'
+  import TopoCartao from './TopoCartao.svelte'
   import Anotacao from './Anotacao.svelte'
   import ListaBiblioteca from './ListaBiblioteca.svelte'
   import ListaCenas from './ListaCenas.svelte'
@@ -54,6 +55,8 @@
     ver: (p: { x: number; y: number }) => void
     centro: () => { x: number; y: number }
     fechar: () => void
+    /** Fecha o que estiver aberto e volta ao mapa, sem nada escolhido. */
+    sair: () => void
     abrirFicha: (id: string) => void
     /** Alcance mostrado no mapa e quem ele pega. */
     alcance: AlcanceVisto | null
@@ -78,6 +81,7 @@
     ver,
     centro,
     fechar,
+    sair,
     abrirFicha,
     alcance,
     verAlcance,
@@ -90,7 +94,10 @@
   let editandoPino = $state(false)
   $effect(() => {
     void pino
-    untrack(() => (editandoPino = pino === pinoNovo))
+    untrack(() => {
+      editandoPino = !!pino && pino === pinoNovo
+      if (!editandoPino) pinoNovo = null
+    })
   })
   let pinoNovo: string | null = null
   function irAoPino(id: string) {
@@ -103,6 +110,14 @@
   const nomeDoPino = (p: Pino) => {
     const destino = sala.cenas.find((c) => c.id === p.cena)
     return p.titulo || (destino ? `Leva a ${destino.nome}` : 'Sem título')
+  }
+
+  /** Pinos postos sem querer: nada escrito, nem mostrados, nem ligados a nada. */
+  const vazios = $derived(sala.cena.pinos.filter((p) => !p.titulo.trim() && !p.texto.trim() && !p.segredo.trim() && !p.imagem && !p.cena && !p.visivel && p.avisar === null))
+  function apagarVazios() {
+    const ids = vazios.map((p) => p.id)
+    sala.alterar((c) => (c.pinos = c.pinos.filter((p) => !ids.includes(p.id))))
+    avisar({ tipo: 'info', titulo: ids.length === 1 ? 'Pino vazio apagado' : `${ids.length} pinos vazios apagados`, texto: 'Use Desfazer para voltar.' })
   }
 
   /** O pino é uma escada ou porta: abre a cena dela, sozinho ou com o grupo todo. */
@@ -584,6 +599,7 @@
 
 {#if token}
   <section class="painel cartao-mesa largo" aria-label="Token selecionado">
+    <TopoCartao titulo="Token" fechar={sair} />
     <label>
       Nome
       <input
@@ -928,7 +944,7 @@
   </section>
 {:else if !painel && grupo.length > 1}
   <section class="painel cartao-mesa largo" aria-label="Tokens selecionados">
-    <strong>{grupo.length} tokens</strong>
+    <TopoCartao titulo="{grupo.length} tokens" fechar={sair} />
     <div class="linha">
       <button onclick={() => sala.alterar(() => grupo.forEach((t) => (t.oculto = true)))} disabled={grupo.every((t) => t.oculto)}>Esconder</button>
       <button onclick={() => sala.alterar(() => grupo.forEach((t) => (t.oculto = false)))} disabled={!grupo.some((t) => t.oculto)}>Mostrar</button>
@@ -952,6 +968,7 @@
   </section>
 {:else if painel === 'mapa'}
   <section class="painel cartao-mesa largo" aria-label="Mapa">
+    <TopoCartao titulo="Mapa" fechar={sair} />
     <ListaCenas
       {sala}
       {ocupado}
@@ -1029,6 +1046,7 @@
   </section>
 {:else if painel === 'token'}
   <section class="painel cartao-mesa largo" aria-label="Adicionar token">
+    <TopoCartao titulo="Token" fechar={sair} />
     {#if fichasFora.length}
       <h3>Fichas da campanha</h3>
       {#each fichasFora as f (f.id)}
@@ -1093,6 +1111,7 @@
   </section>
 {:else if painel === 'parede'}
   <section class="painel cartao-mesa largo" aria-label="Paredes">
+    <TopoCartao titulo="Paredes" fechar={sair} />
     <label class="opcao">
       <input
         type="checkbox"
@@ -1181,9 +1200,10 @@
   </section>
 {:else if painel === 'pino'}
   {@const aberto = sala.cena.pinos.find((p) => p.id === pino)}
+  {@const lendo = !!aberto && !editandoPino && !!(aberto.titulo || aberto.texto || aberto.segredo || aberto.cena)}
   <section class="painel cartao-mesa largo" aria-label="Pinos">
-    {#if aberto && !editandoPino && (aberto.titulo || aberto.texto || aberto.segredo || aberto.cena)}
-      <strong>{nomeDoPino(aberto)}</strong>
+    <TopoCartao titulo={!aberto ? 'Pinos' : lendo ? nomeDoPino(aberto) : 'Anotação do pino'} fechar={sair} />
+    {#if aberto && lendo}
       {#if aberto.imagem && sala.imagens[aberto.imagem]}<img class="foto-pino" src={sala.imagens[aberto.imagem]} alt="" />{/if}
       {#if aberto.texto}<Anotacao texto={aberto.texto} pinos={sala.cena.pinos} abrir={irAoPino} />{/if}
       {#if aberto.segredo}
@@ -1347,10 +1367,12 @@
           }}><span>{i + 1}. {nomeDoPino(p)}</span></button
         >
       {/each}
+      {#if vazios.length}<button onclick={apagarVazios}><Icone nome="lixeira" tamanho={14} /> {vazios.length === 1 ? 'Apagar o pino vazio' : `Apagar os ${vazios.length} pinos vazios`}</button>{/if}
     {/if}
   </section>
 {:else if painel === 'imagem'}
   <section class="painel cartao-mesa largo" aria-label="Mostrar imagem">
+    <TopoCartao titulo="Imagem" fechar={sair} />
     <label class="arquivo botao-primario">
       <Icone nome="subir" tamanho={16} /> Abrir e mostrar
       <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm" multiple onchange={novasPistas} disabled={ocupado} aria-label="Escolher a imagem para mostrar" />
@@ -1360,6 +1382,7 @@
   </section>
 {:else if painel === 'grade'}
   <section class="painel cartao-mesa" aria-label="Grade">
+    <TopoCartao titulo="Grade" fechar={sair} />
     {#if alinhando}
       {#if sala.cena.grade.tipo === 'hexagonal'}
         <p>Arraste no mapa da borda esquerda à direita de {quadradosMarcados} hexágonos lado a lado, começando na altura da ponta de cima deles.</p>
@@ -1447,6 +1470,7 @@
   </section>
 {:else if painel === 'nevoa'}
   <section class="painel cartao-mesa largo" aria-label="Névoa">
+    <TopoCartao titulo="Névoa" fechar={sair} />
     <label class="opcao">
       <input
         type="checkbox"
@@ -1490,6 +1514,7 @@
   </section>
 {:else if painel === 'desenho'}
   <section class="painel cartao-mesa" aria-label="Desenho">
+    <TopoCartao titulo="Desenho" fechar={sair} />
     {@render cores()}
     <label class="opcao">
       <input
@@ -1508,6 +1533,7 @@
   </section>
 {:else if painel === 'efeito'}
   <section class="painel cartao-mesa" aria-label="Área de efeito">
+    <TopoCartao titulo="Área de efeito" fechar={sair} />
     <div class="linha">
       {#each Object.entries(NOMES_EFEITOS) as [tipo, nome] (tipo)}
         <button aria-pressed={tipoEfeito === tipo} onclick={() => (tipoEfeito = tipo as Efeito['tipo'])}>{nome}</button>
@@ -1539,6 +1565,7 @@
 {:else if painel === 'iniciativa'}
   {@const ini = sala.cena.iniciativa}
   <section class="painel cartao-mesa largo" aria-label="Iniciativa">
+    <TopoCartao titulo="Iniciativa" fechar={sair} />
     {#if !ini}
       <button class="botao-primario" onclick={() => sala.porNaOrdem(foraDaIniciativa.map((t) => t.id))} disabled={!sala.cena.tokens.length}>
         Começar com todos os tokens

@@ -5,13 +5,15 @@
   import { contemTexto } from '../lib/agentes'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import Icone from '../componentes/Icone.svelte'
+  import TopoCartao from './TopoCartao.svelte'
 
   let {
     mestre,
     ocupado,
     tentar,
+    fechar,
     volume = $bindable(),
-  }: { mestre: SalaMestre | null; ocupado: boolean; tentar: (titulo: string, acao: () => Promise<unknown>) => Promise<void>; volume: number } = $props()
+  }: { mestre: SalaMestre | null; ocupado: boolean; tentar: (titulo: string, acao: () => Promise<unknown>) => Promise<void>; fechar: () => void; volume: number } = $props()
 
   /** Daqui para cima é música ou ambiente, que recomeça sozinho; menos é efeito, que toca uma vez. */
   const SEGUNDOS_EFEITO = 30
@@ -42,6 +44,7 @@
 </script>
 
 <section class="painel cartao-mesa som" class:a-direita={!mestre} aria-label="Som">
+  <TopoCartao titulo="Som" {fechar} />
   {#if mestre}
     <label class="arquivo botao-primario">
       <Icone nome="subir" tamanho={16} /> Abrir músicas e sons
