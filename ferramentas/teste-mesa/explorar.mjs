@@ -172,6 +172,7 @@ await parte('Escuro, luz e ver como um jogador', async () => {
   conferir((await cena(A)).luzes.length === 0, 'a lista de luzes não vai para os jogadores')
   await pausa(500)
   await foto('escuro', A)
+  await botao('Mais').click()
   await botao('Ver como os jogadores').click()
   const tokens = () => P.locator('[data-token]').evaluateAll((l) => l.map((t) => t.getAttribute('aria-label')).sort().join())
   conferir((await tokens()) === 'Ana,Beto,Monstro', `juntos: ${await tokens()}`)

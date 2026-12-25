@@ -511,7 +511,7 @@
 {#snippet cores()}<Cores {cor} usar={(c) => (cor = c)} />{/snippet}
 
 {#if token}
-  <section class="painel cartao-mesa" aria-label="Token selecionado">
+  <section class="painel cartao-mesa largo" aria-label="Token selecionado">
     <label>
       Nome
       <input
@@ -569,7 +569,7 @@
         </label>
       {/if}
       {#if !sala.mostrarPv}
-        <p class="fraco">Só você vê os PV. Para mostrar aos jogadores, use o botão Token.</p>
+        <p class="fraco">Os números dos PV são só para você.</p>
       {/if}
     {:else}
       <button onclick={() => sala.alterar(() => (token.pv = { atual: 10, max: 10 }))}>Adicionar PV</button>
@@ -619,20 +619,6 @@
       {@const id = token.fichaId}
       <button onclick={() => abrirFicha(id)}>Abrir a ficha ao lado</button>
     {/if}
-    <label>
-      Quem pode mover
-      <select
-        value={!token.jogadorMove ? 'mestre' : token.soDono ? 'dono' : 'todos'}
-        onchange={(e) => {
-          const v = e.currentTarget.value
-          sala.alterar(() => Object.assign(token, { jogadorMove: v !== 'mestre', soDono: v !== 'todos' }))
-        }}
-      >
-        <option value="dono">Só o dono</option>
-        <option value="todos">Todos os jogadores</option>
-        <option value="mestre">Só o mestre</option>
-      </select>
-    </label>
     {#if token.jogadorMove && token.soDono}
       <label>
         Dono
@@ -696,6 +682,20 @@
     <details>
       <summary>Mais opções</summary>
       <div class="mais">
+        <label>
+          Quem pode mover
+          <select
+            value={!token.jogadorMove ? 'mestre' : token.soDono ? 'dono' : 'todos'}
+            onchange={(e) => {
+              const v = e.currentTarget.value
+              sala.alterar(() => Object.assign(token, { jogadorMove: v !== 'mestre', soDono: v !== 'todos' }))
+            }}
+          >
+            <option value="dono">Só o dono</option>
+            <option value="todos">Todos os jogadores</option>
+            <option value="mestre">Só o mestre</option>
+          </select>
+        </label>
         <label>
           Tamanho, em quadrados
           <input
@@ -837,7 +837,7 @@
     </div>
   </section>
 {:else if !painel && grupo.length > 1}
-  <section class="painel cartao-mesa" aria-label="Tokens selecionados">
+  <section class="painel cartao-mesa largo" aria-label="Tokens selecionados">
     <strong>{grupo.length} tokens</strong>
     <div class="linha">
       <button onclick={() => sala.alterar(() => grupo.forEach((t) => (t.oculto = true)))} disabled={grupo.every((t) => t.oculto)}>Esconder</button>
@@ -887,18 +887,23 @@
     {#if sala.cena.mapa}
       {@const mapa = sala.cena.mapa}
       {@const lado = sala.cena.grade.tamanho}
-      <div class="linha">
-        <label>
-          Largura
-          <input type="number" min="0.5" step="any" value={arredondar(mapa.largura / lado)} onchange={(e) => ladoDoMapa(e, 'largura')} />
-        </label>
-        <label>
-          Altura
-          <input type="number" min="0.5" step="any" value={arredondar(mapa.altura / lado)} onchange={(e) => ladoDoMapa(e, 'altura')} />
-        </label>
-      </div>
-      <p class="fraco">Em quadrados. Também dá para puxar o canto do mapa.</p>
-      <label class="opcao"><input type="checkbox" bind:checked={proporcao} /> Manter a proporção</label>
+      <details>
+        <summary>Tamanho do mapa</summary>
+        <div class="mais">
+          <div class="linha">
+            <label>
+              Largura
+              <input type="number" min="0.5" step="any" value={arredondar(mapa.largura / lado)} onchange={(e) => ladoDoMapa(e, 'largura')} />
+            </label>
+            <label>
+              Altura
+              <input type="number" min="0.5" step="any" value={arredondar(mapa.altura / lado)} onchange={(e) => ladoDoMapa(e, 'altura')} />
+            </label>
+          </div>
+          <p class="fraco">Em quadrados. Também dá para puxar o canto do mapa.</p>
+          <label class="opcao"><input type="checkbox" bind:checked={proporcao} /> Manter a proporção</label>
+        </div>
+      </details>
     {/if}
     <label>
       Clima

@@ -235,6 +235,7 @@ conferir((await chegou(p)).x0 === 0 && (await p.evaluate(() => document.querySel
 // ---------- A tela do jogador é a mesma de antes ----------
 // "Ver como os jogadores" desenha com a cena inteira; o jogador, só com o que recebeu.
 await mexer(() => window.mesaTeste.alterar((c) => (c.lembrarVisto = false)))
+await m.pagina.getByRole('button', { name: 'Mais', exact: true }).click()
 await m.pagina.getByRole('button', { name: 'Ver como os jogadores' }).click()
 const semBotoes = '.barra, .avisos, .painel { visibility: hidden !important } .mapa button { outline: none !important }'
 for (const pg of [m.pagina, p]) await pg.addStyleTag({ content: semBotoes })

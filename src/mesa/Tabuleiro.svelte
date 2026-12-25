@@ -328,8 +328,11 @@
   export function enquadrar() {
     const { width, height } = area.getBoundingClientRect()
     if (!width || !height) return
-    const zoom = limitarZoom(Math.min(width / tamanho.largura, height / tamanho.altura) * 0.96)
-    vista = { zoom, x: (width - tamanho.largura * zoom) / 2, y: (height - tamanho.altura * zoom) / 2 }
+    // Os botões ocupam a faixa de cima.
+    const topo = Math.min(70, height / 6)
+    const zoom = limitarZoom(Math.min(width / tamanho.largura, (height - topo) / tamanho.altura) * 0.97)
+    // Se sobra espaço, fica no meio da tela.
+    vista = { zoom, x: (width - tamanho.largura * zoom) / 2, y: Math.max(topo, (height - tamanho.altura * zoom) / 2) }
   }
 
   /** Ponto do mapa que está no meio da tela (onde nasce um token novo). */

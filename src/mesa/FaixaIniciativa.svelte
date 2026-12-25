@@ -127,6 +127,7 @@
     font-weight: 600;
   }
   .faixa > button {
+    flex: none;
     min-width: 40px;
     min-height: 40px;
   }

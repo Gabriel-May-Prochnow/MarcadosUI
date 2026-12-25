@@ -8,6 +8,7 @@
   import type { Sala, SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
   import type { Movimento } from '../lib/mesa/armazenamentoMesa'
   import { mensagemAmigavel } from '../lib/mensagens'
+  import { MediaQuery } from 'svelte/reactivity'
   import { conta, minhasFichasNaConta } from '../lib/conta.svelte'
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
@@ -46,6 +47,8 @@
   /** Fichas do próprio jogador, quando ele está com a conta aberta. */
   let minhas = $state.raw<string[]>([])
   let menu = $state(false)
+  /** Sem lugar para as ferramentas do mestre: ficam todas no menu. */
+  const estreita = new MediaQuery('max-width: 999px')
   const toque = matchMedia('(pointer: coarse)').matches
   let atalhos = $state(false)
   /** Ficha aberta ao lado do mapa; continua ali enquanto se mexe nele. */
@@ -59,23 +62,26 @@
     painel === 'regua' ? 'regua' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : modoParede === 'luz' ? 'luz' : 'parede') : painel === 'pino' ? 'pino' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' && (mestre || sala.jogadoresDesenham) ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
   )
 
+  /** `lugar`: na barra (jogo ou preparo) ou guardada em "Mais". */
   const FERRAMENTAS = [
-    { painel: 'mapa', icone: 'mapa', nome: 'Mapa', tecla: 'M' },
-    { painel: 'token', icone: 'token', nome: 'Token', tecla: 'T' },
-    { painel: 'grade', icone: 'grade', nome: 'Grade', tecla: 'G' },
-    { painel: 'nevoa', icone: 'nevoa', nome: 'Névoa', tecla: 'F' },
-    { painel: 'parede', icone: 'parede', nome: 'Paredes', tecla: 'P' },
-    { painel: 'desenho', icone: 'lapis', nome: 'Desenho', tecla: 'D' },
-    { painel: 'efeito', icone: 'efeito', nome: 'Área', tecla: 'O' },
-    { painel: 'regua', icone: 'regua', nome: 'Régua', tecla: 'R' },
-    { painel: 'selecao', icone: 'selecao', nome: 'Selecionar', tecla: 'S' },
-    { painel: 'iniciativa', icone: 'iniciativa', nome: 'Iniciativa', tecla: 'I' },
-    { painel: 'dados', icone: 'd20', nome: 'Dados', tecla: 'B' },
-    { painel: 'imagem', icone: 'imagem', nome: 'Imagem', tecla: 'V' },
-    { painel: 'diario', icone: 'livro', nome: 'Diário', tecla: 'J' },
-    { painel: 'pino', icone: 'pino', nome: 'Pinos', tecla: 'K' },
+    { painel: 'mapa', icone: 'mapa', nome: 'Mapa', tecla: 'M', lugar: 'preparo' },
+    { painel: 'token', icone: 'token', nome: 'Token', tecla: 'T', lugar: 'preparo' },
+    { painel: 'nevoa', icone: 'nevoa', nome: 'Névoa', tecla: 'F', lugar: 'preparo' },
+    { painel: 'parede', icone: 'parede', nome: 'Paredes', tecla: 'P', lugar: 'preparo' },
+    { painel: 'pino', icone: 'pino', nome: 'Pinos', tecla: 'K', lugar: 'preparo' },
+    { painel: 'iniciativa', icone: 'iniciativa', nome: 'Iniciativa', tecla: 'I', lugar: 'jogo' },
+    { painel: 'dados', icone: 'd20', nome: 'Dados', tecla: 'B', lugar: 'jogo' },
+    { painel: 'regua', icone: 'regua', nome: 'Régua', tecla: 'R', lugar: 'jogo' },
+    { painel: 'efeito', icone: 'efeito', nome: 'Área', tecla: 'O', lugar: 'jogo' },
+    { painel: 'desenho', icone: 'lapis', nome: 'Desenho', tecla: 'D', lugar: 'jogo' },
+    { painel: 'imagem', icone: 'imagem', nome: 'Imagem', tecla: 'V', lugar: 'jogo' },
+    { painel: 'diario', icone: 'livro', nome: 'Diário', tecla: 'J', lugar: 'jogo' },
+    { painel: 'grade', icone: 'grade', nome: 'Grade', tecla: 'G', lugar: 'mais' },
+    { painel: 'selecao', icone: 'selecao', nome: 'Selecionar', tecla: 'S', lugar: 'mais' },
   ] as const
+  type Ferramenta = (typeof FERRAMENTAS)[number]
   const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'dados' || f.painel === 'diario' || (f.painel === 'desenho' && sala.jogadoresDesenham)))
+  const deLugar = (lugar: Ferramenta['lugar']) => visiveis.filter((f) => f.lugar === lugar)
 
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
   const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'selecao' ? null : painel)
@@ -227,7 +233,7 @@
 </script>
 
 <!-- Sem isto, soltar um arquivo na página faria o navegador sair da mesa para abri-lo. -->
-<svelte:window onkeydown={tecla} ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} />
+<svelte:window onkeydown={tecla} onpointerdown={(e) => menu && !(e.target as Element).closest('.esquerda') && (menu = false)} ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} />
 
 <Tabuleiro
   {sala}
@@ -257,35 +263,54 @@
   aoMudarMapa={mestre && painel === 'mapa' ? (l, a) => controles?.mudarMapa(l, a) : undefined}
 />
 
+{#snippet botaoFerramenta(f: Ferramenta)}
+  <button class="botao rotulado" onclick={() => abrir(f.painel)} aria-expanded={painel === f.painel} aria-label={f.nome} title="{f.nome} ({f.tecla})" aria-keyshortcuts={f.tecla}>
+    <Icone nome={f.icone} /><span>{f.nome}</span>
+  </button>
+{/snippet}
+
+{#snippet voltas()}
+  <button class="botao" onclick={() => mestre!.desfazer()} disabled={!mestre!.podeDesfazer} aria-label="Desfazer" title="Desfazer (Ctrl+Z)"><Icone nome="desfazer" /></button>
+  <button class="botao" onclick={() => mestre!.refazer()} disabled={!mestre!.podeRefazer} aria-label="Refazer" title="Refazer (Ctrl+Y)"><Icone nome="refazer" /></button>
+{/snippet}
+
 <div class="barra esquerda">
   <a class="botao" href={voltar} aria-label="Sair da mesa" title="Sair da mesa"><Icone nome="voltar" /></a>
-  {#if mestre}
-    <button class="botao so-celular" onclick={() => (menu = !menu)} aria-expanded={menu} aria-label="Ferramentas"><Icone nome="menu" /></button>
-  {/if}
-  <div class="ferramentas" class:aberto={menu} class:do-mestre={!!mestre}>
-    {#each visiveis as f (f.painel)}
-      <button class="botao" onclick={() => abrir(f.painel)} aria-expanded={painel === f.painel} aria-label={f.nome} title="{f.nome} ({f.tecla})" aria-keyshortcuts={f.tecla}>
-        <Icone nome={f.icone} /><span>{f.nome}</span>
-      </button>
-    {/each}
-    {#if mestre}
-      <button class="botao" onclick={levarCamera} disabled={mestre.preparando || mestre.pausada || !sala.pessoas.length} aria-label="Trazer todos para cá" title="Trazer todos para esta parte do mapa">
-        <Icone nome="trazer" /><span class="so-menu">Trazer todos para cá</span>
-      </button>
-      <button class="botao" onclick={() => (mestre.pausar(!mestre.pausada), (menu = false))} aria-pressed={mestre.pausada} aria-label="Pausar para os jogadores" title="Pausar para os jogadores">
-        <Icone nome="pausa" /><span class="so-menu">Pausar para os jogadores</span>
-      </button>
-      <button class="botao" onclick={() => (verComoJogador(!comoJogador), abrir(null))} aria-pressed={comoJogador} aria-label="Ver como os jogadores" title="Ver como os jogadores">
-        <Icone nome="olho" /><span class="so-menu">Ver como os jogadores</span>
-      </button>
-      <button class="botao" onclick={() => mestre.desfazer()} disabled={!mestre.podeDesfazer} aria-label="Desfazer" title="Desfazer (Ctrl+Z)">
-        <Icone nome="desfazer" /><span class="so-menu">Desfazer</span>
-      </button>
-      <button class="botao" onclick={() => mestre.refazer()} disabled={!mestre.podeRefazer} aria-label="Refazer" title="Refazer (Ctrl+Y)">
-        <Icone nome="refazer" /><span class="so-menu">Refazer</span>
-      </button>
+  {#if !mestre}
+    {#each visiveis as f (f.painel)}{@render botaoFerramenta(f)}{/each}
+  {:else}
+    {#if !estreita.current}
+      {#each deLugar('preparo') as f (f.painel)}{@render botaoFerramenta(f)}{/each}
+      <span class="risco"></span>
+      {#each deLugar('jogo') as f (f.painel)}{@render botaoFerramenta(f)}{/each}
+      <span class="risco"></span>
     {/if}
-  </div>
+    <button
+      class="botao rotulado"
+      onclick={() => (menu = !menu)}
+      aria-expanded={menu || (!estreita.current && deLugar('mais').some((f) => f.painel === painel))}
+      aria-label={estreita.current ? 'Ferramentas' : 'Mais'}
+      title={estreita.current ? 'Ferramentas' : 'Mais ferramentas'}
+    >
+      <Icone nome="menu" /><span>Mais</span>
+    </button>
+    {@render voltas()}
+    {#if menu}
+      <div class="menu">
+        {#if estreita.current}
+          <div class="grupo" role="group" aria-label="Preparar">{#each deLugar('preparo') as f (f.painel)}{@render botaoFerramenta(f)}{/each}{@render botaoFerramenta(FERRAMENTAS.find((f) => f.painel === 'grade')!)}</div>
+          <div class="grupo" role="group" aria-label="Jogar">{#each deLugar('jogo') as f (f.painel)}{@render botaoFerramenta(f)}{/each}{@render botaoFerramenta(FERRAMENTAS.find((f) => f.painel === 'selecao')!)}</div>
+        {:else}
+          <div class="grupo" role="group" aria-label="Mais ferramentas">{#each deLugar('mais') as f (f.painel)}{@render botaoFerramenta(f)}{/each}</div>
+        {/if}
+        <div class="lista" role="group" aria-label="Para os jogadores">
+          <button class="botao" onclick={levarCamera} disabled={mestre.preparando || mestre.pausada || !sala.pessoas.length}><Icone nome="trazer" /> Trazer todos para cá</button>
+          <button class="botao" onclick={() => (mestre.pausar(!mestre.pausada), (menu = false))} aria-pressed={mestre.pausada}><Icone nome="pausa" /> Pausar para os jogadores</button>
+          <button class="botao" onclick={() => (verComoJogador(!comoJogador), abrir(null))} aria-pressed={comoJogador}><Icone nome="olho" /> Ver como os jogadores</button>
+        </div>
+      </div>
+    {/if}
+  {/if}
 </div>
 
 <div class="barra direita">
@@ -320,6 +345,20 @@
     {ocupado}
     {tentar}
   />
+{/if}
+
+{#if !sala.cena.mapa && !sala.cena.tokens.length && !painel && !menu && !sala.pausada}
+  <section class="comeco" aria-label="Cena vazia">
+    {#if mestre}
+      <strong>Comece por aqui</strong>
+      <button class="botao-primario" onclick={() => abrir('mapa')}><Icone nome="mapa" /> Escolher o mapa</button>
+      <button onclick={() => abrir('token')}><Icone nome="token" /> Pôr os tokens</button>
+      {#if !sala.pessoas.length}<button onclick={copiarLink}><Icone nome="link" /> Copiar o link para os jogadores</button>{/if}
+      {#if !toque}<p class="apagado">Também dá para soltar uma imagem aqui.</p>{/if}
+    {:else}
+      <p>O mestre ainda não abriu o mapa.</p>
+    {/if}
+  </section>
 {/if}
 
 <div class="avisos">
@@ -527,9 +566,63 @@
   .direita {
     right: var(--space-3);
   }
-  .ferramentas {
+  /* O nome embaixo do ícone: dá para achar a ferramenta sem decorar o desenho. */
+  .rotulado {
+    flex-direction: column;
+    gap: 2px;
+    padding: 0 var(--space-2);
+  }
+  .rotulado span {
+    font-size: 11px;
+    line-height: 1;
+  }
+  .risco {
+    width: 1px;
+    margin: var(--space-1) 0;
+    background: var(--borda);
+  }
+  .menu {
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    left: 0;
     display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: 300px;
+    max-height: calc(100dvh - 90px);
+    overflow-y: auto;
+    padding: var(--space-2);
+    border: 1px solid var(--borda);
+    border-radius: var(--raio-g);
+    background: var(--bg-elevado);
+    box-shadow: var(--sombra);
+  }
+  @media (min-width: 1000px) {
+    .menu {
+      left: auto;
+      right: 0;
+      width: 260px;
+    }
+  }
+  .menu > * + * {
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--borda);
+  }
+  .grupo {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
     gap: var(--space-1);
+  }
+  .grupo .rotulado {
+    gap: 6px;
+    min-height: 56px;
+  }
+  .lista {
+    display: flex;
+    flex-direction: column;
+  }
+  .lista .botao {
+    justify-content: flex-start;
   }
   .botao {
     display: inline-flex;
@@ -559,9 +652,6 @@
   .botao-primario {
     color: var(--bg);
   }
-  .so-celular {
-    display: none;
-  }
   @media (pointer: coarse) {
     .so-com-teclado {
       display: none;
@@ -582,6 +672,36 @@
   }
   .cartao-mesa input:not(.sr-only) {
     width: 100%;
+  }
+  .comeco {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    width: max-content;
+    max-width: calc(100% - 2 * var(--space-3));
+    padding: var(--space-4);
+    transform: translate(-50%, -50%);
+    border: 1px solid var(--borda);
+    border-radius: var(--raio-g);
+    background: var(--bg-elevado);
+    box-shadow: var(--sombra);
+    text-align: center;
+  }
+  .comeco p {
+    margin: 0;
+  }
+  .apagado {
+    color: var(--texto-suave);
+    font-size: var(--texto-p);
+  }
+  .comeco button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
   }
   .trocar {
     display: flex;
@@ -723,31 +843,17 @@
   .rolagens .critico strong {
     color: var(--aviso);
   }
-  .ferramentas:not(.aberto) .so-menu {
-    display: none;
-  }
-  @media (max-width: 1520px) {
-    .ferramentas.do-mestre:not(.aberto) .botao span {
-      display: none;
-    }
-  }
-  @media (max-width: 1000px) {
-    .barra > .botao span,
-    .ferramentas:not(.aberto) .botao span {
-      display: none;
-    }
-  }
-  /* Notebook pequeno e tablet deitado: todos os botões, mais juntos. */
+  /* Notebook pequeno e tablet: só os ícones, mais juntos. */
   @media (max-width: 1240px) {
     .direita .botao-primario span {
       display: none;
     }
-    .esquerda .botao:not(.aberto *) {
-      min-width: 38px;
-      padding: 0 var(--space-2);
+  }
+  @media (max-width: 1099px) {
+    .barra > .rotulado span {
+      display: none;
     }
-    .ferramentas:not(.aberto),
-    .esquerda {
+    .barra {
       gap: 0;
     }
   }
@@ -757,33 +863,6 @@
     }
     .barra > .botao {
       padding: 0 var(--space-2);
-    }
-  }
-  /* Sem lugar para as ferramentas do mestre: ficam guardadas num botão. */
-  @media (max-width: 999px) {
-    .so-celular {
-      display: inline-flex;
-    }
-    .ferramentas.do-mestre {
-      display: none;
-    }
-    .ferramentas.do-mestre.aberto {
-      position: absolute;
-      top: calc(100% + var(--space-2));
-      left: 0;
-      display: flex;
-      flex-direction: column;
-      max-height: calc(100dvh - 90px);
-      overflow-y: auto;
-      padding: var(--space-1);
-      border: 1px solid var(--borda);
-      border-radius: var(--raio-g);
-      background: var(--bg-elevado);
-      box-shadow: var(--sombra);
-    }
-    .ferramentas.aberto .botao {
-      justify-content: flex-start;
-      min-width: 150px;
     }
   }
 </style>

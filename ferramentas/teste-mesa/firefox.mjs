@@ -211,7 +211,11 @@ async function soMestre(p) {
       return `${r.largura}x${r.altura} ${r.blob.type} ${Math.round(r.blob.size / 1024)} KB`
     }),
   )
-  await p.evaluate(() => document.querySelector('[aria-label="Ver como os jogadores"]').click())
+  await p.evaluate(async () => {
+    document.querySelector('[aria-label="Mais"]').click()
+    await new Promise((ok) => setTimeout(ok, 100))
+    ;[...document.querySelectorAll('.menu button')].find((b) => b.textContent.includes('Ver como os jogadores')).click()
+  })
   await alterar(p, NEVOA)
   await espera(300)
   await tela(p, 'mestre-nevoa')

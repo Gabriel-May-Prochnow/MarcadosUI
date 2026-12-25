@@ -78,7 +78,7 @@
     min-width: 0;
   }
   .nome {
-    flex: 1 1 130px;
+    flex: 2 1 0;
     width: 0;
   }
   .condicoes .rodadas {
