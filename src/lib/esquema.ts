@@ -224,7 +224,7 @@ export const agenteSchema = z.object({
       photoUrl: texto(),
       /** Parte da foto que aparece quando ela é cortada (ver `foto.ts`); null = o padrão de cada tela. */
       photoFocus: z
-        .object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100), zoom: z.number().min(1).max(3) })
+        .object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100), zoom: z.number().min(0).max(3) })
         .nullable()
         .default(null)
         .catch(null),
