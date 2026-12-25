@@ -396,6 +396,14 @@
     })
   }
 
+  function acharParedes() {
+    tentar('Não foi possível ler o mapa', async () => {
+      const n = await sala.acharParedesDoMapa()
+      if (n) avisar({ tipo: 'info', titulo: 'Paredes encontradas', texto: 'Confira no mapa: as portas são por sua conta. Se não ficou bom, use Desfazer.' })
+      else avisar({ tipo: 'info', titulo: 'Não achei paredes claras neste mapa', texto: 'Funciona com paredes escuras e grossas. Neste, desenhe à mão.' })
+    })
+  }
+
   function baixarCopia() {
     tentar('Não foi possível baixar a cópia', async () => {
       const url = URL.createObjectURL(await sala.copiaDeSeguranca())
@@ -956,6 +964,9 @@
       {/each}
     </div>
     <p class="fraco">{MODOS_PAREDE[modoParede].ajuda}</p>
+    {#if sala.cena.mapa && !sala.cena.mapa.video}
+      <button onclick={acharParedes} disabled={ocupado}>Achar as paredes do mapa</button>
+    {/if}
     <button onclick={() => sala.alterar((c) => (c.paredes = []))} disabled={!sala.cena.paredes.length}>Apagar todas</button>
   </section>
 {:else if painel === 'pino'}

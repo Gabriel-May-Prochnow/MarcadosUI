@@ -179,7 +179,8 @@ Feito:
    - modelos de token (inimigos prontos, com imagem, PV, defesa e tamanho), guardados na campanha e na cópia de segurança;
    - girar a imagem e escolher a cor do token, mover e girar áreas de efeito, uma tecla para cada ferramenta (aparece ao passar o mouse no botão) e Shift+H para esconder ou mostrar;
    - ações no token (ataque com teste e dano) que o mestre rola com um clique e que vão junto no modelo;
-   - busca pelo nome na biblioteca, quando há muitos mapas ou figuras.
+   - busca pelo nome na biblioteca, quando há muitos mapas ou figuras;
+   - achar sozinho as paredes do mapa, quando são escuras e grossas (`acharParedes.ts`; testado só com mapas inventados).
 
 Falta:
 

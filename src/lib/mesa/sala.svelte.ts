@@ -21,6 +21,7 @@ import {
   dimensoes,
   imagensDaCena,
   LIMITE_MODELOS,
+  LIMITE_PAREDES,
   modeloDe,
   nomeNumerado,
   tokenSchema,
@@ -38,6 +39,7 @@ import {
   type Token,
 } from './cena'
 import { acharGrade } from './acharGrade'
+import { acharParedes } from './acharParedes'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
@@ -801,6 +803,16 @@ export class SalaMestre extends Sala {
     if (!grade || this.cena.mapa?.imagem !== mapa?.imagem) return false
     this.alterar((c) => Object.assign(c.grade, grade, { visivel: true, tipo: 'quadrada' }))
     return true
+  }
+
+  /** Põe paredes onde o desenho do mapa é escuro. Devolve quantas; 0 = não achou. */
+  async acharParedesDoMapa(): Promise<number> {
+    const mapa = this.cena.mapa
+    const img = mapa && !mapa.video ? await guarda.obterImagem(mapa.imagem) : null
+    const novas = img && (await acharParedes(img.blob, mapa!, this.cena.grade.tamanho, LIMITE_PAREDES - this.cena.paredes.length))
+    if (!novas || this.cena.mapa?.imagem !== mapa?.imagem) return 0
+    this.alterar((c) => c.paredes.push(...novas.map((s) => ({ id: gerarCodigo(12), ...s, porta: null }))))
+    return novas.length
   }
 
   async usarMapa(item: guarda.ItemBiblioteca) {
