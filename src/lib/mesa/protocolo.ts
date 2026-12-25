@@ -2,6 +2,7 @@
 // conferido aqui: quem tem o link pode mandar qualquer coisa. Puro, testado no Vitest.
 
 import { z } from 'zod'
+import { rolarExpressao, rolarTeste, type Aleatorio } from '../dados'
 import { cenaSchema, LIMITE_TOKENS } from './cena'
 
 const id = z.string().min(1).max(40)
@@ -12,11 +13,18 @@ const mover = z.object({ t: z.literal('mover'), id, x: posicao, y: posicao })
 const ponto = z.object({ x: posicao, y: posicao })
 const medida = z.object({ de: ponto, ate: ponto }).nullable()
 
+const pedidoRolagem = z.discriminatedUnion('tipo', [
+  z.object({ tipo: z.literal('soma'), expressao: z.string().min(1).max(60) }),
+  /** Fica o maior d20 (regra do teste). */
+  z.object({ tipo: z.literal('teste'), dados: z.number().int().min(0).max(20), bonus: z.number().int().min(-99).max(99) }),
+])
+
 const doJogador = z.discriminatedUnion('t', [
   z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40), /** Conta, se tiver. */ uid: z.string().max(128).optional() }),
   mover,
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao }),
   z.object({ t: z.literal('regua'), medida }),
+  z.object({ t: z.literal('rolar'), pedido: pedidoRolagem }),
   z.object({ t: z.literal('pedir'), imagem: hash }),
 ])
 
@@ -25,6 +33,8 @@ const doMestre = z.discriminatedUnion('t', [
   z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]) }),
   /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
   z.object({ t: z.literal('mostrar'), imagem: hash.nullable() }),
+  /** Com a mesa pausada, os jogadores não veem o mapa nem recebem o que muda nele. */
+  z.object({ t: z.literal('pausa'), ligada: z.boolean() }),
   /** Parte do mapa que o mestre quer que todos vejam: centro e lados. */
   z.object({ t: z.literal('camera'), x: posicao, y: posicao, l: z.number().min(1).max(1_000_000), a: z.number().min(1).max(1_000_000) }),
   mover,
@@ -49,6 +59,20 @@ export type MensagemMestre = z.infer<typeof doMestre>
 export type Camera = Omit<Extract<MensagemMestre, { t: 'camera' }>, 't'>
 export type Medida = NonNullable<z.infer<typeof medida>>
 export type RolagemMesa = Extract<MensagemMestre, { t: 'rolagem' }>['rolagem']
+
+export type PedidoRolagem = z.infer<typeof pedidoRolagem>
+
+/** Rola um pedido feito na mesa; null se a expressão não valer. */
+export function rolarNaMesa(pedido: PedidoRolagem, aleatorio?: Aleatorio): Pick<RolagemMesa, 'titulo' | 'resultado' | 'critico'> | null {
+  try {
+    const teste = pedido.tipo === 'teste'
+    const r = teste ? rolarTeste(pedido.dados, pedido.bonus, aleatorio) : rolarExpressao(pedido.expressao, { aleatorio })
+    const partes = r.detalhe.replace(/ = -?\d+$/, '')
+    return { titulo: `${teste ? 'Teste' : pedido.expressao} ${partes}`.slice(0, 200), resultado: String(r.total), critico: 'natural' in r && r.natural === 20 }
+  } catch {
+    return null
+  }
+}
 
 /** Resultado de uma rolagem do log, em poucas palavras. */
 export function resultadoCurto(r: { total: number; attack: number | null; damage: number | null }): string {
@@ -118,13 +142,16 @@ export const lerDoMestre = (texto: unknown): MensagemMestre | null => ler(doMest
 /** Pedaço que todos os navegadores aceitam num canal de dados. */
 export const TAMANHO_PEDACO = 16 * 1024
 export const LIMITE_IMAGEM = 25 * 1024 * 1024
-/** Só formatos de foto: nada que possa levar código (SVG, HTML). */
+/** Mapa animado: vai inteiro para cada jogador, direto do mestre. */
+export const LIMITE_VIDEO = 50 * 1024 * 1024
+export const TIPOS_VIDEO = ['video/mp4', 'video/webm'] as const
+/** Só formatos de foto e vídeo: nada que possa levar código (SVG, HTML). */
 export const TIPOS_IMAGEM = ['image/webp', 'image/png', 'image/jpeg'] as const
 
 const cabecalho = z.object({
   imagem: hash,
-  tipo: z.enum(TIPOS_IMAGEM),
-  tamanho: z.number().int().min(1).max(LIMITE_IMAGEM),
+  tipo: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO]),
+  tamanho: z.number().int().min(1).max(LIMITE_VIDEO),
 })
 export type Cabecalho = z.infer<typeof cabecalho>
 

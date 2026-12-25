@@ -165,7 +165,10 @@ Feito:
 7. **Quarta rodada (pedido do usuário, 25/12/2026):** mostrar uma imagem para todos, cada jogador move só o próprio token (com opção de tirar a trava em cada token) e levar a câmera de todos, só quando o mestre aciona.
 8. **Diferenças para o Owlbear e o Maps (pedido do usuário, 25/12/2026; publicar só com aprovação dele):**
    - pinos com anotações que só o mestre vê;
-   - paredes, portas e visão por personagem, e o mestre pode ver a mesa como os jogadores.
+   - paredes, portas e visão por personagem, e o mestre pode ver a mesa como os jogadores;
+   - mapa animado (vídeo MP4 ou WebM de até 50 MB);
+   - pausar a mesa para os jogadores;
+   - rolar dados na própria mesa, também para quem não tem conta (quem sorteia é o navegador do mestre).
 
 Falta:
 

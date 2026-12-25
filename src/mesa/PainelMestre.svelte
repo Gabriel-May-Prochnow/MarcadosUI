@@ -323,7 +323,7 @@
     {#each itens as item (item.hash)}
       <li>
         <button class="miniatura" onclick={() => usar(item)} disabled={ocupado} title={item.nome} aria-label="Usar {item.nome}">
-          {#if sala.imagens[item.hash]}<img src={sala.imagens[item.hash]} alt="" />{/if}
+          {#if sala.imagens[item.hash] && item.video}<!-- svelte-ignore a11y_media_has_caption --><video src={sala.imagens[item.hash]} muted preload="metadata"></video>{:else if sala.imagens[item.hash]}<img src={sala.imagens[item.hash]} alt="" />{/if}
         </button>
         <span>{item.nome}</span>
         <button class="botao-icone" onclick={() => apagarItem(item)} disabled={ocupado} aria-label="Apagar {item.nome}" title="Apagar da biblioteca">
@@ -535,8 +535,9 @@
     </div>
     <label class="arquivo botao-primario">
       <Icone nome="subir" tamanho={16} /> Abrir imagem do mapa
-      <input class="sr-only" type="file" accept="image/*" multiple onchange={novoMapa} disabled={ocupado} aria-label="Escolher a imagem do mapa" />
+      <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm" multiple onchange={novoMapa} disabled={ocupado} aria-label="Escolher a imagem do mapa" />
     </label>
+    <p class="fraco">Mapa animado também serve: vídeo MP4 ou WebM de até 50 MB, sem som.</p>
     {#if mapas.length}{@render biblioteca(mapas, (i) => tentar('Não foi possível usar este mapa', () => sala.usarMapa(i)))}{/if}
     {#if sala.cena.mapa}
       {@const mapa = sala.cena.mapa}
@@ -1015,7 +1016,7 @@
     padding: 0;
     overflow: hidden;
   }
-  .miniatura img {
+  .miniatura :is(img, video) {
     display: block;
     width: 100%;
     height: 100%;

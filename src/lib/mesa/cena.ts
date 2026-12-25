@@ -129,6 +129,8 @@ export const cenaSchema = z.object({
       /** Tamanho em que o mapa aparece; pode ser diferente do tamanho da imagem. */
       largura: z.number().int().min(1).max(LADO_MAXIMO),
       altura: z.number().int().min(1).max(LADO_MAXIMO),
+      /** Mapa animado: a imagem é um vídeo. */
+      video: z.boolean().default(false),
     })
     .nullable(),
   grade: z.object({

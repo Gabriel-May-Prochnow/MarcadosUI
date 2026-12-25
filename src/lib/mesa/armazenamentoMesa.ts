@@ -19,6 +19,8 @@ export interface ItemBiblioteca {
   tipo: 'mapa' | 'token' | 'imagem'
   largura: number
   altura: number
+  /** Mapa animado. */
+  video?: boolean
 }
 
 export interface ImagemSalva extends ItemBiblioteca {

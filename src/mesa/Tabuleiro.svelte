@@ -84,7 +84,7 @@
   const lado = $derived(sala.cena.grade.tamanho)
   const fundo = $derived(sala.cena.mapa ? sala.imagens[sala.cena.mapa.imagem] : undefined)
 
-  type Gesto = { tipo: 'porta'; id: string } | { tipo: 'pino'; id: string; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'selecao'; antes: string[] } | { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'tamanho'; id: string } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
+  type Gesto = { tipo: 'porta'; id: string } | { tipo: 'pino'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'selecao'; antes: string[] } | { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'tamanho'; id: string } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
   const dedos = new Map<number, { x: number; y: number }>()
   let gesto: Gesto | null = null
   type Ponto = { x: number; y: number }
@@ -321,7 +321,9 @@
     }
     const pino = (e.target as HTMLElement).closest<HTMLElement>('[data-pino]')?.dataset.pino
     if (pino) {
-      gesto = { tipo: 'pino', id: pino, inicio: p, moveu: false }
+      const alvo = sala.cena.pinos.find((q) => q.id === pino)!
+      const m = noMapa(p)
+      gesto = { tipo: 'pino', id: pino, dx: alvo.x - m.x, dy: alvo.y - m.y, inicio: p, moveu: false }
       return
     }
     if (ferramenta !== 'mover' && ferramenta !== 'selecao') {
@@ -361,7 +363,7 @@
       if (!gesto.moveu && Math.hypot(p.x - gesto.inicio.x, p.y - gesto.inicio.y) < FOLGA) return
       gesto.moveu = true
       const m = noMapa(p)
-      aoMoverPino?.(gesto.id, m.x, m.y)
+      aoMoverPino?.(gesto.id, m.x + gesto.dx, m.y + gesto.dy)
     } else if (gesto.tipo === 'selecao') {
       if (medida) medida.ate = noMapa(p)
     } else if (gesto.tipo === 'ferramenta') {
@@ -459,7 +461,10 @@
     style:height="{tamanho.altura}px"
     style:transform="translate({vista.x}px, {vista.y}px) scale({vista.zoom})"
   >
-    {#if fundo}
+    {#if fundo && sala.cena.mapa?.video}
+      <!-- svelte-ignore a11y_media_has_caption -->
+      <video class="fundo" src={fundo} autoplay loop muted playsinline disablepictureinpicture></video>
+    {:else if fundo}
       <img class="fundo" src={fundo} alt="" draggable="false" />
     {:else if sala.cena.mapa}
       <p class="recebendo" style:font-size="{16 / vista.zoom}px">Recebendo o mapa…</p>
@@ -715,6 +720,9 @@
     width: 100%;
     height: 100%;
     pointer-events: none;
+  }
+  video.fundo {
+    object-fit: fill;
   }
   .recebendo {
     position: absolute;

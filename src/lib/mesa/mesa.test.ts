@@ -6,7 +6,7 @@ import { Historico } from './historico'
 import { definirIniciativa, passarVez, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
 import { areaVisivel, bloqueios, comPorta, grudar, paredePerto } from './visao'
 import { lerCopia, montarCopia } from './copia'
-import { Juntador, lerDoJogador, lerDoMestre, LIMITE_IMAGEM, partir, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
+import { Juntador, lerDoJogador, lerDoMestre, LIMITE_VIDEO, partir, rolarNaMesa, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
 
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
@@ -34,14 +34,14 @@ describe('cena da mesa', () => {
   })
 
   it('na beirada de um mapa que não é múltiplo da grade, fica no último quadrado', () => {
-    const c = { ...cenaVazia(), mapa: { imagem: H1, largura: 150, altura: 150 } }
+    const c = { ...cenaVazia(), mapa: { imagem: H1, largura: 150, altura: 150, video: false } }
     expect(posicaoFinal(c, { tamanho: 1 }, 150, 0)).toEqual({ x: 105, y: 35 })
   })
 
   it('lista as imagens sem repetir, com o mapa primeiro', () => {
     const c = cenaVazia()
     c.tokens = [token({ imagem: H2 }), token({ id: 't2', imagem: H2 }), token({ id: 't3' })]
-    c.mapa = { imagem: H1, largura: 10, altura: 10 }
+    c.mapa = { imagem: H1, largura: 10, altura: 10, video: false }
     expect(imagensDaCena(c)).toEqual([H1, H2])
   })
 
@@ -71,7 +71,7 @@ describe('paredes e visão', () => {
     })
     return dentro
   }
-  const mapa = { largura: 1000, altura: 1000 }
+  const mapa = { largura: 1000, altura: 1000, video: false }
 
   it('sem parede vê tudo; a parede esconde o que está atrás', () => {
     expect(ve(areaVisivel({ x: 500, y: 500 }, [], mapa), 990, 10)).toBe(true)
@@ -105,7 +105,7 @@ describe('paredes e visão', () => {
 
 describe('pinos do mestre', () => {
   it('nunca vão para os jogadores e acompanham o mapa', () => {
-    const c = { ...cenaVazia(), mapa: { imagem: H1, largura: 1000, altura: 1000 } }
+    const c = { ...cenaVazia(), mapa: { imagem: H1, largura: 1000, altura: 1000, video: false } }
     c.pinos = [{ id: 'p', x: 100, y: 200, titulo: 'Sala', texto: 'armadilha' }]
     expect(cenaParaJogador(c, true).pinos).toEqual([])
     redimensionarMapa(c, 2000, 500)
@@ -144,6 +144,19 @@ describe('mensagens da mesa', () => {
   })
 })
 
+describe('dados da mesa', () => {
+  it('soma e teste, com o crítico só no teste', () => {
+    expect(rolarNaMesa({ tipo: 'soma', expressao: '2d6+3' }, () => 0.5)).toEqual({ titulo: '2d6+3 [4, 4]+3', resultado: '11', critico: false })
+    const seq = [0.1, 0.99, 0.3]
+    expect(rolarNaMesa({ tipo: 'teste', dados: 3, bonus: 5 }, () => seq.shift()!)).toEqual({ titulo: 'Teste [3d, 20, 7d]+5', resultado: '25', critico: true })
+    expect(rolarNaMesa({ tipo: 'soma', expressao: 'abc' })).toBeNull()
+  })
+  it('pedido fora do limite não passa', () => {
+    expect(lerDoJogador(JSON.stringify({ t: 'rolar', pedido: { tipo: 'teste', dados: 99, bonus: 0 } }))).toBeNull()
+    expect(lerDoJogador(JSON.stringify({ t: 'rolar', pedido: { tipo: 'soma', expressao: 'd6' } }))).not.toBeNull()
+  })
+})
+
 describe('imagens em pedaços', () => {
   const receber = () => {
     const prontas: { c: Cabecalho; total: number }[] = []
@@ -165,7 +178,7 @@ describe('imagens em pedaços', () => {
 
   it('descarta tipo proibido, tamanho exagerado e bytes a mais', () => {
     const { r, prontas } = receber()
-    for (const m of [{ tipo: 'image/svg+xml' }, { tamanho: LIMITE_IMAGEM + 1 }]) {
+    for (const m of [{ tipo: 'image/svg+xml' }, { tamanho: LIMITE_VIDEO + 1 }]) {
       r.receber(cab(m))
       r.receber(new ArrayBuffer(30))
     }
@@ -217,7 +230,7 @@ describe('grade alinhada, régua e o que o jogador recebe', () => {
 
   it('mudar o tamanho do mapa leva junto tokens, névoa e desenhos', () => {
     const c = cenaVazia()
-    c.mapa = { imagem: H1, largura: 1000, altura: 500 }
+    c.mapa = { imagem: H1, largura: 1000, altura: 500, video: false }
     c.tokens = [token({ x: 500, y: 250 })]
     c.nevoa.areas = [{ modo: 'revelar', x: 100, y: 100, l: 200, a: 50 }]
     c.desenhos = [{ id: 'd', cor: '#ffffff', largura: 4, pontos: [10, 20, 30, 40] }]
@@ -258,7 +271,7 @@ describe('grade alinhada, régua e o que o jogador recebe', () => {
 describe('névoa em formas e machucado', () => {
   it('aceita retângulo, polígono e pincel, e o mapa redimensionado leva todos', () => {
     const c = cenaVazia()
-    c.mapa = { imagem: H1, largura: 1000, altura: 1000 }
+    c.mapa = { imagem: H1, largura: 1000, altura: 1000, video: false }
     c.nevoa.areas = [
       { modo: 'cobrir', x: 1, y: 2, l: 3, a: 4 },
       { modo: 'revelar', pontos: [0, 0, 10, 0, 10, 10] },
@@ -402,7 +415,7 @@ describe('cópia de segurança', () => {
   })
 
   it('ida e volta', async () => {
-    const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5 } }
+    const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5, video: false } }
     const lida = await lerCopia(montarCopia({ cenas: [{ nome: 'Praça', cena }], imagens: [imagem(H1, 'abc'), imagem(H2, 'defg')] }))
     expect(lida.cenas).toEqual([{ nome: 'Praça', cena }])
     expect(await Promise.all(lida.imagens.map((i) => i.blob.text()))).toEqual(['abc', 'defg'])
@@ -410,7 +423,7 @@ describe('cópia de segurança', () => {
   })
 
   it('recusa outro arquivo, cópia cortada e cena sem a imagem', async () => {
-    const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5 } }
+    const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5, video: false } }
     const boa = montarCopia({ cenas: [], imagens: [imagem(H1, 'abc')] })
     for (const ruim of [new Blob(['oi']), new Blob(['x'.repeat(100)]), boa.slice(0, boa.size - 1), montarCopia({ cenas: [{ nome: 'a', cena }], imagens: [] })])
       await expect(lerCopia(ruim)).rejects.toThrow('não é uma cópia')

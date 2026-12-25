@@ -12,6 +12,7 @@
   import FaixaIniciativa from './FaixaIniciativa.svelte'
   import type { FormaNevoa } from './nevoa'
   import PainelMestre, { type ModoParede, type Painel } from './PainelMestre.svelte'
+  import PainelDados from './PainelDados.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
 
   let {
@@ -25,7 +26,7 @@
   let tabuleiro = $state<Tabuleiro>()
   let controles = $state<PainelMestre>()
   let selecionados = $state<string[]>([])
-  let painel = $state<Painel | 'pessoas' | 'regua' | 'selecao' | null>(null)
+  let painel = $state<Painel | 'pessoas' | 'dados' | 'regua' | 'selecao' | null>(null)
   let tipoEfeito = $state<Efeito['tipo']>('circulo')
   let formaNevoa = $state<FormaNevoa>('retangulo')
   let pincel = $state(1)
@@ -55,13 +56,14 @@
     { painel: 'regua', icone: 'regua', nome: 'Régua' },
     { painel: 'selecao', icone: 'selecao', nome: 'Selecionar' },
     { painel: 'iniciativa', icone: 'iniciativa', nome: 'Iniciativa' },
+    { painel: 'dados', icone: 'd20', nome: 'Dados' },
     { painel: 'imagem', icone: 'imagem', nome: 'Imagem' },
     { painel: 'pino', icone: 'pino', nome: 'Pinos' },
   ] as const
-  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua'))
+  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'dados'))
 
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
-  const painelMestre = $derived(painel === 'pessoas' || painel === 'regua' || painel === 'selecao' ? null : painel)
+  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'regua' || painel === 'selecao' ? null : painel)
   const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0]))
 
   $effect(() => {
@@ -188,8 +190,11 @@
       </button>
     {/each}
     {#if mestre}
-      <button class="botao" onclick={levarCamera} disabled={mestre.preparando || !sala.pessoas.length} aria-label="Trazer todos para cá" title="Trazer todos para esta parte do mapa">
+      <button class="botao" onclick={levarCamera} disabled={mestre.preparando || mestre.pausada || !sala.pessoas.length} aria-label="Trazer todos para cá" title="Trazer todos para esta parte do mapa">
         <Icone nome="trazer" /><span class="so-menu">Trazer todos para cá</span>
+      </button>
+      <button class="botao" onclick={() => (mestre.pausar(!mestre.pausada), (menu = false))} aria-pressed={mestre.pausada} aria-label="Pausar para os jogadores" title="Pausar para os jogadores">
+        <Icone nome="pausa" /><span class="so-menu">Pausar para os jogadores</span>
       </button>
       <button class="botao" onclick={() => ((comoJogador = !comoJogador), abrir(null))} aria-pressed={comoJogador} aria-label="Ver como os jogadores" title="Ver como os jogadores">
         <Icone nome="olho" /><span class="so-menu">Ver como os jogadores</span>
@@ -244,6 +249,12 @@
       <button onclick={() => (comoJogador = false)}>Voltar</button>
     </div>
   {/if}
+  {#if mestre?.pausada}
+    <div class="preparo" role="status">
+      <span>Mesa pausada: os jogadores não veem o mapa.</span>
+      <button class="botao-primario" onclick={() => mestre.pausar(false)}>Continuar</button>
+    </div>
+  {/if}
   {#if mestre?.preparando}
     <div class="preparo" role="status">
       <span>Só você vê esta cena.</span>
@@ -273,7 +284,13 @@
   </div>
 {/if}
 
-{#if doJogador && (doJogador.condicoes.length || doJogador.pv || minhas.includes(doJogador.fichaId ?? ''))}
+{#if painel === 'dados'}<PainelDados {sala} />{/if}
+
+{#if !mestre && sala.pausada}
+  <div class="pausa" role="status"><p>O mestre pausou a mesa.</p></div>
+{/if}
+
+{#if !painel && doJogador && (doJogador.condicoes.length || doJogador.pv || minhas.includes(doJogador.fichaId ?? ''))}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
     <strong>{doJogador.nome || 'Token sem nome'}</strong>
     {#if doJogador.pv}<span>PV {doJogador.pv.atual} de {doJogador.pv.max}</span>{/if}
@@ -374,6 +391,14 @@
     flex-direction: column;
     gap: var(--space-1);
     overflow-wrap: anywhere;
+  }
+  .pausa {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: var(--bg);
+    font-size: var(--texto-g);
   }
   .avisos {
     position: absolute;

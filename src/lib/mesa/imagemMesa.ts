@@ -1,12 +1,13 @@
 // Prepara as imagens da mesa: confere, reduz as grandes demais (celulares não abrem) e calcula o hash.
 
-import { LIMITE_IMAGEM, TIPOS_IMAGEM } from './protocolo'
+import { LIMITE_IMAGEM, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_VIDEO } from './protocolo'
 
 export interface ImagemPronta {
   hash: string
   blob: Blob
   largura: number
   altura: number
+  video?: boolean
 }
 
 export const LADO_MAPA = 4096
@@ -39,9 +40,35 @@ export async function prepararImagem(arquivo: Blob, lado: number): Promise<Image
   }
   bitmap.close()
   if (blob.size > LIMITE_IMAGEM) throw new Error('A imagem é grande demais. Use uma de até 25 MB.')
+  return { hash: await resumir(blob), blob, largura, altura }
+}
+
+async function resumir(blob: Blob): Promise<string> {
   const resumo = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
-  const hash = [...new Uint8Array(resumo)].map((b) => b.toString(16).padStart(2, '0')).join('')
-  return { hash, blob, largura, altura }
+  return [...new Uint8Array(resumo)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Mapa animado: vai como está, sem reduzir; só confere se o navegador abre. */
+export async function prepararVideo(arquivo: Blob): Promise<ImagemPronta> {
+  const tipo = arquivo.type.split(';')[0]
+  if (!(TIPOS_VIDEO as readonly string[]).includes(tipo)) throw new Error('Use um vídeo MP4 ou WebM.')
+  if (arquivo.size > LIMITE_VIDEO) throw new Error('O vídeo é grande demais. Use um de até 50 MB.')
+  const blob = arquivo.slice(0, arquivo.size, tipo)
+  const url = URL.createObjectURL(blob)
+  try {
+    const video = document.createElement('video')
+    video.muted = true
+    video.preload = 'metadata'
+    await new Promise<void>((ok, erro) => {
+      video.onloadedmetadata = () => ok()
+      video.onerror = () => erro(new Error('Este navegador não consegue abrir o vídeo. Use MP4 (H.264) ou WebM.'))
+      video.src = url
+    })
+    if (!video.videoWidth) throw new Error('Este arquivo não tem imagem, só som.')
+    return { hash: await resumir(blob), blob, largura: video.videoWidth, altura: video.videoHeight, video: true }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 /** A imagem tem fundo transparente? Olha uma versão pequena; cantos só arredondados não contam. */

@@ -36,6 +36,7 @@
     | 'iniciativa'
     | 'imagem'
     | 'olho'
+    | 'pausa'
     | 'trazer'
     | 'parede'
     | 'porta'
@@ -137,6 +138,8 @@
   {:else if nome === 'trazer'}
     <circle cx="12" cy="12" r="2.5" />
     <path d="M12 2v5 M9.8 5 12 7.2 14.2 5 M12 22v-5 M9.8 19 12 16.8 14.2 19 M2 12h5 M5 9.8 7.2 12 5 14.2 M22 12h-5 M19 9.8 16.8 12 19 14.2" />
+  {:else if nome === 'pausa'}
+    <path d="M8 5v14 M16 5v14" />
   {:else if nome === 'olho'}
     <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
     <circle cx="12" cy="12" r="3" />

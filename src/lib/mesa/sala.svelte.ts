@@ -31,13 +31,15 @@ import {
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
-import { LADO_IMAGEM, LADO_MAPA, LADO_TOKEN, prepararImagem, temTransparencia } from './imagemMesa'
+import { LADO_IMAGEM, LADO_MAPA, LADO_TOKEN, prepararImagem, prepararVideo, temTransparencia } from './imagemMesa'
 import { lerCopia, montarCopia } from './copia'
 import {
   lerDoJogador,
   lerDoMestre,
   ReceptorImagens,
   resultadoCurto,
+  rolarNaMesa,
+  type PedidoRolagem,
   type Camera,
   type MensagemJogador,
   type MensagemMestre,
@@ -70,6 +72,10 @@ export abstract class Sala {
   pessoas = $state<string[]>([])
   /** Rolagens que acabaram de sair, da mais antiga para a mais nova. */
   rolagens = $state.raw<(RolagemMesa & { id: number })[]>([])
+  /** Rolagens desde que a mesa abriu, da mais nova para a mais antiga. */
+  ultimasRolagens = $state.raw<(RolagemMesa & { id: number })[]>([])
+  /** Pausada, os jogadores não veem o mapa. */
+  pausada = $state(false)
   /** Lugares do mapa que alguém acabou de apontar. */
   sinais = $state.raw<Sinal[]>([])
   /** Réguas e arrastos dos outros. */
@@ -187,6 +193,9 @@ export abstract class Sala {
   /** O mestre guarda a posição para o desfazer. */
   protected antesDeMover(_chave?: string) {}
 
+  /** Rola dados para todos verem; `secreta` = só o mestre vê. */
+  abstract rolar(pedido: PedidoRolagem, secreta?: boolean): void
+
   /** Mostra a todos um sinal neste ponto do mapa. */
   abstract apontar(x: number, y: number): void
 
@@ -211,6 +220,7 @@ export abstract class Sala {
   protected mostrarRolagem(rolagem: RolagemMesa) {
     const id = ++this.ultimoId
     this.rolagens = [...this.rolagens.slice(-3), { ...rolagem, id }]
+    this.ultimasRolagens = [{ ...rolagem, id }, ...this.ultimasRolagens.slice(0, 29)]
     setTimeout(() => (this.rolagens = this.rolagens.filter((x) => x.id !== id)), DURACAO_ROLAGEM)
   }
 
@@ -229,6 +239,7 @@ interface Jogador {
   nome: string | null
   uid?: string
   ultimoSinal: number
+  ultimaRolagem: number
 }
 
 /** Ficha da campanha, no que interessa à mesa. */
@@ -554,11 +565,13 @@ export class SalaMestre extends Sala {
   private enviarCena() {
     clearTimeout(this.enviarDepois)
     this.enviarDepois = undefined
+    if (this.pausada) return
     for (const j of this.jogadores.values()) if (j.nome) this.enviarCenaPara(j)
   }
 
   private enviarCenaPara(jogador: Jogador) {
-    const cena = $state.snapshot(this.noAr()) as Cena
+    // Quem entra com a mesa pausada recebe um mapa vazio, para nada da surpresa vazar.
+    const cena = this.pausada ? cenaVazia() : ($state.snapshot(this.noAr()) as Cena)
     const meus = cena.tokens.filter((t) => this.jogadorMove(jogador, t)).map((t) => t.id)
     jogador.ligacao.enviar({ t: 'cena', cena: cenaParaJogador(cena, this.mostrarPv, this.mostrarMachucado), meus, olhos: this.olhosEm(cena, jogador) } satisfies MensagemMestre)
   }
@@ -568,6 +581,24 @@ export class SalaMestre extends Sala {
   }
 
   // ---------- Para todos ----------
+
+  pausar(ligada: boolean) {
+    this.pausada = ligada
+    if (!ligada) this.enviarCena()
+    this.repassar({ t: 'pausa', ligada })
+  }
+
+  rolar(pedido: PedidoRolagem, secreta = false) {
+    this.rolarPor('Mestre', pedido, secreta)
+  }
+
+  private rolarPor(nome: string, pedido: PedidoRolagem, secreta = false) {
+    const r = rolarNaMesa(pedido)
+    if (!r) return
+    const rolagem: RolagemMesa = { nome, ...r, tokens: [] }
+    this.mostrarRolagem(secreta ? { ...rolagem, nome: `${nome} (só você vê)` } : rolagem)
+    if (!secreta) this.repassar({ t: 'rolagem', rolagem })
+  }
 
   /** Mostra uma imagem da biblioteca a todos, por cima do mapa; null para de mostrar. */
   async mostrarATodos(hash: string | null) {
@@ -584,13 +615,15 @@ export class SalaMestre extends Sala {
   // ---------- Biblioteca ----------
 
   async guardarNaBiblioteca(arquivo: Blob, nome: string, tipo: guarda.ItemBiblioteca['tipo']): Promise<guarda.ItemBiblioteca> {
-    const { hash, blob, largura, altura } = await prepararImagem(arquivo, { mapa: LADO_MAPA, token: LADO_TOKEN, imagem: LADO_IMAGEM }[tipo])
+    const animado = arquivo.type.startsWith('video/')
+    if (animado && tipo !== 'mapa') throw new Error('Vídeo só serve como mapa.')
+    const { hash, blob, largura, altura, video } = animado ? await prepararVideo(arquivo) : await prepararImagem(arquivo, { mapa: LADO_MAPA, token: LADO_TOKEN, imagem: LADO_IMAGEM }[tipo])
     const jaTem = this.biblioteca.find((b) => b.hash === hash)
     if (jaTem) {
       await this.carregarImagens([hash])
       return jaTem
     }
-    const item = { hash, nome: nome.trim().slice(0, 80) || 'Sem nome', tipo, largura, altura }
+    const item = { hash, nome: nome.trim().slice(0, 80) || 'Sem nome', tipo, largura, altura, ...(video ? { video } : {}) }
     await guarda.salvarImagem({ ...item, blob })
     guarda.pedirPersistencia()
     this.mostrarImagem(hash, blob)
@@ -616,7 +649,7 @@ export class SalaMestre extends Sala {
     await this.carregarImagens([item.hash])
     this.alterar((c) => {
       if (c.mapa?.imagem === item.hash) return
-      c.mapa = { imagem: item.hash, largura: item.largura, altura: item.altura }
+      c.mapa = { imagem: item.hash, largura: item.largura, altura: item.altura, video: !!item.video }
       Object.assign(c.grade, { tamanho: tamanhoGradeInicial(item.largura, item.altura), x: 0, y: 0 })
       // Névoa, paredes e desenhos eram do mapa antigo; quem ficou fora do mapa novo volta para dentro.
       c.nevoa.areas = []
@@ -916,6 +949,7 @@ export class SalaMestre extends Sala {
       id: gerarCodigo(8),
       nome: null,
       ultimoSinal: 0,
+      ultimaRolagem: 0,
       ligacao: new Ligacao({
         limiteMensagem: 5_000,
         aoAbrir: () => clearTimeout(desistir),
@@ -949,12 +983,19 @@ export class SalaMestre extends Sala {
       jogador.nome = m.nome
       jogador.uid = m.uid
       this.enviarCenaPara(jogador)
+      if (this.pausada) jogador.ligacao.enviar({ t: 'pausa', ligada: true } satisfies MensagemMestre)
       if (this.mostrada) jogador.ligacao.enviar({ t: 'mostrar', imagem: this.mostrada } satisfies MensagemMestre)
       this.atualizarPessoas()
     } else if (m.t === 'pedir') {
       if (m.imagem !== this.mostrada && !imagensDaCena(cenaParaJogador(this.noAr(), this.mostrarPv)).includes(m.imagem)) return
       const img = await guarda.obterImagem(m.imagem)
       if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob)
+    } else if (m.t === 'rolar') {
+      if (!jogador.nome || Date.now() - jogador.ultimaRolagem < INTERVALO_SINAL) return
+      jogador.ultimaRolagem = Date.now()
+      this.rolarPor(jogador.nome, m.pedido)
+    } else if (this.pausada) {
+      // Nada do mapa anda com a mesa pausada; ao voltar, a cena vai inteira para todos.
     } else if (m.t === 'apontar') {
       if (!jogador.nome || Date.now() - jogador.ultimoSinal < INTERVALO_SINAL) return
       jogador.ultimoSinal = Date.now()
@@ -982,6 +1023,7 @@ export class SalaMestre extends Sala {
   }
 
   private repassar(m: MensagemMestre, menos?: Jogador) {
+    if (this.pausada && (m.t === 'mover' || m.t === 'apontar' || m.t === 'camera' || (m.t === 'regua' && m.medida))) return
     for (const j of this.jogadores.values()) if (j !== menos && j.nome) j.ligacao.enviar(m)
   }
 
@@ -1090,6 +1132,7 @@ export class SalaJogador extends Sala {
     this.reguas = []
     this.mostrada = null
     this.camera = null
+    this.pausada = false
   }
 
   private async conectar() {
@@ -1158,6 +1201,8 @@ export class SalaJogador extends Sala {
       this.buscarImagens()
     } else if (m.t === 'camera') {
       this.camera = m
+    } else if (m.t === 'pausa') {
+      this.pausada = m.ligada
     } else if (m.t === 'mover') {
       const token = this.cena.tokens.find((t) => t.id === m.id)
       if (token && !this.arrastando.includes(m.id)) Object.assign(token, { x: m.x, y: m.y })
@@ -1187,6 +1232,10 @@ export class SalaJogador extends Sala {
   apontar(x: number, y: number) {
     this.mostrarSinal({ x, y, nome: this.nome })
     this.ligacao?.enviar({ t: 'apontar', x, y } satisfies MensagemJogador)
+  }
+
+  rolar(pedido: PedidoRolagem) {
+    this.ligacao?.enviar({ t: 'rolar', pedido } satisfies MensagemJogador)
   }
 
   protected avisarMedida(medida: Medida | null) {
