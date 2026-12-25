@@ -711,7 +711,7 @@
           <svg class="machucado" viewBox="0 0 24 24" role="img" aria-label="Machucado"><circle cx="12" cy="12" r="11" /><path d="M12 5c3 4 4.5 6.3 4.5 8.5a4.5 4.5 0 0 1-9 0C7.5 11.3 9 9 12 5z" /></svg>
         {/if}
         {#if sala.alvos.some((a) => a.id === t.id)}
-          <svg class="mira" viewBox="0 0 100 100" role="img" aria-label="Na mira de {sala.alvos.filter((a) => a.id === t.id).map((a) => a.quem).join(', ')}"><path d="M50 0v22 M50 78v22 M0 50h22 M78 50h22" /><circle cx="50" cy="50" r="46" /></svg>
+          <svg class="mira" viewBox="0 0 100 100" role="img" aria-label="Na mira de {sala.alvos.filter((a) => a.id === t.id).map((a) => a.quem).join(', ')}">{#each ['borda', ''] as classe (classe)}<path class={classe} d="M50 0v20 M50 80v20 M0 50h20 M80 50h20 M50 8a42 42 0 1 0 .1 0" />{/each}</svg>
         {/if}
         {#if defesa(t) !== null}<span class="defesa" style:font-size="{px * 0.22}px" title="Defesa">{defesa(t)}</span>{/if}
         {#if t.pv && (comoJogador ? t.pvVisivel && sala instanceof SalaMestre && (sala.mostrarPv || (sala.vendoComo !== null && sala.olhos.includes(t.id))) : t.pvVisivel || sala.mestre)}
@@ -1015,11 +1015,15 @@
   }
   .mira {
     position: absolute;
-    inset: -14%;
+    inset: -26%;
     fill: none;
-    stroke: var(--perigo);
-    stroke-width: 6;
+    stroke: #fff;
+    stroke-width: 4;
     pointer-events: none;
+  }
+  .mira .borda {
+    stroke: rgb(0 0 0 / 70%);
+    stroke-width: 9;
   }
   .x-sem-pv {
     position: absolute;

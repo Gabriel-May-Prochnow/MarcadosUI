@@ -97,6 +97,13 @@
     if (selecionados.length && (painel === 'dados' || painel === 'diario' || painel === 'pessoas')) painel = null
   })
 
+  // Dois dedos num botão ou painel dariam zoom na página inteira, e os botões sairiam da tela.
+  $effect(() => {
+    const { style } = document.documentElement
+    style.touchAction = 'pan-x pan-y'
+    return () => (style.touchAction = '')
+  })
+
   function abrir(p: typeof painel) {
     selecionados = []
     pino = null
@@ -615,6 +622,11 @@
     flex-direction: column;
     align-items: flex-end;
     gap: var(--space-2);
+    /* O espaço entre os avisos é do mapa. */
+    pointer-events: none;
+  }
+  .avisos > :global(:not(.dica)) {
+    pointer-events: auto;
   }
   .preparo img {
     width: 40px;

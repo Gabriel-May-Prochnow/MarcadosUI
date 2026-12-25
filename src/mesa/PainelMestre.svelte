@@ -1043,6 +1043,11 @@
         }}
       /> Os jogadores não atravessam paredes
     </label>
+    {#if sala.cena.visaoLigada}
+      {#if sala.cena.mapa?.video}
+        <p class="fraco">Um mapa em vídeo vai inteiro para os jogadores: o que está coberto só some na tela.</p>
+      {/if}
+    {/if}
     {#if sala.cena.visaoLigada && !sala.olhos.length}
       <p class="aviso-visao">Nenhum token tem dono, então os jogadores não veem nada. Clique num token e escolha o dono.</p>
     {/if}
@@ -1341,6 +1346,9 @@
       <p class="fraco">
         {#if formaNevoa === 'poligono'}Clique em cada canto. Para fechar, clique de novo no primeiro.{:else if formaNevoa === 'circulo'}Arraste do centro para a borda.{:else}Arraste no mapa para {modoNevoa === 'revelar' ? 'revelar' : 'cobrir'}.{/if}
       </p>
+      {#if sala.cena.mapa?.video}
+        <p class="fraco">Um mapa em vídeo vai inteiro para os jogadores: o que está coberto só some na tela.</p>
+      {/if}
       {#if formaNevoa === 'pincel'}
         <label>
           Largura do pincel: {pincel.toLocaleString('pt-BR')} {pincel === 1 ? 'quadrado' : 'quadrados'}
@@ -1415,7 +1423,14 @@
       {#each ini.ordem as o (o.id)}
         {@const t = sala.cena.tokens.find((x) => x.id === o.id)}
         <div class="item" class:vez={ini.vez === o.id}>
-          <span class="nome">{t?.nome || 'Token sem nome'}</span>
+          <span class="nome">
+            {t?.nome || 'Token sem nome'}
+            {#if t?.pv}
+              <label class="pv-da-lista" class:caiu={t.pv.atual <= 0}>
+                PV <input type="number" value={t.pv.atual} disabled={!sala.podeMudarFicha(t)} onchange={(e) => inteiro(e, -9999, 9999, (n) => sala.mudarPv(t.id, n))} aria-label="PV de {t.nome || 'token sem nome'}" /> de {t.pv.max}
+              </label>
+            {/if}
+          </span>
           <input
             type="number"
             aria-label="Iniciativa de {t?.nome || 'token sem nome'}"
@@ -1584,6 +1599,22 @@
   }
   .item input {
     width: 72px;
+  }
+  .item .pv-da-lista {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--texto-suave);
+    font-size: var(--texto-p);
+    font-weight: 400;
+  }
+  .item .pv-da-lista.caiu {
+    color: var(--perigo);
+  }
+  .item .pv-da-lista input {
+    width: 60px;
+    padding: 2px var(--space-1);
   }
   .item.vez .nome {
     color: var(--aviso);
