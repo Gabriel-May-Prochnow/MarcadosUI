@@ -2,6 +2,7 @@
 // para a pessoa poder fechar a página e continuar depois.
 
 import { arrumar, escolhasSchema, novasEscolhas, type Escolhas } from '../lib/criacao'
+import { tema } from '../lib/tema.svelte'
 
 const CHAVE = 'ficha-op:criacao'
 
@@ -34,9 +35,11 @@ export function recomecar() {
   guardarRascunho()
 }
 
-/** Aplica escolhas que mexem em outras (NEX, origem, classe, trilha, perícias) e tira o que deixou de valer. */
+/** Aplica escolhas que mexem em outras (NEX, origem, classe, trilha, perícias, afinidade) e tira o que deixou de valer. */
 export function escolher(mudanca: Partial<Escolhas>) {
+  const antes = rascunho.e.afinidade
   rascunho.e = arrumar({ ...($state.snapshot(rascunho.e) as Escolhas), ...mudanca })
+  tema.seguirAfinidade(antes, rascunho.e.afinidade)
 }
 
 /** Liga ou desliga um valor numa lista. */

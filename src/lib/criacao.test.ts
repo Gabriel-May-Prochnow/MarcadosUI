@@ -191,6 +191,16 @@ describe('regras da criação', () => {
     expect(poderesDaFicha(com({ classe: 'Holista', nex: 40 })).map((p) => p.poder.nome)).toEqual(['Estudo Individual', 'Marcado pelo Outro Lado', 'Expansão de Repertório', 'Estudo Ampliado'])
   })
 
+  it('afinidade: pede no NEX 50%, aceita ficar sem, e o elemento vira o tema da ficha', () => {
+    const pede = (e: Escolhas) => pendencias(e).some((p) => p.texto.includes('afinidade'))
+    expect(pede(com({ classe: 'Combatente', nex: 45 }))).toBe(false)
+    expect(pede(com({ classe: 'Combatente', nex: 50 }))).toBe(true)
+    expect(pede(com({ classe: 'Combatente', nex: 50, afinidade: 'nenhuma' }))).toBe(false)
+    expect(montarAgente(com({ nex: 50, afinidade: 'energia' }))).toMatchObject({ affinity: 'energia', theme: 'energia' })
+    expect(montarAgente(com({ nex: 50, afinidade: 'nenhuma' }))).toMatchObject({ affinity: 'nenhuma', theme: '' })
+    expect(arrumar(com({ nex: 45, afinidade: 'energia' })).afinidade).toBe('')
+  })
+
   it('Versatilidade do Arcano alcança os poderes e as trilhas de Combatente; as outras vagas, não', () => {
     const e = com({ classe: 'Arcano', nex: 50 })
     const vagas = vagasDePoder(e)

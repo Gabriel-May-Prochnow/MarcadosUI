@@ -42,6 +42,7 @@ import {
   type ClasseCalculo,
   type Patente,
 } from './regras'
+import { NEX_AFINIDADE, VALORES_AFINIDADE, temaDaAfinidade } from './temas'
 
 // ---------- Escolhas ----------
 
@@ -77,6 +78,8 @@ export const escolhasSchema = z.object({
   grau70: pericias(),
   perito: pericias(),
   trilha: texto(),
+  /** Elemento da afinidade, a partir do NEX 50%. */
+  afinidade: z.enum(VALORES_AFINIDADE).catch(''),
   /** Poder de cada vaga: chave da vaga → id do catálogo. */
   poderes: z.record(z.string(), z.string()).catch(() => ({})),
   rituais: lista(),
@@ -408,6 +411,7 @@ export function arrumar(e: Escolhas): Escolhas {
   const r = { ...e }
   const c = criacaoDaClasse(r)
   if (!trilhasDaClasse(r.classe).some((t) => t.nome === r.trilha) || r.nex < NEX_TRILHA) r.trilha = ''
+  if (r.nex < NEX_AFINIDADE) r.afinidade = ''
   const poderes: Record<string, string> = {}
   for (const v of vagasDePoder(r)) {
     const id = r.poderes[v.chave]
@@ -477,6 +481,8 @@ export function pendencias(e: Escolhas): Pendencia[] {
     if (e.classe === 'Especialista') quantos('pericias', e.perito.length, 2, 'perícia', 'perícias', ' para a habilidade Perito')
     if (e.nex >= NEX_TRILHA && !e.trilha) falta('poderes', 'Escolher a trilha')
   }
+
+  if (e.nex >= NEX_AFINIDADE && !e.afinidade) falta('poderes', 'Escolher um elemento para a afinidade, ou ficar sem')
 
   for (const v of vagasDePoder(e)) {
     const p = poderPorId(e.poderes[v.chave] ?? '')
@@ -555,6 +561,8 @@ export function montarAgente(escolhas: Escolhas, descricao: (id: string) => stri
   return criarAgente({
     info: { name: e.nome.trim(), player: e.jogador.trim(), origin: e.origem, class: e.classe, track: e.trilha, classCalc: e.classe || undefined },
     nex: e.nex,
+    affinity: e.afinidade,
+    theme: temaDaAfinidade(e.afinidade) ?? '',
     attributes: atributosFinais(e),
     skills: Object.fromEntries(treinadas.map((p) => [p, { training: treinoDe(e, p, treinadas) }])),
     proficiencies: criacaoDaClasse(e)?.proficiencias ?? '',

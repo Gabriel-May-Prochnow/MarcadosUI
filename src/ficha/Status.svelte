@@ -2,6 +2,9 @@
   import { ficha } from '../lib/estado.svelte'
   import { OPCOES_NEX } from '../lib/regras'
   import { mudarCondicaoNaFicha } from '../lib/condicoes'
+  import { conta } from '../lib/conta.svelte'
+  import { tema } from '../lib/tema.svelte'
+  import { ELEMENTOS_AFINIDADE, NEX_AFINIDADE, nomeTema, temaDaAfinidade, type Afinidade } from '../lib/temas'
   import Condicoes from '../componentes/Condicoes.svelte'
   import BarraRecurso from './BarraRecurso.svelte'
 
@@ -12,6 +15,16 @@
     if (!Number.isFinite(valor)) return
     const v = Math.max(0, Math.trunc(valor))
     agente.peLimitOverride = v === calc.nivel ? null : v
+  }
+
+  /** A afinidade muda o tema da ficha e o do site; o mestre mexendo na ficha de outra pessoa não muda o dele. */
+  function definirAfinidade(nova: Afinidade) {
+    const antes = agente.affinity
+    const elemento = temaDaAfinidade(nova)
+    agente.affinity = nova
+    if (elemento) agente.theme = elemento
+    else if (agente.theme && agente.theme === temaDaAfinidade(antes)) agente.theme = ''
+    if (!conta.usuario || !agente.ownerId || agente.ownerId === conta.usuario.uid) tema.seguirAfinidade(antes, nova)
   }
 </script>
 
@@ -52,6 +65,17 @@
       </div>
     </div>
   </div>
+
+  {#if agente.nex >= NEX_AFINIDADE}
+    <label class="afinidade" class:falta={!agente.affinity}>
+      <span class="rotulo">Afinidade</span>
+      <select value={agente.affinity} onchange={(e) => definirAfinidade(e.currentTarget.value as Afinidade)}>
+        {#if !agente.affinity}<option value="">Escolher elemento ou ficar sem</option>{/if}
+        {#each ELEMENTOS_AFINIDADE as el (el)}<option value={el}>{nomeTema(el)}</option>{/each}
+        <option value="nenhuma">Sem afinidade</option>
+      </select>
+    </label>
+  {/if}
 
   <div class="barras">
     <BarraRecurso chave="pv" icone="vida" rotulo="Vida" cor="var(--pv)" />
@@ -115,6 +139,12 @@
     width: 100%;
     font-size: var(--texto-g);
     font-weight: 600;
+  }
+  .afinidade {
+    margin-bottom: var(--space-4);
+  }
+  .afinidade.falta select {
+    border-color: var(--aviso);
   }
   .deslocamento div {
     display: flex;

@@ -16,11 +16,12 @@
     vagasDePoder,
     type VagaPoder,
   } from '../lib/criacao'
-  import { elementoDe } from '../lib/temas'
+  import { elementoDe, NEX_AFINIDADE } from '../lib/temas'
   import Catalogo, { type AbaCatalogo } from '../componentes/Catalogo.svelte'
   import CatalogoRituais from '../componentes/CatalogoRituais.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Simbolo from '../componentes/Simbolo.svelte'
+  import EscolhaAfinidade from './EscolhaAfinidade.svelte'
   import TextoPoder from './TextoPoder.svelte'
   import { mostrarEscolhida } from './mostrar'
   import { alternar, escolher, rascunho } from './rascunho.svelte'
@@ -103,6 +104,8 @@
     </div>
   </section>
 {/if}
+
+{#if e.nex >= NEX_AFINIDADE}<EscolhaAfinidade />{/if}
 
 {#if vagas.length}
   <section class="painel">
