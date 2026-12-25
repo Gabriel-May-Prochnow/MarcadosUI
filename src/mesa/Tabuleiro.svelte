@@ -648,7 +648,7 @@
       <p class="recebendo" style:font-size="{16 / vista.zoom}px">Recebendo o mapa…</p>
     {/if}
     {#if sala.cena.desenhos.length || traco.length}
-      <svg class="grade" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <svg class="grade parado" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
         {#each sala.cena.desenhos as d (d.id)}<path d={linha(d.pontos)} stroke={d.cor} stroke-width={d.largura} />{/each}
         {#if traco.length && ferramenta === 'desenho'}<path d={linha(traco)} stroke={cor} stroke-width={larguraTraco} />{/if}
       </svg>
@@ -1265,6 +1265,11 @@
   }
   .nevoa {
     overflow: visible;
+  }
+  /* Camada própria: arrastar um token não redesenha centenas de traços e áreas. `transform` borraria no zoom. */
+  .parado,
+  .nevoa {
+    will-change: opacity;
   }
   .nevoa.do-mestre {
     opacity: 0.55;
