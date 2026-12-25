@@ -64,7 +64,17 @@ export class Ligacao {
   /** Mestre: recebe a oferta e devolve a resposta. */
   async responder(oferta: string): Promise<string> {
     await this.pc.setRemoteDescription({ type: 'offer', sdp: oferta })
-    await this.pc.setLocalDescription(await this.pc.createAnswer())
+    // Com o computador ocupado, a chave da ligação às vezes ainda não está pronta e o Chrome recusa. Sem
+    // tentar de novo, o jogador esperaria quase meio minuto pela próxima tentativa dele.
+    for (let vez = 1; ; vez++) {
+      try {
+        await this.pc.setLocalDescription(await this.pc.createAnswer())
+        break
+      } catch (e) {
+        if (vez === 3 || this.fechada) throw e
+        await new Promise((ok) => setTimeout(ok, 300))
+      }
+    }
     return this.descricaoCompleta()
   }
 

@@ -10,7 +10,6 @@
 import {
   arrayRemove,
   arrayUnion,
-  addDoc,
   collection,
   deleteDoc,
   doc,
@@ -31,6 +30,7 @@ import {
 } from 'firebase/firestore'
 import { LIMITE_CAMPANHAS, LIMITE_LOG } from './acesso'
 import type { Rolagem } from './armazenamento'
+import { ErroSemInternet } from './internet.svelte'
 import {
   documentoParaCampanha,
   documentoParaRolagem,
@@ -66,6 +66,8 @@ export async function listarMinhasCampanhas(db: Firestore, uid: string): Promise
     getDocs(query(col, where('gmUid', '==', uid))),
     getDocs(query(col, where('members', 'array-contains', uid))),
   ])
+  // Sem internet o banco responde com o que tem na memória, que pode ser nada.
+  if (mestre.metadata.fromCache || jogador.metadata.fromCache) throw new ErroSemInternet()
   const mapa = new Map<string, Campanha>()
   for (const s of [...mestre.docs, ...jogador.docs]) mapa.set(s.id, deDocumento(s))
   return [...mapa.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
@@ -80,7 +82,13 @@ export async function obterCampanha(db: Firestore, id: string): Promise<Campanha
 }
 
 export function observarCampanha(db: Firestore, id: string, aoMudar: (c: Campanha | null) => void, aoFalhar: (e: unknown) => void) {
-  return onSnapshot(doc(db, 'campanhas', id), (s) => aoMudar(s.exists() ? deDocumento(s) : null), aoFalhar)
+  return onSnapshot(
+    doc(db, 'campanhas', id),
+    { includeMetadataChanges: true },
+    // Sem internet, "não existe" só quer dizer que ela não está na memória.
+    (s) => (s.exists() || !s.metadata.fromCache) && aoMudar(s.exists() ? deDocumento(s) : null),
+    aoFalhar,
+  )
 }
 
 /** Cria a campanha, com o código do convite e a entrada na lista de campanhas do mestre, num lote só. */
@@ -198,8 +206,9 @@ export async function apagarCampanha(db: Firestore, eu: QuemSou, campanha: Campa
 
 // ---------- Log de rolagens ----------
 
-export async function registrarNoLog(db: Firestore, campanhaId: string, r: Rolagem, eu: QuemSou, secreta: boolean) {
-  await addDoc(collection(db, 'campanhas', campanhaId, secreta ? 'secretas' : 'rolagens'), rolagemParaDocumento(r, eu.uid, eu.nome))
+/** Com o mesmo `id`, a segunda gravação é recusada: a rolagem nunca aparece repetida. */
+export async function registrarNoLog(db: Firestore, campanhaId: string, r: Rolagem, eu: QuemSou, secreta: boolean, id = gerarCodigo(20)) {
+  await setDoc(doc(db, 'campanhas', campanhaId, secreta ? 'secretas' : 'rolagens', id), rolagemParaDocumento(r, eu.uid, eu.nome))
 }
 
 export interface MudancaLog {
@@ -271,7 +280,9 @@ export function observarFichasDaCampanha(
 ) {
   return onSnapshot(
     query(collection(db, 'agentes'), where('campaignId', '==', campanhaId)),
-    (s) => aoMudar(s.docs.map((d) => ({ id: d.id, doc: d.data() as DocumentoFicha }))),
+    { includeMetadataChanges: true },
+    // Sem internet a lista vem só com o que está na memória, e faltariam fichas.
+    (s) => !s.metadata.fromCache && aoMudar(s.docs.map((d) => ({ id: d.id, doc: d.data() as DocumentoFicha }))),
     aoFalhar,
   )
 }

@@ -2,17 +2,18 @@
 // jogadores, confere e repassa a todos. O do jogador mostra o que o mestre manda.
 
 import type { Firestore, Unsubscribe } from 'firebase/firestore'
-import type { Rolagem } from '../armazenamento'
+import type { ArmazenamentoAgentes, Rolagem } from '../armazenamento'
 import { alcancesDaFicha, noAlcance, type ChaveAlcance } from './alcance'
 import { gerarCodigo } from '../campanhaMapeamento'
 import { calcular } from '../calculos'
-import { alterarFicha, observarFichasDaCampanha, observarLog } from '../campanhas'
+import { alterarFicha, observarFichasDaCampanha, observarLog, registrarNoLog, type QuemSou } from '../campanhas'
 import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
 import type { Agente, ChaveRecurso } from '../esquema'
 import { ajustarAtual, resumoEscudo, type RecursoEscudo } from '../escudo'
 import { rolarTeste } from '../dados'
+import { aoMudarInternet, comInternet, ehFaltaDeInternet, ErroSemInternet, internet } from '../internet.svelte'
 import { nomePericia } from '../regras'
-import { documentoParaAgente, type DocumentoFicha } from '../nuvemMapeamento'
+import { agenteParaDocumento, documentoParaAgente, PREFIXO_IMAGEM, type DocumentoFicha } from '../nuvemMapeamento'
 import type { AmeacaCatalogo } from '../catalogo/tipos'
 import { tokenDaAmeaca } from './ameacas'
 import * as guarda from './armazenamentoMesa'
@@ -81,6 +82,7 @@ import {
 } from './protocolo'
 import { aplicarMapaPronto, lerMapaPronto, type MapaPronto } from './mapaPronto'
 import { atravessa, bloqueios } from './visao'
+import { Pendencias, type Envio } from './pendencias'
 import { Cortador, MapaEmPedacos, ReceptorPedacos } from './pedacos'
 import { Observador, Recebido, type CenaRecortada } from './recorte'
 import * as sinal from './sinal'
@@ -493,7 +495,8 @@ export class SalaMestre extends Sala {
   podeDesfazer = $state(false)
   podeRefazer = $state(false)
 
-  private sessao = gerarCodigo(16)
+  private readonly sessaoBase = gerarCodigo(16)
+  private sessao = this.sessaoBase
   private jogadores = new Map<string, Jogador>()
   private paradas: Unsubscribe[] = []
   private salvarNoAr: ReturnType<typeof setTimeout> | undefined
@@ -541,11 +544,14 @@ export class SalaMestre extends Sala {
     return (seus.length ? seus : visiveis.filter((t) => t.dono || t.fichaId)).map((t) => t.id)
   }
 
+  private pendencias: Pendencias
+
   constructor(
     private db: Firestore,
     readonly mesa: sinal.Mesa,
   ) {
     super()
+    this.pendencias = new Pendencias(mesa.campaignId, (e) => this.aoErro('Não foi possível guardar as mudanças das fichas neste aparelho', e))
   }
 
   async iniciar() {
@@ -554,28 +560,90 @@ export class SalaMestre extends Sala {
     this.completarPastas()
     if (this.encerrada) return
     this.conferirCopia()
-    await sinal.limparEntradas(this.db, this.mesa.id)
-    await sinal.marcarAberta(this.db, this.mesa.id, this.sessao)
-    if (this.encerrada) {
-      await sinal.marcarAberta(this.db, this.mesa.id, null)
-      return
+    // O mapa já está neste aparelho: a mesa abre sem esperar a conta, e continua se a internet cair.
+    this.paradas.push(aoMudarInternet((fora) => void (fora ? this.usarFichasGuardadas() : this.abrirParaTodos())))
+    if (internet.fora) await this.usarFichasGuardadas()
+    else void this.abrirParaTodos()
+  }
+
+  // ---------- Internet ----------
+
+  /** Mudanças feitas sem internet que acabaram de ir para a conta. */
+  aoEnviar: (envio: Envio, nomes: (ids: string[]) => string[]) => void = () => {}
+  /** Quantas vezes a mesa se abriu para os jogadores: uma por volta da internet. */
+  private aberturas = 0
+  private tentarAbrir: ReturnType<typeof setTimeout> | undefined
+  private enviarDeNovo: ReturnType<typeof setTimeout> | undefined
+  private pararEntradas: Unsubscribe | undefined
+  private acompanhando = false
+
+  /** Avisa na conta que a mesa está aberta e recebe os jogadores. De novo a cada vez que a internet volta. */
+  private async abrirParaTodos() {
+    const vez = ++this.aberturas
+    const vale = () => vez === this.aberturas && !this.encerrada && !this.substituida
+    clearTimeout(this.tentarAbrir)
+    try {
+      if (vez > 1) await sinal.religar(this.db)
+      if (this.acompanhando) {
+        // Enquanto este aparelho estava sem internet, o mestre pode ter aberto a mesa em outro.
+        const agora = await comInternet(() => sinal.obterMesa(this.db, this.mesa.id))
+        if (vale() && agora?.aberta && !sinal.mesmaSessao(agora.aberta, this.sessao)) return this.trocada()
+      }
+      await comInternet(() => sinal.limparEntradas(this.db, this.mesa.id))
+      if (!vale()) return
+      this.sessao = vez > 1 ? `${this.sessaoBase}.${vez}` : this.sessaoBase
+      await comInternet(() => sinal.marcarAberta(this.db, this.mesa.id, this.sessao))
+      if (!vale()) return
+      this.pararEntradas?.()
+      this.pararEntradas = sinal.observarEntradas(this.db, this.mesa.id, this.sessao, (id, oferta) => this.receberJogador(id, oferta), this.perdeuConexao)
+      this.acompanhar()
+      await this.enviarPendencias()
+    } catch (e) {
+      if (!vale() || internet.fora) return // tenta de novo quando ela voltar
+      if (vez === 1 || !ehFaltaDeInternet(e)) this.aoErro('A mesa ainda não abriu para os jogadores', e)
+      this.tentarAbrir = setTimeout(() => this.abrirParaTodos(), 15_000)
     }
-    const falhou = (e: unknown) => this.aoErro('A mesa perdeu a conexão', e)
+  }
+
+  private readonly perdeuConexao = (e: unknown) => this.aoErro('A mesa perdeu a conexão', e)
+
+  /** Outra janela ou aparelho passou a valer no lugar desta. */
+  private trocada() {
+    // Grava já o que falta: depois disto, esta janela não escreve mais nada.
+    this.gravar()
+    this.substituida = true
+    this.desligar()
+  }
+
+  private async usarFichasGuardadas() {
+    if (this.fichasLidas) return
+    const lista = await this.pendencias.guardadas().catch((e) => (console.error('Falha ao ler as fichas guardadas', e), []))
+    if (!this.fichasLidas && !this.encerrada) await this.lerFichas(lista)
+  }
+
+  private async enviarPendencias() {
+    const envio = await this.pendencias.enviar(this.db)
+    if (envio.fichas.length || envio.recusadas.length) this.aoEnviar(envio, (ids) => this.fichas.filter((f) => ids.includes(f.id)).map((f) => f.nome))
+    for (const id of envio.fichas) this.avisarFicha(id)
+    clearTimeout(this.enviarDeNovo)
+    if (!this.pendencias.vazio && !internet.fora && !this.encerrada) this.enviarDeNovo = setTimeout(() => void this.enviarPendencias(), 15_000)
+  }
+
+  private acompanhar() {
+    if (this.acompanhando) return
+    this.acompanhando = true
     this.paradas.push(
+      () => this.pararEntradas?.(),
       sinal.observarMesa(
         this.db,
         this.mesa.id,
         (m) => {
-          if (m?.aberta === this.sessao || this.encerrada) return
-          // Grava já o que falta: depois disto, esta janela não escreve mais nada.
-          this.gravar()
-          this.substituida = true
-          this.desligar()
+          if (sinal.mesmaSessao(m?.aberta ?? null, this.sessao) || this.encerrada) return
+          this.trocada()
         },
-        falhou,
+        this.perdeuConexao,
       ),
-      sinal.observarEntradas(this.db, this.mesa.id, this.sessao, (id, oferta) => this.receberJogador(id, oferta), falhou),
-      observarFichasDaCampanha(this.db, this.mesa.campaignId, (lista) => this.receberFichas(lista), (e) =>
+      observarFichasDaCampanha(this.db, this.mesa.campaignId, (lista) => void this.receberFichas(lista), (e) =>
         console.error('Falha ao acompanhar as fichas na mesa', e),
       ),
       // Só as rolagens públicas: as secretas do mestre nunca vão para a mesa.
@@ -1867,9 +1935,29 @@ export class SalaMestre extends Sala {
       this.atualizarFichas()
     }
     mostrar({ ...ficha, ...novo })
+    // Sem internet, ou com outras mudanças na fila, esta entra nela.
+    const guardar = async () => {
+      if (!this.pendencias.mudar(ficha.id, alterar)) return false
+      this.avisarFicha(ficha.id)
+      await this.lerFichas(this.pendencias.lista)
+      return true
+    }
+    if ((internet.fora || this.pendencias.tem(ficha.id)) && (await guardar())) {
+      if (!internet.fora) await this.enviarPendencias()
+      return
+    }
+    let desistiu = false
     try {
-      await alterarFicha(this.db, ficha.id, alterar)
+      await comInternet(() =>
+        alterarFicha(this.db, ficha.id, (bruto) => {
+          // A mudança já foi para a fila: esta tentativa, atrasada, não pode valer de novo.
+          if (desistiu) throw new ErroSemInternet()
+          alterar(bruto)
+        }),
+      )
     } catch (e) {
+      desistiu = true
+      if (ehFaltaDeInternet(e) && (await guardar())) return
       // Só o que esta mudança mexeu: o resto pode ter mudado enquanto gravava.
       const agora = this.fichas.find((x) => x.id === ficha.id)
       if (agora) mostrar({ ...agora, ...Object.fromEntries(Object.keys(novo).map((k) => [k, ficha[k as keyof FichaMesa]])) })
@@ -2012,9 +2100,87 @@ export class SalaMestre extends Sala {
     })
   }
 
+  /** Rolagem da ficha ao lado do mapa: para o log da campanha, agora ou quando a internet voltar. */
+  async registrarRolagem(r: Rolagem, quem: QuemSou, secreta: boolean) {
+    const id = gerarCodigo(20)
+    try {
+      await comInternet(() => registrarNoLog(this.db, this.mesa.campaignId, r, quem, secreta, id))
+    } catch (e) {
+      if (!ehFaltaDeInternet(e)) throw e
+      this.pendencias.guardarRolagem(r, quem, secreta, id)
+    }
+  }
+
+  private ouvintesDaFicha = new Map<string, Set<() => void>>()
+
+  private avisarFicha(id: string) {
+    this.ouvintesDaFicha.get(id)?.forEach((o) => o())
+  }
+
+  /** De onde a ficha ao lado do mapa lê e onde grava: a conta ou, sem internet, este aparelho. */
+  armazenamentoDaFicha(nuvem: ArmazenamentoAgentes): ArmazenamentoAgentes {
+    const daqui = (id: string) => internet.fora || this.pendencias.tem(id)
+    /** Imagens já baixadas da ficha aberta, para ela não perder as figuras quando a internet cai. */
+    let imagens = new Map<string, string>()
+    const lembrar = async (a?: Agente) => {
+      if (a) imagens = (await agenteParaDocumento(a)).imagens
+      return a
+    }
+    return {
+      ...nuvem,
+      obter: async (id) => {
+        if (!daqui(id)) {
+          try {
+            return await lembrar(await comInternet(() => nuvem.obter(id)))
+          } catch (e) {
+            if (!ehFaltaDeInternet(e)) throw e
+          }
+        }
+        return this.pendencias.agente(id)
+      },
+      observar: (id, aoMudar) => {
+        const parar = nuvem.observar?.(id, (a) => {
+          if (daqui(id)) return
+          void lembrar(a)
+          aoMudar(a)
+        })
+        const ouvinte = async () => {
+          const a = daqui(id) ? await this.pendencias.agente(id, imagens) : await lembrar(await nuvem.obter(id)).catch(() => undefined)
+          if (a) aoMudar(a)
+        }
+        const ouvintes = this.ouvintesDaFicha.get(id) ?? new Set()
+        this.ouvintesDaFicha.set(id, ouvintes.add(ouvinte))
+        return () => {
+          parar?.()
+          ouvintes.delete(ouvinte)
+        }
+      },
+      salvar: async (agente) => {
+        // Aberta sem internet, a ficha está sem as imagens: gravada inteira, elas sumiriam da conta.
+        const faltamImagens = JSON.stringify(agente).includes(`"${PREFIXO_IMAGEM}`)
+        if (!daqui(agente.id) && !faltamImagens) {
+          try {
+            return await comInternet(() => nuvem.salvar(agente))
+          } catch (e) {
+            if (!ehFaltaDeInternet(e)) throw e
+          }
+        }
+        await this.pendencias.guardar(agente)
+        await this.lerFichas(this.pendencias.lista)
+        if (!internet.fora) await this.enviarPendencias()
+      },
+    }
+  }
+
   private fichasLidas = false
+  private leituras = 0
 
   private async receberFichas(lista: { id: string; doc: DocumentoFicha }[]) {
+    await this.lerFichas(await this.pendencias.receber(lista))
+  }
+
+  private async lerFichas(lista: { id: string; doc: DocumentoFicha }[]) {
+    const vez = ++this.leituras
     const fichas: FichaMesa[] = []
     for (const { id, doc } of lista) {
       try {
@@ -2039,7 +2205,7 @@ export class SalaMestre extends Sala {
         console.error(`Ficha ${id} ilegível`, e)
       }
     }
-    if (this.encerrada) return
+    if (this.encerrada || vez !== this.leituras) return
     const novas = this.fichasLidas ? fichas.filter((f) => !this.fichas.some((x) => x.id === f.id)) : []
     const primeira = !this.fichasLidas
     this.fichasLidas = true
@@ -2432,6 +2598,8 @@ export class SalaMestre extends Sala {
   private desligar() {
     this.paradas.forEach((p) => p())
     this.paradas = []
+    clearTimeout(this.tentarAbrir)
+    clearTimeout(this.enviarDeNovo)
     clearTimeout(this.enviarDepois)
     for (const id of [...this.vistas.keys()]) this.soltarVistas(id)
     for (const j of [...this.jogadores.values()]) j.ligacao.fechar()
@@ -2549,7 +2717,15 @@ export class SalaJogador extends Sala {
     if (this.sessao) this.situacao = 'conectando'
   }
 
+  private pararInternet: (() => void) | undefined
+
   iniciar() {
+    // `online` é só a rede do aparelho; este outro sabe que a internet responde.
+    this.pararInternet = aoMudarInternet((fora) => {
+      if (fora) return
+      sinal.religar(this.db).catch((e) => console.error('Falha ao religar a conta', e))
+      if (this.situacao !== 'conectado' && !this.mestreSaiu) this.tentarDeNovo()
+    })
     addEventListener('online', this.voltou)
     document.addEventListener('visibilitychange', this.voltou)
     this.observar()
@@ -2562,13 +2738,15 @@ export class SalaJogador extends Sala {
       (m) => {
         const nova = m?.aberta ?? null
         const mudou = nova !== this.sessao
+        // A internet do mestre voltou, mas a ligação direta com ele nunca caiu.
+        const continua = sinal.mesmaSessao(nova, this.sessao) && this.situacao === 'conectado' && !this.semSinal
         this.sessao = nova
         if (!m || !nova) {
           this.cancelar()
           this.jaViu = false
           this.sons = []
           this.situacao = m ? 'aguardando' : 'inexistente'
-        } else if (mudou) {
+        } else if (mudou && !continua) {
           this.falhas = 0
           this.conectar()
         }
@@ -2809,6 +2987,7 @@ export class SalaJogador extends Sala {
   encerrar() {
     if (this.encerrada) return
     this.encerrada = true
+    this.pararInternet?.()
     removeEventListener('online', this.voltou)
     document.removeEventListener('visibilitychange', this.voltou)
     this.parar?.()

@@ -13,6 +13,9 @@ import { iniciarConta } from './lib/conta.svelte'
 
 iniciarConta()
 
+// Guarda o site neste aparelho, para a mesa abrir sem internet. Só no site montado: `npm run dev` não tem o arquivo.
+if (import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch((e) => console.error('O site não vai abrir sem internet', e))
+
 const app = mount(App, {
   target: document.getElementById('app')!,
 })

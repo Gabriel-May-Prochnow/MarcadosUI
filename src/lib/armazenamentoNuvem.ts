@@ -272,7 +272,9 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
 export async function emailPermitido(db: Firestore, email: string): Promise<boolean> {
   try {
     return (await getDoc(doc(db, 'permitidos', email.toLowerCase()))).exists()
-  } catch {
+  } catch (e) {
+    // Sem internet não dá para saber: quem chama decide com a cópia deste aparelho.
+    if ((e as { code?: string }).code === 'unavailable') throw e
     return false
   }
 }

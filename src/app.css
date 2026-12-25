@@ -288,3 +288,8 @@ button:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Ficha aberta sem internet: a imagem ainda está só na conta. */
+img[src^='nuvem-imagem:'] {
+  display: none;
+}

@@ -286,4 +286,13 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Com o painel "Paredes e luz" aberto, o mapa do mestre escurece o que os jogadores não veem, e acompanha tokens, portas e luzes na hora.
 - [x] Painel em três passos: desenhar, escolher o que cada jogador vê (mapa inteiro, só o que o token enxerga, no escuro) e conferir, com "Ver a tela dos jogadores". Sem dono nenhum, a sombra aparece pelos olhos de um token.
 - [x] "Treinar numa cena pronta": duas salas e quatro passos que dizem o que deve aparecer. Ao terminar, a cena e o mapa dela somem.
-- [ ] Publicar (só hosting; falta o ok do usuário).
+- [x] Publicar (25/12/2026).
+
+## Etapa 15: a mesa sem internet (25/12/2026, pedido do usuário)
+
+- [x] Se a internet do mestre cai, a mesa continua, e também abre ou recarrega sem internet no aparelho em que já foi usada. Aviso com o texto do usuário, para o mestre e para o jogador que caiu.
+- [x] As mudanças nas fichas (token, ficha ao lado do mapa) e as rolagens ficam no aparelho e vão para a conta na volta, sem apagar o que o jogador mudou em outra parte da ficha.
+- [x] Os jogadores voltam sozinhos; quem está na mesma rede do mestre pode nem cair.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting; o usuário pediu "publique tudo" em 25/12/2026).
+- [ ] Testar desligando a internet de verdade, no computador e no celular.

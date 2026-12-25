@@ -3,7 +3,7 @@
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   // Página da campanha. Mestre: convite, Escudo do Mestre, jogadores, rolagem (também secreta).
   // Jogador: escolher a ficha, ver os jogadores e o log ao vivo, sair.
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { podeEditar } from '../lib/acesso'
   import { abrirAbaDaMesa } from '../lib/aba'
   import { ativarCampanha, campanhaAtiva } from '../lib/campanhaAtiva.svelte'
@@ -11,7 +11,10 @@
   import { apiCampanhas, conta, minhasFichasNaConta, quemSou, recarregarCampanhas, usuarioAcesso } from '../lib/conta.svelte'
   import type { Agente } from '../lib/esquema'
   import { avisar, enderecoDa, irPara, log } from '../lib/estado.svelte'
+  import { comInternet, conferirInternet, ehFaltaDeInternet, internet } from '../lib/internet.svelte'
   import { mensagemAmigavel } from '../lib/mensagens'
+  import { mesaGuardadaDaCampanha } from '../lib/mesa/semInternet'
+  import FraseSemInternet from '../mesa/FraseSemInternet.svelte'
   import { documentoParaAgente, metaDoAgente, type DocumentoFicha } from '../lib/nuvemMapeamento'
   import { rolarLivre } from '../lib/rolagens'
   import { reduzirAteCaber } from '../lib/imagens'
@@ -53,7 +56,19 @@
   const paradas: (() => void)[] = []
   let desativarLog: (() => void) | undefined
 
-  onMount(async () => {
+  onMount(() => {
+    const demora = setTimeout(() => estado === 'carregando' && void conferirInternet(), 3000)
+    return () => clearTimeout(demora)
+  })
+
+  let comecou = false
+  $effect(() => {
+    if (internet.fora || comecou) return
+    comecou = true
+    untrack(() => void abrir())
+  })
+
+  async function abrir() {
     if (!pode) return
     try {
       const api = await apiCampanhas()
@@ -92,7 +107,7 @@
       console.error(e)
       estado = 'inexistente'
     }
-  })
+  }
 
   async function iniciar(c: Campanha) {
     const api = await apiCampanhas()
@@ -172,10 +187,14 @@
   function abrirMesa() {
     const aba = abrirAbaDaMesa(id)
     executar('Não foi possível abrir a mesa', async () => {
-      if (!campanha) return
       const { db } = await apiCampanhas()
       const { mesaDaCampanha, criarMesa } = await import('../lib/mesa/sinal')
-      const mesa = (await mesaDaCampanha(db, id)) ?? (souMestre ? await criarMesa(db, campanha) : null)
+      const mesa = await comInternet(async () => (await mesaDaCampanha(db, id)) ?? (souMestre ? await criarMesa(db, campanha!) : null)).catch(async (e) => {
+        // Sem internet, o mestre abre a que já usou neste aparelho.
+        const daqui = ehFaltaDeInternet(e) && (await mesaGuardadaDaCampanha(id))
+        if (daqui) return daqui
+        throw e
+      })
       if (mesa) aba.ir(enderecoDa({ pagina: 'mesa', id: mesa.id }))
       else avisar({ tipo: 'info', titulo: 'O mestre ainda não criou a mesa' })
     }).finally(() => aba.desistir())
@@ -269,6 +288,16 @@
 
 {#if !pode}
   <div class="estreita"><AvisoConta acao="abrir a campanha" /></div>
+{:else if internet.fora && !campanha}
+  <div class="painel vazio estreita">
+    <FraseSemInternet />
+    {#if conta.mestreDe.includes(id)}
+      <p>Os mapas estão neste aparelho: dá para jogar mesmo assim.</p>
+      <button class="botao-primario" onclick={abrirMesa} disabled={ocupado}>Abrir a mesa</button>
+    {:else}
+      <p>A campanha abre sozinha quando a internet voltar.</p>
+    {/if}
+  </div>
 {:else if estado === 'carregando'}
   <p class="vazio">Abrindo campanha…</p>
 {:else if estado === 'inexistente' || !campanha}

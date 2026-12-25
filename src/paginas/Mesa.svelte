@@ -9,6 +9,9 @@
   import { mensagemAmigavel } from '../lib/mensagens'
   import { SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
   import type { Mesa } from '../lib/mesa/sinal'
+  import { guardarMesa, mesaGuardada } from '../lib/mesa/semInternet'
+  import { aoMudarInternet, comInternet, ehFaltaDeInternet, internet, vigiarInternet } from '../lib/internet.svelte'
+  import FraseSemInternet from '../mesa/FraseSemInternet.svelte'
   import Simbolo from '../componentes/Simbolo.svelte'
   import { tema } from '../lib/tema.svelte'
   import MesaAberta from '../mesa/MesaAberta.svelte'
@@ -18,7 +21,7 @@
   const CHAVE_NOME = 'ficha-op:mesa-nome'
 
   let mesa = $state.raw<Mesa | null>(null)
-  let estado = $state<'carregando' | 'nome' | 'mestre' | 'jogador' | 'erro'>('carregando')
+  let estado = $state<'carregando' | 'nome' | 'mestre' | 'jogador' | 'erro' | 'semInternet'>('carregando')
   let erro = $state('')
   let nome = $state(localStorage.getItem(CHAVE_NOME) ?? conta.usuario?.nome.split(' ')[0] ?? '')
   let mestre = $state.raw<SalaMestre | null>(null)
@@ -33,22 +36,36 @@
     return { db: servicos().db, ...(await import('../lib/mesa/sinal')) }
   }
 
-  onMount(async () => {
+  onMount(() => {
+    const paradas = [vigiarInternet(), aoMudarInternet((fora) => !fora && estado === 'semInternet' && void abrir())]
+    void abrir()
+    return () => paradas.forEach((p) => p())
+  })
+
+  async function abrir() {
+    estado = 'carregando'
     try {
       if (!conta.disponivel) throw new Error('A mesa só funciona no site publicado, com a conta ligada.')
       const { db, obterMesa } = await api()
-      const m = await obterMesa(db, id)
+      const m = await comInternet(() => obterMesa(db, id)).catch(async (e) => {
+        // O mestre abre com o que está neste aparelho; os outros dependem dele.
+        const daqui = ehFaltaDeInternet(e) && (await mesaGuardada(id).catch(() => null))
+        if (daqui && daqui.gmUid === conta.usuario?.uid) return daqui
+        throw e
+      })
       if (saiu) return
       if (!m) throw new Error('Este link não vale mais. Peça um link novo ao mestre.')
       mesa = m
       if (conta.permitido && m.gmUid === conta.usuario?.uid) await mestrar(m)
       else estado = 'nome'
     } catch (e) {
+      if (saiu) return
+      if (internet.fora) return void (estado = 'semInternet')
       console.error(e)
       erro = mensagemAmigavel(e)
       estado = 'erro'
     }
-  })
+  }
 
   async function mestrar(m: Mesa) {
     const { db } = await api()
@@ -59,11 +76,16 @@
     }
     sala.aoEntrarFicha = (nome) =>
       avisar({ tipo: 'info', titulo: `${nome} entrou na campanha`, texto: 'Para pôr na mesa, use o botão Token.' })
+    sala.aoEnviar = ({ fichas, recusadas }, nomes) => {
+      if (fichas.length) avisar({ tipo: 'info', titulo: 'A internet voltou', texto: `As mudanças foram para a conta: ${nomes(fichas).join(', ')}.` })
+      if (recusadas.length) avisar({ tipo: 'erro', titulo: 'Algumas mudanças não foram para a conta', texto: `${nomes(recusadas).join(', ') || 'Uma ficha'}: o dono pode ter apagado a ficha ou deixado de permitir que o mestre a edite.` }, 15_000)
+    }
     sala.aoChegarNoPino = (titulo) => avisar({ tipo: 'info', titulo }, 10_000)
     if (saiu) return
     mestre = sala
     await sala.iniciar()
     if (!saiu) estado = 'mestre'
+    guardarMesa(m).catch((e) => console.error('Falha ao guardar a mesa para usar sem internet', e))
   }
 
   async function entrar(e: SubmitEvent) {
@@ -80,7 +102,7 @@
 
   async function trocarLink() {
     const { db, trocarLinkDaMesa } = await api()
-    const nova = await trocarLinkDaMesa(db, mesa!)
+    const nova = await comInternet(() => trocarLinkDaMesa(db, mesa!))
     irPara({ pagina: 'mesa', id: nova.id })
     avisar({ tipo: 'info', titulo: 'Link novo pronto', texto: 'Copie e mande de novo para os jogadores.' })
   }
@@ -140,7 +162,10 @@
     <div class="painel centro">
       <span class="simbolo"><Simbolo elemento={tema.atual} tamanho={110} selo /></span>
       {#if mesa}<h1>{mesa.name}</h1>{/if}
-      {#if estado === 'erro'}
+      {#if estado === 'semInternet' || (internet.fora && jogador)}
+        <FraseSemInternet />
+        <p>A mesa abre sozinha quando a internet voltar.</p>
+      {:else if estado === 'erro'}
         <p>{erro}</p>
         <a href="#/">Ir para o início</a>
       {:else if estado === 'mestre'}

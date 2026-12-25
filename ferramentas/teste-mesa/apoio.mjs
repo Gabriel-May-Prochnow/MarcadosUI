@@ -38,16 +38,8 @@ export function vigiar(pagina, nome, erros) {
 export async function entrarNaConta(pagina, email, nome) {
   await gravar(`permitidos/${email}`, { nome })
   await pagina.goto(SITE)
-  const uid = await pagina.evaluate(
-    async ([email, nome]) => {
-      const { servicos } = await import('/src/lib/firebase.ts')
-      const url = performance.getEntriesByType('resource').map((r) => r.name).find((n) => /firebase_auth\.js/.test(n)) ?? '/node_modules/.vite/deps/firebase_auth.js'
-      const { signInWithCredential, GoogleAuthProvider } = await import(url)
-      const r = await signInWithCredential(servicos().auth, GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true, name: nome })))
-      return r.user.uid
-    },
-    [email, nome],
-  )
+  await pagina.waitForFunction(() => window.entrarTeste)
+  const uid = await pagina.evaluate(([email, nome]) => window.entrarTeste(email, nome), [email, nome])
   await pagina.reload()
   return uid
 }
