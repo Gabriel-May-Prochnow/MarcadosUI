@@ -1,10 +1,36 @@
 /// <reference types="vitest/config" />
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
+
+/** Monta o `sw.js`, que deixa o site abrir sem internet, com a lista dos arquivos desta versão. */
+function semInternet(): Plugin {
+  return {
+    name: 'sem-internet',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_, arquivos) {
+      // Letras de outros alfabetos e o formato antigo delas não são usados aqui: não vale baixar para todos.
+      const lista = Object.keys(arquivos)
+        .filter((a) => a.startsWith('assets/') && !/\.woff$|\.map$|-(cyrillic|vietnamese)/.test(a))
+        .sort()
+        .map((a) => `/${a}`)
+      const pagina = readFileSync('index.html', 'utf8')
+      const modelo = readFileSync('src/semInternet.sw.js', 'utf8')
+      const versao = createHash('sha256').update(lista.join() + pagina + modelo).digest('hex').slice(0, 12)
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sw.js',
+        source: modelo.replace("'__VERSAO__'", JSON.stringify(versao)).replace("['__ARQUIVOS__']", JSON.stringify([...lista, '/favicon.svg'])),
+      })
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [svelte(), semInternet()],
   test: {
     // Só os testes deste checkout: as cópias em .claude/worktrees (sessões paralelas) ficam de fora.
     include: ['src/**/*.test.ts', 'ferramentas/**/*.test.ts'],

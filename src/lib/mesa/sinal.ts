@@ -7,7 +7,9 @@
 import {
   collection,
   deleteDoc,
+  disableNetwork,
   doc,
+  enableNetwork,
   getDoc,
   getDocs,
   limit,
@@ -20,6 +22,7 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import { gerarCodigo, type Campanha } from '../campanhaMapeamento'
+import { ErroSemInternet } from '../internet.svelte'
 
 export interface Mesa {
   id: string
@@ -39,6 +42,8 @@ export async function obterMesa(db: Firestore, id: string): Promise<Mesa | null>
 /** A mesa da campanha (para o mestre e os jogadores dela). */
 export async function mesaDaCampanha(db: Firestore, campanhaId: string): Promise<Mesa | null> {
   const s = await getDocs(query(collection(db, 'mesas'), where('campaignId', '==', campanhaId), limit(1)))
+  // Sem internet, vazio não quer dizer que não existe: quem chama criaria outra mesa.
+  if (s.empty && s.metadata.fromCache) throw new ErroSemInternet()
   return s.empty ? null : deDocumento(s.docs[0])
 }
 
@@ -65,8 +70,26 @@ export async function marcarAberta(db: Firestore, id: string, sessao: string | n
 }
 
 export function observarMesa(db: Firestore, id: string, aoMudar: (m: Mesa | null) => void, aoFalhar: (e: unknown) => void) {
-  return onSnapshot(doc(db, 'mesas', id), (s) => aoMudar(s.exists() ? deDocumento(s) : null), aoFalhar)
+  return onSnapshot(
+    doc(db, 'mesas', id),
+    { includeMetadataChanges: true },
+    // Sem internet, "não existe" só quer dizer que ela não está na memória.
+    (s) => (s.exists() || !s.metadata.fromCache) && aoMudar(s.exists() ? deDocumento(s) : null),
+    aoFalhar,
+  )
 }
+
+/** A internet voltou: o banco tenta na hora, em vez de esperar a próxima tentativa dele. */
+export async function religar(db: Firestore) {
+  await disableNetwork(db)
+  await enableNetwork(db)
+}
+
+/**
+ * O mestre troca de sessão quando a internet dele volta, para quem caiu entrar de novo na hora. O começo
+ * fica igual: quem continuou ligado a ele (na mesma rede) sabe que não precisa fazer nada.
+ */
+export const mesmaSessao = (a: string | null, b: string | null) => !!a && !!b && a.split('.')[0] === b.split('.')[0]
 
 // ---------- Entradas ----------
 

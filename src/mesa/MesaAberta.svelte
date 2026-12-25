@@ -29,6 +29,8 @@
   import Atalhos from './Atalhos.svelte'
   import PainelSom from './PainelSom.svelte'
   import TopoCartao from './TopoCartao.svelte'
+  import SemInternet from './SemInternet.svelte'
+  import { internet } from '../lib/internet.svelte'
   import Sons from './Sons.svelte'
   import Bilhete from './Bilhete.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
@@ -534,7 +536,10 @@
       <button class="botao-primario" onclick={() => tentar('Não foi possível mostrar a cena', () => mestre.mostrarAosJogadores())} disabled={ocupado}>{mestre.dividido ? 'Mostrar a todos' : 'Mostrar aos jogadores'}</button>
     </div>
   {/if}
-  {#if jogador?.semSinal}
+  <SemInternet mestre={!!mestre} ligados={sala.pessoas.length} />
+  {#if jogador && internet.fora}
+    <!-- O aviso da internet já diz por que o mapa parou. -->
+  {:else if jogador?.semSinal}
     <div class="preparo" role="status"><span>Sem sinal do mestre. Esperando voltar…</span></div>
   {:else if jogador?.reconectando}
     <div class="preparo" role="status">

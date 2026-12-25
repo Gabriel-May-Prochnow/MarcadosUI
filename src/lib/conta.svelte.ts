@@ -5,6 +5,7 @@ import { armazenamentoLocal, usarArmazenamento } from './armazenamento'
 import { configuracao } from './firebaseConfiguracao'
 import type { Usuario } from './acesso'
 import type { Campanha } from './campanhaMapeamento'
+import { aoMudarInternet, comInternet, conferirInternet, internet } from './internet.svelte'
 
 export type Modo = 'local' | 'nuvem'
 
@@ -50,6 +51,41 @@ export function quemSou() {
   return { uid: conta.usuario.uid, nome: conta.usuario.nome }
 }
 
+function usarCampanhas(lista: Campanha[], uid: string) {
+  conta.campanhas = lista
+  conta.mestreDe = lista.filter((c) => c.gmUid === uid).map((c) => c.id)
+  conta.jogadorDe = lista.filter((c) => c.members.includes(uid)).map((c) => c.id)
+}
+
+// ---------- Cópia para abrir o site sem internet ----------
+
+/** Quem estava na conta e as campanhas dela. Só abre o que já está neste aparelho; na conta, valem as regras. */
+const CHAVE_COPIA = 'ficha-op:conta'
+
+function guardarCopia() {
+  // Sem as imagens das campanhas, que não caberiam.
+  const campanhas = conta.campanhas.map((c) => ({ ...$state.snapshot(c), photo: '' }))
+  try {
+    localStorage.setItem(CHAVE_COPIA, JSON.stringify({ usuario: conta.usuario, campanhas }))
+  } catch (e) {
+    console.error('Falha ao guardar a conta para usar sem internet', e)
+  }
+}
+
+/** `uid`: só se a cópia for desta pessoa. */
+function usarCopia(uid?: string): boolean {
+  try {
+    const copia = JSON.parse(localStorage.getItem(CHAVE_COPIA) ?? 'null') as { usuario: UsuarioLogado; campanhas: Campanha[] } | null
+    if (!copia || (uid && copia.usuario.uid !== uid)) return false
+    conta.usuario = copia.usuario
+    conta.permitido = true
+    usarCampanhas(copia.campanhas, copia.usuario.uid)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Relê as campanhas da pessoa (depois de criar, entrar, sair ou apagar). */
 export async function recarregarCampanhas() {
   if (!conta.usuario || !conta.permitido) {
@@ -62,10 +98,8 @@ export async function recarregarCampanhas() {
   const { listarMinhasCampanhas } = await import('./campanhas')
   const uid = conta.usuario.uid
   try {
-    const lista = await listarMinhasCampanhas(servicos().db, uid)
-    conta.campanhas = lista
-    conta.mestreDe = lista.filter((c) => c.gmUid === uid).map((c) => c.id)
-    conta.jogadorDe = lista.filter((c) => c.members.includes(uid)).map((c) => c.id)
+    usarCampanhas(await comInternet(() => listarMinhasCampanhas(servicos().db, uid)), uid)
+    guardarCopia()
   } catch (e) {
     console.error('Falha ao ler as campanhas', e)
   }
@@ -98,22 +132,70 @@ export async function iniciarConta() {
     const { onAuthStateChanged } = await import('firebase/auth')
     const { emailPermitido } = await import('./armazenamentoNuvem')
     const { auth, db } = servicos()
-    onAuthStateChanged(auth, async (u) => {
+    /** A conta ainda não respondeu: vale a cópia deste aparelho. */
+    let pelaCopia = false
+    let abertaPara = ''
+
+    /** Recriar as páginas para a mesma pessoa fecharia a mesa no meio do jogo. */
+    const abrirSite = async () => {
+      const quem = `${conta.usuario?.uid} ${conta.permitido}`
+      if (abertaPara === quem) return
+      abertaPara = quem
+      await aplicarModo()
+      conta.carregando = false
+    }
+
+    // O login espera até meio minuto por uma internet que não responde.
+    const abrirPelaCopia = async () => {
+      if (!conta.carregando || pelaCopia || !usarCopia()) return
+      pelaCopia = true
+      await abrirSite()
+    }
+
+    const reler = async (u: { uid: string; email: string | null; displayName: string | null; photoURL: string | null } | null) => {
       if (u) {
         conta.usuario = { uid: u.uid, email: u.email ?? '', nome: u.displayName ?? u.email ?? '', foto: u.photoURL ?? '' }
-        conta.permitido = !!u.email && (await emailPermitido(db, u.email))
+        try {
+          conta.permitido = !!u.email && (await comInternet(() => emailPermitido(db, u.email!)))
+          pelaCopia = false
+        } catch {
+          pelaCopia = usarCopia(u.uid)
+          if (!pelaCopia) conta.permitido = false
+        }
       } else {
         conta.usuario = null
         conta.permitido = false
+        pelaCopia = false
+        localStorage.removeItem(CHAVE_COPIA)
+        import('./mesa/semInternet').then((m) => m.esquecerCopias()).catch((e) => console.error('Falha ao apagar as cópias da conta', e))
       }
-      await recarregarCampanhas()
-      await aplicarModo()
-      conta.carregando = false
+      if (!pelaCopia) await recarregarCampanhas()
+      await abrirSite()
+    }
+
+    onAuthStateChanged(auth, reler)
+    aoMudarInternet((fora) => {
+      if (fora) void abrirPelaCopia()
+      else if (pelaCopia && auth.currentUser) void reler(auth.currentUser)
     })
+    if (internet.fora) await abrirPelaCopia()
+    else setTimeout(() => conta.carregando && void conferirInternet(), 3000)
   } catch (e) {
     console.error('Falha ao iniciar o Firebase', e)
     conta.carregando = false
   }
+}
+
+// Só com os emuladores: os testes do navegador entram na conta por aqui, também no site montado.
+if (import.meta.env.MODE === 'emulador') {
+  Object.assign(window, {
+    entrarTeste: async (email: string, nome: string) => {
+      const { servicos } = await import('./firebase')
+      const { GoogleAuthProvider, signInWithCredential } = await import('firebase/auth')
+      const quem = JSON.stringify({ sub: email, email, email_verified: true, name: nome })
+      return (await signInWithCredential(servicos().auth, GoogleAuthProvider.credential(quem))).user.uid
+    },
+  })
 }
 
 export async function entrar() {

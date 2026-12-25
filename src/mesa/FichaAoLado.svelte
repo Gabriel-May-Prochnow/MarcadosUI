@@ -34,10 +34,11 @@
         const escondida = !!mestre && secreta
         // O log só avisa das rolagens de outras janelas.
         mestre?.receberRolagem(r, escondida)
-        await registrarNoLog(servicos().db, campanha, r, quemSou(), escondida)
+        await (mestre ? mestre.registrarRolagem(r, quemSou(), escondida) : registrarNoLog(servicos().db, campanha, r, quemSou(), false))
       },
     })
-    return armazenamentoNuvemDaConta()
+    const daConta = await armazenamentoNuvemDaConta()
+    return mestre?.armazenamentoDaFicha(daConta) ?? daConta
   }
   const origem = preparar()
   onDestroy(() => usarDestinoLog(null))
