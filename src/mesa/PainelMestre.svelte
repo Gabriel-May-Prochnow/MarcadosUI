@@ -8,7 +8,7 @@
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar, enderecoDa } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, dentroDoMapa, LETRAS_PINO, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Efeito, type Retangulo } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, dentroDoMapa, LETRAS_PINO, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, grudar, paredePerto } from '../lib/mesa/visao'
   import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from '../lib/mesa/iniciativa'
@@ -102,7 +102,7 @@
     } else if (painel === 'nevoa') {
       mudarNevoa({ modo: modoNevoa, ...r })
     } else if (alinhando) {
-      const grade = gradePelaMarcacao(r, quadradosMarcados)
+      const grade = gradePelaMarcacao(r, quadradosMarcados, sala.cena.grade.tipo)
       if (!grade) {
         avisar({ tipo: 'erro', titulo: 'Marcação pequena demais', texto: 'Aproxime o mapa e marque de novo.' })
         return
@@ -495,44 +495,49 @@
         }}
       /> Escondido dos jogadores
     </label>
-    <label class="opcao">
-      <input
-        type="checkbox"
-        checked={token.fixo}
-        onchange={(e) => {
-          const v = e.currentTarget.checked
-          sala.alterar(() => (token.fixo = v))
-        }}
-      /> Preso no lugar
-    </label>
-    <label class="opcao">
-      <input
-        type="checkbox"
-        checked={token.objeto}
-        onchange={(e) => {
-          const v = e.currentTarget.checked
-          sala.alterar(() => (token.objeto = v))
-        }}
-      /> Objeto do cenário, embaixo dos outros
-    </label>
-    <label class="opcao">
-      <input
-        type="checkbox"
-        checked={!!token.aura}
-        onchange={(e) => {
-          const v = e.currentTarget.checked
-          sala.alterar(() => (token.aura = v ? { metros: 3, cor: CORES[3] } : null))
-        }}
-      /> Aura em volta
-    </label>
-    {#if token.aura}
-      {@const aura = token.aura}
-      <label>
-        Alcance da aura, em metros
-        <input type="number" min="0.1" step="any" value={aura.metros} oninput={(e) => numero(e, 0.1, 10_000, (n) => sala.alterar(() => (aura.metros = n), 'aura'))} />
-      </label>
-      <Cores cor={aura.cor} usar={(c) => sala.alterar(() => (aura.cor = c))} />
-    {/if}
+    <details>
+      <summary>Mais opções</summary>
+      <div class="mais">
+        <label class="opcao">
+          <input
+            type="checkbox"
+            checked={token.fixo}
+            onchange={(e) => {
+              const v = e.currentTarget.checked
+              sala.alterar(() => (token.fixo = v))
+            }}
+          /> Preso no lugar
+        </label>
+        <label class="opcao">
+          <input
+            type="checkbox"
+            checked={token.objeto}
+            onchange={(e) => {
+              const v = e.currentTarget.checked
+              sala.alterar(() => (token.objeto = v))
+            }}
+          /> Objeto do cenário, embaixo dos outros
+        </label>
+        <label class="opcao">
+          <input
+            type="checkbox"
+            checked={!!token.aura}
+            onchange={(e) => {
+              const v = e.currentTarget.checked
+              sala.alterar(() => (token.aura = v ? { metros: 3, cor: CORES[3] } : null))
+            }}
+          /> Aura em volta
+        </label>
+        {#if token.aura}
+          {@const aura = token.aura}
+          <label>
+            Alcance da aura, em metros
+            <input type="number" min="0.1" step="any" value={aura.metros} oninput={(e) => numero(e, 0.1, 10_000, (n) => sala.alterar(() => (aura.metros = n), 'aura'))} />
+          </label>
+          <Cores cor={aura.cor} usar={(c) => sala.alterar(() => (aura.cor = c))} />
+        {/if}
+      </div>
+    </details>
     <div class="linha">
       <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
       <button class="botao-perigo" onclick={removerSelecionado}><Icone nome="lixeira" tamanho={14} /> Remover</button>
@@ -595,6 +600,22 @@
       <p class="fraco">Em quadrados. Também dá para puxar o canto do mapa.</p>
       <label class="opcao"><input type="checkbox" bind:checked={proporcao} /> Manter a proporção</label>
     {/if}
+    <label>
+      Clima
+      <select
+        value={sala.cena.clima ?? ''}
+        onchange={(e) => {
+          const v = (e.currentTarget.value || null) as Clima | null
+          sala.alterar((c) => (c.clima = v))
+        }}
+      >
+        <option value="">Nenhum</option>
+        <option value="chuva">Chuva</option>
+        <option value="neve">Neve</option>
+        <option value="neblina">Neblina</option>
+        <option value="cinzas">Cinzas</option>
+      </select>
+    </label>
     <details>
       <summary>Cópia de segurança</summary>
       <p class="fraco">Os mapas e tokens ficam só neste aparelho. A cópia leva tudo para outro.</p>
@@ -738,9 +759,13 @@
 {:else if painel === 'grade'}
   <section class="painel cartao-mesa" aria-label="Grade">
     {#if alinhando}
-      <p>Arraste no mapa em volta de {quadradosMarcados} × {quadradosMarcados} quadrados desenhados nele.</p>
+      {#if sala.cena.grade.tipo === 'hexagonal'}
+        <p>Arraste no mapa da borda esquerda à direita de {quadradosMarcados} hexágonos lado a lado, começando na altura da ponta de cima deles.</p>
+      {:else}
+        <p>Arraste no mapa em volta de {quadradosMarcados} × {quadradosMarcados} quadrados desenhados nele.</p>
+      {/if}
       <label>
-        Quantos quadrados de lado
+        {sala.cena.grade.tipo === 'hexagonal' ? 'Quantos hexágonos' : 'Quantos quadrados de lado'}
         <input type="number" min="1" max="50" value={quadradosMarcados} oninput={(e) => inteiro(e, 1, 50, (n) => (quadradosMarcados = n))} />
       </label>
       <button onclick={() => (alinhando = false)}>Cancelar</button>
@@ -754,6 +779,19 @@
             sala.alterar((c) => (c.grade.visivel = v))
           }}
         /> Mostrar a grade
+      </label>
+      <label>
+        Formato
+        <select
+          value={sala.cena.grade.tipo}
+          onchange={(e) => {
+            const v = e.currentTarget.value as 'quadrada' | 'hexagonal'
+            sala.alterar((c) => Object.assign(c.grade, { tipo: v, x: 0, y: 0 }))
+          }}
+        >
+          <option value="quadrada">Quadrados</option>
+          <option value="hexagonal">Hexágonos</option>
+        </select>
       </label>
       <label>
         Opacidade da grade: {Math.round(sala.cena.grade.opacidade * 100)}%
@@ -779,7 +817,7 @@
       </label>
       <p class="fraco">Segure Shift ao arrastar para fazer o contrário só naquela vez.</p>
       <label>
-        Metros por quadrado
+        {sala.cena.grade.tipo === 'hexagonal' ? 'Metros por hexágono' : 'Metros por quadrado'}
         <input
           type="number"
           min="0.01"
@@ -789,7 +827,7 @@
         />
       </label>
       <label>
-        Tamanho do quadrado, em pixels
+        {sala.cena.grade.tipo === 'hexagonal' ? 'Largura do hexágono' : 'Tamanho do quadrado'}, em pixels
         <input
           type="number"
           min="10"
@@ -966,6 +1004,11 @@
   .linha {
     display: flex;
     gap: var(--space-2);
+  }
+  .mais {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
   }
   .quebra {
     display: grid;

@@ -149,8 +149,10 @@ export const cenaSchema = z.object({
     /** Lado do quadrado, em pixels do mapa. */
     tamanho: z.number().min(10).max(1000),
     /** Onde a primeira linha passa, para casar com a grade já desenhada no mapa. */
-    x: z.number().min(0).max(1000).default(0),
-    y: z.number().min(0).max(1000).default(0),
+    x: z.number().min(0).max(2000).default(0),
+    y: z.number().min(0).max(2000).default(0),
+    /** Hexágonos em pé: `tamanho` é a largura de um lado reto ao outro. */
+    tipo: z.enum(['quadrada', 'hexagonal']).default('quadrada'),
     metros: z.number().min(0.01).max(100_000).default(METROS_POR_QUADRADO),
     opacidade: z.number().min(0.05).max(1).default(1),
   }),
@@ -163,6 +165,8 @@ export const cenaSchema = z.object({
   efeitos: z.array(efeitoSchema).max(LIMITE_EFEITOS).default([]),
   iniciativa: iniciativaSchema.nullable().default(null),
   paredes: z.array(paredeSchema).max(LIMITE_PAREDES).default([]),
+  /** Efeito animado por cima do mapa. */
+  clima: z.enum(['chuva', 'neve', 'neblina', 'cinzas']).nullable().default(null),
   /** Cada jogador vê só o que os tokens dele enxergam. */
   visaoLigada: z.boolean().default(false),
   pinos: z.array(pinoSchema).max(LIMITE_PINOS).default([]),
@@ -173,6 +177,7 @@ export type Cena = z.infer<typeof cenaSchema>
 export type Efeito = z.infer<typeof efeitoSchema>
 export type Iniciativa = z.infer<typeof iniciativaSchema>
 export type Parede = z.infer<typeof paredeSchema>
+export type Clima = NonNullable<Cena['clima']>
 export type Pino = z.infer<typeof pinoSchema>
 export type Area = z.infer<typeof areaSchema>
 export interface Retangulo {
@@ -183,7 +188,7 @@ export interface Retangulo {
 }
 
 export function cenaVazia(): Cena {
-  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], visaoLigada: false, pinos: [] }
+  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, tipo: 'quadrada', metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], visaoLigada: false, clima: null, pinos: [] }
 }
 
 export function dimensoes(cena: Cena): { largura: number; altura: number } {
@@ -214,6 +219,27 @@ function encaixarEixo(valor: number, tamanho: number, inicio: number, lado: numb
   return n * tamanho + desvio
 }
 
+/** Centro do hexágono mais perto, sem sair do mapa. */
+export function centroHexagono(cena: Cena, x: number, y: number): { x: number; y: number } {
+  const { tamanho: t, x: gx, y: gy } = cena.grade
+  const { largura, altura } = dimensoes(cena)
+  const alto = t / Math.sqrt(3)
+  const linha0 = Math.round((y - gy - alto) / (1.5 * alto))
+  let melhor = { x, y }
+  let menor = Infinity
+  for (let linha = linha0 - 2; linha <= linha0 + 2; linha++) {
+    const cy = gy + alto + linha * 1.5 * alto
+    const inicio = gx + (Math.abs(linha) % 2 ? t : t / 2)
+    const coluna0 = Math.round((x - inicio) / t)
+    for (let coluna = coluna0 - 1; coluna <= coluna0 + 1; coluna++) {
+      const cx = inicio + coluna * t
+      const d = Math.hypot(cx - x, cy - y)
+      if (cx >= 0 && cy >= 0 && cx <= largura && cy <= altura && d < menor) [melhor, menor] = [{ x: cx, y: cy }, d]
+    }
+  }
+  return melhor
+}
+
 /** Onde o token fica ao ser solto: dentro do mapa e, se ligado, encaixado na grade. */
 export function posicaoFinal(
   cena: Cena,
@@ -224,6 +250,7 @@ export function posicaoFinal(
 ): { x: number; y: number } {
   const p = dentroDoMapa(cena, x, y)
   if (!encaixar) return p
+  if (cena.grade.tipo === 'hexagonal') return centroHexagono(cena, p.x, p.y)
   const { largura, altura } = dimensoes(cena)
   return dentroDoMapa(
     cena,
@@ -270,11 +297,13 @@ export function proximaCor(cena: Cena): string {
 }
 
 /** Grade que casa com um retângulo marcado em volta de `quadrados` × `quadrados` do mapa. */
-export function gradePelaMarcacao(r: Retangulo, quadrados: number): { tamanho: number; x: number; y: number } | null {
-  const tamanho = (r.l + r.a) / 2 / quadrados
+export function gradePelaMarcacao(r: Retangulo, quadrados: number, tipo: Cena['grade']['tipo'] = 'quadrada'): { tamanho: number; x: number; y: number } | null {
+  const hexagonal = tipo === 'hexagonal'
+  // Nos hexágonos só a largura conta: a marcação começa no canto de uma linha deles.
+  const tamanho = (hexagonal ? r.l : (r.l + r.a) / 2) / quadrados
   if (!(tamanho >= 10 && tamanho <= 1000)) return null
-  const resto = (n: number) => ((n % tamanho) + tamanho) % tamanho
-  return { tamanho, x: resto(r.x), y: resto(r.y) }
+  const resto = (n: number, ciclo: number) => ((n % ciclo) + ciclo) % ciclo
+  return { tamanho, x: resto(r.x, tamanho), y: resto(r.y, hexagonal ? tamanho * Math.sqrt(3) : tamanho) }
 }
 
 /** O token é deste jogador? `donoDaFicha` = conta do dono da ficha ligada a ele. */
@@ -325,7 +354,8 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
 export function medir(cena: Cena, a: { x: number; y: number }, b: { x: number; y: number }): string {
   const quadrados = Math.hypot(a.x - b.x, a.y - b.y) / cena.grade.tamanho
   const n = (v: number) => (Math.round(v * 10) / 10).toLocaleString('pt-BR')
-  return `${n(quadrados)} ${Math.round(quadrados * 10) === 10 ? 'quadrado' : 'quadrados'} · ${n(quadrados * cena.grade.metros)} m`
+  const nome = cena.grade.tipo === 'hexagonal' ? 'hexágono' : 'quadrado'
+  return `${n(quadrados)} ${nome}${Math.round(quadrados * 10) === 10 ? '' : 's'} · ${n(quadrados * cena.grade.metros)} m`
 }
 
 /**

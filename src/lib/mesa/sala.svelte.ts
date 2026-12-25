@@ -35,6 +35,7 @@ import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from './iniciat
 import { LADO_IMAGEM, LADO_MAPA, LADO_TOKEN, prepararImagem, prepararVideo, temTransparencia } from './imagemMesa'
 import { lerCopia, montarCopia } from './copia'
 import {
+  LETRAS_DIARIO,
   lerDoJogador,
   lerDoMestre,
   ReceptorImagens,
@@ -75,6 +76,8 @@ export abstract class Sala {
   rolagens = $state.raw<(RolagemMesa & { id: number })[]>([])
   /** Rolagens desde que a mesa abriu, da mais nova para a mais antiga. */
   ultimasRolagens = $state.raw<(RolagemMesa & { id: number })[]>([])
+  /** Diário do grupo: o mestre escreve, todos leem. */
+  diario = $state('')
   /** Os jogadores podem desenhar no mapa. */
   jogadoresDesenham = $state(false)
   /** Pausada, os jogadores não veem o mapa. */
@@ -278,6 +281,8 @@ export class SalaMestre extends Sala {
   readonly preparando = $derived(this.cenaId !== this.cenaNoArId)
   biblioteca = $state<guarda.ItemBiblioteca[]>([])
   fichas = $state.raw<FichaMesa[]>([])
+  /** Anotações que só o mestre vê. */
+  notas = $state('')
   /** Os jogadores veem os PV dos tokens; começa desligado. */
   mostrarPv = $state(false)
   /** Os jogadores veem quem está com metade dos PV ou menos, sem o número. */
@@ -368,6 +373,8 @@ export class SalaMestre extends Sala {
     this.mostrarPv = opcoes?.mostrarPv ?? false
     this.mostrarMachucado = opcoes?.mostrarMachucado ?? true
     this.jogadoresDesenham = opcoes?.jogadoresDesenham ?? false
+    this.diario = opcoes?.diario ?? ''
+    this.notas = opcoes?.notas ?? ''
     const noAr = this.salvas.get(opcoes?.cenaId ?? '') ?? lista[0]
     this.cenaNoArId = noAr.id
     await this.mostrarCena(noAr)
@@ -443,7 +450,7 @@ export class SalaMestre extends Sala {
   }
 
   private salvarOpcoes() {
-    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham })
+    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, diario: this.diario, notas: this.notas })
   }
 
   /** Mostra ou esconde os PV para os jogadores, em todas as cenas da campanha. */
@@ -457,6 +464,31 @@ export class SalaMestre extends Sala {
     this.mostrarMachucado = mostrar
     this.enviarCena()
     await this.salvarOpcoes()
+  }
+
+  private diarioDepois: ReturnType<typeof setTimeout> | undefined
+
+  mudarDiario(texto: string) {
+    this.diario = texto.slice(0, LETRAS_DIARIO)
+    this.gravarDiarioDepois()
+  }
+
+  mudarNotas(texto: string) {
+    this.notas = texto.slice(0, LETRAS_DIARIO)
+    this.gravarDiarioDepois()
+  }
+
+  private gravarDiarioDepois() {
+    clearTimeout(this.diarioDepois)
+    this.diarioDepois = setTimeout(() => this.gravarDiario(), 400)
+  }
+
+  private gravarDiario() {
+    if (this.diarioDepois === undefined) return
+    clearTimeout(this.diarioDepois)
+    this.diarioDepois = undefined
+    this.repassar({ t: 'diario', texto: this.diario })
+    this.salvarOpcoes().catch((e) => this.aoErro('Não foi possível salvar o diário neste aparelho', e))
   }
 
   async mudarJogadoresDesenham(podem: boolean) {
@@ -923,12 +955,12 @@ export class SalaMestre extends Sala {
       const img = await guarda.obterImagem(item.hash)
       if (img) imagens.push(img)
     }
-    return montarCopia({ cenas: [...this.salvas.values()].map(({ nome, cena }) => ({ nome, cena })), imagens })
+    return montarCopia({ diario: this.diario, notas: this.notas, cenas: [...this.salvas.values()].map(({ nome, cena }) => ({ nome, cena })), imagens })
   }
 
   /** Acrescenta o que está na cópia; nada do que já existe é trocado. */
   async abrirCopia(arquivo: Blob): Promise<number> {
-    const { cenas, imagens } = await lerCopia(arquivo)
+    const { cenas, imagens, diario, notas } = await lerCopia(arquivo)
     for (const img of imagens) if (!(await guarda.obterImagem(img.hash))) await guarda.salvarImagem(img)
     guarda.pedirPersistencia()
     for (const { nome, cena } of cenas) {
@@ -936,6 +968,10 @@ export class SalaMestre extends Sala {
       await guarda.salvarCena(nova)
       this.salvas.set(nova.id, nova)
     }
+    // Texto que já existe aqui não se perde: o da cópia entra depois dele.
+    const juntar = (meu: string, novo = '') => (!novo.trim() || meu.includes(novo) ? meu : [meu, novo].filter((t) => t.trim()).join('\n\n'))
+    this.mudarDiario(juntar(this.diario, diario))
+    this.mudarNotas(juntar(this.notas, notas))
     this.biblioteca = await guarda.listarBiblioteca()
     this.listarNomes()
     return cenas.length
@@ -952,6 +988,7 @@ export class SalaMestre extends Sala {
 
   /** Grava já o que estiver pendente (ao trocar de cena ou sair da página). */
   gravar() {
+    this.gravarDiario()
     this.gravarNoAr()
     if (this.salvarDepois === undefined) return
     clearTimeout(this.salvarDepois)
@@ -1006,6 +1043,7 @@ export class SalaMestre extends Sala {
       jogador.nome = m.nome
       jogador.uid = m.uid
       this.enviarCenaPara(jogador)
+      if (this.diario) jogador.ligacao.enviar({ t: 'diario', texto: this.diario } satisfies MensagemMestre)
       if (this.pausada) jogador.ligacao.enviar({ t: 'pausa', ligada: true } satisfies MensagemMestre)
       if (this.mostrada) jogador.ligacao.enviar({ t: 'mostrar', imagem: this.mostrada } satisfies MensagemMestre)
       this.atualizarPessoas()
@@ -1232,6 +1270,8 @@ export class SalaJogador extends Sala {
       this.buscarImagens()
     } else if (m.t === 'camera') {
       this.camera = m
+    } else if (m.t === 'diario') {
+      this.diario = m.texto
     } else if (m.t === 'pausa') {
       this.pausada = m.ligada
     } else if (m.t === 'mover') {

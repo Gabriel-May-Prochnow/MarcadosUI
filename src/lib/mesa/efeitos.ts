@@ -1,6 +1,6 @@
 // Áreas de efeito: círculo, cone e linha. (x, y) é a origem e (x2, y2) o alcance. Puro, testado no Vitest.
 
-import type { Cena, Efeito } from './cena'
+import { centroHexagono, type Cena, type Efeito } from './cena'
 
 export type Forma = Pick<Efeito, 'tipo' | 'x' | 'y' | 'x2' | 'y2'>
 type Ponto = { x: number; y: number }
@@ -28,8 +28,10 @@ export function efeitoArrastado(cena: Cena, tipo: Efeito['tipo'], de: Ponto, ate
   if (!encaixar) return { tipo, x: de.x, y: de.y, x2: ate.x, y2: ate.y }
   const { tamanho, x: gx, y: gy, metros } = cena.grade
   const meio = tamanho / 2
-  const x = Math.round((de.x - gx) / meio) * meio + gx
-  const y = Math.round((de.y - gy) / meio) * meio + gy
+  const { x, y } =
+    cena.grade.tipo === 'hexagonal'
+      ? centroHexagono(cena, de.x, de.y)
+      : { x: Math.round((de.x - gx) / meio) * meio + gx, y: Math.round((de.y - gy) / meio) * meio + gy }
   const quadrados = Math.max(1, Math.round(Math.hypot(ate.x - x, ate.y - y) / tamanho))
   return comMetros(cena, { tipo, x, y, x2: ate.x, y2: ate.y }, quadrados * metros)
 }

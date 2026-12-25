@@ -145,6 +145,37 @@ describe('mensagens da mesa', () => {
   })
 })
 
+describe('grade hexagonal', () => {
+  const hex = () => {
+    const c = cenaVazia()
+    c.grade.tipo = 'hexagonal'
+    return c
+  }
+  it('encaixa no centro do hexágono mais perto, nas duas linhas', () => {
+    const alto = 70 / Math.sqrt(3)
+    const p = posicaoFinal(hex(), { tamanho: 1 }, 40, 30)
+    expect(p.x).toBeCloseTo(35)
+    expect(p.y).toBeCloseTo(alto)
+    const q = posicaoFinal(hex(), { tamanho: 1 }, 75, 100)
+    expect(q.x).toBeCloseTo(70)
+    expect(q.y).toBeCloseTo(alto * 2.5)
+    // Encaixar de novo não anda, e os vizinhos ficam a um hexágono de distância.
+    expect(posicaoFinal(hex(), { tamanho: 1 }, q.x, q.y)).toEqual(q)
+    expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeCloseTo(70)
+    expect(medir(hex(), p, q)).toBe('1 hexágono · 1,5 m')
+  })
+  it('na beirada continua dentro do mapa', () => {
+    for (const [x, y] of [[0, 0], [2100, 1400], [2100, 0]]) {
+      const p = posicaoFinal(hex(), { tamanho: 1 }, x, y)
+      expect(p.x >= 0 && p.x <= 2100 && p.y >= 0 && p.y <= 1400).toBe(true)
+      expect(Math.hypot(p.x - x, p.y - y)).toBeLessThan(75)
+    }
+  })
+  it('alinha pela largura', () => {
+    expect(gradePelaMarcacao({ x: 110, y: 10, l: 150, a: 5 }, 3, 'hexagonal')).toEqual({ tamanho: 50, x: 10, y: 10 })
+  })
+})
+
 describe('dados da mesa', () => {
   it('soma e teste, com o crítico só no teste', () => {
     expect(rolarNaMesa({ tipo: 'soma', expressao: '2d6+3' }, () => 0.5)).toEqual({ titulo: '2d6+3 [4, 4]+3', resultado: '11', critico: false })
@@ -417,7 +448,8 @@ describe('cópia de segurança', () => {
 
   it('ida e volta', async () => {
     const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5, video: false } }
-    const lida = await lerCopia(montarCopia({ cenas: [{ nome: 'Praça', cena }], imagens: [imagem(H1, 'abc'), imagem(H2, 'defg')] }))
+    const lida = await lerCopia(montarCopia({ diario: 'Sessão 1', cenas: [{ nome: 'Praça', cena }], imagens: [imagem(H1, 'abc'), imagem(H2, 'defg')] }))
+    expect(lida.diario).toBe('Sessão 1')
     expect(lida.cenas).toEqual([{ nome: 'Praça', cena }])
     expect(await Promise.all(lida.imagens.map((i) => i.blob.text()))).toEqual(['abc', 'defg'])
     expect(lida.imagens[0].blob.type).toBe('image/png')

@@ -13,6 +13,7 @@
   import type { FormaNevoa } from './nevoa'
   import PainelMestre, { type ModoParede, type Painel } from './PainelMestre.svelte'
   import Cores from './Cores.svelte'
+  import PainelDiario from './PainelDiario.svelte'
   import PainelDados from './PainelDados.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
 
@@ -27,7 +28,7 @@
   let tabuleiro = $state<Tabuleiro>()
   let controles = $state<PainelMestre>()
   let selecionados = $state<string[]>([])
-  let painel = $state<Painel | 'pessoas' | 'dados' | 'regua' | 'selecao' | null>(null)
+  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'selecao' | null>(null)
   let tipoEfeito = $state<Efeito['tipo']>('circulo')
   let formaNevoa = $state<FormaNevoa>('retangulo')
   let pincel = $state(1)
@@ -59,12 +60,13 @@
     { painel: 'iniciativa', icone: 'iniciativa', nome: 'Iniciativa' },
     { painel: 'dados', icone: 'd20', nome: 'Dados' },
     { painel: 'imagem', icone: 'imagem', nome: 'Imagem' },
+    { painel: 'diario', icone: 'livro', nome: 'Diário' },
     { painel: 'pino', icone: 'pino', nome: 'Pinos' },
   ] as const
-  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'dados' || (f.painel === 'desenho' && sala.jogadoresDesenham)))
+  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'dados' || f.painel === 'diario' || (f.painel === 'desenho' && sala.jogadoresDesenham)))
 
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
-  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'regua' || painel === 'selecao' ? null : painel)
+  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'selecao' ? null : painel)
   const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0]))
 
   $effect(() => {
@@ -292,6 +294,7 @@
   </section>
 {/if}
 
+{#if painel === 'diario'}<PainelDiario {sala} {mestre} />{/if}
 {#if painel === 'dados'}<PainelDados {sala} />{/if}
 
 {#if !mestre && sala.pausada}

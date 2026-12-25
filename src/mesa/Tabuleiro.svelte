@@ -10,6 +10,7 @@
   import { desenhoDoEfeito, efeitoArrastado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
   import { areaVisivel, bloqueios } from '../lib/mesa/visao'
   import type { Camera } from '../lib/mesa/protocolo'
+  import Clima from './Clima.svelte'
   import type { Sala } from '../lib/mesa/sala.svelte'
 
   interface Props {
@@ -82,6 +83,12 @@
   let vista = $state({ x: 0, y: 0, zoom: 1 })
   const tamanho = $derived(dimensoes(sala.cena))
   const lado = $derived(sala.cena.grade.tamanho)
+  /** Desenho que se repete para fazer a grade. */
+  const molde = $derived.by(() => {
+    if (sala.cena.grade.tipo === 'quadrada') return { altura: lado, d: `M ${lado} 0 L 0 0 0 ${lado}` }
+    const [t, s] = [lado, lado / Math.sqrt(3)]
+    return { altura: 3 * s, d: `M${t / 2} 0 L${t} ${s / 2} V${1.5 * s} L${t / 2} ${2 * s} L0 ${1.5 * s} V${s / 2}Z M${t / 2} ${2 * s} V${3 * s}` }
+  })
   const fundo = $derived(sala.cena.mapa ? sala.imagens[sala.cena.mapa.imagem] : undefined)
 
   type Gesto = { tipo: 'porta'; id: string } | { tipo: 'pino'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'selecao'; antes: string[] } | { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'tamanho'; id: string } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
@@ -484,9 +491,9 @@
     {#if sala.cena.grade.visivel}
       <svg class="grade" width={tamanho.largura} height={tamanho.altura} style:opacity={sala.cena.grade.opacidade} aria-hidden="true">
         <defs>
-          <pattern id="grade-mesa" x={sala.cena.grade.x} y={sala.cena.grade.y} width={lado} height={lado} patternUnits="userSpaceOnUse">
-            <path d="M {lado} 0 L 0 0 0 {lado}" fill="none" stroke="rgb(0 0 0 / 55%)" stroke-width={3 / vista.zoom} />
-            <path d="M {lado} 0 L 0 0 0 {lado}" fill="none" stroke="rgb(255 255 255 / 45%)" stroke-width={1 / vista.zoom} />
+          <pattern id="grade-mesa" x={sala.cena.grade.x} y={sala.cena.grade.y} width={lado} height={molde.altura} patternUnits="userSpaceOnUse">
+            <path d={molde.d} fill="none" stroke="rgb(0 0 0 / 55%)" stroke-width={3 / vista.zoom} />
+            <path d={molde.d} fill="none" stroke="rgb(255 255 255 / 45%)" stroke-width={1 / vista.zoom} />
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#grade-mesa)" />
@@ -575,6 +582,7 @@
         style:transform="translate(-50%, -50%) scale({1 / vista.zoom})"
       ></span>
     {/if}
+    {#if sala.cena.clima}<Clima tipo={sala.cena.clima} largura={tamanho.largura} altura={tamanho.altura} {lado} />{/if}
     {#if sala.cena.nevoa.ligada}
       <svg class="nevoa" class:do-mestre={sala.mestre && !comoJogador} width={tamanho.largura} height={tamanho.altura} aria-hidden="true">
         <mask id="nevoa-mesa" maskUnits="userSpaceOnUse" x="0" y="0" width={tamanho.largura} height={tamanho.altura}>
@@ -888,7 +896,7 @@
     stroke-linejoin: round;
     opacity: 0.5;
   }
-  .efeitos path {
+  .efeitos :is(path, circle) {
     fill-opacity: 0.28;
   }
   .condicoes {

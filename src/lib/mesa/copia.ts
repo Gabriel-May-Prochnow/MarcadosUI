@@ -4,11 +4,13 @@
 import { z } from 'zod'
 import type { ImagemSalva } from './armazenamentoMesa'
 import { cenaSchema, imagensDaCena, type Cena } from './cena'
-import { LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_VIDEO } from './protocolo'
+import { LETRAS_DIARIO, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_VIDEO } from './protocolo'
 
 const MARCA = 'MARCADOS-MESA-1\n'
 
 const indice = z.object({
+  diario: z.string().max(LETRAS_DIARIO).default(''),
+  notas: z.string().max(LETRAS_DIARIO).default(''),
   cenas: z.array(z.object({ nome: z.string().max(80), cena: cenaSchema })).max(200),
   imagens: z
     .array(
@@ -27,12 +29,16 @@ const indice = z.object({
 })
 
 export interface ConteudoCopia {
+  diario?: string
+  notas?: string
   cenas: { nome: string; cena: Cena }[]
   imagens: ImagemSalva[]
 }
 
-export function montarCopia({ cenas, imagens }: ConteudoCopia): Blob {
+export function montarCopia({ cenas, imagens, diario = '', notas = '' }: ConteudoCopia): Blob {
   const dados = {
+    diario,
+    notas,
     cenas,
     imagens: imagens.map(({ blob, ...i }) => ({ ...i, formato: blob.type, tamanho: blob.size })),
   }
@@ -61,5 +67,5 @@ export async function lerCopia(arquivo: Blob): Promise<ConteudoCopia> {
   })
   const tem = new Set(imagens.map((i) => i.hash))
   if (posicao !== arquivo.size || lido.cenas.some((c) => imagensDaCena(c.cena).some((h) => !tem.has(h)))) throw invalido()
-  return { cenas: lido.cenas, imagens }
+  return { cenas: lido.cenas, imagens, diario: lido.diario, notas: lido.notas }
 }
