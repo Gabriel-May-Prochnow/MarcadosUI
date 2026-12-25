@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, lugarLivre, medir, posicaoFinal, proximaCor, tamanhoGradeInicial, type Token } from './cena'
+import { cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, lugarLivre, medir, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
 import { lerCopia, montarCopia } from './copia'
 import { Juntador, lerDoJogador, lerDoMestre, LIMITE_IMAGEM, partir, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
 
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, oculto: false, fichaId: null, pv: null, pvVisivel: true, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -121,6 +121,43 @@ describe('grade alinhada, régua e o que o jogador recebe', () => {
     const c = cenaVazia()
     expect(medir(c, { x: 0, y: 0 }, { x: 70, y: 0 })).toBe('1 quadrado · 1,5 m')
     expect(medir(c, { x: 0, y: 0 }, { x: 210, y: 280 })).toBe('5 quadrados · 7,5 m')
+  })
+
+  it('a escala em metros é do mestre', () => {
+    const c = cenaVazia()
+    c.grade.metros = 10
+    expect(medir(c, { x: 0, y: 0 }, { x: 140, y: 0 })).toBe('2 quadrados · 20 m')
+  })
+
+  it('cenas salvas antes das melhorias ganham os valores padrão', () => {
+    const { metros: _m, opacidade: _o, ...grade } = cenaVazia().grade
+    const { formato: _f, opacidade: _p, ...antigo } = token()
+    const lida = cenaSchema.parse({ mapa: null, grade, tokens: [antigo] })
+    expect(lida.grade).toMatchObject({ metros: 1.5, opacidade: 1 })
+    expect(lida.tokens[0]).toMatchObject({ formato: 'circulo', opacidade: 1 })
+  })
+
+  it('mudar o tamanho do mapa leva junto tokens, névoa e desenhos', () => {
+    const c = cenaVazia()
+    c.mapa = { imagem: H1, largura: 1000, altura: 500 }
+    c.tokens = [token({ x: 500, y: 250 })]
+    c.nevoa.areas = [{ modo: 'revelar', x: 100, y: 100, l: 200, a: 50 }]
+    c.desenhos = [{ id: 'd', cor: '#ffffff', largura: 4, pontos: [10, 20, 30, 40] }]
+    redimensionarMapa(c, 2000, 500)
+    expect(c.mapa).toMatchObject({ largura: 2000, altura: 500 })
+    expect(c.tokens[0]).toMatchObject({ x: 1000, y: 250, tamanho: 1 })
+    expect(c.nevoa.areas[0]).toMatchObject({ x: 200, y: 100, l: 400, a: 50 })
+    expect(c.desenhos[0].pontos).toEqual([20, 20, 60, 40])
+    redimensionarMapa(c, 1e9, 1)
+    expect(cenaSchema.safeParse(c).success).toBe(true)
+  })
+
+  it('a alça muda o tamanho em passos de meio quadrado, ou livre sem encaixe', () => {
+    const c = cenaVazia()
+    expect(tamanhoPuxado(c, 80)).toBe(2.5)
+    expect(tamanhoPuxado(c, 80, false)).toBe(2.29)
+    expect(tamanhoPuxado(c, 0)).toBe(0.5)
+    expect(posicaoFinal(c, { tamanho: 1 }, 81, 90, false)).toEqual({ x: 81, y: 90 })
   })
 
   it('esconde dos jogadores os tokens ocultos, os PV reservados e a ficha', () => {

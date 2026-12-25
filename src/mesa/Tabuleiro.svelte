@@ -1,9 +1,9 @@
 <script lang="ts">
   // O mapa com a grade e os tokens. Arrastar o fundo move a vista; roda do mouse ou dois dedos dão
   // zoom; arrastar um token move o token. Com uma ferramenta ligada, arrastar usa a ferramenta (dois
-  // dedos e o botão do meio continuam movendo a vista).
-  import { onMount } from 'svelte'
-  import { dimensoes, iniciais, LIMITE_PONTOS, medir, type Retangulo, type Token } from '../lib/mesa/cena'
+  // dedos e o botão do meio continuam movendo a vista). As alças mudam o tamanho do token e do mapa.
+  import { onMount, untrack } from 'svelte'
+  import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Retangulo, type Token } from '../lib/mesa/cena'
   import type { Sala } from '../lib/mesa/sala.svelte'
 
   interface Props {
@@ -14,8 +14,12 @@
     cor?: string
     aoMarcar?: (r: Retangulo) => void
     aoDesenhar?: (pontos: number[], largura: number) => void
+    /** Só o mestre muda tamanhos. */
+    aoMudarToken?: (id: string, tamanho: number) => void
+    /** Quando existe, o canto do mapa pode ser puxado. */
+    aoMudarMapa?: (largura: number, altura: number) => void
   }
-  let { sala, selecionado = $bindable(null), ferramenta = 'mover', cor = '#ffffff', aoMarcar, aoDesenhar }: Props = $props()
+  let { sala, selecionado = $bindable(null), ferramenta = 'mover', cor = '#ffffff', aoMarcar, aoDesenhar, aoMudarToken, aoMudarMapa }: Props = $props()
 
   const ZOOM_MIN = 0.05
   const ZOOM_MAX = 6
@@ -28,13 +32,15 @@
   const lado = $derived(sala.cena.grade.tamanho)
   const fundo = $derived(sala.cena.mapa ? sala.imagens[sala.cena.mapa.imagem] : undefined)
 
-  type Gesto = { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
+  type Gesto = { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'tamanho'; id: string } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
   const dedos = new Map<number, { x: number; y: number }>()
   let gesto: Gesto | null = null
   type Ponto = { x: number; y: number }
   /** Régua ou retângulo em andamento; a régua fica na tela até a próxima medida. */
   let medida = $state<{ de: Ponto; ate: Ponto } | null>(null)
   let traco = $state<number[]>([])
+  /** Tamanho do mapa enquanto o canto é puxado; só vale ao soltar. */
+  let mapaNovo = $state<{ largura: number; altura: number } | null>(null)
   const larguraTraco = $derived(Math.min(200, Math.max(0.5, lado * 0.08)))
   const retangulo = $derived<Retangulo | null>(
     medida && {
@@ -44,6 +50,7 @@
       a: Math.abs(medida.de.y - medida.ate.y),
     },
   )
+  const puxavel = $derived(aoMudarToken ? sala.cena.tokens.find((t) => t.id === selecionado) : undefined)
   const linha = (pontos: number[]) => pontos.reduce((d, n, i) => d + (i % 2 ? ' ' : i ? ' L' : 'M') + n, '')
 
   $effect(() => {
@@ -107,8 +114,8 @@
 
   // Mapa novo (ou o primeiro que chega): mostra inteiro.
   $effect(() => {
-    void [tamanho.largura, tamanho.altura, sala.cena.mapa?.imagem]
-    enquadrar()
+    void sala.cena.mapa?.imagem
+    untrack(enquadrar)
   })
 
   onMount(() => {
@@ -123,6 +130,9 @@
     return () => area.removeEventListener('wheel', roda)
   })
 
+  /** Shift troca o encaixe na grade só para este movimento. */
+  const trocado = (e: PointerEvent) => sala.cena.grade.encaixar !== e.shiftKey
+
   function apertar(e: PointerEvent) {
     if (e.button > 1) return
     const p = naArea(e)
@@ -135,12 +145,18 @@
         medida = null
         traco = []
       }
+      mapaNovo = null
       gesto = { tipo: 'vista' }
       return
     }
     if (e.button === 1) {
       e.preventDefault()
       gesto = { tipo: 'vista' }
+      return
+    }
+    const alca = (e.target as HTMLElement).closest<HTMLElement>('[data-alca]')?.dataset.alca
+    if (alca) {
+      gesto = alca === 'mapa' ? { tipo: 'mapa' } : { tipo: 'tamanho', id: alca }
       return
     }
     if (ferramenta !== 'mover') {
@@ -171,6 +187,16 @@
       sala.arrastar(gesto.id, m.x + gesto.dx, m.y + gesto.dy)
     } else if (gesto.tipo === 'ferramenta') {
       seguirFerramenta(p)
+    } else if (gesto.tipo === 'tamanho') {
+      const { id } = gesto
+      const t = sala.cena.tokens.find((x) => x.id === id)
+      const m = noMapa(p)
+      if (t) aoMudarToken?.(id, tamanhoPuxado(sala.cena, Math.max(Math.abs(m.x - t.x), Math.abs(m.y - t.y)), trocado(e)))
+    } else if (gesto.tipo === 'mapa') {
+      // Pelo canto a proporção se mantém; os campos do painel mudam cada lado separado.
+      const m = noMapa(p)
+      const f = Math.max(0.02, m.x / tamanho.largura, m.y / tamanho.altura)
+      mapaNovo = { largura: tamanho.largura * f, altura: tamanho.altura * f }
     } else if (dedos.size === 2) {
       const outro = [...dedos.entries()].find(([id]) => id !== e.pointerId)![1]
       const d0 = Math.hypot(antes.x - outro.x, antes.y - outro.y)
@@ -189,10 +215,12 @@
     if (!dedos.delete(e.pointerId)) return
     if (gesto?.tipo === 'token') {
       // Só o clique seleciona: arrastar não abre o cartão do token por cima do mapa.
-      if (gesto.moveu) sala.soltar(gesto.id)
+      if (gesto.moveu) sala.soltar(gesto.id, trocado(e))
       else selecionado = gesto.id
     }
     if (gesto?.tipo === 'ferramenta') terminarFerramenta()
+    if (gesto?.tipo === 'mapa' && mapaNovo) aoMudarMapa?.(mapaNovo.largura, mapaNovo.altura)
+    mapaNovo = null
     gesto = dedos.size ? { tipo: 'vista' } : null
   }
 
@@ -241,7 +269,7 @@
       </svg>
     {/if}
     {#if sala.cena.grade.visivel}
-      <svg class="grade" width={tamanho.largura} height={tamanho.altura} aria-hidden="true">
+      <svg class="grade" width={tamanho.largura} height={tamanho.altura} style:opacity={sala.cena.grade.opacidade} aria-hidden="true">
         <defs>
           <pattern id="grade-mesa" x={sala.cena.grade.x} y={sala.cena.grade.y} width={lado} height={lado} patternUnits="userSpaceOnUse">
             <path d="M {lado} 0 L 0 0 0 {lado}" fill="none" stroke="rgb(0 0 0 / 55%)" stroke-width={3 / vista.zoom} />
@@ -258,6 +286,7 @@
         class:selecionado={selecionado === t.id}
         class:preso={!sala.podeMover(t)}
         class:oculto={t.oculto}
+        class:livre={t.formato === 'livre' && t.imagem}
         data-token={t.id}
         aria-label={t.nome || 'Token sem nome'}
         style:left="{t.x - px / 2}px"
@@ -265,7 +294,8 @@
         style:width="{px}px"
         style:height="{px}px"
         style:--cor={t.cor}
-        style:--traco="{Math.max(px * 0.05, 1.5 / vista.zoom)}px"
+        style:--opacidade={t.opacidade}
+        style:--traco="{Math.max(Math.min(px, lado * 1.5) * 0.05, 1.5 / vista.zoom)}px"
         onfocus={(e) => e.currentTarget.matches(':focus-visible') && (selecionado = t.id)}
         onkeydown={(e) => tecla(e, t)}
       >
@@ -280,10 +310,33 @@
           </span>
         {/if}
         {#if t.nome}
-          <span class="nome" style:font-size="{Math.max(px * 0.2, 11 / vista.zoom)}px">{t.nome}</span>
+          <span class="nome" style:font-size="{Math.max(Math.min(px, lado * 1.5) * 0.2, 11 / vista.zoom)}px">{t.nome}</span>
         {/if}
       </button>
     {/each}
+    {#if puxavel}
+      {@const meio = (puxavel.tamanho * lado) / 2}
+      <span
+        class="alca"
+        data-alca={puxavel.id}
+        title="Puxe para mudar o tamanho"
+        style:left="{puxavel.x + meio}px"
+        style:top="{puxavel.y + meio}px"
+        style:transform="translate(-50%, -50%) scale({1 / vista.zoom})"
+      ></span>
+    {/if}
+    {#if aoMudarMapa && sala.cena.mapa}
+      {@const m = mapaNovo ?? tamanho}
+      {#if mapaNovo}<div class="mapa-novo" style:width="{m.largura}px" style:height="{m.altura}px" style:border-width="{2 / vista.zoom}px"></div>{/if}
+      <span
+        class="alca"
+        data-alca="mapa"
+        title="Puxe para mudar o tamanho do mapa"
+        style:left="{m.largura}px"
+        style:top="{m.altura}px"
+        style:transform="translate(-50%, -50%) scale({1 / vista.zoom})"
+      ></span>
+    {/if}
     {#if sala.cena.nevoa.ligada}
       <svg class="nevoa" class:do-mestre={sala.mestre} width={tamanho.largura} height={tamanho.altura} aria-hidden="true">
         <mask id="nevoa-mesa" maskUnits="userSpaceOnUse" x="0" y="0" width={tamanho.largura} height={tamanho.altura}>
@@ -372,13 +425,32 @@
     padding: 0;
     border: none;
     border-radius: 50%;
-    background: var(--cor);
-    box-shadow: 0 0 0 var(--traco) var(--cor);
+    background: transparent;
     cursor: grab;
     touch-action: none;
   }
-  .token:hover:not(:disabled) {
+  /* O fundo e a borda ficam atrás da imagem, para a opacidade valer para tudo menos o nome e os PV. */
+  .token::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
     background: var(--cor);
+    box-shadow: 0 0 0 var(--traco) var(--cor);
+    opacity: var(--opacidade);
+  }
+  .token.livre,
+  .token.livre img {
+    border-radius: 0;
+  }
+  .token.livre::before {
+    content: none;
+  }
+  .token.livre img {
+    object-fit: contain;
+  }
+  .token:hover:not(:disabled) {
+    background: transparent;
   }
   .token.preso {
     cursor: default;
@@ -389,6 +461,8 @@
     outline-offset: var(--traco);
   }
   .token img {
+    position: relative;
+    opacity: var(--opacidade);
     width: 100%;
     height: 100%;
     border-radius: 50%;
@@ -458,7 +532,33 @@
     background: var(--aviso);
     color: var(--bg);
   }
+  .alca {
+    position: absolute;
+    z-index: 3;
+    width: 18px;
+    height: 18px;
+    border: 3px solid var(--bg);
+    border-radius: 50%;
+    background: var(--destaque-forte);
+    cursor: nwse-resize;
+    touch-action: none;
+  }
+  /* Área de toque maior que o desenho, para o dedo. */
+  .alca::after {
+    content: '';
+    position: absolute;
+    inset: -14px;
+  }
+  .mapa-novo {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 0 dashed var(--destaque-forte);
+    pointer-events: none;
+  }
   .letras {
+    position: relative;
+    opacity: var(--opacidade);
     font-weight: 700;
     color: var(--bg);
     line-height: 1;

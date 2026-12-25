@@ -7,7 +7,7 @@
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, type Retangulo } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Retangulo } from '../lib/mesa/cena'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { gerarCodigo } from '../lib/campanhaMapeamento'
   import Icone from '../componentes/Icone.svelte'
@@ -37,6 +37,7 @@
 
   let modoNevoa = $state<'revelar' | 'cobrir'>('revelar')
   let quadradosMarcados = $state(3)
+  let proporcao = $state(true)
 
   const token = $derived(painel ? undefined : sala.cena.tokens.find((t) => t.id === selecionado))
   const mapas = $derived(sala.biblioteca.filter((b) => b.tipo === 'mapa'))
@@ -76,6 +77,36 @@
     }
     sala.alterar((c) => c.desenhos.push({ id: gerarCodigo(12), cor, largura, pontos }))
   }
+
+  export function mudarToken(id: string, tamanho: number) {
+    const t = sala.cena.tokens.find((x) => x.id === id)
+    if (t && t.tamanho !== tamanho) sala.alterar(() => (t.tamanho = tamanho))
+  }
+
+  export function mudarMapa(largura: number, altura: number) {
+    sala.alterar((c) => redimensionarMapa(c, largura, altura))
+  }
+
+  export function removerSelecionado() {
+    if (token) remover(token.id, token.nome)
+  }
+
+  export function duplicarSelecionado() {
+    if (token) tentar('Não foi possível duplicar', async () => (selecionado = sala.duplicarToken(token.id)))
+  }
+
+  /** Lado do mapa digitado em quadrados; com a proporção mantida, o outro lado acompanha. */
+  function ladoDoMapa(e: Event, lado: 'largura' | 'altura') {
+    const mapa = sala.cena.mapa
+    if (!mapa) return
+    numero(e, 0.5, 2000, (n) => {
+      const novo = n * sala.cena.grade.tamanho
+      const f = novo / mapa[lado]
+      if (proporcao) mudarMapa(mapa.largura * f, mapa.altura * f)
+      else mudarMapa(lado === 'largura' ? novo : mapa.largura, lado === 'altura' ? novo : mapa.altura)
+    })
+  }
+  const arredondar = (n: number, casas = 2) => Number(n.toFixed(casas))
 
   function arquivos(e: Event): File[] {
     const campo = e.currentTarget as HTMLInputElement
@@ -205,8 +236,31 @@
     </label>
     <label>
       Tamanho, em quadrados
-      <input type="number" min="0.5" max="10" step="0.5" value={token.tamanho} oninput={(e) => numero(e, 0.5, 10, (n) => sala.alterar(() => (token.tamanho = n)))} />
+      <input
+        type="number"
+        min={TOKEN_MIN}
+        max={TOKEN_MAX}
+        step="any"
+        value={token.tamanho}
+        oninput={(e) => numero(e, TOKEN_MIN, TOKEN_MAX, (n) => sala.alterar(() => (token.tamanho = n)))}
+      />
     </label>
+    <label>
+      Opacidade: {Math.round(token.opacidade * 100)}%
+      <input type="range" min="0.1" max="1" step="0.05" value={token.opacidade} oninput={(e) => numero(e, 0.1, 1, (n) => sala.alterar(() => (token.opacidade = n)))} />
+    </label>
+    {#if token.imagem}
+      <label class="opcao">
+        <input
+          type="checkbox"
+          checked={token.formato === 'livre'}
+          onchange={(e) => {
+            const v = e.currentTarget.checked
+            sala.alterar(() => (token.formato = v ? 'livre' : 'circulo'))
+          }}
+        /> Fundo transparente, sem círculo
+      </label>
+    {/if}
     {#if token.pv}
       <div class="linha">
         <label>
@@ -267,7 +321,10 @@
         }}
       /> Escondido dos jogadores
     </label>
-    <button class="botao-perigo" onclick={() => remover(token.id, token.nome)}><Icone nome="lixeira" tamanho={14} /> Remover</button>
+    <div class="linha">
+      <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
+      <button class="botao-perigo" onclick={removerSelecionado}><Icone nome="lixeira" tamanho={14} /> Remover</button>
+    </div>
   </section>
 {:else if painel === 'mapa'}
   <section class="painel cartao-mesa largo" aria-label="Mapa">
@@ -294,6 +351,22 @@
       <input class="sr-only" type="file" accept="image/*" multiple onchange={novoMapa} disabled={ocupado} aria-label="Escolher a imagem do mapa" />
     </label>
     {#if mapas.length}{@render biblioteca(mapas, (i) => tentar('Não foi possível usar este mapa', () => sala.usarMapa(i)))}{/if}
+    {#if sala.cena.mapa}
+      {@const mapa = sala.cena.mapa}
+      {@const lado = sala.cena.grade.tamanho}
+      <div class="linha">
+        <label>
+          Largura
+          <input type="number" min="0.5" step="any" value={arredondar(mapa.largura / lado)} onchange={(e) => ladoDoMapa(e, 'largura')} />
+        </label>
+        <label>
+          Altura
+          <input type="number" min="0.5" step="any" value={arredondar(mapa.altura / lado)} onchange={(e) => ladoDoMapa(e, 'altura')} />
+        </label>
+      </div>
+      <p class="fraco">Em quadrados. Também dá para puxar o canto do mapa.</p>
+      <label class="opcao"><input type="checkbox" bind:checked={proporcao} /> Manter a proporção</label>
+    {/if}
     <details>
       <summary>Cópia de segurança</summary>
       <p class="fraco">Os mapas e tokens ficam só neste aparelho. A cópia leva tudo para outro.</p>
@@ -356,6 +429,18 @@
           }}
         /> Mostrar a grade
       </label>
+      <label>
+        Opacidade da grade: {Math.round(sala.cena.grade.opacidade * 100)}%
+        <input
+          type="range"
+          min="0.05"
+          max="1"
+          step="0.05"
+          value={sala.cena.grade.opacidade}
+          disabled={!sala.cena.grade.visivel}
+          oninput={(e) => numero(e, 0.05, 1, (n) => sala.alterar((c) => (c.grade.opacidade = n)))}
+        />
+      </label>
       <label class="opcao">
         <input
           type="checkbox"
@@ -366,8 +451,19 @@
           }}
         /> Encaixar os tokens na grade
       </label>
+      <p class="fraco">Segure Shift ao arrastar para fazer o contrário só naquela vez.</p>
       <label>
-        Tamanho do quadrado
+        Metros por quadrado
+        <input
+          type="number"
+          min="0.01"
+          step="any"
+          value={sala.cena.grade.metros}
+          oninput={(e) => numero(e, 0.01, 100_000, (n) => sala.alterar((c) => (c.grade.metros = n)))}
+        />
+      </label>
+      <label>
+        Tamanho do quadrado, em pixels
         <input
           type="number"
           min="10"

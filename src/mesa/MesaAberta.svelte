@@ -79,7 +79,16 @@
   }
 
   function tecla(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || (e.target as HTMLElement).closest('dialog')) return
+    const alvo = e.target as HTMLElement
+    if (alvo.closest('dialog')) return
+    if (mestre && selecionado && !alvo.closest('input, select, textarea')) {
+      if (e.key === 'Delete') return controles?.removerSelecionado()
+      if (e.key.toLowerCase() === 'd' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault()
+        return controles?.duplicarSelecionado()
+      }
+    }
+    if (e.key !== 'Escape') return
     painel = null
     selecionado = null
     menu = false
@@ -96,6 +105,8 @@
   {cor}
   aoMarcar={marcar}
   aoDesenhar={(pontos, largura) => controles?.desenhar(pontos, largura)}
+  aoMudarToken={mestre && !painel ? (id, tamanho) => controles?.mudarToken(id, tamanho) : undefined}
+  aoMudarMapa={mestre && painel === 'mapa' ? (l, a) => controles?.mudarMapa(l, a) : undefined}
 />
 
 <div class="barra esquerda">
