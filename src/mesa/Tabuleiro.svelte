@@ -52,6 +52,8 @@
     comoJogador?: boolean
     /** Pino aberto no painel. */
     pinoAberto?: string | null
+    /** Toque no mapa, fora de tudo e sem arrastar. */
+    aoTocarVazio?: () => void
     aoCriarPino?: (p: { x: number; y: number }) => void
     aoAbrirPino?: (id: string) => void
     aoMoverPino?: (id: string, x: number, y: number) => void
@@ -92,6 +94,7 @@
     aoPorta,
     comoJogador = false,
     pinoAberto = null,
+    aoTocarVazio,
     aoCriarPino,
     aoAbrirPino,
     aoMoverPino,
@@ -337,6 +340,8 @@
   }
 
   let esperaApontar: ReturnType<typeof setTimeout> | undefined
+  /** O dedo desceu num lugar vazio e ainda não arrastou nem apontou. */
+  let tocandoVazio = false
   let inicioApontar: Ponto = { x: 0, y: 0 }
 
   /** Conta o tempo do clique parado; qualquer arrasto cancela. */
@@ -344,6 +349,7 @@
     inicioApontar = p
     esperaApontar = setTimeout(() => {
       const m = noMapa(p)
+      tocandoVazio = false
       sala.apontar(m.x, m.y)
     }, TEMPO_APONTAR)
   }
@@ -461,12 +467,13 @@
   function apertar(e: PointerEvent) {
     if (e.button > 1) return
     // O número que estava sendo digitado vale: o cartão dele pode sumir com este clique, antes de o campo avisar.
-    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+    if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur()
     noToque = e.pointerType === 'touch'
     const p = naArea(e)
     dedos.set(e.pointerId, p)
     area.setPointerCapture(e.pointerId)
     clearTimeout(esperaApontar)
+    tocandoVazio = false
     if (dedos.size > 1) {
       // Segundo dedo: vira zoom, e o token que estava sendo arrastado é solto.
       if (gesto?.tipo === 'token' && gesto.moveu) sala.soltar(gesto.id)
@@ -519,7 +526,10 @@
     } else if (ferramenta === 'selecao' || (escolheVarios && e.shiftKey)) {
       comecarSelecao(p, e.shiftKey ? selecionados : [])
       return
-    } else selecionados = []
+    } else {
+      selecionados = []
+      tocandoVazio = true
+    }
     gesto = { tipo: 'vista' }
     esperarParaApontar(p)
   }
@@ -530,7 +540,10 @@
     if (!antes || !gesto) return
     if (e.button === 2 && e.buttons & 2) marcarCurva()
     const p = naArea(e)
-    if (Math.hypot(p.x - inicioApontar.x, p.y - inicioApontar.y) > FOLGA) clearTimeout(esperaApontar)
+    if (Math.hypot(p.x - inicioApontar.x, p.y - inicioApontar.y) > FOLGA) {
+      clearTimeout(esperaApontar)
+      tocandoVazio = false
+    }
     if (gesto.tipo === 'token') {
       if (!gesto.moveu && Math.hypot(p.x - gesto.inicio.x, p.y - gesto.inicio.y) < FOLGA) return
       gesto.moveu = true
@@ -611,10 +624,13 @@
     if (gesto?.tipo === 'mapa' && mapaNovo) aoMudarMapa?.(mapaNovo.largura, mapaNovo.altura)
     mapaNovo = null
     gesto = dedos.size ? { tipo: 'vista' } : null
+    if (tocandoVazio) aoTocarVazio?.()
+    tocandoVazio = false
   }
 
   /** O sistema tomou o toque (gesto da borda, chamada): o que estava pela metade não vale. */
   function cancelar(e: PointerEvent) {
+    tocandoVazio = false
     if (gesto?.tipo === 'ferramenta' || gesto?.tipo === 'mapa' || gesto?.tipo === 'porta' || gesto?.tipo === 'selecao' || (gesto && 'moveu' in gesto && !gesto.moveu)) {
       if (gesto.tipo !== 'porta') limparMarcacao()
       gesto = { tipo: 'vista' }

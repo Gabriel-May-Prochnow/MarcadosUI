@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** O que está sendo escrito continua aqui se o painel fechar antes de anotar. */
+  let trecho = $state('')
+</script>
+
 <script lang="ts">
   // Diário do grupo, separado por sessão (todos leem; o mestre edita e os jogadores acrescentam), e as
   // anotações só do mestre. Anotar é digitar e Enter, com o mapa à vista.
@@ -5,11 +10,11 @@
   import { porSessao } from '../lib/mesa/diario'
   import { LETRAS_DIARIO, LETRAS_TRECHO } from '../lib/mesa/protocolo'
   import Pistas from './Pistas.svelte'
+  import TopoCartao from './TopoCartao.svelte'
   import type { Sala, SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
 
-  let { sala, mestre, jogador, verPista }: { sala: Sala; mestre: SalaMestre | null; jogador: SalaJogador | null; verPista: (hash: string) => void } = $props()
+  let { sala, mestre, jogador, verPista, fechar }: { sala: Sala; mestre: SalaMestre | null; jogador: SalaJogador | null; verPista: (hash: string) => void; fechar: () => void } = $props()
 
-  let trecho = $state('')
   let onde = $state<'notas' | 'diario'>('notas')
   let editando = $state(false)
   let campo: HTMLTextAreaElement
@@ -31,6 +36,7 @@
 </script>
 
 <section class="painel cartao-mesa diario" aria-label="Diário">
+  <TopoCartao titulo="Diário" {fechar} />
   {#if mestre}
     <div class="onde" role="group" aria-label="Qual diário">
       <button aria-pressed={onde === 'notas'} onclick={() => (onde = 'notas')}>Só para você</button>

@@ -28,6 +28,7 @@
   import Anotacao from './Anotacao.svelte'
   import Atalhos from './Atalhos.svelte'
   import PainelSom from './PainelSom.svelte'
+  import TopoCartao from './TopoCartao.svelte'
   import Sons from './Sons.svelte'
   import Bilhete from './Bilhete.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
@@ -84,8 +85,11 @@
   let alinhando = $state(false)
   let cor = $state('#e5484d')
 
+  /** Com um pino aberto, tocar no mapa fecha a anotação em vez de pôr outro pino. */
+  const lendoPino = $derived(!!pino && sala.cena.pinos.some((p) => p.id === pino))
+
   const ferramenta = $derived(
-    painel === 'regua' ? 'regua' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : modoParede === 'luz' ? 'luz' : 'parede') : painel === 'pino' ? 'pino' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' && (mestre || sala.jogadoresDesenham) ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
+    painel === 'regua' ? 'regua' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : modoParede === 'luz' ? 'luz' : 'parede') : painel === 'pino' ? (lendoPino ? 'mover' : 'pino') : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' && (mestre || sala.jogadoresDesenham) ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
   )
 
   /** `lugar`: na barra (jogo ou preparo) ou guardada em "Mais". */
@@ -156,7 +160,9 @@
 
   // Clicar num token com um destes abertos troca pelo cartão dele: os dois ficariam no mesmo lugar.
   $effect(() => {
-    if (selecionados.length && (painel === 'dados' || painel === 'diario' || painel === 'pessoas' || painel === 'som')) painel = null
+    if (!selecionados.length) return
+    if (painel === 'dados' || painel === 'diario' || painel === 'pessoas' || painel === 'som' || (painel === 'pino' && lendoPino)) painel = null
+    pino = null
   })
 
   // Dois dedos num botão ou painel dariam zoom na página inteira, e os botões sairiam da tela.
@@ -173,6 +179,49 @@
     menu = false
     painel = painel === p ? null : p
     bilhetePara = null
+  }
+
+  /** Fecha tudo e volta ao mapa, sem ferramenta na mão. */
+  const sairDoPainel = () => abrir(null)
+
+  /** Um toque fora fecha o painel, menos com um bilhete pela metade, que se perderia. */
+  function tocarVazio() {
+    if (!bilhetePara) sairDoPainel()
+  }
+
+  /** Esc e o gesto de voltar do celular: fecha o que está mais à frente. */
+  function voltarUm() {
+    if (jogador?.vendoImagem) return void (jogador.vendoImagem = false)
+    if (pista) return void (pista = null)
+    if (toque && fichaAberta) return void (fichaAberta = null)
+    sairDoPainel()
+    alcance = null
+  }
+
+  // No Android, o gesto de voltar fecha o que está aberto em vez de sair da mesa. Onde o navegador não
+  // tem CloseWatcher (iPhone), sobram o botão de fechar e o toque no mapa.
+  let fechados = $state(0)
+  const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || !!(jogador?.mostrada && jogador.vendoImagem))
+  $effect(() => {
+    void fechados
+    const { CloseWatcher } = window as { CloseWatcher?: new () => EventTarget & { destroy(): void } }
+    if (!toque || !algoAberto || !CloseWatcher) return
+    const vigia = new CloseWatcher()
+    vigia.addEventListener('close', () => {
+      // Um campo de texto só guarda o que foi digitado ao perder o foco.
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      voltarUm()
+      fechados++
+    })
+    return () => vigia.destroy()
+  })
+
+  /** Com o menu aberto e uma ferramenta na mão, o toque no mapa só fecha o menu: não marca nada. */
+  function tocarForaDoMenu(e: PointerEvent) {
+    const alvo = e.target as Element
+    if (!menu || alvo.closest('.esquerda')) return
+    menu = false
+    if (ferramenta !== 'mover' && alvo.closest('.area')) e.stopPropagation()
   }
 
   async function tentar(titulo: string, acao: () => Promise<unknown>) {
@@ -239,6 +288,7 @@
   function abrirPino(id: string) {
     if (!mestre) {
       painel = null
+      selecionados = []
       pino = pino === id ? null : id
       return
     }
@@ -302,19 +352,12 @@
         return controles?.duplicarSelecionado()
       }
     }
-    if (e.key !== 'Escape') return
-    if (jogador?.vendoImagem) return void (jogador.vendoImagem = false)
-    if (pista) return void (pista = null)
-    painel = null
-    selecionados = []
-    pino = null
-    menu = false
-    alcance = null
+    if (e.key === 'Escape') voltarUm()
   }
 </script>
 
 <!-- Sem isto, soltar um arquivo na página faria o navegador sair da mesa para abri-lo. -->
-<svelte:window onkeydown={tecla} onpointerdown={(e) => menu && !(e.target as Element).closest('.esquerda') && (menu = false)} ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} />
+<svelte:window onkeydown={tecla} onpointerdowncapture={tocarForaDoMenu} ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} />
 
 <Tabuleiro
   {sala}
@@ -332,6 +375,7 @@
   aoPorta={(id) => controles?.usarPorta(id)}
   {comoJogador}
   pinoAberto={pino}
+  aoTocarVazio={tocarVazio}
   aoCriarPino={(p) => controles?.criarPino(p)}
   aoAbrirPino={abrirPino}
   aoMoverPino={(id, x, y) => controles?.moverPino(id, x, y)}
@@ -443,6 +487,7 @@
     {alcancados}
     centro={() => tabuleiro!.centro()}
     fechar={() => (painel = null)}
+    sair={sairDoPainel}
     {ocupado}
     {tentar}
   />
@@ -519,7 +564,12 @@
       <button onclick={() => sala.fecharBilhete(b.id)}>Fechar</button>
     </div>
   {/each}
-  {#if painel === 'regua'}<p class="dica">Arraste para medir. {toque ? 'Pare o dedo um instante' : 'Aperte Espaço'} para fazer uma curva.</p>{/if}
+  {#if painel === 'regua' || (painel === 'selecao' && !selecionados.length)}
+    <div class="dica com-saida">
+      <p>{#if painel === 'selecao'}Arraste em volta dos tokens para selecionar vários.{:else}Arraste para medir. {toque ? 'Pare o dedo um instante' : 'Aperte Espaço'} para fazer uma curva.{/if}</p>
+      <button onclick={sairDoPainel}>Fechar</button>
+    </div>
+  {/if}
   {#if alcance && quemAtaca && !(selecionados.length === 1 && selecionados[0] === quemAtaca.id && !painel)}
     <div class="preparo" role="status">
       <span><strong>{alcance.ataque?.nome || quemAtaca.nome || 'Alcance'}</strong> ({nomeDoAlcance(alcance.chave).toLowerCase()}): {alcancados.length ? `alcança ${alcancados.length}` : 'ninguém no alcance'}</span>
@@ -570,15 +620,15 @@
 
 {#if jogador && !painel && pinoDoJogador}
   <section class="painel cartao-mesa" aria-label="Anotação">
-    <strong>{pinoDoJogador.titulo || 'Sem título'}</strong>
+    <TopoCartao titulo={pinoDoJogador.titulo || 'Sem título'} fechar={sairDoPainel} />
     {#if pinoDoJogador.imagem && sala.imagens[pinoDoJogador.imagem]}<img class="foto-pino" src={sala.imagens[pinoDoJogador.imagem]} alt="" />{/if}
     {#if pinoDoJogador.texto}<Anotacao texto={pinoDoJogador.texto} pinos={sala.cena.pinos} abrir={(id) => ((pino = id), tabuleiro?.irPara(sala.cena.pinos.find((p) => p.id === id)!))} />{/if}
-    <button onclick={() => (pino = null)}>Fechar</button>
   </section>
 {/if}
 
 {#if jogador && painel === 'desenho' && sala.jogadoresDesenham}
   <section class="painel cartao-mesa" aria-label="Desenho">
+    <TopoCartao titulo="Desenho" fechar={sairDoPainel} />
     <Cores {cor} usar={(c) => (cor = c)} />
     <button onclick={() => jogador.apagarMeusDesenhos()} disabled={!sala.cena.desenhos.some((d) => d.autor === jogador.nome)}>Apagar os meus</button>
   </section>
@@ -588,9 +638,9 @@
 
 {#if fichaAberta}<FichaAoLado id={fichaAberta} noMapa={!!daFichaAberta} vendo={alcance?.ataque?.id} verAlcance={verAlcanceDaFicha} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
 
-{#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} verPista={(hash) => (mestre ? tentar('Não foi possível mostrar a imagem', () => mestre.mostrarATodos(hash)) : (pista = hash))} />{/if}
-{#if painel === 'som' && (mestre || sala.sons.length)}<PainelSom {mestre} {ocupado} {tentar} bind:volume />{/if}
-{#if painel === 'dados'}<PainelDados {sala} {mestre} fechar={() => (painel = null)} />{/if}
+{#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} verPista={(hash) => (mestre ? tentar('Não foi possível mostrar a imagem', () => mestre.mostrarATodos(hash)) : (pista = hash))} fechar={sairDoPainel} />{/if}
+{#if painel === 'som' && (mestre || sala.sons.length)}<PainelSom {mestre} fechar={sairDoPainel} {ocupado} {tentar} bind:volume />{/if}
+{#if painel === 'dados'}<PainelDados {sala} {mestre} fechar={sairDoPainel} />{/if}
 
 {#if !mestre && sala.pausada}
   <div class="pausa" role="status"><p>O mestre pausou a mesa.</p></div>
@@ -598,7 +648,7 @@
 
 {#if !painel && !pinoDoJogador && doJogador && (!doJogador.objeto || doJogador.condicoes.length || doJogador.pv || podeMirar || minhas.includes(doJogador.fichaId ?? '') || jogador?.figuras.includes(doJogador.id))}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
-    <strong>{doJogador.nome || 'Token sem nome'}</strong>
+    <TopoCartao titulo={doJogador.nome || 'Token sem nome'} fechar={sairDoPainel} />
     {#if doJogador.pv && jogador?.pvs.includes(doJogador.id) && !jogador.semSinal}
       <label>
         PV, de {doJogador.pv.max}
@@ -659,6 +709,7 @@
 
 {#if painel === 'pessoas'}
   <section class="painel cartao-mesa a-direita" aria-label="Quem está na mesa">
+    <TopoCartao titulo="Quem está na mesa" fechar={sairDoPainel} />
     <ul class="quem">
       <li>
         Mestre
@@ -1059,6 +1110,21 @@
     box-shadow: var(--sombra);
     color: var(--texto-suave);
     pointer-events: none;
+  }
+  .com-saida {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    max-width: min(420px, calc(100vw - 2 * var(--space-3)));
+  }
+  .com-saida p {
+    margin: 0;
+  }
+  .com-saida button {
+    flex: none;
+    min-height: 40px;
+    color: var(--texto);
+    pointer-events: auto;
   }
   .preparo {
     display: flex;

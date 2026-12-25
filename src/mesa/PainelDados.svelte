@@ -1,6 +1,7 @@
 <script lang="ts">
   // Dados da mesa: qualquer pessoa rola, com ou sem conta. Quem sorteia é sempre o mestre.
   import { expressaoValida } from '../lib/dados'
+  import TopoCartao from './TopoCartao.svelte'
   import type { Sala, SalaMestre } from '../lib/mesa/sala.svelte'
 
   let { sala, mestre, fechar }: { sala: Sala; mestre: SalaMestre | null; fechar: () => void } = $props()
@@ -24,6 +25,7 @@
 </script>
 
 <section class="painel cartao-mesa dados" aria-label="Dados">
+  <TopoCartao titulo="Dados" {fechar} />
   <div class="lados">
     {#each LADOS as n (n)}<button onclick={() => sala.rolar({ tipo: 'soma', expressao: `1d${n}` }, secreta)}>d{n}</button>{/each}
   </div>
