@@ -428,6 +428,14 @@
   </ul>
 {/snippet}
 
+{#snippet danoECura(rotulo: string)}
+  <div class="linha">
+    <input type="number" min="1" max="9999" bind:value={valorPv} placeholder="Quanto" aria-label={rotulo} />
+    <button onclick={() => pvDoGrupo(-1)} disabled={!valorPv}>Dano</button>
+    <button onclick={() => pvDoGrupo(1)} disabled={!valorPv}>Cura</button>
+  </div>
+{/snippet}
+
 {#snippet cores()}<Cores {cor} usar={(c) => (cor = c)} />{/snippet}
 
 {#if token}
@@ -443,37 +451,6 @@
         }}
       />
     </label>
-    <label>
-      Tamanho, em quadrados
-      <input
-        type="number"
-        min={TOKEN_MIN}
-        max={TOKEN_MAX}
-        step="any"
-        value={token.tamanho}
-        oninput={(e) => numero(e, TOKEN_MIN, TOKEN_MAX, (n) => sala.alterar(() => (token.tamanho = n), 'tamanho'))}
-      />
-    </label>
-    <label>
-      Opacidade: {Math.round(token.opacidade * 100)}%
-      <input type="range" min="0.1" max="1" step="0.05" value={token.opacidade} oninput={(e) => numero(e, 0.1, 1, (n) => sala.alterar(() => (token.opacidade = n), 'opacidade'))} />
-    </label>
-    <label class="arquivo">
-      <Icone nome="imagem" tamanho={16} /> {token.imagem ? 'Trocar imagem' : 'Pôr imagem'}
-      <input class="sr-only" type="file" accept="image/*" onchange={novaFigura} disabled={ocupado} aria-label="Escolher a imagem do token" />
-    </label>
-    {#if token.imagem}
-      <label class="opcao">
-        <input
-          type="checkbox"
-          checked={token.formato === 'circulo'}
-          onchange={(e) => {
-            const v = e.currentTarget.checked
-            sala.alterar(() => Object.assign(token, { formato: v ? 'circulo' : 'livre', formatoEscolhido: true }))
-          }}
-        /> Bolinha colorida embaixo da imagem
-      </label>
-    {/if}
     {#if token.pv}
       <div class="linha">
         <label>
@@ -496,6 +473,7 @@
           />
         </label>
       </div>
+      {#if sala.podeMudarFicha(token)}{@render danoECura('Dano ou cura')}{/if}
       {#if sala.mostrarPv || sala.mostrarMachucado}
         <label class="opcao">
           <input
@@ -521,7 +499,7 @@
           type="number"
           min="0"
           max="999"
-          placeholder="Aparece no token durante a iniciativa"
+          placeholder="Aparece na iniciativa"
           value={token.defesa}
           oninput={(e) => {
             const n = e.currentTarget.valueAsNumber
@@ -619,6 +597,37 @@
     <details>
       <summary>Mais opções</summary>
       <div class="mais">
+        <label>
+          Tamanho, em quadrados
+          <input
+            type="number"
+            min={TOKEN_MIN}
+            max={TOKEN_MAX}
+            step="any"
+            value={token.tamanho}
+            oninput={(e) => numero(e, TOKEN_MIN, TOKEN_MAX, (n) => sala.alterar(() => (token.tamanho = n), 'tamanho'))}
+          />
+        </label>
+        <label>
+          Opacidade: {Math.round(token.opacidade * 100)}%
+          <input type="range" min="0.1" max="1" step="0.05" value={token.opacidade} oninput={(e) => numero(e, 0.1, 1, (n) => sala.alterar(() => (token.opacidade = n), 'opacidade'))} />
+        </label>
+        <label class="arquivo">
+          <Icone nome="imagem" tamanho={16} /> {token.imagem ? 'Trocar imagem' : 'Pôr imagem'}
+          <input class="sr-only" type="file" accept="image/*" onchange={novaFigura} disabled={ocupado} aria-label="Escolher a imagem do token" />
+        </label>
+        {#if token.imagem}
+          <label class="opcao">
+            <input
+              type="checkbox"
+              checked={token.formato === 'circulo'}
+              onchange={(e) => {
+                const v = e.currentTarget.checked
+                sala.alterar(() => Object.assign(token, { formato: v ? 'circulo' : 'livre', formatoEscolhido: true }))
+              }}
+            /> Bolinha colorida embaixo da imagem
+          </label>
+        {/if}
         <label class="opcao">
           <input
             type="checkbox"
@@ -697,11 +706,7 @@
       <button onclick={() => sala.alterar(() => grupo.forEach((t) => (t.oculto = false)))} disabled={!grupo.some((t) => t.oculto)}>Mostrar</button>
     </div>
     {#if grupo.some((t) => t.pv && sala.podeMudarFicha(t))}
-      <label>PV para todos <input type="number" min="1" max="9999" bind:value={valorPv} placeholder="Quanto" /></label>
-      <div class="linha">
-        <button onclick={() => pvDoGrupo(-1)} disabled={!valorPv}>Tirar</button>
-        <button onclick={() => pvDoGrupo(1)} disabled={!valorPv}>Devolver</button>
-      </div>
+      {@render danoECura('PV para todos')}
     {/if}
     <button onclick={() => sala.alterar((c) => porNaIniciativa(c, selecionados))}>Pôr na iniciativa</button>
     <button onclick={copiarSelecionado}>Copiar para outra cena</button>

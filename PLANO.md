@@ -173,7 +173,7 @@ Feito:
    - grade hexagonal, clima por cima do mapa (chuva, neve, neblina, cinzas) e diário do grupo, com anotações só do mestre (tudo no aparelho do mestre e na cópia de segurança);
    - achar sozinho a grade desenhada no mapa, lembrar (apagado) o que cada jogador já viu e token que acompanha outro;
    - pino que o mestre mostra aos jogadores, e SAN, PE, defesa, bloqueio e esquiva da ficha no cartão do token (só o mestre);
-   - copiar tokens e colar em outra cena, duplicar a cena, tirar ou devolver PV de vários tokens de uma vez e aviso "É a sua vez!" para o jogador;
+   - copiar tokens e colar em outra cena, duplicar a cena, dano e cura em um ou vários tokens de uma vez e aviso "É a sua vez!" para o jogador;
    - luz: na cena escura só aparece o que tochas e lanternas iluminam (qualquer token pode iluminar);
    - novidades do Maps em 2026: o jogador vê e muda os PV do próprio token e acrescenta ao diário; arrastar imagens do computador para a mesa (em cima de um token, troca a figura dele); pino com imagem e com ligação para outra cena; vídeo curto mostrado a todos; defesa no token durante a iniciativa (só o mestre); o jogador troca a imagem do próprio token, se o mestre deixar;
    - modelos de token (inimigos prontos, com imagem, PV, defesa e tamanho), guardados na campanha e na cópia de segurança;
