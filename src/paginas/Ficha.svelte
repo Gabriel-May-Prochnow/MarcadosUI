@@ -8,6 +8,10 @@
   import { podeAdministrar, podeEditar } from '../lib/acesso'
   import { ativarCampanha } from '../lib/campanhaAtiva.svelte'
   import { metaDoAgente } from '../lib/nuvemMapeamento'
+  import { MediaQuery } from 'svelte/reactivity'
+  import SeletorTema from '../componentes/SeletorTema.svelte'
+  import { nomeTema } from '../lib/temas'
+  import { ABA_PERICIAS, ABAS_FICHA, SECAO_AGENTE, type ChaveSecao } from '../ficha/secoes'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
   import Identificacao from '../ficha/Identificacao.svelte'
@@ -38,6 +42,15 @@
   let somenteLeitura = $state(false)
   let dono = $state(true)
   let compartilhamentoAberto = $state(false)
+  let temaAberto = $state(false)
+
+  // No celular a ficha é dividida em partes, trocadas pela barra de baixo, em vez de uma página comprida.
+  const celular = new MediaQuery('max-width: 760px')
+  let secao = $state<ChaveSecao>('agente')
+  function irParaSecao(chave: ChaveSecao) {
+    secao = chave
+    window.scrollTo({ top: 0 })
+  }
 
   /** `updatedAt` da última versão conhecida (carregada, gravada aqui ou recebida ao vivo). */
   let ultimaVersao = ''
@@ -167,40 +180,79 @@
       </span>
     {:else}
       <span class="salvamento {situacaoSalvamento}" title={erroSalvamento}>
-        {textoSalvamento[situacaoSalvamento]}{naNuvem ? ' na conta' : ' neste aparelho'}
+        {textoSalvamento[situacaoSalvamento]}<span class="onde">{naNuvem ? ' na conta' : ' neste aparelho'}</span>
       </span>
-    {/if}
-    {#if dono}
-      <button class="botao-compartilhar" onclick={() => (compartilhamentoAberto = true)}>Compartilhamento</button>
     {/if}
     {#if campanhaDaFicha}
       <a class="link-campanha" href={enderecoDa({ pagina: 'campanha', id: campanhaDaFicha.id })} title="Abrir a página da campanha">
-        <Icone nome="pessoas" tamanho={16} /> {campanhaDaFicha.name}
+        <Icone nome="pessoas" tamanho={16} /> <span>{campanhaDaFicha.name}</span>
       </a>
     {/if}
-    <button class="botao-log" onclick={() => (log.aberto = !log.aberto)}>
-      <Icone nome="log" tamanho={16} /> Resultados
+    {#if dono}
+      <button
+        class="acao"
+        onclick={() => (temaAberto = true)}
+        title="Mudar o tema só desta ficha"
+        aria-label="Tema da ficha: {ficha.agente.theme ? nomeTema(ficha.agente.theme) : 'igual ao site'}"
+      >
+        <Icone nome="paleta" tamanho={16} /> <span>Tema da ficha</span>
+      </button>
+      <button class="acao" onclick={() => (compartilhamentoAberto = true)} aria-label="Compartilhamento" title="Compartilhamento">
+        <Icone nome="link" tamanho={16} /> <span>Compartilhamento</span>
+      </button>
+    {/if}
+    <button class="acao" onclick={() => (log.aberto = !log.aberto)} aria-label="Resultados" title="Resultados das rolagens">
+      <Icone nome="log" tamanho={16} /> <span>Resultados</span>
     </button>
   </div>
 
-  <div class="ficha">
-    <div class="coluna">
-      <Identificacao />
-      <Atributos />
-      <Status />
-      <Defesa />
+  {#if celular.current}
+    <div class="coluna partes">
+      {#if secao === 'agente'}
+        <Identificacao />
+        <Status />
+        <Atributos />
+        <Defesa />
+      {:else if secao === 'pericias'}
+        <Pericias />
+      {:else}
+        <Abas fixa={secao} />
+      {/if}
     </div>
-    <div class="coluna">
-      <Pericias />
+    <nav class="barra-partes" aria-label="Partes da ficha">
+      {#each [SECAO_AGENTE, ABA_PERICIAS, ...ABAS_FICHA] as s (s.chave)}
+        <button class:ativa={secao === s.chave} aria-current={secao === s.chave ? 'true' : undefined} onclick={() => irParaSecao(s.chave)}>
+          <Icone nome={s.icone} tamanho={22} />
+          <span>{s.curto}</span>
+        </button>
+      {/each}
+    </nav>
+  {:else}
+    <Identificacao />
+    <div class="ficha">
+      <div class="coluna">
+        <Status />
+        <Atributos />
+        <Defesa />
+      </div>
+      <div class="coluna">
+        <Pericias />
+      </div>
+      <div class="coluna abas">
+        <Abas />
+      </div>
     </div>
-    <div class="coluna abas">
-      <Abas />
-    </div>
-  </div>
+  {/if}
 
-  <button class="flutuante" onclick={() => (log.aberto = !log.aberto)} aria-label="Abrir resultados">
-    <Icone nome="log" tamanho={22} />
-  </button>
+  <SeletorTema
+    aberto={temaAberto}
+    onfechar={() => (temaAberto = false)}
+    titulo="Tema da ficha"
+    explicacao="Vale só para esta ficha e vai junto com ela: quem abrir a ficha vê estas cores."
+    escolhido={ficha.agente.theme}
+    podeSeguirSite
+    escolher={(t) => ficha.agente && (ficha.agente.theme = t)}
+  />
 
   <Modal aberto={compartilhamentoAberto} titulo="Compartilhamento" onfechar={() => (compartilhamentoAberto = false)}>
     <p class="explicacao">
@@ -315,25 +367,25 @@
   .opcao small {
     color: var(--texto-fraco);
   }
-  .botao-log {
+  .acao {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-2);
+    min-height: 34px;
+    white-space: nowrap;
   }
   .ficha {
     display: grid;
     grid-template-columns: minmax(300px, 1fr) minmax(380px, 1.15fr) minmax(380px, 1.3fr);
     gap: var(--space-3);
     align-items: start;
+    margin-top: var(--space-3);
   }
   .coluna {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
     min-width: 0;
-  }
-  .flutuante {
-    display: none;
   }
   @media (max-width: 1280px) {
     .ficha {
@@ -344,26 +396,56 @@
     }
   }
   @media (max-width: 760px) {
-    .ficha {
-      grid-template-columns: 1fr;
+    .barra {
+      gap: var(--space-2);
+      margin-bottom: var(--space-2);
     }
-    .botao-log {
+    .acao span,
+    .link-campanha span,
+    .onde {
       display: none;
     }
-    .flutuante {
-      display: grid;
-      place-items: center;
+    .acao {
+      min-width: 40px;
+      min-height: 40px;
+      justify-content: center;
+      padding: 0;
+    }
+    .partes {
+      gap: var(--space-2);
+      padding-bottom: calc(76px + env(safe-area-inset-bottom));
+    }
+    .barra-partes {
       position: fixed;
-      right: var(--space-4);
-      bottom: var(--space-4);
-      width: 52px;
-      height: 52px;
-      border-radius: 50%;
-      background: var(--destaque);
-      color: #06201b;
-      border: none;
-      box-shadow: var(--sombra);
+      inset: auto 0 0;
       z-index: 30;
+      display: flex;
+      padding-bottom: env(safe-area-inset-bottom);
+      border-top: 2px solid var(--destaque);
+      background: var(--bg-elevado);
+    }
+    .barra-partes button {
+      flex: 1 1 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+      min-height: 56px;
+      padding: 8px 0 4px;
+      border: none;
+      border-radius: 0;
+      background: none;
+      color: var(--texto-suave);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .barra-partes button.ativa {
+      color: var(--texto);
+      background: var(--destaque-fundo);
+    }
+    .barra-partes button.ativa :global(svg) {
+      color: var(--acento-2);
     }
   }
 </style>

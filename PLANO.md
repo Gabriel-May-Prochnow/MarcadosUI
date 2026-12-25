@@ -201,5 +201,11 @@ Falta:
 - [x] Publicar as melhorias do item 6 (25/12/2026).
 - [x] Publicar as melhorias dos itens 7 e 8 (25/12/2026).
 - [x] Publicar as melhorias do item 9 (25/12/2026).
-- [ ] Publicar o item 10 (só o site; as regras não mudaram). Só com aprovação do usuário.
+- [x] Publicar o item 10 (25/12/2026).
 - [ ] Testar no Safari/iPhone e num Android de verdade.
+
+## Etapa 8: temas dos elementos e novo visual (25/12/2026, pedido do usuário)
+
+- Cinco temas (Sangue, Morte, Conhecimento, Energia, Medo), para o site inteiro e, separado, para cada ficha. Símbolos e ícones próprios.
+- Ficha com cabeçalho grande, vida no alto, botões −5/−1/+1/+5 e, no celular, barra de partes embaixo. Lista de agentes em cartões com foto. Rituais e habilidades com a cor e o símbolo do elemento.
+- As regras do Firestore não mudaram. O programa de backup do Pixel precisa ser reenviado para o tema entrar nas fichas prontas para importar (o documento bruto do backup já guarda o tema).

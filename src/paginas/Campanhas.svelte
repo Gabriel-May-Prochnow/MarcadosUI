@@ -51,7 +51,7 @@
       <h2 class="titulo-secao">Você é o mestre</h2>
       {#each comoMestre as c (c.id)}
         <a class="campanha" href={enderecoDa({ pagina: 'campanha', id: c.id })}>
-          <Icone nome="escudo" />
+          <Icone nome="escudo" tamanho={24} />
           <span class="nome">{c.name}</span>
           <span class="fraco">{c.members.length} {c.members.length === 1 ? 'jogador' : 'jogadores'}</span>
         </a>
@@ -84,7 +84,7 @@
       <h2 class="titulo-secao">Você joga</h2>
       {#each comoJogador as c (c.id)}
         <a class="campanha" href={enderecoDa({ pagina: 'campanha', id: c.id })}>
-          <Icone nome="pessoas" />
+          <Icone nome="pessoas" tamanho={24} />
           <span class="nome">{c.name}</span>
           <span class="fraco">Mestre: {c.gmName || 'sem nome'}</span>
         </a>
@@ -104,30 +104,32 @@
     flex-direction: column;
     gap: var(--space-4);
   }
-  h1 {
-    font-size: 22px;
-  }
   .campanha {
     display: flex;
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-3);
     border: 1px solid var(--borda);
-    border-radius: var(--raio);
+    border-left: 3px solid var(--destaque);
+    border-radius: var(--raio-p);
     background: var(--bg-campo);
     color: var(--texto);
     text-decoration: none;
     margin-bottom: var(--space-2);
   }
   .campanha:hover {
+    background: var(--bg-hover);
     border-color: var(--destaque);
   }
   .campanha :global(svg) {
-    color: var(--destaque);
+    color: var(--destaque-forte);
     flex: none;
   }
   .nome {
-    font-weight: 600;
+    font-family: var(--fonte-titulo);
+    font-size: calc(18px * var(--escala-titulo));
+    font-weight: var(--peso-titulo);
+    line-height: 1.2;
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -148,6 +150,16 @@
   }
   .criar input {
     flex: 1;
+  }
+  @media (max-width: 480px) {
+    .criar {
+      flex-wrap: wrap;
+    }
+    .criar :is(input, button) {
+      flex: 1 1 100%;
+      justify-content: center;
+      min-height: 42px;
+    }
   }
   .criar button {
     display: inline-flex;

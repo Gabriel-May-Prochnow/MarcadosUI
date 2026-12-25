@@ -13,7 +13,7 @@
 <section class="painel">
   <div class="principal">
     <div class="escudo" title="Defesa">
-      <Icone nome="escudo" tamanho={72} />
+      <Icone nome="escudo" tamanho={88} />
       <span>{calc.defesa}</span>
     </div>
     <div class="formula">
@@ -94,12 +94,14 @@
     position: relative;
     display: grid;
     place-items: center;
-    color: var(--destaque);
+    color: var(--destaque-forte);
   }
   .escudo span {
     position: absolute;
-    font-size: 24px;
-    font-weight: 700;
+    font-family: var(--fonte-titulo);
+    font-size: calc(30px * var(--escala-titulo));
+    font-weight: var(--peso-titulo);
+    font-variant-numeric: lining-nums;
     color: var(--texto);
   }
   .conta {
@@ -120,7 +122,7 @@
     text-align: center;
   }
   small {
-    font-size: 10px;
+    font-size: 11px;
     color: var(--texto-fraco);
   }
   .secundarios {
@@ -141,7 +143,7 @@
     font-weight: 700;
   }
   .manual {
-    border-color: var(--pe);
+    border-color: var(--aviso);
   }
   .textos {
     display: flex;

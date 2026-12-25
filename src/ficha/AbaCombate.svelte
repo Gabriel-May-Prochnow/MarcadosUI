@@ -272,7 +272,7 @@
     color: var(--texto);
   }
   .rolar:hover:not(:disabled) {
-    color: var(--destaque);
+    color: var(--destaque-forte);
   }
   dl {
     display: grid;

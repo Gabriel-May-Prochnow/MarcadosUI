@@ -78,8 +78,6 @@
     font-size: var(--texto-p);
     font-weight: 500;
     color: var(--texto-fraco);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     padding: var(--space-1);
   }
   td {
@@ -119,13 +117,17 @@
     padding: 2px;
   }
   .rolar {
-    color: var(--texto-suave);
+    color: var(--destaque-forte);
+  }
+  tr:hover td {
+    background: var(--bg-hover);
   }
   .rolar:hover:not(:disabled) {
-    color: var(--destaque);
+    color: var(--sobre-destaque);
+    background: var(--destaque);
   }
   tr,
-  .cores span {
+  .cores {
     --cor-treino: var(--treino-0);
   }
   .treino-5 {
@@ -175,6 +177,6 @@
   }
   .aviso-carga {
     font-size: var(--texto-p);
-    color: var(--pe);
+    color: var(--aviso);
   }
 </style>

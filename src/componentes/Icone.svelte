@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Ícones próprios em SVG (traço simples, 24×24).
+  // Ícones próprios em SVG (24×24), de traço reto e ponta seca, no jeito dos símbolos dos elementos.
   type Nome =
     | 'd20'
     | 'lapis'
@@ -46,6 +46,18 @@
     | 'som'
     | 'tocar'
     | 'parar'
+    | 'agente'
+    | 'paleta'
+    | 'combate'
+    | 'habilidade'
+    | 'ritual'
+    | 'inventario'
+    | 'dossie'
+    | 'pericia'
+    | 'vida'
+    | 'sanidade'
+    | 'esforco'
+    | 'determinacao'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -56,9 +68,9 @@
   viewBox="0 0 24 24"
   fill="none"
   stroke="currentColor"
-  stroke-width="1.8"
-  stroke-linecap="round"
-  stroke-linejoin="round"
+  stroke-width="1.9"
+  stroke-linecap="square"
+  stroke-linejoin="miter"
   aria-hidden="true"
 >
   {#if nome === 'mapa'}
@@ -164,5 +176,29 @@
     <path d="M3.5 19c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8 M15.5 5.8a3 3 0 0 1 0 5.4 M17 14.4c1.9.5 3.1 2.1 3.5 4.6" />
   {:else if nome === 'link'}
     <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  {:else if nome === 'agente'}
+    <path d="M12 3 7 6v5.5L12 16l5-4.5V6z M7 8.5h10 M3.5 21l2-5L9 14.5 M20.5 21l-2-5-3.5-1.5" />
+  {:else if nome === 'paleta'}
+    <path d="M12 2.5 21 9l-3.4 11H6.4L3 9z" /><path d="M12 2.5V12L3 9 M12 12l9-3 M12 12l5.6 8 M12 12l-5.6 8" stroke-width="1.3" />
+  {:else if nome === 'combate'}
+    <path d="M4 3.5 5 8l10.5 10.5 M4 3.5 8.5 4.5 19 15 M20 3.5 19 8 M20 3.5l-4.5 1L12 8 M5 15l3.5-3.5 M12 15.5 8.5 19 M3.5 14.5l6 6 M20.5 14.5l-6 6 M6 17.5 3.5 20.5 M18 17.5l2.5 3" />
+  {:else if nome === 'habilidade'}
+    <path d="M12 2.5 14.3 9 21 12l-6.7 3L12 21.5 9.7 15 3 12l6.7-3z" /><path d="M12 10v4" />
+  {:else if nome === 'ritual'}
+    <circle cx="12" cy="12" r="9.5" /><path d="M12 2.5 20.2 16.8H3.8z M12 21.5 3.8 7.2h16.4z" stroke-width="1.3" /><circle cx="12" cy="12" r="1.6" fill="currentColor" />
+  {:else if nome === 'inventario'}
+    <path d="M3 8h18v12H3z M8.5 8V4h7v4 M3 13h6.5 M14.5 13H21 M9.5 11.5h5v3.5h-5z" />
+  {:else if nome === 'dossie'}
+    <path d="M3 5.5h6.5l2 2.5H21v12H3z M7 12.5h10 M7 16h6" />
+  {:else if nome === 'pericia'}
+    <path d="M2 12 7 7.2 12 5.5l5 1.7L22 12l-5 4.8-5 1.7-5-1.7z M12 8.5l2.2 3.5-2.2 3.5L9.8 12z" />
+  {:else if nome === 'vida'}
+    <path d="M12 21 3 11.5V7l3.5-3H9l3 3 3-3h2.5L21 7v4.5z M13 7.5 10.5 11.5 13.5 13 11.5 17" />
+  {:else if nome === 'sanidade'}
+    <path d="M8 21v-4H5v-4l-1.5-1.5L5 9V6.5L9 3h6l4 3.5V13l-3 3.5V21z M12.5 3 11 7l3 2.5-3 3 1.5 2.5" />
+  {:else if nome === 'esforco'}
+    <path d="M12.5 2.5 6 11l-1 4 2.5 4.5 4.5 2 4.5-2L19 15l-1.5-5-2.5 2z M12 21.5 9.8 18l2.2-4 2.2 4z" />
+  {:else if nome === 'determinacao'}
+    <path d="M12 2.5 20 7v7l-8 7.5L4 14V7z M8 11.5l3 3 5-5.5" />
   {/if}
 </svg>

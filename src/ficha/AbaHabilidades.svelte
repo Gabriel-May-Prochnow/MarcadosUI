@@ -134,7 +134,7 @@
 
 <div class="lista">
   {#each habilidades as h (h.id)}
-    <Card titulo={h.title}>
+    <Card titulo={h.title} elemento={h.element}>
       {#snippet cabecalho()}
         {#if h.automation.length}
           <span class="auto" title="Altera números da ficha automaticamente"><Icone nome="raio" tamanho={16} /></span>
@@ -233,16 +233,14 @@
     gap: var(--space-2);
   }
   .auto {
-    color: var(--pe);
+    color: var(--aviso);
     display: inline-grid;
   }
   .tag {
     display: inline-block;
     font-size: var(--texto-p);
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--destaque);
+    color: var(--el, var(--destaque-forte));
     margin-bottom: var(--space-2);
   }
   .texto {
@@ -265,7 +263,7 @@
     list-style: none;
     padding: 0;
     margin: var(--space-2) 0 0;
-    color: var(--pe);
+    color: var(--aviso);
     font-size: var(--texto-p);
   }
   fieldset {

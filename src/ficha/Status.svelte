@@ -54,12 +54,12 @@
   </div>
 
   <div class="barras">
-    <BarraRecurso chave="pv" rotulo="Vida" cor="var(--pv)" />
+    <BarraRecurso chave="pv" icone="vida" rotulo="Vida" cor="var(--pv)" />
     {#if agente.optionalRules.determination}
-      <BarraRecurso chave="pd" rotulo="Determinação" cor="var(--pd)" />
+      <BarraRecurso chave="pd" icone="determinacao" rotulo="Determinação" cor="var(--pd)" />
     {:else}
-      <BarraRecurso chave="san" rotulo="Sanidade" cor="var(--san)" />
-      <BarraRecurso chave="pe" rotulo="Esforço" cor="var(--pe)" />
+      <BarraRecurso chave="san" icone="sanidade" rotulo="Sanidade" cor="var(--san)" />
+      <BarraRecurso chave="pe" icone="esforco" rotulo="Esforço" cor="var(--pe)" />
     {/if}
   </div>
 
@@ -130,12 +130,12 @@
     font-weight: 600;
   }
   .manual {
-    border-color: var(--pe);
+    border-color: var(--aviso);
   }
   .barras {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--space-3);
   }
   .condicoes {
     display: grid;

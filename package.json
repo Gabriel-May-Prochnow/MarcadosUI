@@ -36,6 +36,12 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/cinzel": "^5.3.1",
+    "@fontsource-variable/cormorant": "^5.3.1",
+    "@fontsource-variable/grenze": "^5.3.1",
+    "@fontsource-variable/oxanium": "^5.3.1",
+    "@fontsource/special-elite": "^5.3.1",
     "firebase": "^13.5.1",
     "idb": "^8.0.4",
     "zod": "^4.6.7"

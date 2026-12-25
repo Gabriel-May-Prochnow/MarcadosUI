@@ -31,7 +31,7 @@
     content: '•';
     position: absolute;
     left: var(--space-1);
-    color: var(--destaque);
+    color: var(--destaque-forte);
   }
   .anotacao .ligacao {
     display: inline;

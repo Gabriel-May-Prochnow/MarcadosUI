@@ -108,7 +108,7 @@
     min-height: 40px;
     border-radius: var(--raio);
     background: var(--destaque);
-    color: var(--bg);
+    color: var(--sobre-destaque);
     font-weight: 600;
     cursor: pointer;
   }

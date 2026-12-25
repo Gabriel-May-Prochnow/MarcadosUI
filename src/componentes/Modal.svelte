@@ -55,20 +55,21 @@
   dialog {
     padding: 0;
     border: 1px solid var(--borda-forte);
-    border-radius: var(--raio-g);
+    border-top: 3px solid var(--destaque);
+    border-radius: var(--raio-p);
     background: var(--bg-elevado);
     color: var(--texto);
     width: min(var(--largura), calc(100vw - var(--space-4)));
-    max-height: calc(100vh - var(--space-6));
+    max-height: calc(100dvh - var(--space-6));
     box-shadow: var(--sombra);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 60%);
+    background: rgb(0 0 0 / 70%);
   }
   .caixa {
     display: flex;
     flex-direction: column;
-    max-height: calc(100vh - var(--space-6));
+    max-height: calc(100dvh - var(--space-6));
   }
   header {
     display: flex;
@@ -78,7 +79,7 @@
     border-bottom: 1px solid var(--borda);
   }
   h2 {
-    font-size: var(--texto-g);
+    font-size: calc(22px * var(--escala-titulo));
   }
   .conteudo {
     padding: var(--space-4);

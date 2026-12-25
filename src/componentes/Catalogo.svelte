@@ -15,6 +15,8 @@
   import type { Snippet } from 'svelte'
   import Modal from './Modal.svelte'
   import Icone from './Icone.svelte'
+  import Simbolo from './Simbolo.svelte'
+  import { elementoDe } from '../lib/temas'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { LIVROS, textoFonte } from '../lib/catalogo'
   import { conta } from '../lib/conta.svelte'
@@ -185,7 +187,10 @@
       <div class="chips" class:inativos={buscando} title={buscando ? 'A busca procura em todas as abas' : undefined}>
         <button type="button" disabled={buscando} class:ativo={!buscando && chipAtual === -1} onclick={() => (chipAtual = -1)}>Todos</button>
         {#each aba.chips as c, i (c.nome)}
-          <button type="button" disabled={buscando} class:ativo={!buscando && chipAtual === i} onclick={() => (chipAtual = i)}>{c.nome}</button>
+          {@const el = elementoDe(c.nome)}
+          <button type="button" disabled={buscando} class:ativo={!buscando && chipAtual === i} onclick={() => (chipAtual = i)}
+            >{#if el}<span class="simbolo" style:color="var(--el-{el})"><Simbolo elemento={el} tamanho={14} /></span>{/if}{c.nome}</button
+          >
         {/each}
       </div>
     {/if}
@@ -198,6 +203,7 @@
     <ul class="lista">
       {#each visiveis as e (e.id)}
         {@const orig = buscando ? origem(e) : null}
+        {@const el = elementoDe(etiqueta?.(e) ?? '')}
         <li class:expandido={abertos[e.id]}>
           <div class="linha">
             <button
@@ -207,6 +213,7 @@
               onclick={() => (abertos[e.id] = !abertos[e.id])}
             >
               <span class="seta"><Icone nome="chevron" tamanho={16} /></span>
+              {#if el}<span class="simbolo" style:color="var(--el-{el})"><Simbolo elemento={el} tamanho={18} /></span>{/if}
               <strong>{e.nome}</strong>
               {#if etiqueta}<small>{etiqueta(e)}</small>{/if}
               {#if orig}<span class="origem" title="Aba: {orig.completo}">{orig.texto}</span>{/if}
@@ -320,7 +327,7 @@
     color: var(--texto);
   }
   .livro.ativo :global(svg) {
-    color: var(--destaque);
+    color: var(--destaque-forte);
   }
   .livro.nao-oficial {
     border-style: dashed;
@@ -391,7 +398,15 @@
     flex-wrap: wrap;
     gap: var(--space-2);
   }
+  .simbolo {
+    display: inline-grid;
+    align-self: center;
+    flex: none;
+  }
   .chips button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
     padding: 2px var(--space-3);
     border-radius: 999px;
     font-size: var(--texto-p);
@@ -466,7 +481,7 @@
   .seta {
     align-self: center;
     display: inline-grid;
-    color: var(--destaque);
+    color: var(--destaque-forte);
     transition: transform 0.15s;
     transform: rotate(-90deg);
   }

@@ -123,7 +123,6 @@
     gap: var(--space-4);
   }
   h1 {
-    font-size: 22px;
     margin-bottom: var(--space-1);
   }
   h2 {

@@ -83,7 +83,7 @@
   }
   .recursos button[aria-pressed='true'] {
     border-color: var(--destaque);
-    color: var(--destaque);
+    color: var(--destaque-forte);
   }
   small {
     color: var(--texto-suave);

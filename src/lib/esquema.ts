@@ -17,6 +17,7 @@ import {
   VALORES_TREINO,
   type Atributo,
 } from './regras'
+import { CHAVES_TEMAS } from './temas'
 
 z.config(z.locales.ptBR())
 
@@ -211,6 +212,8 @@ export const agenteSchema = z.object({
   ruleVersion: z.enum(['base', 'sobrevivendo']).default('base'),
   createdAt: z.string().default(() => new Date().toISOString()),
   updatedAt: z.string().default(() => new Date().toISOString()),
+  /** Tema de cores da ficha ('' = o do site). Um valor desconhecido também vira ''. */
+  theme: z.enum(['', ...CHAVES_TEMAS]).default('').catch(''),
   info: z
     .object({
       name: texto(),
