@@ -64,6 +64,7 @@ import {
   type MensagemJogador,
   type MensagemMestre,
   comCurva,
+  type Alvo,
   pontosDaMedida,
   type Medida,
   type RolagemMesa,
@@ -136,6 +137,8 @@ export abstract class Sala {
   sinais = $state.raw<Sinal[]>([])
   /** Réguas e arrastos dos outros. */
   reguas = $state.raw<{ quem: string; nome: string; medida: Medida }[]>([])
+  /** Quem cada jogador está mirando. */
+  alvos = $state.raw<Alvo[]>([])
   /** De onde saiu e onde vai cair o token que está sendo arrastado aqui. */
   arrasto = $state.raw<Medida | null>(null)
   /** Imagem que o mestre está mostrando a todos por cima do mapa. */
@@ -335,6 +338,8 @@ interface Jogador {
   movendo: Set<string>
   /** Início da régua (ou do arrasto) em uso. */
   medindo: { x: number; y: number } | null
+  /** Token que ele está mirando. */
+  alvo?: string
   pararDepois?: ReturnType<typeof setTimeout>
   corrigirDepois?: ReturnType<typeof setTimeout>
 }
@@ -997,8 +1002,24 @@ export class SalaMestre extends Sala {
     if (vista.mapa) vista.mapa = { ...vista.mapa, recortado: recebido.serie || undefined }
     const tem = (ids: string[]) => ids.filter((id) => recebido.tokens.has(id))
     if (!seMudou || resumo !== recebido.resumo || serie !== recebido.serie)
-      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, suaVez: this.vezDe(jogador, vista), desenhar: this.jogadoresDesenham, parados: this.movimento === 'parado', movido: jogador.movido ?? 0 } satisfies MensagemMestre)
+      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, suaVez: this.vezDe(jogador, vista), desenhar: this.jogadoresDesenham, parados: this.movimento === 'parado', alvos: this.alvos.filter((a) => recebido.tokens.has(a.id)), movido: jogador.movido ?? 0 } satisfies MensagemMestre)
     this.mandarPedacos(jogador, cena)
+  }
+
+  /** Só dá para mirar em quem o jogador vê. */
+  private mudarAlvo(jogador: Jogador, id: string | null) {
+    jogador.alvo = id && jogador.recebido.tokens.has(id) ? id : undefined
+    this.alvos = [...this.jogadores.values()].flatMap((j) => (j.nome && j.alvo ? [{ quem: j.nome, id: j.alvo }] : []))
+    if (jogador.alvo === (id ?? undefined)) this.enviarDepois ??= setTimeout(() => this.enviarCena(), 80)
+  }
+
+  /** Em quem miram os donos destes tokens (ou quem tem este nome). */
+  private alvosDe(nome: string, ids: string[]): string[] {
+    const tokens = this.noAr().tokens
+    const miram = [...this.jogadores.values()].filter(
+      (j) => j.nome && j.alvo && (j.nome === nome || tokens.some((t) => ids.includes(t.id) && ehDono(t, { nome: j.nome!, uid: j.uid }, this.fichaDo(t)?.dono ?? undefined))),
+    )
+    return miram.map((j) => j.alvo!).filter((id) => tokens.some((t) => t.id === id))
   }
 
   private jogadorMove(jogador: Jogador, token: Token): boolean {
@@ -1042,11 +1063,11 @@ export class SalaMestre extends Sala {
     if (!secreta) this.repassar({ t: 'rolagem', rolagem })
   }
 
-  /** Dano rolado, à espera de o mestre escolher quem o leva. `de`: tokens de quem rolou. */
-  danoRolado = $state.raw<{ valor: number; titulo: string; de: string[] } | null>(null)
+  /** Dano rolado, à espera de o mestre escolher quem o leva. `de`: tokens de quem rolou; `alvos`: em quem mirava. */
+  danoRolado = $state.raw<{ valor: number; titulo: string; de: string[]; alvos: string[] } | null>(null)
 
   separarDano(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'>, valor?: number) {
-    if (valor && valor > 0) this.danoRolado = { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens }
+    if (valor && valor > 0) this.danoRolado = { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens) }
   }
 
   /** Mostra uma imagem da biblioteca a todos, por cima do mapa; null para de mostrar. */
@@ -1275,6 +1296,36 @@ export class SalaMestre extends Sala {
     })
     this.atualizarFichas()
     return copias.map((t) => t.id)
+  }
+
+  /** Há personagens na cena dos jogadores para trazer? */
+  get temGrupo(): boolean {
+    void this.cenaNoArId
+    return this.preparando && this.noAr().tokens.some((t) => (t.dono || t.fichaId) && !t.objeto)
+  }
+
+  /**
+   * Traz para a cena aberta os personagens da cena dos jogadores, em volta do ponto. Quem já está aqui fica
+   * onde está e só recebe os PV e as condições de agora. Devolve quantos chegaram.
+   */
+  async trazerGrupo(x: number, y: number): Promise<number> {
+    if (!this.preparando) return 0
+    const grupo = ($state.snapshot(this.noAr().tokens) as Token[]).filter((t) => (t.dono || t.fichaId) && !t.objeto)
+    const aqui = (t: Token) => this.cena.tokens.find((o) => (t.fichaId ? o.fichaId === t.fichaId : !o.fichaId && o.dono === t.dono && o.nome === t.nome))
+    const faltam = grupo.filter((t) => !aqui(t))
+    this.alterar(() => {
+      for (const t of grupo) {
+        const mesmo = aqui(t)
+        if (mesmo) Object.assign(mesmo, { pv: t.pv, temporarios: t.temporarios, condicoes: t.condicoes, prazos: [] })
+      }
+    }, 'grupo')
+    const antes = this.copiados
+    this.copiados = faltam.map((t) => ({ ...t, x, y, prazos: [] }))
+    try {
+      return (await this.colarTokens(x, y)).length
+    } finally {
+      this.copiados = antes
+    }
   }
 
   removerTokens(ids: string[]) {
@@ -1656,7 +1707,9 @@ export class SalaMestre extends Sala {
           clearTimeout(desistir)
           if (!this.jogadores.delete(entradaId)) return
           clearTimeout(jogador.pararDepois)
+          clearTimeout(jogador.corrigirDepois)
           this.parou(jogador, true)
+          if (jogador.alvo) this.mudarAlvo(jogador, null)
           if (jogador.nome) this.vistoPor.set(jogador.nome, jogador.recebido)
           this.receberMedida(jogador.id, '', null)
           this.repassar({ t: 'regua', quem: jogador.id, nome: '', medida: null })
@@ -1737,6 +1790,8 @@ export class SalaMestre extends Sala {
       }
       // Recusado: a tela dele volta ao valor certo.
       else this.enviarCenaPara(jogador)
+    } else if (m.t === 'alvo') {
+      if (jogador.nome) this.mudarAlvo(jogador, m.id)
     } else if (m.t === 'apontar') {
       if (!jogador.nome || Date.now() - jogador.ultimoSinal < INTERVALO_SINAL) return
       jogador.ultimoSinal = Date.now()
@@ -2042,6 +2097,7 @@ export class SalaJogador extends Sala {
       this.olhos = m.olhos
       this.suaVez = m.suaVez
       this.parados = m.parados
+      this.alvos = m.alvos
       this.pvs = m.pvs
       this.figuras = m.figuras
       this.jogadoresDesenham = m.desenhar
@@ -2089,6 +2145,12 @@ export class SalaJogador extends Sala {
   apontar(x: number, y: number) {
     this.mostrarSinal({ x, y, nome: this.nome })
     this.ligacao?.enviar({ t: 'apontar', x, y } satisfies MensagemJogador)
+  }
+
+  /** Mira neste token, ou deixa de mirar. */
+  mirar(id: string) {
+    const tirar = this.alvos.some((a) => a.quem === this.nome && a.id === id)
+    this.ligacao?.enviar({ t: 'alvo', id: tirar ? null : id } satisfies MensagemJogador)
   }
 
   desenhar(pontos: number[], largura: number, cor: string) {

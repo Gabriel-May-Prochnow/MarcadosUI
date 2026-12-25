@@ -200,6 +200,38 @@ await parte('Telhado', async () => {
   await foto('telhado', A)
 })
 
+await parte('Mirar', async () => {
+  await alterar("(c) => { Object.assign(c.tokens.find((t) => t.nome === 'Monstro'), { pv: { atual: 20, max: 20 } }) }")
+  await pausa()
+  await clicar(A, 1085, 245)
+  await botao('Mirar', A).click()
+  await P.getByRole('img', { name: 'Na mira de Ana' }).waitFor()
+  await A.getByRole('button', { name: 'Deixar de mirar' }).waitFor()
+  await foto('mira', A)
+  await tecla('Escape', A)
+  await A.evaluate(() => window.mesaTeste.rolar({ tipo: 'expressao', expressao: '5' }))
+  await pausa(300)
+  await P.evaluate(() => window.mesaTeste.danoRolado || window.mesaTeste.separarDano({ nome: 'Ana', titulo: 'Faca', tokens: [] }, 5))
+  await foto('mira-dano')
+  await botao('Tirar 5').click()
+  await pausa()
+  conferir((await cena()).tokens.find((t) => t.nome === 'Monstro').pv.atual === 15, 'o dano vai em quem ela mirava')
+})
+
+await parte('Trazer os personagens', async () => {
+  await P.evaluate(() => window.mesaTeste.criarCena('Porão'))
+  await botao('Trazer os personagens').click()
+  await esperar(P, 'dois personagens', () => window.mesaTeste.cena.tokens.length === 2)
+  const nomes = (await cena()).tokens.map((t) => `${t.nome} de ${t.dono}`).sort().join()
+  conferir(nomes === 'Ana de Ana,Beto de Beto', nomes)
+  await foto('trazer')
+  await botao('Trazer os personagens').click()
+  await P.getByText('Os personagens já estão aqui').waitFor()
+  conferir((await cena()).tokens.length === 2 && (await cena(A)).tokens.length === 4, 'não repete, e os jogadores ainda não veem')
+  await botao('Mostrar aos jogadores').click()
+  await esperar(A, 'a cena nova', () => window.mesaTeste.cena.tokens.length === 2)
+})
+
 console.log(erros.length ? `Erros no console:\n${erros.join('\n')}` : 'Sem erros no console')
 await navegador.close()
 if (falhas.length || erros.length) {

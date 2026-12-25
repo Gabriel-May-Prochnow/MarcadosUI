@@ -145,6 +145,8 @@
       const n = rodadasRestantes(sala.cena.iniciativa, t, c)
       return n ? `${nomeCondicao(c)} (${n} rodada${n === 1 ? '' : 's'})` : nomeCondicao(c)
     })
+    const miram = sala.alvos.filter((a) => a.id === t.id).map((a) => a.quem)
+    if (miram.length) nomes.push(`Na mira de ${miram.join(', ')}`)
     return nomes.length ? [t.nome, ...nomes].filter(Boolean).join('\n') : undefined
   }
   /** Objetos do cenário primeiro, para ficarem embaixo. */
@@ -708,6 +710,9 @@
         {:else if nomesNoToken(t).includes('machucado')}
           <svg class="machucado" viewBox="0 0 24 24" role="img" aria-label="Machucado"><circle cx="12" cy="12" r="11" /><path d="M12 5c3 4 4.5 6.3 4.5 8.5a4.5 4.5 0 0 1-9 0C7.5 11.3 9 9 12 5z" /></svg>
         {/if}
+        {#if sala.alvos.some((a) => a.id === t.id)}
+          <svg class="mira" viewBox="0 0 100 100" role="img" aria-label="Na mira de {sala.alvos.filter((a) => a.id === t.id).map((a) => a.quem).join(', ')}"><path d="M50 0v22 M50 78v22 M0 50h22 M78 50h22" /><circle cx="50" cy="50" r="46" /></svg>
+        {/if}
         {#if defesa(t) !== null}<span class="defesa" style:font-size="{px * 0.22}px" title="Defesa">{defesa(t)}</span>{/if}
         {#if t.pv && (comoJogador ? t.pvVisivel && sala instanceof SalaMestre && (sala.mostrarPv || (sala.vendoComo !== null && sala.olhos.includes(t.id))) : t.pvVisivel || sala.mestre)}
           <span class="pv" title="{t.pv.atual} de {t.pv.max} PV{t.temporarios ? ` e ${t.temporarios} temporários` : ''}">
@@ -1007,6 +1012,14 @@
   .token.sem-pv > :is(img, .letras),
   .token.sem-pv::before {
     filter: grayscale(1) brightness(0.6);
+  }
+  .mira {
+    position: absolute;
+    inset: -14%;
+    fill: none;
+    stroke: var(--perigo);
+    stroke-width: 6;
+    pointer-events: none;
   }
   .x-sem-pv {
     position: absolute;

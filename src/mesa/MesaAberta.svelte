@@ -82,6 +82,9 @@
   const pinoDoJogador = $derived(mestre ? undefined : sala.cena.pinos.find((p) => p.id === pino))
   const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0] && tabuleiro?.mostra(t)))
 
+  /** Mirar mostra a todos quem vai ser atacado; o dano rolado já vem com ele escolhido para o mestre. */
+  const podeMirar = $derived(!!jogador && !!doJogador && !doJogador.objeto && !jogador.podeMover(doJogador) && !jogador.olhos.includes(doJogador.id))
+
   $effect(() => {
     if (mestre || !conta.permitido) return
     minhasFichasNaConta()
@@ -124,6 +127,16 @@
   function verComoJogador(ligar: boolean) {
     comoJogador = ligar
     if (!ligar) mestre!.vendoComo = null
+  }
+
+  const temGrupo = $derived(!!mestre?.preparando && mestre.temGrupo)
+
+  function trazerGrupo() {
+    tentar('Não foi possível trazer os personagens', async () => {
+      const { x, y } = tabuleiro!.centro()
+      const n = await mestre!.trazerGrupo(x, y)
+      avisar({ tipo: 'info', titulo: n ? (n === 1 ? 'Chegou 1 personagem' : `Chegaram ${n} personagens`) : 'Os personagens já estão aqui', texto: 'Com os PV e as condições de agora.' })
+    })
   }
 
   function levarCamera() {
@@ -324,6 +337,7 @@
   {#if mestre?.preparando}
     <div class="preparo" role="status">
       <span>Só você vê esta cena.</span>
+      {#if temGrupo}<button onclick={trazerGrupo} disabled={ocupado}>Trazer os personagens</button>{/if}
       <button class="botao-primario" onclick={() => tentar('Não foi possível mostrar a cena', () => mestre.mostrarAosJogadores())} disabled={ocupado}>Mostrar aos jogadores</button>
     </div>
   {/if}
@@ -400,7 +414,7 @@
   <div class="pausa" role="status"><p>O mestre pausou a mesa.</p></div>
 {/if}
 
-{#if !painel && !pinoDoJogador && doJogador && (doJogador.condicoes.length || doJogador.pv || minhas.includes(doJogador.fichaId ?? '') || jogador?.figuras.includes(doJogador.id))}
+{#if !painel && !pinoDoJogador && doJogador && (doJogador.condicoes.length || doJogador.pv || podeMirar || minhas.includes(doJogador.fichaId ?? '') || jogador?.figuras.includes(doJogador.id))}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
     <strong>{doJogador.nome || 'Token sem nome'}</strong>
     {#if doJogador.pv && jogador?.pvs.includes(doJogador.id)}
@@ -438,6 +452,10 @@
           }}
         />
       </label>
+    {/if}
+    {#if podeMirar}
+      {@const mirando = sala.alvos.some((a) => a.quem === jogador?.nome && a.id === doJogador.id)}
+      <button aria-pressed={mirando} onclick={() => jogador?.mirar(doJogador.id)}>{mirando ? 'Deixar de mirar' : 'Mirar'}</button>
     {/if}
     {#if doJogador.condicoes.length}<Condicoes ativas={doJogador.condicoes} editavel={false} rodadas={(chave) => rodadasRestantes(sala.cena.iniciativa, doJogador, chave)} />{/if}
     {#if doJogador.fichaId && minhas.includes(doJogador.fichaId)}

@@ -7,7 +7,10 @@
 
   const dano = $derived(mestre.danoRolado!)
   // Quem rolou costuma continuar selecionado, e não é ele quem leva.
-  const alvos = $derived(mestre.cena.tokens.filter((t) => selecionados.includes(t.id) && !dano.de.includes(t.id) && t.pv && mestre.podeMudarFicha(t)))
+  const quais = (ids: string[]) => mestre.cena.tokens.filter((t) => ids.includes(t.id) && !dano.de.includes(t.id) && t.pv && mestre.podeMudarFicha(t))
+  const escolhidos = $derived(quais(selecionados))
+  // Sem ninguém escolhido, vale em quem o jogador estava mirando.
+  const alvos = $derived(escolhidos.length ? escolhidos : mestre.preparando ? [] : quais(dano.alvos))
   const metade = $derived(Math.floor(dano.valor / 2))
 
   function usar(soma: number) {
