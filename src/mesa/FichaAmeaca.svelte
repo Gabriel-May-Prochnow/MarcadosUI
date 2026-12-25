@@ -2,7 +2,7 @@
   // Os números de uma ameaça do catálogo, para consulta. Com `rolar`, os testes viram botões.
   import { textoFonte } from '../lib/catalogo'
   import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
-  import { lerTesteAmeaca } from '../lib/mesa/ameacas'
+  import { lerTesteAmeaca, SEM_TESTE_DE_ATAQUE } from '../lib/mesa/ameacas'
   import type { TesteMesa } from '../lib/mesa/cena'
 
   let { ameaca: a, rolar }: { ameaca: AmeacaCatalogo; rolar?: (nome: string, teste: TesteMesa) => void } = $props()
@@ -19,6 +19,13 @@
       ['Imunidades', a.imunidades.join(', ')],
       ['Vulnerável a', a.vulnerabilidades.join(', ')],
     ].filter((l): l is [string, string] => !!l[1]),
+  )
+  const semAtaques = $derived(
+    a.ataques.length
+      ? ''
+      : SEM_TESTE_DE_ATAQUE.includes(a.id)
+        ? 'Não faz teste de ataque: o dano dela está no livro. '
+        : 'Os ataques desta não estão no catálogo: veja no livro e acrescente em "Ações" do token. ',
   )
 </script>
 
@@ -37,7 +44,7 @@
       <div><dt>{x.nome}{x.quantidade > 1 ? ` ×${x.quantidade}` : ''}</dt><dd>{x.teste}, {x.dano} ({x.alcance.toLowerCase()})</dd></div>
     {/each}
   </dl>
-  <p>{a.ataques.length ? '' : 'Os ataques desta não estão no catálogo: veja no livro e acrescente em "Ações" do token. '}{textoFonte(a.fonte)}.</p>
+  <p>{semAtaques}{textoFonte(a.fonte)}.</p>
 </div>
 
 <style>

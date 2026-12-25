@@ -4,6 +4,9 @@ import { gerarCodigo } from '../campanhaMapeamento'
 import type { AmeacaCatalogo } from '../catalogo/tipos'
 import { LIMITE_ACOES, type TesteMesa, type Token } from './cena'
 
+/** Não têm teste de ataque no próprio livro: o dano delas é automático ou vem de outra ação. */
+export const SEM_TESTE_DE_ATAQUE = ['silhueta', 'mascara-do-desespero', 'enxame-de-abelhas', 'enxame-de-ratos']
+
 /** "3d20+10" → 3 dados e +10; "-2d20" (dois dados, fica o menor) → 0 dados. */
 export function lerTesteAmeaca(texto: string): TesteMesa {
   const m = /^(-?)(\d+)d20([+-]\d+)?$/.exec(texto)
