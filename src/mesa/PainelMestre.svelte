@@ -30,6 +30,7 @@
   import Organizar from './Organizar.svelte'
   import TamanhoToken from './TamanhoToken.svelte'
   import DanoCura from './DanoCura.svelte'
+  import AmeacaDoToken from './AmeacaDoToken.svelte'
   import { CORES } from './cores'
 
   interface Props {
@@ -326,6 +327,7 @@
 
   /** Lista aberta na janela de organizar. */
   let organizando = $state<TipoPasta | null>(null)
+  let vendoAmeacas = $state(false)
   /** Tamanho com que entram as próximas imagens abertas como token. */
   let ladoNovo = $state(1)
   /** Rolar as ações dos tokens sem os jogadores verem. */
@@ -629,7 +631,7 @@
     {:else}
       <button onclick={() => sala.alterar(() => (token.pv = { atual: 10, max: 10 }))}>Adicionar PV</button>
     {/if}
-    {#if token.acoes.length}
+    {#if token.acoes.length || token.ameaca}
       <div class="acoes">
         {#each token.acoes as a (a.id)}
           <div class="linha">
@@ -644,6 +646,7 @@
         <label class="opcao"><input type="checkbox" bind:checked={acaoSecreta} /> Só eu vejo o resultado</label>
       </div>
     {/if}
+    {#if token.ameaca}<AmeacaDoToken id={token.ameaca} rolar={(nome, teste) => sala.rolarAcao(token, { id: 'teste', nome, teste, dano: '' }, 'teste', acaoSecreta)} />{/if}
     {#if !token.fichaId}
       <label>
         Defesa, só para você
@@ -1007,6 +1010,7 @@
       {/if}
       <h3>Outros tokens</h3>
     {/if}
+    <button class="organizar" onclick={() => (vendoAmeacas = true)}><Icone nome="livro" tamanho={16} /> Ameaças dos livros</button>
     <label class="arquivo botao-primario">
       <Icone nome="subir" tamanho={16} /> Abrir imagem
       <input class="sr-only" type="file" accept="image/*" multiple onchange={novasFiguras} disabled={ocupado} aria-label="Escolher imagens de tokens" />
@@ -1558,6 +1562,22 @@
       <button onclick={() => sala.alterar(encerrarIniciativa)}>Encerrar</button>
     {/if}
   </section>
+{/if}
+
+{#if vendoAmeacas}
+  {#await import('./Ameacas.svelte') then { default: Ameacas }}
+    <Ameacas
+      {sala}
+      {ocupado}
+      fechar={() => (vendoAmeacas = false)}
+      usar={(a, como) => {
+        const c = centro()
+        tentar('Não foi possível adicionar a ameaça', () => sala.adicionarAmeaca(a, c.x, c.y, como))
+      }}
+    />
+  {:catch}
+    <p class="painel cartao-mesa" role="alert">Não foi possível abrir as ameaças. Confira a internet e abra de novo.</p>
+  {/await}
 {/if}
 
 {#if organizando}
