@@ -241,6 +241,9 @@ Falta:
 
 Falta:
 
-- [ ] Publicar (só hosting; falta o ok do usuário).
-- [ ] Testar com a conta logada e num celular de verdade.
+- [x] Publicar (25/12/2026).
+- [ ] Publicar o texto inteiro ao tocar no nome, os detalhes dentro da classe e da trilha escolhidas a conta de quanto falta e a afinidade do NEX 50% mudando o tema (só hosting; falta o ok do usuário).
+- [x] Testar com a conta logada (emuladores, `ferramentas/teste-mesa/descricoes.mjs`).
+- [ ] Terminar uma ficha num celular de verdade.
+- [x] Quantidades de perícias e rituais de Arcano e Holista (Homebrews 1.1, 25/12/2026).
 - [ ] Perícias das origens dos suplementos (Sobrevivendo ao Horror e Arquivos Secretos): precisa dos livros. Por enquanto a pessoa escolhe as duas.

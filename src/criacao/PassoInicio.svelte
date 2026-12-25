@@ -1,6 +1,7 @@
 <script lang="ts">
   import { NEX_ATRIBUTO, NEX_PODER } from '../lib/catalogo/criacao'
   import { OPCOES_NEX } from '../lib/regras'
+  import { NEX_AFINIDADE } from '../lib/temas'
   import { escolher, rascunho } from './rascunho.svelte'
 
   const e = $derived(rascunho.e)
@@ -11,6 +12,7 @@
       e.nex >= NEX_PODER[0] && 'poderes da classe',
       e.nex >= NEX_ATRIBUTO[0] && 'aumentos de atributo',
       e.nex >= 35 && 'perícias com grau maior',
+      e.nex >= NEX_AFINIDADE && 'a afinidade',
     ].filter((x): x is string => !!x),
   )
   const juntar = new Intl.ListFormat('pt-BR')

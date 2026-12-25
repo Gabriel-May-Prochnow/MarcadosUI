@@ -4,11 +4,13 @@
   import { PASSOS } from '../lib/criacaoPassos'
   import type { Agente } from '../lib/esquema'
   import { ATRIBUTOS, NOMES_ATRIBUTOS, nomePericia } from '../lib/regras'
+  import { nomeTema, temaDaAfinidade } from '../lib/temas'
   import Icone from '../componentes/Icone.svelte'
   import { rascunho } from './rascunho.svelte'
 
   let { agente, calc }: { agente: Agente; calc: Calculado } = $props()
   const e = $derived(rascunho.e)
+  const afinidade = $derived(temaDaAfinidade(agente.affinity))
   const faltam = $derived(pendencias(e))
   const lembrar = $derived(lembretes(e))
   const treinadas = $derived(periciasDaCriacao(e).treinadas)
@@ -36,7 +38,7 @@
 
 <section class="painel">
   <h2 class="titulo-secao">{agente.info.name || 'Agente sem nome'}</h2>
-  <p class="sub">{[agente.info.class, agente.info.track, agente.info.origin, `NEX ${agente.nex}%`].filter(Boolean).join(' · ')}</p>
+  <p class="sub">{[agente.info.class, agente.info.track, agente.info.origin, `NEX ${agente.nex}%`, afinidade && `Afinidade com ${nomeTema(afinidade)}`].filter(Boolean).join(' · ')}</p>
   <div class="numeros">
     <span><b>{calc.pv.max}</b> Vida</span>
     <span><b>{calc.pe.max}</b> Esforço</span>

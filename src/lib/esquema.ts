@@ -17,7 +17,7 @@ import {
   VALORES_TREINO,
   type Atributo,
 } from './regras'
-import { CHAVES_TEMAS } from './temas'
+import { CHAVES_TEMAS, VALORES_AFINIDADE } from './temas'
 
 z.config(z.locales.ptBR())
 
@@ -214,6 +214,8 @@ export const agenteSchema = z.object({
   updatedAt: z.string().default(() => new Date().toISOString()),
   /** Tema de cores da ficha ('' = o do site). Um valor desconhecido também vira ''. */
   theme: z.enum(['', ...CHAVES_TEMAS]).default('').catch(''),
+  /** Afinidade com um elemento, a partir do NEX 50% ('' = não escolheu, 'nenhuma' = ficou sem). */
+  affinity: z.enum(VALORES_AFINIDADE).default('').catch(''),
   info: z
     .object({
       name: texto(),

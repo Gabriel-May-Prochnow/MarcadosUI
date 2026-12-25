@@ -42,6 +42,7 @@ import {
   type ClasseCalculo,
   type Patente,
 } from './regras'
+import { NEX_AFINIDADE, VALORES_AFINIDADE, temaDaAfinidade } from './temas'
 
 // ---------- Escolhas ----------
 
@@ -77,6 +78,8 @@ export const escolhasSchema = z.object({
   grau70: pericias(),
   perito: pericias(),
   trilha: texto(),
+  /** Elemento da afinidade, a partir do NEX 50%. */
+  afinidade: z.enum(VALORES_AFINIDADE).catch(''),
   /** Poder de cada vaga: chave da vaga → id do catálogo. */
   poderes: z.record(z.string(), z.string()).catch(() => ({})),
   rituais: lista(),
@@ -164,10 +167,14 @@ export function podeAumentar(e: Escolhas, a: Atributo): boolean {
 export interface PericiasDaCriacao {
   origem: string[]
   classe: string[]
-  /** Quantas o jogador escolhe além dessas (null = sem limite conferido). */
-  livres: number | null
-  /** Quantas sobem de grau em NEX 35% e em 70% (null = sem limite conferido). */
-  grau: number | null
+  /** Quantas o jogador escolhe além dessas. */
+  livres: number
+  /** Vieram da origem e também da classe: cada uma vira uma escolha a mais (já somada em `livres`). */
+  repetidas: string[]
+  /** Escolhas dadas pelo poder Treinamento em Perícia (já somadas em `livres`). */
+  extras: number
+  /** Quantas sobem de grau em NEX 35% e em 70%. */
+  grau: number
   /** Todas as treinadas, na ordem da ficha. */
   treinadas: string[]
 }
@@ -181,15 +188,17 @@ export function periciasDaCriacao(e: Escolhas): PericiasDaCriacao {
   const classe = c ? [...c.fixas, ...c.opcoes.map((par, i) => par.find((p) => p === e.opcoesClasse[i]) ?? '').filter(Boolean)] : []
   const int = atributosFinais(e).INT
   // Perícia que a origem já deu: escolhe-se outra no lugar.
-  const repetidas = classe.filter((p) => origem.includes(p)).length
+  const repetidas = classe.filter((p) => origem.includes(p))
   const extras = vagasDePoder(e).filter((v) => ehTreinamento(e.poderes[v.chave] ?? '')).length * 2
-  const livres = !c ? 0 : c.livres === null ? null : c.livres + int + repetidas + extras
+  const livres = !c ? 0 : c.livres + int + repetidas.length + extras
   const todas = new Set([...origem, ...classe, ...e.pericias])
   return {
     origem,
     classe,
     livres,
-    grau: !c ? 0 : c.grau === null ? null : c.grau + int,
+    repetidas,
+    extras,
+    grau: !c ? 0 : c.grau + int,
     treinadas: PERICIAS.map((p) => p.chave).filter((p) => todas.has(p)),
   }
 }
@@ -204,10 +213,9 @@ export function sugerirPericias(e: Escolhas): string[] {
   const c = criacaoDaClasse(e)
   const { origem, classe, livres } = periciasDaCriacao(e)
   if (!c) return e.pericias
-  const total = livres ?? c.pericias.length
   const novas = [...e.pericias]
   for (const p of [...c.pericias, ...CHAVES_PERICIAS]) {
-    if (novas.length >= total) break
+    if (novas.length >= livres) break
     if (![...origem, ...classe, ...novas].includes(p)) novas.push(p)
   }
   return novas
@@ -247,8 +255,10 @@ export function opcoesDaVaga(e: Escolhas, vaga: VagaPoder): PoderCatalogo[] {
     if (p.tipo === 'paranormal') return true
     if (vaga.tipo === 'paranormal') return false
     if (p.tipo === 'geral') return true
-    if (p.tipo === 'classe') return p.classe === e.classe && p.nome !== 'Transcender'
-    return vaga.tipo === 'versatilidade' && p.tipo === 'trilha' && p.classe === e.classe && p.nex === NEX_TRILHA && p.trilha !== e.trilha
+    // A Versatilidade do Arcano e do Holista fala nos poderes e trilhas de Combatente e de Especialista.
+    const daClasse = p.classe === e.classe || (vaga.tipo === 'versatilidade' && !!p.classe && p.classe === criacaoDaClasse(e)?.versatilidade)
+    if (p.tipo === 'classe') return daClasse && p.nome !== 'Transcender'
+    return vaga.tipo === 'versatilidade' && p.tipo === 'trilha' && daClasse && p.nex === NEX_TRILHA && p.trilha !== e.trilha
   })
 }
 
@@ -329,9 +339,16 @@ export function poderesDaFicha(e: Escolhas): PoderDaFicha[] {
 
 // ---------- Rituais ----------
 
-/** Quantos rituais a classe dá: total e quantos podem ser de cada círculo ou acima dele. null = sem cota. */
+/** Quantos rituais a classe dá: total e quantos podem ser de cada círculo ou acima dele. null = não aprende rituais neste NEX. */
 export function cotaRituais(e: Escolhas): { total: number; doCirculo: [number, number, number, number] } | null {
-  if (criacaoDaClasse(e)?.rituais !== 'cota') return null
+  const rituais = criacaoDaClasse(e)?.rituais
+  if (!rituais) return null
+  if (rituais === 'marcado') {
+    // Dois de 1º círculo no NEX 10% e mais um em 20%, 30%... 90%, já com o 2º círculo em 30%, o 3º em 60% e o 4º em 90%.
+    const pares = Math.floor(e.nex / 10)
+    if (!pares) return null
+    return { total: 1 + pares, doCirculo: [1 + pares, Math.max(0, pares - 2), Math.max(0, pares - 5), Math.max(0, pares - 8)] }
+  }
   const nivel = nivelDoNex(e.nex)
   const total = 2 + nivel
   // Cada avanço de NEX dá um ritual de qualquer círculo já liberado (2º em 25%, 3º em 55%, 4º em 85%).
@@ -394,6 +411,7 @@ export function arrumar(e: Escolhas): Escolhas {
   const r = { ...e }
   const c = criacaoDaClasse(r)
   if (!trilhasDaClasse(r.classe).some((t) => t.nome === r.trilha) || r.nex < NEX_TRILHA) r.trilha = ''
+  if (r.nex < NEX_AFINIDADE) r.afinidade = ''
   const poderes: Record<string, string> = {}
   for (const v of vagasDePoder(r)) {
     const id = r.poderes[v.chave]
@@ -407,7 +425,7 @@ export function arrumar(e: Escolhas): Escolhas {
   r.grau35 = r.nex >= 35 ? r.grau35.filter((p) => treinadas.includes(p)) : []
   r.grau70 = r.nex >= 70 ? r.grau70.filter((p) => treinadas.includes(p)) : []
   r.perito = r.classe === 'Especialista' ? r.perito.filter((p) => podeSerPerito(p) && treinadas.includes(p)) : []
-  r.rituais = c?.rituais ? r.rituais.filter((id) => (ritualPorId(id)?.circulo ?? 9) <= circuloMaximo(r.nex)) : []
+  r.rituais = cotaRituais(r) ? r.rituais.filter((id) => (ritualPorId(id)?.circulo ?? 9) <= circuloMaximo(r.nex)) : []
   r.itens = r.itens.filter((i) => itemPorId(i.id))
   return r
 }
@@ -431,8 +449,8 @@ export function pendencias(e: Escolhas): Pendencia[] {
   const o = origemDe(e)
 
   /** Conta de quantidade: avisa se falta ou se sobra. */
-  const quantos = (passo: Passo, tem: number, limite: number | null, um: string, varios: string, onde = '') => {
-    if (limite === null || tem === limite) return
+  const quantos = (passo: Passo, tem: number, limite: number, um: string, varios: string, onde = '') => {
+    if (tem === limite) return
     falta(passo, tem < limite ? `Falta escolher ${plural(limite - tem, um, varios)}${onde}` : `Há ${plural(tem - limite, um, varios)} a mais${onde}`)
   }
 
@@ -455,14 +473,16 @@ export function pendencias(e: Escolhas): Pendencia[] {
       if (!par.includes(e.opcoesClasse[i])) falta('pericias', `Escolher entre ${par.map(nomePericia).join(' e ')}`)
     })
     // Não dá para treinar mais perícias do que existem.
-    const livres = p.livres === null ? null : Math.min(p.livres, CHAVES_PERICIAS.length - new Set([...p.origem, ...p.classe]).size)
+    const livres = Math.min(p.livres, CHAVES_PERICIAS.length - new Set([...p.origem, ...p.classe]).size)
     quantos('pericias', e.pericias.length, livres, 'perícia', 'perícias')
-    const subir = p.grau === null ? null : Math.min(p.grau, p.treinadas.length)
+    const subir = Math.min(p.grau, p.treinadas.length)
     if (e.nex >= 35) quantos('pericias', e.grau35.length, subir, 'perícia', 'perícias', ' para subir de grau no NEX 35%')
     if (e.nex >= 70) quantos('pericias', e.grau70.length, subir, 'perícia', 'perícias', ' para subir de grau no NEX 70%')
     if (e.classe === 'Especialista') quantos('pericias', e.perito.length, 2, 'perícia', 'perícias', ' para a habilidade Perito')
     if (e.nex >= NEX_TRILHA && !e.trilha) falta('poderes', 'Escolher a trilha')
   }
+
+  if (e.nex >= NEX_AFINIDADE && !e.afinidade) falta('poderes', 'Escolher um elemento para a afinidade, ou ficar sem')
 
   for (const v of vagasDePoder(e)) {
     const p = poderPorId(e.poderes[v.chave] ?? '')
@@ -493,8 +513,8 @@ export function lembretes(e: Escolhas): string[] {
   if (ids.includes('aprender-ritual')) r.push('Aprender Ritual: adicione o ritual pela aba Rituais da ficha.')
   if (ids.some(ehTreinamento) && e.nex >= 35)
     r.push('Treinamento em Perícia: aqui ele dá duas perícias novas. Para subir o grau de uma que já tem, mude na ficha.')
-  if (e.classe && CRIACAO_CLASSES[e.classe].livres === null)
-    r.push(`${e.classe} é material não oficial: o site não confere as quantidades de perícias e rituais. Veja o PDF.`)
+  if (ids.includes('hb-cartomante-poker-face')) r.push('Poker Face: treine Enganação na ficha, se ainda não tiver.')
+  if (ids.includes('hb-atirador-paranormal-pente-amaldicoado')) r.push('Pente Amaldiçoado: adicione o ritual Amaldiçoar Arma pela aba Rituais da ficha.')
   return r
 }
 
@@ -541,6 +561,8 @@ export function montarAgente(escolhas: Escolhas, descricao: (id: string) => stri
   return criarAgente({
     info: { name: e.nome.trim(), player: e.jogador.trim(), origin: e.origem, class: e.classe, track: e.trilha, classCalc: e.classe || undefined },
     nex: e.nex,
+    affinity: e.afinidade,
+    theme: temaDaAfinidade(e.afinidade) ?? '',
     attributes: atributosFinais(e),
     skills: Object.fromEntries(treinadas.map((p) => [p, { training: treinoDe(e, p, treinadas) }])),
     proficiencies: criacaoDaClasse(e)?.proficiencias ?? '',

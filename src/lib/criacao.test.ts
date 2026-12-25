@@ -95,13 +95,17 @@ describe('regras da criação', () => {
   it('perícia repetida entre origem e classe vira outra à escolha', () => {
     const e = com({ origem: 'Teórico da Conspiração', classe: 'Ocultista' })
     expect(periciasDaCriacao(e).livres).toBe(3 + 1 + 1)
+    expect(periciasDaCriacao(e).repetidas).toEqual(['ocultismo'])
+    // Também quando é o jogador que marca as perícias da origem.
+    expect(periciasDaCriacao(com({ origem: 'Experimento', periciasOrigem: ['ocultismo', 'vontade'], classe: 'Ocultista' })).livres).toBe(3 + 1 + 2)
+    expect(periciasDaCriacao(com({ origem: 'Artista', classe: 'Ocultista' }))).toMatchObject({ livres: 3 + 1, repetidas: [] })
     const militar = com({ origem: 'Militar', classe: 'Combatente', opcoesClasse: ['pontaria', 'fortitude'] })
     expect(periciasDaCriacao(militar).livres).toBe(1 + 1 + 1)
   })
 
   it('a sugestão de perícias completa a conta em todas as classes e origens', () => {
     for (const o of ORIGENS)
-      for (const classe of ['Combatente', 'Especialista', 'Ocultista'] as const) {
+      for (const classe of NOMES_CLASSES) {
         const e = com({ origem: o.nome, periciasOrigem: ['artes', 'crime'], classe, opcoesClasse: ['luta', 'fortitude'], base: { ...CRIACAO_CLASSES[classe].atributos } })
         e.pericias = sugerirPericias(e)
         const p = periciasDaCriacao(e)
@@ -166,6 +170,43 @@ describe('regras da criação', () => {
     expect(cota(25)).toEqual({ total: 7, doCirculo: [7, 1, 0, 0] })
     expect(cota(99)).toEqual({ total: 22, doCirculo: [22, 16, 10, 4] })
     expect(cotaRituais(com({ classe: 'Combatente' }))).toBeNull()
+  })
+
+  it('Arcano e Holista: perícias, graus e rituais do Homebrews 1.1', () => {
+    const conta = (e: Parameters<typeof com>[0]) => {
+      const { classe, livres, grau, repetidas } = periciasDaCriacao(com(e))
+      return { classe, livres, grau, repetidas }
+    }
+    expect(conta({ classe: 'Arcano', origem: 'Artista', opcoesClasse: ['luta'] })).toEqual({ classe: ['ocultismo', 'luta'], livres: 2 + 1, grau: 2 + 1, repetidas: [] })
+    expect(conta({ classe: 'Holista', origem: 'Artista' })).toEqual({ classe: ['ocultismo'], livres: 5 + 1, grau: 5 + 1, repetidas: [] })
+    expect(conta({ classe: 'Holista', origem: 'Cultista Arrependido' })).toMatchObject({ livres: 5 + 1 + 1, repetidas: ['ocultismo'] })
+    for (const classe of ['Arcano', 'Holista'] as const) {
+      const cota = (nex: number) => cotaRituais(com({ classe, nex }))
+      expect(cota(5)).toBeNull()
+      expect(cota(10)).toEqual({ total: 2, doCirculo: [2, 0, 0, 0] })
+      expect(cota(25)).toEqual({ total: 3, doCirculo: [3, 0, 0, 0] })
+      expect(cota(60)).toEqual({ total: 7, doCirculo: [7, 4, 1, 0] })
+      expect(cota(99)).toEqual({ total: 10, doCirculo: [10, 7, 4, 1] })
+    }
+    expect(poderesDaFicha(com({ classe: 'Holista', nex: 40 })).map((p) => p.poder.nome)).toEqual(['Estudo Individual', 'Marcado pelo Outro Lado', 'Expansão de Repertório', 'Estudo Ampliado'])
+  })
+
+  it('afinidade: pede no NEX 50%, aceita ficar sem, e o elemento vira o tema da ficha', () => {
+    const pede = (e: Escolhas) => pendencias(e).some((p) => p.texto.includes('afinidade'))
+    expect(pede(com({ classe: 'Combatente', nex: 45 }))).toBe(false)
+    expect(pede(com({ classe: 'Combatente', nex: 50 }))).toBe(true)
+    expect(pede(com({ classe: 'Combatente', nex: 50, afinidade: 'nenhuma' }))).toBe(false)
+    expect(montarAgente(com({ nex: 50, afinidade: 'energia' }))).toMatchObject({ affinity: 'energia', theme: 'energia' })
+    expect(montarAgente(com({ nex: 50, afinidade: 'nenhuma' }))).toMatchObject({ affinity: 'nenhuma', theme: '' })
+    expect(arrumar(com({ nex: 45, afinidade: 'energia' })).afinidade).toBe('')
+  })
+
+  it('Versatilidade do Arcano alcança os poderes e as trilhas de Combatente; as outras vagas, não', () => {
+    const e = com({ classe: 'Arcano', nex: 50 })
+    const vagas = vagasDePoder(e)
+    const classes = (chave: string) => new Set(opcoesDaVaga(e, vagas.find((v) => v.chave === chave)!).filter((p) => p.classe).map((p) => `${p.classe} ${p.tipo}`))
+    expect(classes('30')).toEqual(new Set(['Arcano classe']))
+    expect(classes('versatilidade')).toEqual(new Set(['Arcano classe', 'Arcano trilha', 'Combatente classe', 'Combatente trilha']))
   })
 
   it('mudar de classe tira o que não vale mais', () => {

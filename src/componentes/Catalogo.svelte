@@ -61,9 +61,8 @@
   let abaAtual = $state(0)
   let chipAtual = $state(-1)
   let busca = $state('')
+  /** Entradas abertas: descrição completa e dados de regra. Fechada, a descrição mostra só o começo. */
   let abertos = $state<Record<string, boolean>>({})
-  /** Entradas com a descrição completa aberta ("Ler mais"). */
-  let lendo = $state<Record<string, boolean>>({})
   /** Entrada com a descrição em edição e o rascunho do texto. */
   let editando = $state<{ id: string; texto: string } | null>(null)
   let salvando = $state(false)
@@ -239,15 +238,13 @@
             {@const desc = descricaoDe(e.id)}
             {@const curto = trecho(desc)}
             <div class="descricao">
-              {#if lendo[e.id]}
+              {#if abertos[e.id]}
                 {#each paragrafos(desc) as p, i (i)}<p>{p}</p>{/each}
               {:else}
                 <p>{curto.texto}</p>
-              {/if}
-              {#if curto.cortado || paragrafos(desc).length > 1}
-                <button type="button" class="ler-mais" aria-expanded={!!lendo[e.id]} onclick={() => (lendo[e.id] = !lendo[e.id])}>
-                  {lendo[e.id] ? 'Ler menos' : 'Ler mais'}
-                </button>
+                {#if curto.cortado || paragrafos(desc).length > 1}
+                  <button type="button" class="ler-mais" aria-label="Ler mais sobre {e.nome}" onclick={() => (abertos[e.id] = true)}>Ler mais</button>
+                {/if}
               {/if}
             </div>
           {/if}

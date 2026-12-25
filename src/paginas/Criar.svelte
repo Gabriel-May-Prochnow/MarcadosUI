@@ -20,7 +20,7 @@
   import PassoPericias from '../criacao/PassoPericias.svelte'
   import PassoPoderes from '../criacao/PassoPoderes.svelte'
   import PassoRevisao from '../criacao/PassoRevisao.svelte'
-  import { guardarRascunho, rascunho, recomecar, temRascunho } from '../criacao/rascunho.svelte'
+  import { escolher, guardarRascunho, rascunho, recomecar, temRascunho } from '../criacao/rascunho.svelte'
 
   let { passo }: { passo: Passo } = $props()
 
@@ -74,6 +74,7 @@
 
   async function apagarRascunho() {
     if (!(await confirmar('Apagar as escolhas e começar outra ficha do zero?', { titulo: 'Recomeçar', botao: 'Recomeçar', perigo: true }))) return
+    escolher({ afinidade: '' }) // o tema do site volta ao de antes
     recomecar()
     irPara({ pagina: 'criar', passo: 'inicio' })
   }

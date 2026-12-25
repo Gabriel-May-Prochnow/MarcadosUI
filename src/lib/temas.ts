@@ -4,6 +4,17 @@
 export const CHAVES_TEMAS = ['sangue', 'morte', 'conhecimento', 'energia', 'medo'] as const
 export type Tema = (typeof CHAVES_TEMAS)[number]
 
+/** Elementos com que um agente pode ter afinidade (Medo não entra). */
+export const ELEMENTOS_AFINIDADE = ['sangue', 'morte', 'conhecimento', 'energia'] as const
+/** '' = ainda não escolheu; 'nenhuma' = escolheu ficar sem. */
+export const VALORES_AFINIDADE = ['', 'nenhuma', ...ELEMENTOS_AFINIDADE] as const
+export type Afinidade = (typeof VALORES_AFINIDADE)[number]
+/** NEX em que a afinidade é escolhida. */
+export const NEX_AFINIDADE = 50
+
+/** Tema que acompanha a afinidade, ou null se não há elemento. */
+export const temaDaAfinidade = (a: Afinidade): Tema | null => (a && a !== 'nenhuma' ? a : null)
+
 export const TEMA_PADRAO: Tema = 'sangue'
 
 export const TEMAS: { chave: Tema; nome: string; cores: string }[] = [

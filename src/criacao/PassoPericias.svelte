@@ -1,21 +1,33 @@
 <script lang="ts">
   import { atributosFinais, criacaoDaClasse, periciasDaCriacao, podeSerPerito, sugerirPericias, treinoDe } from '../lib/criacao'
   import { GRAUS_TREINO, NOMES_ATRIBUTOS, PERICIAS, nomePericia } from '../lib/regras'
+  import Contagem from './Contagem.svelte'
   import { alternar, escolher, rascunho } from './rascunho.svelte'
 
   const e = $derived(rascunho.e)
   const classe = $derived(criacaoDaClasse(e))
   const p = $derived(periciasDaCriacao(e))
   const atr = $derived(atributosFinais(e))
-  const cheio = $derived(p.livres !== null && e.pericias.length >= p.livres)
+  const cheio = $derived(e.pericias.length >= p.livres)
+  /** De onde vem o total de escolhas: "3 da classe + 1 de Intelecto + 1 no lugar de Ocultismo". */
+  const conta = $derived(
+    [
+      classe?.livres && `${classe.livres} da classe`,
+      atr.INT && `${atr.INT} de Intelecto`,
+      p.extras && `${p.extras} de Treinamento em Perícia`,
+      p.repetidas.length && `${p.repetidas.length} a mais por repetição`,
+    ]
+      .filter(Boolean)
+      .join(' + '),
+  )
   const perito = $derived(e.classe === 'Especialista')
 
   type Lista = 'grau35' | 'grau70' | 'perito'
   /** Colunas extras: o que se marca só em perícia já treinada. */
   const colunas = $derived(
     [
-      { lista: 'grau35' as Lista, nome: 'NEX 35%', limite: p.grau, ajuda: 'sobem de grau no NEX 35%', usa: e.nex >= 35 },
-      { lista: 'grau70' as Lista, nome: 'NEX 70%', limite: p.grau, ajuda: 'sobem de grau no NEX 70%', usa: e.nex >= 70 },
+      { lista: 'grau35' as Lista, nome: 'NEX 35%', limite: p.grau, ajuda: 'para subir de grau no NEX 35%', usa: e.nex >= 35 },
+      { lista: 'grau70' as Lista, nome: 'NEX 70%', limite: p.grau, ajuda: 'para subir de grau no NEX 70%', usa: e.nex >= 70 },
       { lista: 'perito' as Lista, nome: 'Perito', limite: 2, ajuda: 'para a habilidade Perito (menos Luta e Pontaria)', usa: perito },
     ].filter((c) => c.usa),
   )
@@ -26,7 +38,6 @@
     escolher({ opcoesClasse })
   }
   const nomeGrau = (valor: number) => GRAUS_TREINO.find((g) => g.valor === valor)!.nome
-  const conta = (tem: number, limite: number | null) => (limite === null ? String(tem) : `${tem} de ${limite}`)
 </script>
 
 {#if !classe}
@@ -35,6 +46,13 @@
   <section class="painel resumo">
     {#if p.origem.length}<p><span class="rotulo">Da origem</span> {p.origem.map(nomePericia).join(' e ')}</p>{/if}
     {#if classe.fixas.length}<p><span class="rotulo">Da classe</span> {classe.fixas.map(nomePericia).join(' e ')}</p>{/if}
+    {#if p.repetidas.length}
+      <p class="repetida">
+        {p.repetidas.map(nomePericia).join(' e ')}: você já tem pela origem. {p.repetidas.length === 1
+          ? 'Ganhou uma perícia a mais para escolher.'
+          : `Ganhou ${p.repetidas.length} perícias a mais para escolher.`}
+      </p>
+    {/if}
     {#each classe.opcoes as par, i (i)}
       <fieldset>
         <legend class="rotulo">Da classe, escolha uma</legend>
@@ -48,9 +66,10 @@
   <section class="painel">
     <div class="topo">
       <div aria-live="polite">
-        <p class="conta" class:falta={p.livres !== null && e.pericias.length !== p.livres}><b>{conta(e.pericias.length, p.livres)}</b> à sua escolha</p>
+        <Contagem tem={e.pericias.length} total={p.livres} um="perícia" varios="perícias" grande />
+        <p class="de-onde">Total de {p.livres}: {conta}</p>
         {#each colunas as c (c.lista)}
-          <p class="conta menor" class:falta={c.limite !== null && e[c.lista].length !== c.limite}><b>{conta(e[c.lista].length, c.limite)}</b> {c.ajuda}</p>
+          <Contagem tem={e[c.lista].length} total={c.limite} onde={c.ajuda} />
         {/each}
       </div>
       <button type="button" disabled={cheio} onclick={() => escolher({ pericias: sugerirPericias(e) })}>Completar com sugestões</button>
@@ -84,7 +103,7 @@
                     class:ativo={marcada}
                     aria-pressed={marcada}
                     aria-label="{c.nome}: {d.nome}"
-                    disabled={!marcada && c.limite !== null && e[c.lista].length >= c.limite}
+                    disabled={!marcada && e[c.lista].length >= c.limite}
                     onclick={() => escolher({ [c.lista]: alternar(e[c.lista], d.chave) })}>{c.nome}</button
                   >
                 {/if}
@@ -130,18 +149,15 @@
     gap: var(--space-2);
     margin-bottom: var(--space-3);
   }
-  .conta {
-    margin: 0;
-    color: var(--texto-suave);
+  .resumo .repetida {
+    flex-basis: 100%;
+    order: 1;
+    color: var(--sucesso);
   }
-  .conta b {
-    font-size: 20px;
-  }
-  .menor b {
-    font-size: inherit;
-  }
-  .conta.falta {
-    color: var(--aviso);
+  .de-onde {
+    margin: 0 0 var(--space-1);
+    color: var(--texto-fraco);
+    font-size: var(--texto-p);
   }
   ul {
     list-style: none;
