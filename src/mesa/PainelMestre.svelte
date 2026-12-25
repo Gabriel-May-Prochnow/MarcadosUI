@@ -864,7 +864,7 @@
         <button onclick={baixarCopia} disabled={ocupado}><Icone nome="baixar" tamanho={14} /> Baixar</button>
         <label class="arquivo">
           <Icone nome="subir" tamanho={14} /> Abrir
-          <input class="sr-only" type="file" accept=".mesa" onchange={abrirCopia} disabled={ocupado} aria-label="Abrir cópia da mesa" />
+          <input class="sr-only" type="file" onchange={abrirCopia} disabled={ocupado} aria-label="Abrir cópia da mesa" />
         </label>
       </div>
     </details>

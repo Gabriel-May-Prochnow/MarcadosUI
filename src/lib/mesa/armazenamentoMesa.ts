@@ -31,6 +31,9 @@ export interface ImagemSalva extends ItemBiblioteca {
   blob: Blob
 }
 
+/** Como fica no banco: onde o Safari não guarda Blob (janela privada), vão os bytes e o tipo. */
+type ImagemGuardada = ItemBiblioteca & ({ blob: Blob } | { blob?: undefined; bytes: ArrayBuffer; formato: string })
+
 export interface OpcoesMesa {
   campanhaId: string
   /** Cena que os jogadores veem. */
@@ -52,7 +55,7 @@ export interface OpcoesMesa {
 
 interface Esquema extends DBSchema {
   cenas: { key: string; value: CenaSalva; indexes: { porCampanha: string } }
-  imagens: { key: string; value: ImagemSalva }
+  imagens: { key: string; value: ImagemGuardada }
   /** Última cena usada e escolhas do mestre em cada campanha. */
   opcoes: { key: string; value: OpcoesMesa }
 }
@@ -115,16 +118,26 @@ export function salvarOpcoes(opcoes: OpcoesMesa) {
 export async function listarBiblioteca(): Promise<ItemBiblioteca[]> {
   const todas = await (await banco()).getAll('imagens')
   return todas
-    .map(({ blob: _blob, ...item }) => item)
+    .map(({ hash, nome, tipo, largura, altura, video }) => ({ hash, nome, tipo, largura, altura, ...(video ? { video } : {}) }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
 }
 
 export async function salvarImagem(imagem: ImagemSalva) {
-  await (await banco()).put('imagens', imagem)
+  const db = await banco()
+  try {
+    await db.put('imagens', imagem)
+  } catch (e) {
+    if ((e as DOMException).name === 'QuotaExceededError') throw e
+    const { blob, ...item } = imagem
+    await db.put('imagens', { ...item, bytes: await blob.arrayBuffer(), formato: blob.type })
+  }
 }
 
 export async function obterImagem(hash: string): Promise<ImagemSalva | null> {
-  return (await (await banco()).get('imagens', hash)) ?? null
+  const g = await (await banco()).get('imagens', hash)
+  if (!g || g.blob) return g ?? null
+  const { bytes, formato, ...item } = g
+  return { ...item, blob: new Blob([bytes], { type: formato }) }
 }
 
 /** Nome de uma cena ou de um modelo (de qualquer campanha) que usa a imagem, ou null se ela pode ser apagada. */

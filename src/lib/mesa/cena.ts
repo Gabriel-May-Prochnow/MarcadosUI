@@ -166,6 +166,8 @@ export const cenaSchema = z.object({
       altura: z.number().int().min(1).max(LADO_MAXIMO),
       /** Mapa animado: a imagem é um vídeo. */
       video: z.boolean().default(false),
+      /** Só no que vai para os jogadores: o mapa chega em pedaços (`pedacos.ts`), desta leva; sem isto, inteiro. */
+      recortado: z.number().int().min(1).optional(),
     })
     .nullable(),
   grade: z.object({

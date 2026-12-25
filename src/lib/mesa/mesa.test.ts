@@ -143,7 +143,7 @@ describe('mensagens da mesa', () => {
   it('o jogador não consegue mandar uma cena', () => {
     const cena = JSON.stringify({ t: 'cena', cena: cenaVazia() })
     expect(lerDoJogador(cena)).toBeNull()
-    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), meus: [], olhos: [], pvs: [], figuras: [], suaVez: false, desenhar: false })
+    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), luzes: [], meus: [], olhos: [], pvs: [], figuras: [], suaVez: false, desenhar: false })
   })
 })
 

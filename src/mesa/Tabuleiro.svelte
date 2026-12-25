@@ -8,10 +8,12 @@
   import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Area, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { nomeCondicao } from '../lib/condicoes'
   import { desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
-  import { naVista, vistasDe, type Vista } from '../lib/mesa/visao'
+  import { bloqueios, comMemoria, naVista, vistasDe, type Vista } from '../lib/mesa/visao'
   import type { Camera } from '../lib/mesa/protocolo'
   import Clima from './Clima.svelte'
   import { conferirNevoa, tokenCoberto } from './nevoa'
+  import MapaRecortado from './MapaRecortado.svelte'
+  import { comLuzes } from '../lib/mesa/recorte'
   import { SalaMestre, type Sala } from '../lib/mesa/sala.svelte'
 
   interface Props {
@@ -134,7 +136,9 @@
   const tokensNaTela = $derived([true, false].flatMap((objeto) => sala.cena.tokens.filter((t) => t.objeto === objeto && !(comoJogador && t.oculto))))
   // Texto em vez da cena: ela chega inteira a cada mudança do mestre, e só mapa ou tamanho novo recomeça.
   const imagemDoMapa = $derived(sala.cena.mapa?.imagem)
-  const chaveDoMapa = $derived(`${imagemDoMapa} ${tamanho.largura} ${tamanho.altura}`)
+  const chaveDoMapa = $derived(`${imagemDoMapa} ${sala.cena.mapa?.recortado} ${tamanho.largura} ${tamanho.altura}`)
+  /** Contas da visão guardadas até uma parede ou porta mudar. */
+  const areaDe = $derived(comMemoria($state.snapshot(bloqueios(sala.cena)), { largura: tamanho.largura, altura: tamanho.altura }))
   let ultimaVista: { mapa: string; vistas: Vista[] } | null = null
   /** O que os olhos enxergam; null = visão por personagem desligada ou o mestre vendo tudo. */
   const visto = $derived.by(() => {
@@ -144,7 +148,7 @@
     }
     // Durante o arrasto a vista não muda, nem a de quem vai junto: não dá para espiar atrás da parede.
     if (sala.arrasto && ultimaVista?.mapa === chaveDoMapa && sala.cena.tokens.some((t) => t.id === sala.arrastando[0])) return ultimaVista.vistas
-    const vistas = vistasDe(sala.cena, sala.olhos, (t) => t)
+    const vistas = vistasDe(comLuzes(sala.cena, sala.luzes), sala.olhos, (t) => t, areaDe)
     ultimaVista = { mapa: chaveDoMapa, vistas }
     return vistas
   })
@@ -340,7 +344,21 @@
       aproximar(Math.exp(-Math.max(-200, Math.min(200, passo)) * 0.0015), p.x, p.y)
     }
     area.addEventListener('wheel', roda, { passive: false })
-    return () => area.removeEventListener('wheel', roda)
+    // Pinça no trackpad do Mac: o Safari não manda a roda com Ctrl como os outros, e daria zoom na página.
+    let escala = 1
+    const pinca = (e: Event) => {
+      e.preventDefault()
+      const g = e as MouseEvent & { scale: number }
+      if (dedos.size) return
+      if (g.type === 'gesturechange') aproximar(g.scale / escala, naArea(g).x, naArea(g).y)
+      escala = g.type === 'gesturechange' ? g.scale : 1
+    }
+    const GESTOS = ['gesturestart', 'gesturechange', 'gestureend']
+    for (const g of GESTOS) area.addEventListener(g, pinca, { passive: false })
+    return () => {
+      area.removeEventListener('wheel', roda)
+      for (const g of GESTOS) area.removeEventListener(g, pinca)
+    }
   })
 
   /** Shift troca o encaixe na grade só para este movimento. */
@@ -467,6 +485,8 @@
       if (gesto.moveu) sala.soltar(gesto.id, trocado(e))
       else if (ferramenta === 'selecao' || (escolheVarios && e.shiftKey)) alternar(gesto.id)
       else selecionados = [gesto.id]
+      // O Safari não põe o foco em botões clicados, e as setas do teclado movem o token com foco.
+      area.querySelector<HTMLElement>(`[data-token="${gesto.id}"]`)?.focus({ preventScroll: true })
     }
     if (gesto?.tipo === 'porta' && document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-porta]')) aoPorta?.(gesto.id)
     if (gesto?.tipo === 'pino' && !gesto.moveu) aoAbrirPino?.(gesto.id)
@@ -553,7 +573,9 @@
     style:height="{tamanho.altura}px"
     style:transform="translate({vista.x}px, {vista.y}px) scale({vista.zoom})"
   >
-    {#if fundo && sala.cena.mapa?.video}
+    {#if sala.cena.mapa?.recortado && sala.pedacos}
+      <MapaRecortado pedacos={sala.pedacos} />
+    {:else if fundo && sala.cena.mapa?.video}
       <!-- svelte-ignore a11y_media_has_caption -->
       <video class="fundo" src={fundo} autoplay loop muted playsinline disablepictureinpicture></video>
     {:else if fundo}

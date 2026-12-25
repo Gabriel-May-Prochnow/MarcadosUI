@@ -2,6 +2,7 @@
 // textos passam pelo Firestore uma vez (`sinal.ts`) e depois tudo vai direto. Dois canais: um para as
 // mensagens e outro para as imagens, para um mapa grande não atrasar o movimento dos tokens.
 
+import type { CabecalhoPedaco } from './pedacos'
 import { Juntador, partir, TAMANHO_PEDACO, type Cabecalho } from './protocolo'
 
 const CONFIGURACAO: RTCConfiguration = {
@@ -28,7 +29,9 @@ export class Ligacao {
   private pc = new RTCPeerConnection(CONFIGURACAO)
   private dados: RTCDataChannel | null = null
   private imagens: RTCDataChannel | null = null
-  private filaImagens: Promise<void> = Promise.resolve()
+  private avisarPronta!: () => void
+  /** O canal de imagens pode abrir depois do de mensagens: a fila espera por ele. */
+  private filaImagens = new Promise<void>((ok) => (this.avisarPronta = ok))
   private aberta = false
   private fechada = false
   private semSinal: ReturnType<typeof setTimeout> | undefined
@@ -75,11 +78,18 @@ export class Ligacao {
 
   /** Põe a imagem na fila (uma por vez), respeitando o ritmo da conexão. */
   enviarImagem(imagem: string, blob: Blob) {
+    this.enfileirar(async () => [{ imagem, tipo: blob.type as Cabecalho['tipo'], tamanho: blob.size }, blob])
+  }
+
+  /** O mesmo com o que ainda vai ser preparado, só na vez dele; null = não precisa mais. */
+  enfileirar(preparar: () => Promise<[Cabecalho | CabecalhoPedaco, Blob] | null>) {
     this.filaImagens = this.filaImagens
       .then(async () => {
         const canal = this.imagens
         if (canal?.readyState !== 'open') return
-        const cabecalho: Cabecalho = { imagem, tipo: blob.type as Cabecalho['tipo'], tamanho: blob.size }
+        const pronto = await preparar()
+        if (!pronto || canal.readyState !== 'open') return
+        const [cabecalho, blob] = pronto
         canal.send(JSON.stringify(cabecalho))
         for (let inicio = 0; inicio < blob.size; inicio += FATIA) {
           const bytes = await blob.slice(inicio, inicio + FATIA).arrayBuffer()
@@ -123,6 +133,7 @@ export class Ligacao {
     if (this.aberta || this.fechada) return
     if (this.dados?.readyState !== 'open' || this.imagens?.readyState !== 'open') return
     this.aberta = true
+    this.avisarPronta()
     this.eventos.aoAbrir()
   }
 

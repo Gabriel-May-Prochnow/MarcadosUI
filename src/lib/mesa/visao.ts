@@ -64,7 +64,23 @@ export function areaVisivel(de: Ponto, segmentos: Segmento[], contorno: { largur
     }
     if (perto < Infinity) pontos.push({ x: Math.round((de.x + dx * perto) * 10) / 10, y: Math.round((de.y + dy * perto) * 10) / 10 })
   }
-  return pontos
+  return semSobras(pontos)
+}
+
+/** Tira os pontos no meio de uma reta: sobram só as quinas, e a tela desenha bem menos. */
+function semSobras(pontos: Ponto[]): Ponto[] {
+  const r: Ponto[] = []
+  for (const p of pontos) {
+    for (let n = r.length; n > 1; n--) {
+      const [a, b] = [r[n - 2], r[n - 1]]
+      const tamanho = Math.hypot(p.x - a.x, p.y - a.y)
+      const segue = (b.x - a.x) * (p.x - b.x) + (b.y - a.y) * (p.y - b.y) >= 0
+      if (!segue || Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) > 0.1 * tamanho) break
+      r.pop()
+    }
+    if (!r.length || r[r.length - 1].x !== p.x || r[r.length - 1].y !== p.y) r.push(p)
+  }
+  return r
 }
 
 /** O ponto está dentro da área vista? */
@@ -78,7 +94,21 @@ export function enxerga(area: Ponto[], p: Ponto): boolean {
 }
 
 /** O que segura a visão: paredes e portas fechadas. */
-export const bloqueios = (cena: Cena): Parede[] => cena.paredes.filter((p) => p.porta !== 'aberta')
+export const bloqueios = (cena: Pick<Cena, 'paredes'>): Parede[] => cena.paredes.filter((p) => p.porta !== 'aberta')
+
+/** `areaVisivel` que lembra os lugares já calculados, enquanto as paredes forem as mesmas. */
+export function comMemoria(paredes: Segmento[], contorno: { largura: number; altura: number }): (de: Ponto) => Ponto[] {
+  const feitas = new Map<string, Ponto[]>()
+  return (de) => {
+    const chave = `${de.x} ${de.y}`
+    let area = feitas.get(chave)
+    if (!area) {
+      if (feitas.size > 200) feitas.clear()
+      feitas.set(chave, (area = areaVisivel(de, paredes, contorno)))
+    }
+    return area
+  }
+}
 
 /** Parte do mapa que se enxerga (ou se ilumina) de um lugar. */
 export interface Vista {
@@ -94,13 +124,11 @@ export interface Vista {
 }
 
 /** O que estes tokens enxergam, contando as luzes da cena. `de` = de onde cada um olha. */
-export function vistasDe(cena: Cena, olhos: string[], de: (t: Token) => Ponto): Vista[] {
-  const paredes = bloqueios(cena)
-  const contorno = dimensoes(cena)
+export function vistasDe(cena: Cena, olhos: string[], de: (t: Token) => Ponto, areaDe = comMemoria(bloqueios(cena), dimensoes(cena))): Vista[] {
   const pixels = (metros: number) => (metros / cena.grade.metros) * cena.grade.tamanho
   const vista = (t: Token, raio: number | null): Vista => {
     const p = de(t)
-    const area = areaVisivel(p, paredes, contorno)
+    const area = areaDe(p)
     return { id: t.id, de: { x: p.x, y: p.y }, area, raio, d: area.map((q, i) => `${i ? 'L' : 'M'}${q.x} ${q.y}`).join('') + 'Z' }
   }
   const corpo = (t: Token) => (t.tamanho * cena.grade.tamanho) / 2
