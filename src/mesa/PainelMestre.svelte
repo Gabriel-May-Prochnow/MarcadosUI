@@ -12,6 +12,7 @@
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, grudar, paredePerto } from '../lib/mesa/visao'
   import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from '../lib/mesa/iniciativa'
+  import { contemTexto } from '../lib/agentes'
   import { expressaoValida } from '../lib/dados'
   import { FORMAS_NEVOA, type FormaNevoa } from './nevoa'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
@@ -225,6 +226,13 @@
     tentar('Não foi possível colar', async () => (selecionados = await sala.colarTokens(c.x, c.y)))
   }
 
+  /** A partir daqui a lista ganha uma busca. */
+  const MUITOS = 8
+  let busca = $state('')
+  $effect(() => {
+    void painel
+    busca = ''
+  })
   /** Rolar as ações dos tokens sem os jogadores verem. */
   let acaoSecreta = $state(false)
   let valorPv = $state<number | null>(null)
@@ -416,8 +424,9 @@
 </script>
 
 {#snippet biblioteca(itens: ItemBiblioteca[], usar: (i: ItemBiblioteca) => void)}
+  {#if itens.length > MUITOS}<input type="search" bind:value={busca} placeholder="Procurar pelo nome" aria-label="Procurar na biblioteca" />{/if}
   <ul class="biblioteca">
-    {#each itens as item (item.hash)}
+    {#each itens.length > MUITOS ? itens.filter((i) => contemTexto(i.nome, busca)) : itens as item (item.hash)}
       <li>
         <button class="miniatura" onclick={() => usar(item)} disabled={ocupado} title={item.nome} aria-label="Usar {item.nome}">
           {#if sala.imagens[item.hash] && item.video}<!-- svelte-ignore a11y_media_has_caption --><video src={sala.imagens[item.hash]} muted preload="metadata"></video>{:else if sala.imagens[item.hash]}<img src={sala.imagens[item.hash]} alt="" />{/if}
