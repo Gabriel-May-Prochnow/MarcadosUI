@@ -15,7 +15,7 @@ const indice = z.object({
       z.object({
         hash: z.string().regex(/^[0-9a-f]{64}$/),
         nome: z.string().max(80),
-        tipo: z.enum(['mapa', 'token']),
+        tipo: z.enum(['mapa', 'token', 'imagem']),
         largura: z.number().int().min(1),
         altura: z.number().int().min(1),
         formato: z.enum(TIPOS_IMAGEM),

@@ -11,6 +11,8 @@ export interface ImagemPronta {
 
 export const LADO_MAPA = 4096
 export const LADO_TOKEN = 512
+/** Pistas e documentos: dá para ler o texto. */
+export const LADO_IMAGEM = 2560
 const BYTES_SEM_REDUZIR = 6 * 1024 * 1024
 
 export async function prepararImagem(arquivo: Blob, lado: number): Promise<ImagemPronta> {

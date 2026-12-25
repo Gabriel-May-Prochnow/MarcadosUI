@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, lugarLivre, medir, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
+import { cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lugarLivre, medir, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
 import { condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
 import { comMetros, desenhoDoEfeito, efeitoArrastado, metrosDoEfeito } from './efeitos'
 import { Historico } from './historico'
@@ -10,7 +10,7 @@ import { Juntador, lerDoJogador, lerDoMestre, LIMITE_IMAGEM, partir, ReceptorIma
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -55,6 +55,22 @@ describe('cena da mesa', () => {
   })
 })
 
+describe('quem move o token', () => {
+  const ana = { nome: 'Ana', uid: 'u1' }
+  it('só o dono, pelo nome ou pela ficha', () => {
+    expect(jogadorPodeMover(token(), ana)).toBe(false)
+    expect(jogadorPodeMover(token({ dono: ' ana' }), ana)).toBe(true)
+    expect(jogadorPodeMover(token({ dono: 'Beto' }), ana)).toBe(false)
+    expect(jogadorPodeMover(token(), ana, 'u1')).toBe(true)
+    expect(jogadorPodeMover(token(), { nome: 'Ana' }, 'u1')).toBe(false)
+  })
+  it('sem a trava todos movem; só do mestre ou escondido, ninguém', () => {
+    expect(jogadorPodeMover(token({ soDono: false }), ana)).toBe(true)
+    expect(jogadorPodeMover(token({ soDono: false, jogadorMove: false }), ana)).toBe(false)
+    expect(jogadorPodeMover(token({ dono: 'Ana', oculto: true }), ana)).toBe(false)
+  })
+})
+
 describe('mensagens da mesa', () => {
   it('aceita as válidas e recusa o resto', () => {
     expect(lerDoJogador('{"t":"ola","nome":" Ana "}')).toEqual({ t: 'ola', nome: 'Ana' })
@@ -66,7 +82,7 @@ describe('mensagens da mesa', () => {
   it('o jogador não consegue mandar uma cena', () => {
     const cena = JSON.stringify({ t: 'cena', cena: cenaVazia() })
     expect(lerDoJogador(cena)).toBeNull()
-    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia() })
+    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), meus: [] })
   })
 })
 

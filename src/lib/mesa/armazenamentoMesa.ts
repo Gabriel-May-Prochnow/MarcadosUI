@@ -15,7 +15,8 @@ export interface CenaSalva {
 export interface ItemBiblioteca {
   hash: string
   nome: string
-  tipo: 'mapa' | 'token'
+  /** `imagem` = pista, foto ou documento para mostrar a todos. */
+  tipo: 'mapa' | 'token' | 'imagem'
   largura: number
   altura: number
 }

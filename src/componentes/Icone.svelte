@@ -34,6 +34,8 @@
     | 'selecao'
     | 'efeito'
     | 'iniciativa'
+    | 'imagem'
+    | 'camera'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -114,6 +116,13 @@
     <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.2 15.2 20 20" />
   {:else if nome === 'livro'}
     <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3 M9 7h6" />
+  {:else if nome === 'imagem'}
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <circle cx="8.5" cy="9.5" r="1.5" />
+    <path d="M4 18l5.5-5 3.5 3 3-2.5 4.5 4" />
+  {:else if nome === 'camera'}
+    <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+    <circle cx="12" cy="12" r="3" />
   {:else if nome === 'olho-fechado'}
     <path d="M3 12c2.2-3.8 5.3-5.7 9-5.7s6.8 1.9 9 5.7c-2.2 3.8-5.3 5.7-9 5.7S5.2 15.8 3 12z M4 4l16 16" />
   {:else if nome === 'pessoas'}

@@ -7,6 +7,7 @@
   import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { nomeCondicao } from '../lib/condicoes'
   import { desenhoDoEfeito, efeitoArrastado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
+  import type { Camera } from '../lib/mesa/protocolo'
   import type { Sala } from '../lib/mesa/sala.svelte'
 
   interface Props {
@@ -14,6 +15,8 @@
     selecionados?: string[]
     /** `area` marca um retângulo; `desenho` faz um traço livre; `selecao` escolhe vários tokens. */
     ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao' | 'poligono' | 'pincel'
+    /** Para onde o mestre levou a vista de todos. */
+    camera?: Camera | null
     /** Largura do pincel da névoa, em pixels do mapa. */
     larguraPincel?: number
     /** Área da névoa: polígono ou, com `largura`, pincel. */
@@ -38,6 +41,7 @@
     escolheVarios = false,
     tipoEfeito = 'circulo',
     larguraPincel = 70,
+    camera = null,
     aoNevoa,
     aoEfeito,
     aoMarcar,
@@ -185,6 +189,24 @@
     const { width, height } = area.getBoundingClientRect()
     return { x: (width / 2 - vista.x) / vista.zoom, y: (height / 2 - vista.y) / vista.zoom }
   }
+
+  /** Parte do mapa que aparece na tela: centro e lados. */
+  export function visivel() {
+    const { width, height } = area.getBoundingClientRect()
+    return { ...centro(), l: width / vista.zoom, a: height / vista.zoom }
+  }
+
+  /** O mestre levou todos para uma parte do mapa: ela aparece inteira, seja qual for a tela. */
+  $effect(() => {
+    if (!camera) return
+    const { x, y, l, a } = camera
+    untrack(() => {
+      if (gesto?.tipo === 'token') return
+      const { width, height } = area.getBoundingClientRect()
+      vista.zoom = limitarZoom(Math.min(width / l, height / a))
+      irPara({ x, y })
+    })
+  })
 
   const limitarZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z))
 

@@ -36,7 +36,12 @@ export const tokenSchema = z.object({
   /** O mestre escolheu o formato; sem isso, imagem com fundo transparente entra como `livre`. */
   formatoEscolhido: z.boolean().default(false),
   opacidade: z.number().min(0.1).max(1).default(1),
+  /** Desligado, só o mestre move. */
   jogadorMove: z.boolean(),
+  /** Entre os jogadores, só o dono move; desligado, todos movem. */
+  soDono: z.boolean().default(true),
+  /** Nome na mesa do jogador dono. Token de ficha também é de quem é dono dela. */
+  dono: z.string().max(40).nullable().default(null),
   /** Só o mestre vê; nem chega a ser enviado aos jogadores. */
   oculto: z.boolean().default(false),
   /** Ficha da campanha a que o token pertence: PV e condições ficam iguais nos dois. */
@@ -230,6 +235,18 @@ export function gradePelaMarcacao(r: Retangulo, quadrados: number): { tamanho: n
   return { tamanho, x: resto(r.x), y: resto(r.y) }
 }
 
+/** Este jogador pode mover o token? `donoDaFicha` = conta do dono da ficha ligada a ele. */
+export function jogadorPodeMover(
+  token: Pick<Token, 'jogadorMove' | 'soDono' | 'dono' | 'oculto'>,
+  jogador: { nome: string; uid?: string },
+  donoDaFicha?: string,
+): boolean {
+  if (token.oculto || !token.jogadorMove) return false
+  if (!token.soDono) return true
+  const igual = (a: string, b: string) => a.trim().localeCompare(b.trim(), 'pt-BR', { sensitivity: 'base' }) === 0
+  return (!!donoDaFicha && donoDaFicha === jogador.uid) || (!!token.dono && igual(token.dono, jogador.nome))
+}
+
 /** Está com metade dos PV ou menos? */
 export function metadeDosPv(t: Pick<Token, 'pv'>): boolean {
   return !!t.pv && t.pv.atual * 2 <= t.pv.max
@@ -244,6 +261,7 @@ export function metadeDosPv(t: Pick<Token, 'pv'>): boolean {
 export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado = false): Cena {
   const tokens = cena.tokens.filter((t) => !t.oculto).map((t) => ({
     ...t,
+    dono: null,
     pv: mostrarPv && t.pvVisivel ? t.pv : null,
     machucado: mostrarMachucado && t.pvVisivel && metadeDosPv(t),
   }))

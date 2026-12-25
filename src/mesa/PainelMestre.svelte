@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type Painel = 'mapa' | 'token' | 'grade' | 'nevoa' | 'desenho' | 'efeito' | 'iniciativa'
+  export type Painel = 'mapa' | 'token' | 'grade' | 'nevoa' | 'desenho' | 'efeito' | 'iniciativa' | 'imagem'
 </script>
 
 <script lang="ts">
@@ -50,17 +50,20 @@
   let quadradosMarcados = $state(3)
   let proporcao = $state(true)
 
+  /** Nomes para escolher o dono: quem está na mesa e quem já é dono de algum token. */
+  const donos = $derived([...new Set([...sala.pessoas, ...sala.cena.tokens.flatMap((t) => t.dono ?? [])])].sort((a, b) => a.localeCompare(b, 'pt-BR')))
   const token = $derived(painel ? undefined : selecionados.length === 1 ? sala.cena.tokens.find((t) => t.id === selecionados[0]) : undefined)
   const grupo = $derived(sala.cena.tokens.filter((t) => selecionados.includes(t.id)))
   const mapas = $derived(sala.biblioteca.filter((b) => b.tipo === 'mapa'))
   const figuras = $derived(sala.biblioteca.filter((b) => b.tipo === 'token'))
+  const pistas = $derived(sala.biblioteca.filter((b) => b.tipo === 'imagem'))
   const fichasFora = $derived(sala.fichas.filter((f) => !sala.cena.tokens.some((t) => t.fichaId === f.id)))
   const foraDaIniciativa = $derived(sala.cena.tokens.filter((t) => !sala.cena.iniciativa?.ordem.some((o) => o.id === t.id)))
   const CORES = ['#e5484d', '#f5a524', '#46a758', '#3fa7d6', '#ffffff', '#0e1013']
 
   // As miniaturas só são lidas quando o painel abre.
   $effect(() => {
-    const lista = painel === 'mapa' ? mapas : painel === 'token' ? figuras : []
+    const lista = painel === 'mapa' ? mapas : painel === 'token' ? figuras : painel === 'imagem' ? pistas : []
     if (lista.length) sala.carregarImagens(lista.map((b) => b.hash))
   })
 
@@ -155,6 +158,16 @@
       let ultimo: ItemBiblioteca | undefined
       for (const f of lista) ultimo = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'mapa')
       if (ultimo) await sala.usarMapa(ultimo)
+    })
+  }
+
+  function novasPistas(e: Event) {
+    const lista = arquivos(e)
+    tentar('Não foi possível abrir a imagem', async () => {
+      for (const f of lista) {
+        const { hash } = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'imagem')
+        if (lista.length === 1) await sala.mostrarATodos(hash)
+      }
     })
   }
 
@@ -347,16 +360,40 @@
         <a href={enderecoDa({ pagina: 'ficha', id: token.fichaId })} target="_blank">Abrir a ficha</a>
       </p>
     {/if}
-    <label class="opcao">
-      <input
-        type="checkbox"
-        checked={token.jogadorMove}
+    <label>
+      Quem pode mover
+      <select
+        value={!token.jogadorMove ? 'mestre' : token.soDono ? 'dono' : 'todos'}
         onchange={(e) => {
-          const v = e.currentTarget.checked
-          sala.alterar(() => (token.jogadorMove = v))
+          const v = e.currentTarget.value
+          sala.alterar(() => Object.assign(token, { jogadorMove: v !== 'mestre', soDono: v !== 'todos' }))
         }}
-      /> Jogadores podem mover
+      >
+        <option value="dono">Só o dono</option>
+        <option value="todos">Todos os jogadores</option>
+        <option value="mestre">Só o mestre</option>
+      </select>
     </label>
+    {#if token.jogadorMove && token.soDono}
+      <label>
+        Dono
+        <select
+          value={token.dono ?? ''}
+          onchange={(e) => {
+            const v = e.currentTarget.value
+            sala.alterar(() => (token.dono = v || null))
+          }}
+        >
+          <option value="">{token.fichaId ? `Dono da ficha${sala.donoDaFicha(token) ? ` (${sala.donoDaFicha(token)})` : ''}` : 'Ninguém ainda'}</option>
+          {#each donos as nome (nome)}<option value={nome}>{nome}</option>{/each}
+        </select>
+      </label>
+      {#if token.fichaId}
+        <p class="fraco">O dono da ficha move se entrou no site com a conta dele. Se não, escolha o nome dele aqui.</p>
+      {:else if !donos.length}
+        <p class="fraco">Os nomes aparecem quando os jogadores entram na mesa.</p>
+      {/if}
+    {/if}
     <label class="opcao">
       <input
         type="checkbox"
@@ -480,6 +517,15 @@
       <h3>Já usados</h3>
       {@render biblioteca(figuras, (i) => por((x, y) => sala.adicionarToken({ nome: i.nome, imagem: i.hash }, x, y)))}
     {/if}
+  </section>
+{:else if painel === 'imagem'}
+  <section class="painel cartao-mesa largo" aria-label="Mostrar imagem">
+    <label class="arquivo botao-primario">
+      <Icone nome="subir" tamanho={16} /> Abrir e mostrar
+      <input class="sr-only" type="file" accept="image/*" multiple onchange={novasPistas} disabled={ocupado} aria-label="Escolher a imagem para mostrar" />
+    </label>
+    <p class="fraco">Pista, foto ou documento: aparece por cima do mapa de todos. Várias de uma vez só ficam guardadas aqui, para mostrar depois.</p>
+    {#if pistas.length}{@render biblioteca(pistas, (i) => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(i.hash)))}{/if}
   </section>
 {:else if painel === 'grade'}
   <section class="painel cartao-mesa" aria-label="Grade">

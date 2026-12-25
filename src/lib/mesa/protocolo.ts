@@ -2,7 +2,7 @@
 // conferido aqui: quem tem o link pode mandar qualquer coisa. Puro, testado no Vitest.
 
 import { z } from 'zod'
-import { cenaSchema } from './cena'
+import { cenaSchema, LIMITE_TOKENS } from './cena'
 
 const id = z.string().min(1).max(40)
 const posicao = z.number().min(-100_000).max(100_000)
@@ -13,7 +13,7 @@ const ponto = z.object({ x: posicao, y: posicao })
 const medida = z.object({ de: ponto, ate: ponto }).nullable()
 
 const doJogador = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40) }),
+  z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40), /** Conta, se tiver. */ uid: z.string().max(128).optional() }),
   mover,
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao }),
   z.object({ t: z.literal('regua'), medida }),
@@ -21,7 +21,12 @@ const doJogador = z.discriminatedUnion('t', [
 ])
 
 const doMestre = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('cena'), cena: cenaSchema }),
+  /** `meus`: tokens que quem recebe pode mover. */
+  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]) }),
+  /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
+  z.object({ t: z.literal('mostrar'), imagem: hash.nullable() }),
+  /** Parte do mapa que o mestre quer que todos vejam: centro e lados. */
+  z.object({ t: z.literal('camera'), x: posicao, y: posicao, l: z.number().min(1).max(1_000_000), a: z.number().min(1).max(1_000_000) }),
   mover,
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao, nome: z.string().max(40) }),
   z.object({ t: z.literal('regua'), quem: id, nome: z.string().max(40), medida }),
@@ -41,6 +46,7 @@ const doMestre = z.discriminatedUnion('t', [
 
 export type MensagemJogador = z.infer<typeof doJogador>
 export type MensagemMestre = z.infer<typeof doMestre>
+export type Camera = Omit<Extract<MensagemMestre, { t: 'camera' }>, 't'>
 export type Medida = NonNullable<z.infer<typeof medida>>
 export type RolagemMesa = Extract<MensagemMestre, { t: 'rolagem' }>['rolagem']
 

@@ -17,6 +17,7 @@ import {
   dentroDoMapa,
   dimensoes,
   imagensDaCena,
+  jogadorPodeMover,
   LIMITE_TOKENS,
   lugarLivre,
   metadeDosPv,
@@ -29,13 +30,14 @@ import {
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
-import { LADO_MAPA, LADO_TOKEN, prepararImagem, temTransparencia } from './imagemMesa'
+import { LADO_IMAGEM, LADO_MAPA, LADO_TOKEN, prepararImagem, temTransparencia } from './imagemMesa'
 import { lerCopia, montarCopia } from './copia'
 import {
   lerDoJogador,
   lerDoMestre,
   ReceptorImagens,
   resultadoCurto,
+  type Camera,
   type MensagemJogador,
   type MensagemMestre,
   type Medida,
@@ -73,6 +75,8 @@ export abstract class Sala {
   reguas = $state.raw<{ quem: string; nome: string; medida: Medida }[]>([])
   /** De onde saiu e onde vai cair o token que está sendo arrastado aqui. */
   arrasto = $state.raw<Medida | null>(null)
+  /** Imagem que o mestre está mostrando a todos por cima do mapa. */
+  mostrada = $state<string | null>(null)
   private medidaPendente: { medida: Medida | null } | undefined
   private envioMedida: ReturnType<typeof setTimeout> | undefined
   private ultimoId = 0
@@ -82,9 +86,7 @@ export abstract class Sala {
   private ultimoEnvio = 0
   private envioPendente: ReturnType<typeof setTimeout> | undefined
 
-  podeMover(token: Token): boolean {
-    return this.mestre || token.jogadorMove
-  }
+  abstract podeMover(token: Token): boolean
 
   private achar(id: string): Token | undefined {
     const token = this.cena.tokens.find((t) => t.id === id)
@@ -221,6 +223,7 @@ interface Jogador {
   id: string
   ligacao: Ligacao
   nome: string | null
+  uid?: string
   ultimoSinal: number
 }
 
@@ -234,6 +237,9 @@ export interface FichaMesa {
   iniciativa: { valorAtributo: number; bonus: number }
   /** O dono deixa o mestre mudar a ficha. */
   editavel: boolean
+  /** Conta e nome do dono. */
+  dono: string | null
+  nomeDono: string
 }
 
 export class SalaMestre extends Sala {
@@ -268,6 +274,10 @@ export class SalaMestre extends Sala {
   private encerrada = false
   private salvas = new Map<string, guarda.CenaSalva>()
   private historico = new Historico<Cena>()
+
+  podeMover() {
+    return true
+  }
 
   constructor(
     private db: Firestore,
@@ -529,17 +539,37 @@ export class SalaMestre extends Sala {
   private enviarCena() {
     clearTimeout(this.enviarDepois)
     this.enviarDepois = undefined
-    this.repassar(this.mensagemCena())
+    for (const j of this.jogadores.values()) if (j.nome) this.enviarCenaPara(j)
   }
 
-  private mensagemCena(): MensagemMestre {
-    return { t: 'cena', cena: cenaParaJogador($state.snapshot(this.noAr()) as Cena, this.mostrarPv, this.mostrarMachucado) }
+  private enviarCenaPara(jogador: Jogador) {
+    const cena = $state.snapshot(this.noAr()) as Cena
+    const meus = cena.tokens.filter((t) => this.jogadorMove(jogador, t)).map((t) => t.id)
+    jogador.ligacao.enviar({ t: 'cena', cena: cenaParaJogador(cena, this.mostrarPv, this.mostrarMachucado), meus } satisfies MensagemMestre)
+  }
+
+  private jogadorMove(jogador: Jogador, token: Token): boolean {
+    return !!jogador.nome && jogadorPodeMover(token, { nome: jogador.nome, uid: jogador.uid }, this.fichaDo(token)?.dono ?? undefined)
+  }
+
+  // ---------- Para todos ----------
+
+  /** Mostra uma imagem da biblioteca a todos, por cima do mapa; null para de mostrar. */
+  async mostrarATodos(hash: string | null) {
+    if (hash) await this.carregarImagens([hash])
+    this.mostrada = hash
+    this.repassar({ t: 'mostrar', imagem: hash })
+  }
+
+  /** Leva a vista de todos para esta parte do mapa. */
+  levarCamera(camera: Camera) {
+    if (!this.preparando) this.repassar({ t: 'camera', ...camera, ...dentroDoMapa(this.cena, camera.x, camera.y) })
   }
 
   // ---------- Biblioteca ----------
 
-  async guardarNaBiblioteca(arquivo: Blob, nome: string, tipo: 'mapa' | 'token'): Promise<guarda.ItemBiblioteca> {
-    const { hash, blob, largura, altura } = await prepararImagem(arquivo, tipo === 'mapa' ? LADO_MAPA : LADO_TOKEN)
+  async guardarNaBiblioteca(arquivo: Blob, nome: string, tipo: guarda.ItemBiblioteca['tipo']): Promise<guarda.ItemBiblioteca> {
+    const { hash, blob, largura, altura } = await prepararImagem(arquivo, { mapa: LADO_MAPA, token: LADO_TOKEN, imagem: LADO_IMAGEM }[tipo])
     const jaTem = this.biblioteca.find((b) => b.hash === hash)
     if (jaTem) {
       await this.carregarImagens([hash])
@@ -558,6 +588,7 @@ export class SalaMestre extends Sala {
     await this.gravacao
     const cena = await guarda.cenaQueUsa(hash)
     if (cena) throw new Error(`Esta imagem está em uso em "${cena}". Tire de lá antes de apagar.`)
+    if (this.mostrada === hash) await this.mostrarATodos(null)
     await guarda.apagarImagem(hash)
     // Um passo antigo poderia pedir de volta a imagem apagada.
     this.historico.limpar()
@@ -598,6 +629,8 @@ export class SalaMestre extends Sala {
         formatoEscolhido: false,
         opacidade: 1,
         jogadorMove: true,
+        soDono: true,
+        dono: null,
         oculto: false,
         fichaId: dados.ficha?.id ?? null,
         pv: dados.ficha ? { ...dados.ficha.pv } : null,
@@ -646,6 +679,11 @@ export class SalaMestre extends Sala {
 
   private fichaDo(token: Token): FichaMesa | undefined {
     return token.fichaId ? this.fichas.find((f) => f.id === token.fichaId) : undefined
+  }
+
+  /** Nome do dono da ficha a que o token pertence. */
+  donoDaFicha(token: Token): string | undefined {
+    return this.fichaDo(token)?.nomeDono
   }
 
   /** PV e condições do token podem ser mudados pela mesa? Os de uma ficha, só se o dono deixar. */
@@ -724,6 +762,8 @@ export class SalaMestre extends Sala {
           condicoes: condicoesDaFicha(agente.conditions).slice(0, 60),
           iniciativa: { valorAtributo, bonus },
           editavel: doc.gmCanEdit,
+          dono: doc.ownerId,
+          nomeDono: doc.ownerName,
         })
       } catch (e) {
         console.error(`Ficha ${id} ilegível`, e)
@@ -731,9 +771,12 @@ export class SalaMestre extends Sala {
     }
     if (this.encerrada) return
     const novas = this.fichasLidas ? fichas.filter((f) => !this.fichas.some((x) => x.id === f.id)) : []
+    const primeira = !this.fichasLidas
     this.fichasLidas = true
     this.fichas = fichas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
     this.atualizarFichas()
+    // Com os donos conhecidos, muda quem pode mover cada token.
+    if (primeira || novas.length) this.enviarCena()
     novas.forEach((f) => this.aoEntrarFicha(f.nome))
   }
 
@@ -886,10 +929,12 @@ export class SalaMestre extends Sala {
     if (!m) return
     if (m.t === 'ola') {
       jogador.nome = m.nome
-      jogador.ligacao.enviar(this.mensagemCena())
+      jogador.uid = m.uid
+      this.enviarCenaPara(jogador)
+      if (this.mostrada) jogador.ligacao.enviar({ t: 'mostrar', imagem: this.mostrada } satisfies MensagemMestre)
       this.atualizarPessoas()
     } else if (m.t === 'pedir') {
-      if (!imagensDaCena(cenaParaJogador(this.noAr(), this.mostrarPv)).includes(m.imagem)) return
+      if (m.imagem !== this.mostrada && !imagensDaCena(cenaParaJogador(this.noAr(), this.mostrarPv)).includes(m.imagem)) return
       const img = await guarda.obterImagem(m.imagem)
       if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob)
     } else if (m.t === 'apontar') {
@@ -906,7 +951,7 @@ export class SalaMestre extends Sala {
       const cena = this.noAr()
       const token = cena.tokens.find((t) => t.id === m.id)
       if (!token || token.oculto) return
-      if (!token.jogadorMove || this.arrastando.includes(token.id)) {
+      if (!this.jogadorMove(jogador, token) || this.arrastando.includes(token.id)) {
         jogador.ligacao.enviar({ t: 'mover', id: token.id, x: token.x, y: token.y } satisfies MensagemMestre)
         return
       }
@@ -951,6 +996,11 @@ export type SituacaoJogador = 'conectando' | 'aguardando' | 'conectado' | 'falho
 export class SalaJogador extends Sala {
   readonly mestre = false
   situacao = $state<SituacaoJogador>('conectando')
+  /** O jogador ainda não fechou a imagem mostrada pelo mestre. */
+  vendoImagem = $state(false)
+  /** Última parte do mapa para onde o mestre levou todos. */
+  camera = $state.raw<Camera | null>(null)
+  private meus = $state.raw<string[]>([])
 
   private ligacao: Ligacao | null = null
   private sessao: string | null = null
@@ -967,8 +1017,13 @@ export class SalaJogador extends Sala {
     private db: Firestore,
     private mesaId: string,
     private nome: string,
+    private uid?: string,
   ) {
     super()
+  }
+
+  podeMover(token: Token): boolean {
+    return this.meus.includes(token.id)
   }
 
   iniciar() {
@@ -1014,6 +1069,8 @@ export class SalaJogador extends Sala {
     this.pedidas.clear()
     this.pessoas = []
     this.reguas = []
+    this.mostrada = null
+    this.camera = null
   }
 
   private async conectar() {
@@ -1041,7 +1098,7 @@ export class SalaJogador extends Sala {
         clearTimeout(this.prazo)
         this.pararResposta?.()
         this.pararResposta = undefined
-        ligacao.enviar({ t: 'ola', nome: this.nome } satisfies MensagemJogador)
+        ligacao.enviar({ t: 'ola', nome: this.nome, uid: this.uid } satisfies MensagemJogador)
       },
       aoFechar: caiu,
       aoMensagem: (dado) => vale() && this.receber(lerDoMestre(dado)),
@@ -1071,16 +1128,16 @@ export class SalaJogador extends Sala {
         if (novo) Object.assign(novo, { x: meu.x, y: meu.y })
       }
       this.cena = m.cena
+      this.meus = m.meus
       this.situacao = 'conectado'
       this.falhas = 0
-      const usadas = imagensDaCena(m.cena)
-      this.soltarImagens(usadas)
-      for (const h of this.pedidas) if (!usadas.includes(h)) this.pedidas.delete(h)
-      for (const imagem of usadas) {
-        if (this.imagens[imagem] || this.pedidas.has(imagem)) continue
-        this.pedidas.add(imagem)
-        this.ligacao?.enviar({ t: 'pedir', imagem } satisfies MensagemJogador)
-      }
+      this.buscarImagens()
+    } else if (m.t === 'mostrar') {
+      this.mostrada = m.imagem
+      this.vendoImagem = !!m.imagem
+      this.buscarImagens()
+    } else if (m.t === 'camera') {
+      this.camera = m
     } else if (m.t === 'mover') {
       const token = this.cena.tokens.find((t) => t.id === m.id)
       if (token && !this.arrastando.includes(m.id)) Object.assign(token, { x: m.x, y: m.y })
@@ -1092,6 +1149,18 @@ export class SalaJogador extends Sala {
       this.receberMedida(m.quem, m.nome, m.medida)
     } else {
       this.pessoas = m.nomes
+    }
+  }
+
+  /** Pede as imagens em uso que faltam e solta as que saíram de uso. */
+  private buscarImagens() {
+    const usadas = [...imagensDaCena(this.cena), ...(this.mostrada ? [this.mostrada] : [])]
+    this.soltarImagens(usadas)
+    for (const h of this.pedidas) if (!usadas.includes(h)) this.pedidas.delete(h)
+    for (const imagem of usadas) {
+      if (this.imagens[imagem] || this.pedidas.has(imagem)) continue
+      this.pedidas.add(imagem)
+      this.ligacao?.enviar({ t: 'pedir', imagem } satisfies MensagemJogador)
     }
   }
 

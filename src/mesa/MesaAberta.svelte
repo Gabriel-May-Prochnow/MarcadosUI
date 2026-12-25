@@ -4,7 +4,7 @@
   import { confirmar } from '../lib/dialogos.svelte'
   import { avisar, enderecoDa } from '../lib/estado.svelte'
   import type { Efeito, Retangulo } from '../lib/mesa/cena'
-  import type { Sala, SalaMestre } from '../lib/mesa/sala.svelte'
+  import type { Sala, SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
   import { mensagemAmigavel } from '../lib/mensagens'
   import { conta, minhasFichasNaConta } from '../lib/conta.svelte'
   import Condicoes from '../componentes/Condicoes.svelte'
@@ -18,8 +18,9 @@
     sala,
     voltar,
     mestre = null,
+    jogador = null,
     trocarLink,
-  }: { sala: Sala; voltar: string; mestre?: SalaMestre | null; trocarLink?: () => Promise<void> } = $props()
+  }: { sala: Sala; voltar: string; mestre?: SalaMestre | null; jogador?: SalaJogador | null; trocarLink?: () => Promise<void> } = $props()
 
   let tabuleiro = $state<Tabuleiro>()
   let controles = $state<PainelMestre>()
@@ -50,6 +51,7 @@
     { painel: 'regua', icone: 'regua', nome: 'Régua' },
     { painel: 'selecao', icone: 'selecao', nome: 'Selecionar' },
     { painel: 'iniciativa', icone: 'iniciativa', nome: 'Iniciativa' },
+    { painel: 'imagem', icone: 'imagem', nome: 'Imagem' },
   ] as const
   const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua'))
 
@@ -81,6 +83,12 @@
     } finally {
       ocupado = false
     }
+  }
+
+  function levarCamera() {
+    mestre!.levarCamera(tabuleiro!.visivel())
+    menu = false
+    avisar({ tipo: 'info', titulo: 'Todos estão vendo esta parte do mapa' })
   }
 
   function marcar(r: Retangulo) {
@@ -122,6 +130,7 @@
       }
     }
     if (e.key !== 'Escape') return
+    if (jogador?.vendoImagem) return void (jogador.vendoImagem = false)
     painel = null
     selecionados = []
     menu = false
@@ -135,6 +144,7 @@
   bind:this={tabuleiro}
   bind:selecionados
   {ferramenta}
+  camera={jogador?.camera}
   {tipoEfeito}
   escolheVarios={!!mestre}
   larguraPincel={pincel * sala.cena.grade.tamanho}
@@ -159,6 +169,9 @@
       </button>
     {/each}
     {#if mestre}
+      <button class="botao" onclick={levarCamera} disabled={mestre.preparando || !sala.pessoas.length} aria-label="Trazer todos para cá" title="Trazer todos para esta parte do mapa">
+        <Icone nome="camera" /><span class="so-menu">Trazer todos para cá</span>
+      </button>
       <button class="botao" onclick={() => mestre.desfazer()} disabled={!mestre.podeDesfazer} aria-label="Desfazer" title="Desfazer (Ctrl+Z)">
         <Icone nome="desfazer" /><span class="so-menu">Desfazer</span>
       </button>
@@ -199,10 +212,33 @@
   />
 {/if}
 
-{#if mestre?.preparando}
-  <div class="preparo" role="status">
-    <span>Só você vê esta cena.</span>
-    <button class="botao-primario" onclick={() => tentar('Não foi possível mostrar a cena', () => mestre.mostrarAosJogadores())} disabled={ocupado}>Mostrar aos jogadores</button>
+<div class="avisos">
+  {#if mestre?.preparando}
+    <div class="preparo" role="status">
+      <span>Só você vê esta cena.</span>
+      <button class="botao-primario" onclick={() => tentar('Não foi possível mostrar a cena', () => mestre.mostrarAosJogadores())} disabled={ocupado}>Mostrar aos jogadores</button>
+    </div>
+  {/if}
+  {#if mestre?.mostrada}
+    <div class="preparo" role="status">
+      {#if sala.imagens[mestre.mostrada]}<img src={sala.imagens[mestre.mostrada]} alt="" />{/if}
+      <span>Todos estão vendo esta imagem.</span>
+      <button onclick={() => mestre.mostrarATodos(null)}>Parar de mostrar</button>
+    </div>
+  {/if}
+  {#if jogador?.mostrada && !jogador.vendoImagem}
+    <button class="ver-imagem" onclick={() => (jogador.vendoImagem = true)}><Icone nome="imagem" /> Ver a imagem</button>
+  {/if}
+</div>
+
+{#if jogador?.mostrada && jogador.vendoImagem}
+  <div class="mostrada" role="dialog" aria-label="Imagem mostrada pelo mestre">
+    {#if sala.imagens[jogador.mostrada]}
+      <img src={sala.imagens[jogador.mostrada]} alt="Mostrada pelo mestre" />
+    {:else}
+      <p>Recebendo a imagem…</p>
+    {/if}
+    <button onclick={() => (jogador.vendoImagem = false)}><Icone nome="fechar" /> Fechar</button>
   </div>
 {/if}
 
@@ -307,10 +343,53 @@
     gap: var(--space-1);
     overflow-wrap: anywhere;
   }
-  .preparo {
+  .avisos {
     position: absolute;
     top: calc(max(var(--space-3), env(safe-area-inset-top)) + 62px);
     right: var(--space-3);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-2);
+  }
+  .preparo img {
+    width: 40px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: var(--raio);
+  }
+  .ver-imagem {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 40px;
+    box-shadow: var(--sombra);
+  }
+  .mostrada {
+    position: absolute;
+    z-index: 3;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    padding: max(var(--space-3), env(safe-area-inset-top)) var(--space-3) max(var(--space-3), env(safe-area-inset-bottom));
+    background: rgb(0 0 0 / 80%);
+  }
+  .mostrada img {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-width: 100%;
+    object-fit: contain;
+  }
+  .mostrada button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 40px;
+  }
+  .preparo {
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -349,7 +428,7 @@
   .ferramentas:not(.aberto) .so-menu {
     display: none;
   }
-  @media (max-width: 1340px) {
+  @media (max-width: 1520px) {
     .ferramentas.do-mestre:not(.aberto) .botao span {
       display: none;
     }
