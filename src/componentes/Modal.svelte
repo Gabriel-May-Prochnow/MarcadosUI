@@ -27,10 +27,11 @@
   })
 </script>
 
+<!-- O aviso de que fechou chega depois: se a janela já abriu de novo (uma pergunta atrás da outra), não vale. -->
 <dialog
   bind:this={dialogo}
   style:--largura={largura}
-  onclose={() => aberto && onfechar()}
+  onclose={() => aberto && !dialogo?.open && onfechar()}
   onclick={(e) => e.target === dialogo && onfechar()}
 >
   {#if aberto}

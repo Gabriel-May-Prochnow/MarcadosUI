@@ -3,12 +3,17 @@
 
 import { z } from 'zod'
 import type { ImagemSalva } from './armazenamentoMesa'
-import { consertar, lerCena, tokenSchema, type Cena, type Token } from './cena'
+import { LETRAS_PASTA, semPastas, type Pastas } from './biblioteca'
+import { consertar, lerCena, modeloSchema, TOKEN_MAX, TOKEN_MIN, type Cena, type Modelo } from './cena'
 import { LETRAS_DIARIO, LIMITE_PISTAS, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_SOM, TIPOS_VIDEO } from './protocolo'
 
 const MARCA = 'MARCADOS-MESA-1\n'
 
+const nomePasta = z.string().max(LETRAS_PASTA)
+const nomesPastas = z.array(nomePasta).max(5000).default([])
+
 const indice = z.object({
+  pastas: z.object({ cena: nomesPastas, mapa: nomesPastas, token: nomesPastas }).default(semPastas),
   diario: z.string().max(LETRAS_DIARIO).default(''),
   notas: z.string().max(LETRAS_DIARIO).default(''),
   pistas: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(LIMITE_PISTAS).default([]),
@@ -23,6 +28,8 @@ const indice = z.object({
         tambem: z.array(z.enum(['mapa', 'token', 'imagem', 'som'])).max(3).optional(),
         video: z.boolean().optional(),
         duracao: z.number().min(0).optional(),
+        pastas: z.object({ mapa: nomePasta.optional(), token: nomePasta.optional() }).optional(),
+        lado: z.number().min(TOKEN_MIN).max(TOKEN_MAX).optional(),
         largura: z.number().int().min(1),
         altura: z.number().int().min(1),
         formato: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO, ...TIPOS_SOM]),
@@ -37,13 +44,15 @@ export interface ConteudoCopia {
   notas?: string
   /** Imagens que os jogadores podem rever. */
   pistas?: string[]
-  modelos?: Token[]
+  modelos?: Modelo[]
+  pastas?: Pastas
   cenas: { id?: string; nome: string; pasta?: string; cena: Cena }[]
   imagens: ImagemSalva[]
 }
 
-export function montarCopia({ cenas, imagens, diario = '', notas = '', pistas = [], modelos = [] }: ConteudoCopia): Blob {
+export function montarCopia({ cenas, imagens, diario = '', notas = '', pistas = [], modelos = [], pastas = semPastas() }: ConteudoCopia): Blob {
   const dados = {
+    pastas,
     diario,
     notas,
     pistas,
@@ -77,7 +86,7 @@ export async function lerCopia(arquivo: Blob): Promise<ConteudoCopia> {
   // Imagem que já faltava quando a cópia foi feita não impede de abrir o resto.
   if (posicao !== arquivo.size) throw invalido()
   const cenas = lido.cenas.map((c) => ({ ...c, cena: lerCena(c.cena).cena }))
-  return { cenas, imagens, diario: lido.diario, notas: lido.notas, pistas: lido.pistas, modelos: lido.modelos.flatMap((t) => consertar(tokenSchema, t) ?? []) }
+  return { cenas, imagens, diario: lido.diario, notas: lido.notas, pistas: lido.pistas, pastas: lido.pastas, modelos: lido.modelos.flatMap((t) => consertar(modeloSchema, t) ?? []) }
 }
 
 const DIA = 86_400_000

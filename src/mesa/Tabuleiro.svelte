@@ -3,6 +3,7 @@
   // zoom; arrastar um token move o token. Com uma ferramenta ligada, arrastar usa a ferramenta (dois
   // dedos e o botão do meio continuam movendo a vista). As alças mudam o tamanho do token e do mapa.
   // Segurar o clique parado aponta o lugar para todos.
+  import { ARRASTO } from '../lib/mesa/biblioteca'
   import { comCurva, pontosDaMedida, type Medida } from '../lib/mesa/protocolo'
   import { rodadasRestantes } from '../lib/mesa/iniciativa'
   import { onMount, untrack } from 'svelte'
@@ -57,6 +58,8 @@
     /** Área de efeito levada pela origem ou puxada pela ponta. */
     aoMudarEfeito?: (id: string, forma: Forma, ponta: boolean) => void
     aoSoltarArquivos?: (arquivos: File[], p: Ponto, token?: string) => void
+    /** Token da biblioteca arrastado até o mapa. */
+    aoSoltarGuardado?: (id: string, p: Ponto) => void
     aoDesenhar?: (pontos: number[], largura: number) => void
     /** Só o mestre muda tamanhos. */
     aoMudarToken?: (id: string, tamanho: number) => void
@@ -86,6 +89,7 @@
     aoMarcar,
     aoMudarEfeito,
     aoSoltarArquivos,
+    aoSoltarGuardado,
     aoDesenhar,
     aoMudarToken,
     aoMudarMapa,
@@ -373,6 +377,8 @@
   const noMapa = (p: { x: number; y: number }) => ({ x: (p.x - vista.x) / vista.zoom, y: (p.y - vista.y) / vista.zoom })
 
   function soltarArquivos(e: DragEvent) {
+    const guardado = e.dataTransfer?.getData(ARRASTO)
+    if (guardado) return aoSoltarGuardado?.(guardado, noMapa(naArea(e)))
     const arquivos = [...(e.dataTransfer?.files ?? [])].filter((f) => /^(image|video)\//.test(f.type) || ehMapaPronto(f.name))
     if (!arquivos.length || !aoSoltarArquivos) return
     aoSoltarArquivos(arquivos, noMapa(naArea(e)), (e.target as HTMLElement).closest<HTMLElement>('[data-token]')?.dataset.token)
