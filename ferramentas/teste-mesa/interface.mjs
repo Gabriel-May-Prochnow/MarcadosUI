@@ -179,7 +179,7 @@ await parte('Paredes e visão', async () => {
   await botao('Sala').click()
   await arrastar(P, 1200, 800, 1350, 950)
   conferir((await cena()).paredes.length === 7, 'parede, porta e sala')
-  await P.getByLabel(/Cada jogador vê só/).click()
+  await P.getByLabel(/Só o que o token dele/).click()
   await pausa(400)
   conferir((await vistos()) === 'Ana', 'parede esconde')
   await tecla('Escape')

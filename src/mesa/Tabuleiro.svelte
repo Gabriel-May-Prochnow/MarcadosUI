@@ -216,6 +216,8 @@
     ultimaVista = { mapa: chaveDoMapa, vistas }
     return vistas
   })
+  /** Com o painel das paredes aberto, a sombra que os jogadores teriam, por cima do que o mestre vê. Acompanha o arrasto. */
+  const previa = $derived(sala.mestre && !comoJogador && mostrarParedes && sala.cena.visaoLigada ? vistasDe(comLuzes(sala.cena, sala.luzes), sala.olhos, (t) => t, areaDe) : null)
   const lembranca = new Lembranca()
   /** Para quem joga, se a névoa cobre um ponto; null = sem névoa ou o mestre vendo tudo. */
   const coberto = $derived(sala.cena.nevoa.ligada && (!sala.mestre || comoJogador) ? conferirNevoa($state.snapshot(sala.cena.nevoa.areas) as Area[]) : null)
@@ -844,6 +846,9 @@
     {#if visto}
       <div class="nevoa"><CamadaVisao vistas={visto} lembranca={sala.cena.lembrarVisto && !comoJogador ? lembranca : null} mapa={chaveDoMapa} {...tamanho} /></div>
     {/if}
+    {#if previa}
+      <div class="nevoa previa"><CamadaVisao vistas={previa} lembranca={null} mapa={chaveDoMapa} {...tamanho} /></div>
+    {/if}
     {#if sala.mestre && !comoJogador && mostrarParedes && clarao.length}
       <svg class="marcacao luzes" aria-hidden="true" stroke-width={1.5 / vista.zoom}>
         {#each clarao as l (l.id)}
@@ -1372,6 +1377,9 @@
   }
   .nevoa.do-mestre {
     opacity: 0.55;
+  }
+  .nevoa.previa {
+    opacity: 0.68;
   }
   .marcacao {
     z-index: 3;
