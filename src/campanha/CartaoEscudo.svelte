@@ -45,7 +45,7 @@
   }
 </script>
 
-<article class="cartao" data-tema={agente.theme || tema.site} class:morrendo={r.morrendo}>
+<article class="cartao" data-tema={agente.theme || tema.daPagina} class:morrendo={r.morrendo}>
   <header>
     {#if agente.info.photoUrl}
       <img src={agente.info.photoUrl} alt="" style:object-position={posicaoDaFoto(agente.info.photoFocus)} />

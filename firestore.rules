@@ -4,7 +4,7 @@ rules_version = '2';
 // testada no Vitest; os testes no emulador ficam em src/lib/regras-firestore.test.ts.
 //
 //   permitidos/{email}            lista de e-mails do grupo (só pelo console do Firebase)
-//   campanhas/{id}                { name, gmUid, gmName, members: [uids], createdAt }
+//   campanhas/{id}                { name, gmUid, gmName, members: [uids], createdAt, theme?, photo?, photoFocus? }
 //   campanhas/{id}/privado/convite { codigo }: código do link de convite (só o mestre lê)
 //   campanhas/{id}/membros/{uid}  { name, convite, joinedAt }: entrada de cada jogador
 //   campanhas/{id}/rolagens/{id}  rolagem do log compartilhado (mestre e jogadores leem)
@@ -172,8 +172,19 @@ service cloud.firestore {
       return /databases/$(database)/documents/campanhas/$(id)/membros/$(uid);
     }
 
+    // Tema e imagem são opcionais: as campanhas antigas não têm. A imagem vai embutida (data URL).
+    function aparenciaValida(d) {
+      return d.get('theme', '') in ['', 'sangue', 'morte', 'conhecimento', 'energia', 'medo']
+        && d.get('photo', '') is string && d.get('photo', '').size() <= 300000
+        && (d.get('photo', '') == '' || d.photo[0:11] == 'data:image/')
+        && (d.get('photoFocus', null) == null
+          || (d.photoFocus is map && d.photoFocus.keys().hasOnly(['x', 'y', 'zoom'])
+            && d.photoFocus.x is number && d.photoFocus.y is number && d.photoFocus.zoom is number));
+    }
+
     function campanhaValida(d) {
-      return d.keys().hasOnly(['name', 'gmUid', 'gmName', 'members', 'createdAt'])
+      return d.keys().hasOnly(['name', 'gmUid', 'gmName', 'members', 'createdAt', 'theme', 'photo', 'photoFocus'])
+        && aparenciaValida(d)
         && d.keys().hasAll(['name', 'gmUid', 'gmName', 'members', 'createdAt'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 80
         && d.gmUid is string && d.gmName is string && d.gmName.size() <= 120
@@ -236,7 +247,7 @@ service cloud.firestore {
         && request.resource.data.gmUid == resource.data.gmUid
         && request.resource.data.createdAt == resource.data.createdAt
         && (
-          // O mestre muda o nome e tira jogadores (cada saída apaga o membros/{uid} no mesmo lote).
+          // O mestre muda o nome, o tema e a imagem e tira jogadores (cada saída apaga o membros/{uid} no mesmo lote).
           (ehMestreDaCampanha(resource.data)
             && resource.data.members.hasAll(request.resource.data.members))
           // O jogador entra: só se inclui, com membros/{uid} criado no mesmo lote (que confere o código).

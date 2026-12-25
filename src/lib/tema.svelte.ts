@@ -1,4 +1,5 @@
-// Tema em uso. O do site fica guardado neste aparelho; a página de uma ficha com tema próprio usa o dela.
+// Tema em uso. O do site fica guardado neste aparelho; a página de uma ficha ou
+// de uma campanha com tema próprio usa o dela.
 import { ficha, navegacao } from './estado.svelte'
 import { ehTema, temaDaAfinidade, TEMA_PADRAO, type Afinidade, type Tema } from './temas'
 
@@ -18,10 +19,26 @@ class EstadoTema {
   site = $state<Tema>(lerTema())
   /** Janela de escolha do tema do site aberta. */
   escolhendo = $state(false)
+  /** O da campanha aberta (página dela, convite ou mesa), escolhido pelo mestre. */
+  #daCampanha = $state<Tema | ''>('')
+  /** Quem pôs o tema da campanha por último. Sem runa: ao desmontar, o Svelte lê o valor antigo das runas. */
+  #dono: symbol | null = null
+  /** O da página, sem contar o de uma ficha. */
+  daPagina = $derived<Tema>(this.#daCampanha || this.site)
   /** O da ficha aberta, na página dela ou ao lado do mapa. */
-  daFicha = $derived<Tema>(ficha.agente?.theme || this.site)
+  daFicha = $derived<Tema>(ficha.agente?.theme || this.daPagina)
   /** O tema da tela inteira agora. */
-  atual = $derived<Tema>(navegacao.rota.pagina === 'ficha' ? this.daFicha : this.site)
+  atual = $derived<Tema>(navegacao.rota.pagina === 'ficha' ? this.daFicha : this.daPagina)
+
+  /** Usa o tema de uma campanha enquanto a página dela está aberta; devolve como parar (para um `$effect`). */
+  usarDaCampanha(t: Tema | '') {
+    const eu = (this.#dono = Symbol())
+    this.#daCampanha = t
+    // A próxima página pode ter posto o dela antes de esta sair.
+    return () => {
+      if (this.#dono === eu) this.#daCampanha = ''
+    }
+  }
 
   /** O tema do site antes de uma afinidade mudá-lo, para voltar se a pessoa desistir dela. */
   #antesDaAfinidade: Tema | null = null

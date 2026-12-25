@@ -1,6 +1,6 @@
 // Campanhas no Firestore (carregado sob demanda, como o resto do Firebase). Estrutura e regras em
 // `firestore.rules`:
-//   campanhas/{id}                 { name, gmUid, gmName, members, createdAt }
+//   campanhas/{id}                 { name, gmUid, gmName, members, createdAt, theme?, photo?, photoFocus? }
 //   campanhas/{id}/privado/convite { codigo }        (só o mestre lê)
 //   campanhas/{id}/membros/{uid}   { name, convite, joinedAt }
 //   campanhas/{id}/rolagens/{id}   log compartilhado (as LIMITE_LOG = 30 mais recentes)
@@ -32,6 +32,7 @@ import {
 import { LIMITE_CAMPANHAS, LIMITE_LOG } from './acesso'
 import type { Rolagem } from './armazenamento'
 import {
+  documentoParaCampanha,
   documentoParaRolagem,
   gerarCodigo,
   rolagemParaDocumento,
@@ -55,10 +56,8 @@ export class ErroLimiteCampanhas extends Error {
   }
 }
 
-const deDocumento = (s: { id: string; data(): unknown }): Campanha => {
-  const d = s.data() as Omit<Campanha, 'id'>
-  return { id: s.id, name: d.name, gmUid: d.gmUid, gmName: d.gmName ?? '', members: d.members ?? [], createdAt: d.createdAt ?? '' }
-}
+const deDocumento = (s: { id: string; data(): unknown }): Campanha =>
+  documentoParaCampanha(s.id, s.data() as Partial<Omit<Campanha, 'id'>>)
 
 /** Campanhas em que a pessoa é mestre ou jogadora. */
 export async function listarMinhasCampanhas(db: Firestore, uid: string): Promise<Campanha[]> {
@@ -98,6 +97,9 @@ export async function criarCampanha(db: Firestore, eu: QuemSou, nome: string): P
     gmName: eu.nome.slice(0, 120),
     members: [],
     createdAt: new Date().toISOString(),
+    theme: '',
+    photo: '',
+    photoFocus: null,
   }
   const { id: _id, ...dados } = campanha
   const lote = writeBatch(db)
@@ -110,6 +112,11 @@ export async function criarCampanha(db: Firestore, eu: QuemSou, nome: string): P
 
 export async function renomearCampanha(db: Firestore, id: string, nome: string) {
   await updateDoc(doc(db, 'campanhas', id), { name: nome.trim().slice(0, 80) })
+}
+
+/** Tema e imagem da campanha (só o mestre muda; todos da campanha veem). */
+export async function mudarAparencia(db: Firestore, id: string, mudanca: Partial<Pick<Campanha, 'theme' | 'photo' | 'photoFocus'>>) {
+  await updateDoc(doc(db, 'campanhas', id), mudanca)
 }
 
 /** Código do convite (só o mestre consegue ler). */

@@ -242,8 +242,14 @@ Falta:
 Falta:
 
 - [x] Publicar (25/12/2026).
-- [ ] Publicar o texto inteiro ao tocar no nome, os detalhes dentro da classe e da trilha escolhidas a conta de quanto falta e a afinidade do NEX 50% mudando o tema (só hosting; falta o ok do usuário).
+- [x] Publicar o texto inteiro ao tocar no nome, os detalhes dentro da opção escolhida, a conta de quanto falta, Arcano e Holista e a afinidade do NEX 50% (25/12/2026).
 - [x] Testar com a conta logada (emuladores, `ferramentas/teste-mesa/descricoes.mjs`).
 - [ ] Terminar uma ficha num celular de verdade.
 - [x] Quantidades de perícias e rituais de Arcano e Holista (Homebrews 1.1, 25/12/2026).
 - [ ] Perícias das origens dos suplementos (Sobrevivendo ao Horror e Arquivos Secretos): precisa dos livros. Por enquanto a pessoa escolhe as duas.
+
+## Etapa 10: imagem e tema da campanha (25/12/2026, pedido do usuário)
+
+- O mestre escolhe a imagem e o tema na página da campanha; aparecem na lista, na página, no convite e (o tema) na mesa.
+- [ ] Publicar: as regras do Firestore mudaram, então primeiro as regras e depois o site (falta o ok do usuário).
+- [ ] Tema da campanha na mesa para quem entra só com o link, sem conta: hoje vê o tema do site.
