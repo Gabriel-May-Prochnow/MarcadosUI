@@ -5,6 +5,7 @@
   import { PERICIAS, nomePericia } from '../lib/regras'
   import Icone from '../componentes/Icone.svelte'
   import TextoPoder from './TextoPoder.svelte'
+  import { mostrarEscolhida } from './mostrar'
   import { escolher, rascunho } from './rascunho.svelte'
 
   const e = $derived(rascunho.e)
@@ -29,7 +30,7 @@
 
   function usar(nome: string) {
     escolher({ origem: nome, periciasOrigem: [] })
-    requestAnimationFrame(() => lista?.querySelector('.escolhida')?.scrollIntoView({ block: 'nearest' }))
+    mostrarEscolhida(lista)
   }
   function sortear() {
     if (visiveis.length) usar(visiveis[Math.floor(Math.random() * visiveis.length)].nome)
@@ -151,6 +152,11 @@
   }
   .escolhida .cartao {
     height: auto;
+  }
+  /* No celular o toque deixa a cor de passar o mouse, que partia o cartão em dois. */
+  .escolhida .cartao,
+  .escolhida .cartao:hover:not(:disabled) {
+    background: none;
   }
   .topo {
     display: flex;

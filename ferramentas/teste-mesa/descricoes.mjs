@@ -39,6 +39,18 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   await p.getByRole('button', { name: /^Combatente/ }).first().click()
   await p.getByText(FIM).first().waitFor()
   confere(`${aparelho}: classe tocada mostra o texto inteiro`, !(await lerMais()))
+  await foto('classe')
+  // Trocar por uma de baixo: a aberta fecha, e a nova abre no próprio lugar, com o nome à vista.
+  await p.getByRole('button', { name: /^Ocultista/ }).click()
+  await p.waitForTimeout(200)
+  const nova = p.locator('article.escolhida')
+  const caixaNova = await nova.boundingBox()
+  confere(
+    `${aparelho}: detalhes dentro da classe escolhida, com o nome uma vez só`,
+    (await nova.getByText('A cada NEX').count()) === 1 && (await p.getByText('A cada NEX').count()) === 1 && (await p.getByText('Ocultista', { exact: true }).count()) === 1,
+  )
+  confere(`${aparelho}: a classe trocada continua à vista`, caixaNova.y >= 50 && caixaNova.y < p.viewportSize().height * 0.6)
+  await foto('classe-trocada')
 
   await p.evaluate(() => localStorage.setItem('ficha-op:criacao', JSON.stringify({ ate: 8, e: { nome: 'Teo', nex: 15, classe: 'Combatente', origem: 'Militar', trilha: '' } })))
   await p.goto(SITE)
