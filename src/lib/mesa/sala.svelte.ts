@@ -129,6 +129,15 @@ export interface SomNoAr {
   comecou: number
 }
 
+/** Recado que só esta pessoa recebeu. */
+export interface Bilhete {
+  id: number
+  de: string
+  texto: string
+}
+
+const BILHETES_NA_TELA = 5
+
 /** O que o tabuleiro usa, igual para mestre e jogador. */
 export abstract class Sala {
   abstract readonly mestre: boolean
@@ -157,6 +166,18 @@ export abstract class Sala {
   /** Imagem que o mestre está mostrando a todos por cima do mapa. */
   mostrada = $state<string | null>(null)
   sons = $state.raw<SomNoAr[]>([])
+  /** Recados recebidos que ainda não foram fechados. */
+  bilhetes = $state.raw<Bilhete[]>([])
+  private ultimoBilhete = 0
+
+  protected receberBilhete(de: string, texto: string) {
+    this.bilhetes = [...this.bilhetes, { id: ++this.ultimoBilhete, de, texto }].slice(-BILHETES_NA_TELA)
+  }
+
+  fecharBilhete(id: number) {
+    this.bilhetes = this.bilhetes.filter((b) => b.id !== id)
+  }
+
   /** Imagens já mostradas, da mais antiga à mais nova. */
   pistas = $state.raw<string[]>([])
   /** Mapa em pedaços e luzes de quem não está à vista (só no jogador). */
@@ -1104,6 +1125,12 @@ export class SalaMestre extends Sala {
     await this.salvarOpcoes()
   }
 
+  mandarBilhete(nome: string, texto: string) {
+    const quem = [...this.jogadores.values()].filter((j) => j.nome === nome)
+    if (!quem.length) return this.aoErro('O bilhete não foi', new Error(`${nome} saiu da mesa.`))
+    for (const j of quem) j.ligacao.enviar({ t: 'bilhete', texto } satisfies MensagemMestre)
+  }
+
   tirarPista(hash: string) {
     this.mudarPistas(this.pistas.filter((h) => h !== hash)).catch((e) => this.aoErro('Não foi possível salvar as pistas neste aparelho', e))
   }
@@ -1875,6 +1902,10 @@ export class SalaMestre extends Sala {
       if (!jogador.nome || Date.now() - jogador.ultimoTrecho < INTERVALO_SINAL) return
       jogador.ultimoTrecho = Date.now()
       this.anotar('diario', `${jogador.nome}: ${m.texto}`)
+    } else if (m.t === 'bilhete') {
+      if (!jogador.nome || Date.now() - jogador.ultimoTrecho < INTERVALO_SINAL) return
+      jogador.ultimoTrecho = Date.now()
+      this.receberBilhete(jogador.nome, m.texto)
     } else if (this.pausada) {
       if (m.t === 'mover') jogador.movido = m.n
       // Nada do mapa anda com a mesa pausada; ao voltar, a cena vai inteira para todos.
@@ -2226,6 +2257,8 @@ export class SalaJogador extends Sala {
     } else if (m.t === 'sons') {
       this.sons = m.sons.map(({ imagem, ha, ...s }) => ({ ...s, hash: imagem, comecou: Date.now() - ha }))
       this.buscarImagens()
+    } else if (m.t === 'bilhete') {
+      this.receberBilhete('Mestre', m.texto)
     } else if (m.t === 'pistas') {
       this.pistas = m.pistas
       this.buscarImagens()
@@ -2300,6 +2333,10 @@ export class SalaJogador extends Sala {
     if (blob.size > LIMITE_FIGURA) throw new Error('A imagem é grande demais.')
     this.ligacao?.enviarImagem(hash, blob)
     this.ligacao?.enviar({ t: 'figura', id, imagem: hash } satisfies MensagemJogador)
+  }
+
+  mandarBilhete(texto: string) {
+    this.ligacao?.enviar({ t: 'bilhete', texto } satisfies MensagemJogador)
   }
 
   escreverNoDiario(texto: string) {

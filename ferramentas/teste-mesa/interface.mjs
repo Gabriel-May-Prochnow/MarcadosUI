@@ -262,6 +262,24 @@ await parte('Iniciativa e dados', async () => {
   conferir((await A.evaluate(() => window.mesaTeste.ultimasRolagens.length)) === 1, 'rolagem secreta não chega')
 })
 
+await parte('Bilhete', async () => {
+  await botao('Quem está na mesa').click()
+  await botao('Mandar bilhete para Ana').click()
+  await P.getByLabel('Só Ana vai ler').fill('Você ouve passos no porão.')
+  await tecla('Enter')
+  await A.getByText('Você ouve passos no porão.').waitFor()
+  if (process.argv[2]) await A.screenshot({ path: `${process.argv[2]}/bilhete.png` })
+  await botao('Responder', A).click()
+  await A.getByLabel('Só o mestre vai ler').fill('Vou sozinha.')
+  if (process.argv[2]) await A.screenshot({ path: `${process.argv[2]}/bilhete-resposta.png` })
+  await tecla('Enter', A)
+  await P.getByText('Vou sozinha.').waitFor()
+  if (process.argv[2]) await P.screenshot({ path: `${process.argv[2]}/bilhete-mestre.png` })
+  await botao('Fechar').click()
+  conferir(!(await P.getByText('Vou sozinha.').count()) && !(await P.evaluate(() => window.mesaTeste.diario)).includes('sozinha'), 'bilhete vai, volta e não entra no diário')
+  await tecla('Escape', A)
+})
+
 await parte('Imagem, diário e pinos', async () => {
   await tecla('v')
   await P.getByLabel('Escolher a imagem para mostrar').setInputFiles(await mapaDeTeste(P, 300, 200, 25))

@@ -9,6 +9,7 @@ import { cenaSchema, consertar, LIMITE_PONTOS, LIMITE_LUZES, LIMITE_TOKENS } fro
 export const LETRAS_DIARIO = 50_000
 /** O que um jogador escreve no diário de cada vez. */
 export const LETRAS_TRECHO = 2000
+export const LETRAS_BILHETE = 1000
 /** Maior mensagem de um jogador, em letras: cabe um desenho com todos os pontos. */
 export const LETRAS_DO_JOGADOR = 20_000
 /** Sons ao mesmo tempo: uma música, um ambiente e alguns efeitos. */
@@ -48,6 +49,8 @@ const doJogador = z.discriminatedUnion('t', [
   z.object({ t: z.literal('figura'), id, imagem: hash }),
   /** Acrescenta um trecho ao diário do grupo. */
   z.object({ t: z.literal('escrever'), texto: z.string().trim().min(1).max(LETRAS_TRECHO) }),
+  /** Recado só para o mestre. */
+  z.object({ t: z.literal('bilhete'), texto: z.string().trim().min(1).max(LETRAS_BILHETE) }),
   z.object({ t: z.literal('pedir'), imagem: hash }),
 ])
 
@@ -59,6 +62,8 @@ const doMestre = z.discriminatedUnion('t', [
   z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Personagens de quem recebe, mesmo quando não pode mover. */ seus: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cuja figura quem recebe pode trocar. */ figuras: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false), /** Último movimento de quem recebe que já está nesta cena. */ movido: z.number().int().min(0).optional(), /** Luzes de tokens que quem recebe não vê. */ luzes: z.array(z.object({ x: posicao, y: posicao, tamanho: z.number().min(0).max(1000), luz: z.number().min(0.1).max(100_000) })).max(LIMITE_TOKENS + LIMITE_LUZES).default([]), /** O mestre segurou os tokens dos jogadores. */ parados: z.boolean().default(false), /** Quem cada jogador está mirando. */ alvos: z.array(alvo).max(50).default([]) }),
   /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
   z.object({ t: z.literal('mostrar'), imagem: hash.nullable(), video: z.boolean().default(false) }),
+  /** Recado do mestre só para quem recebe. */
+  z.object({ t: z.literal('bilhete'), texto: z.string().max(LETRAS_BILHETE) }),
   /** Imagens já mostradas que os jogadores podem rever, da mais antiga à mais nova. */
   z.object({ t: z.literal('pistas'), pistas: z.array(hash).max(LIMITE_PISTAS) }),
   /** Sons que o mestre está tocando. `ha`: milissegundos desde que começou; `n` muda quando recomeça. */

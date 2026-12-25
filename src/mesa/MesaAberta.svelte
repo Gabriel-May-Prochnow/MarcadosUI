@@ -25,6 +25,7 @@
   import Atalhos from './Atalhos.svelte'
   import PainelSom from './PainelSom.svelte'
   import Sons from './Sons.svelte'
+  import Bilhete from './Bilhete.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
 
   let {
@@ -56,6 +57,8 @@
   let atalhos = $state(false)
   /** Pista que o jogador está revendo. */
   let pista = $state<string | null>(null)
+  /** Para quem é o bilhete que está sendo escrito. */
+  let bilhetePara = $state<string | null>(null)
   let achado = -1
   /** Quem tem mais de um personagem passa por todos, um a cada clique. */
   function acharPersonagem() {
@@ -133,6 +136,7 @@
     alinhando = false
     menu = false
     painel = painel === p ? null : p
+    bilhetePara = null
   }
 
   async function tentar(titulo: string, acao: () => Promise<unknown>) {
@@ -386,7 +390,7 @@
   </section>
 {/if}
 
-<div class="avisos">
+<div class="avisos" class:afastado={painel === 'pessoas' || (painel === 'som' && !mestre)}>
   {#if comoJogador}
     <div class="preparo" role="status">
       <label class="como">
@@ -426,6 +430,20 @@
     </div>
   {/if}
   <Sons {sala} {mestre} {volume} />
+  {#each sala.bilhetes as b (b.id)}
+    <div class="preparo bilhete" role="status">
+      <strong>{b.de === 'Mestre' && jogador ? 'Do mestre, só para você' : `De ${b.de}, só para você`}</strong>
+      <p>{b.texto}</p>
+      <button
+        onclick={() => {
+          if (painel !== 'pessoas') abrir('pessoas')
+          bilhetePara = b.de
+          sala.fecharBilhete(b.id)
+        }}>Responder</button
+      >
+      <button onclick={() => sala.fecharBilhete(b.id)}>Fechar</button>
+    </div>
+  {/each}
   {#if painel === 'regua'}<p class="dica">Arraste para medir. {toque ? 'Pare o dedo um instante' : 'Aperte Espaço'} para fazer uma curva.</p>{/if}
   {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
@@ -552,12 +570,34 @@
   <FaixaIniciativa {sala} {mestre} abrirLista={() => abrir('iniciativa')} ver={(t) => (mestre || tabuleiro?.mostra(t)) && tabuleiro?.irPara(t)} />
 {/if}
 
+{#snippet escrever(nome: string)}
+  <button class="escrever" onclick={() => (bilhetePara = nome)} aria-label="Mandar bilhete para {nome}" title="Mandar um bilhete que só {nome} lê"><Icone nome="lapis" tamanho={14} /> Bilhete</button>
+{/snippet}
+
 {#if painel === 'pessoas'}
   <section class="painel cartao-mesa a-direita" aria-label="Quem está na mesa">
-    <ul>
-      <li>Mestre</li>
-      {#each sala.pessoas as nome, i (i)}<li>{nome}</li>{/each}
+    <ul class="quem">
+      <li>
+        Mestre
+        {#if jogador}{@render escrever('Mestre')}{/if}
+      </li>
+      {#each sala.pessoas as nome, i (i)}
+        <li>
+          {nome}
+          {#if mestre}{@render escrever(nome)}{/if}
+        </li>
+      {/each}
     </ul>
+    {#if bilhetePara}
+      {@const para = bilhetePara}
+      {#key para}
+        <Bilhete
+          para={jogador ? 'o mestre' : para}
+          enviar={(texto) => (mestre ? mestre.mandarBilhete(para, texto) : jogador!.mandarBilhete(texto))}
+          fechar={() => (bilhetePara = null)}
+        />
+      {/key}
+    {/if}
     {#if !mestre && sala.sons.length && celular.current}
       <label>Volume do som <input type="range" min="0" max="1" step="0.05" bind:value={volume} /></label>
     {/if}
@@ -697,9 +737,22 @@
       display: none;
     }
   }
+  .quem li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .escrever {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-1);
+  }
   .a-direita {
     left: auto;
     right: var(--space-3);
+    width: 280px;
   }
   ul {
     list-style: none;
@@ -787,6 +840,12 @@
     /* O espaço entre os avisos é do mapa. */
     pointer-events: none;
   }
+  /* Um painel aberto à direita ocuparia o lugar dos avisos. */
+  @media (min-width: 701px) {
+    .avisos.afastado {
+      right: calc(280px + 2 * var(--space-3));
+    }
+  }
   .avisos > :global(:not(.dica)) {
     pointer-events: auto;
   }
@@ -830,6 +889,24 @@
   .copia {
     flex-wrap: wrap;
     max-width: min(360px, calc(100vw - 2 * var(--space-3)));
+  }
+  .bilhete {
+    flex-wrap: wrap;
+    max-width: min(360px, calc(100vw - 2 * var(--space-3)));
+    pointer-events: auto;
+  }
+  .bilhete :is(strong, p) {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .bilhete p {
+    max-height: 40vh;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .bilhete button {
+    flex: 1;
   }
   .copia span {
     flex: 1 1 100%;
