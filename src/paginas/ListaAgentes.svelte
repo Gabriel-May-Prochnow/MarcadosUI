@@ -27,6 +27,8 @@
   import { reduzirSeGrande } from '../lib/imagens'
   import Simbolo from '../componentes/Simbolo.svelte'
   import { tema } from '../lib/tema.svelte'
+  import { estiloDaFoto } from '../lib/foto'
+  import EditorFoto from '../componentes/EditorFoto.svelte'
   import Icone from '../componentes/Icone.svelte'
   import MenuMais from '../componentes/MenuMais.svelte'
   import Modal from '../componentes/Modal.svelte'
@@ -111,6 +113,21 @@
   async function duplicar(agente: Agente) {
     await tentar('Não foi possível duplicar', async () => {
       await salvarAgente(copiarAgente(await completo(agente)))
+      await recarregar()
+    })
+  }
+
+  /** Ficha com a janela da foto aberta. */
+  let comFoto = $state<Agente | null>(null)
+
+  async function salvarFoto(id: string, foto: Pick<Agente['info'], 'photoUrl' | 'photoFocus'>) {
+    await tentar('Não foi possível salvar a foto', async () => {
+      // Busca a versão completa e atual: a da lista vem sem as outras imagens.
+      const agente = await obterAgente(id)
+      if (!agente) throw new Error('Esta ficha não está mais aqui.')
+      Object.assign(agente.info, foto)
+      agente.updatedAt = new Date().toISOString()
+      await salvarAgente(agente)
       await recarregar()
     })
   }
@@ -410,7 +427,7 @@
         <a class="capa" href="#/agente/{encodeURIComponent(agente.id)}" tabindex="-1" aria-hidden="true">
           <span class="selo-capa"><Simbolo {elemento} tamanho={190} selo /></span>
           {#if agente.info.photoUrl}
-            <img src={agente.info.photoUrl} alt="" />
+            <img src={agente.info.photoUrl} alt="" style={estiloDaFoto(agente.info.photoFocus)} />
           {/if}
           <span class="nex">NEX {agente.nex}%</span>
         </a>
@@ -447,8 +464,11 @@
             </button>
           {/if}
           <MenuMais
-            rotulo={`Arquivo e cópia de ${agente.info.name || 'Agente sem nome'}`}
+            rotulo={`Mais opções de ${agente.info.name || 'Agente sem nome'}`}
             opcoes={[
+              ...(ehMinha(agente)
+                ? [{ nome: agente.info.photoUrl ? 'Ajustar foto' : 'Adicionar foto', icone: 'imagem' as const, acao: () => (comFoto = agente) }]
+                : []),
               { nome: 'Baixar arquivo', icone: 'baixar', acao: () => exportar([agente]) },
               {
                 nome: 'Fazer uma cópia',
@@ -465,6 +485,11 @@
       <li class="vazio">Nenhum agente encontrado para "{busca}".</li>
     {/each}
   </ul>
+{/if}
+
+{#if comFoto}
+  {@const { id, info } = comFoto}
+  <EditorFoto foto={info} onfechar={() => (comFoto = null)} salvar={(f) => salvarFoto(id, f)} />
 {/if}
 
 <Modal
@@ -693,7 +718,6 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: 50% 25%;
   }
   .nex {
     position: absolute;

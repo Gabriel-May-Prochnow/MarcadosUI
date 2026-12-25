@@ -1,6 +1,7 @@
 <script lang="ts">
   // Lista para escolher qual ficha (das suas, na conta) jogar numa campanha.
   import type { Agente } from '../lib/esquema'
+  import { posicaoDaFoto } from '../lib/foto'
   import { conta } from '../lib/conta.svelte'
 
   let {
@@ -20,7 +21,7 @@
     <label class="opcao" class:marcada={escolhida === f.id}>
       <input type="radio" name="ficha-campanha" value={f.id} bind:group={escolhida} />
       {#if f.info.photoUrl}
-        <img src={f.info.photoUrl} alt="" />
+        <img src={f.info.photoUrl} alt="" style:object-position={posicaoDaFoto(f.info.photoFocus)} />
       {:else}
         <span class="sem-foto" aria-hidden="true">{(f.info.name || '?').slice(0, 1)}</span>
       {/if}
