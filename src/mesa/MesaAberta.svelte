@@ -234,7 +234,8 @@
 
   function tecla(e: KeyboardEvent) {
     const alvo = e.target as HTMLElement
-    if (alvo.closest('dialog')) return
+    // O foco pode ter ido para a página, se o botão clicado sumiu da janela.
+    if (document.querySelector('dialog[open]')) return
     const digitando = alvo.closest('input:not([type=checkbox], [type=range]), select, textarea')
     const letra = e.key.toLowerCase()
     const comCtrl = e.ctrlKey || e.metaKey
@@ -286,6 +287,7 @@
   {sala}
   bind:this={tabuleiro}
   aoSoltarArquivos={(arquivos, p, id) => (mestre ? controles?.soltarArquivos(arquivos, p, id) : id && mandarFigura(id, arquivos[0]))}
+  aoSoltarGuardado={(id, p) => controles?.soltarGuardado(id, p)}
   bind:selecionados
   {ferramenta}
   camera={jogador?.camera}

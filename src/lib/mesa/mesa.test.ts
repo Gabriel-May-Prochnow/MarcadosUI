@@ -599,7 +599,7 @@ describe('cópia de segurança', () => {
     const mapa = { imagem: H1, largura: 5, altura: 5, video: false }
     const ruim = { ...cenaVazia(), mapa, tokens: [token(), token({ id: 't2', cor: 'azul' })] }
     const muitas = Array.from({ length: 300 }, (_, i) => ({ nome: `Cena ${i}`, cena: cenaVazia() }))
-    const lida = await lerCopia(montarCopia({ cenas: [{ nome: 'a', cena: ruim }, ...muitas], imagens: [], modelos: [token(), token({ cor: 'azul' })] }))
+    const lida = await lerCopia(montarCopia({ cenas: [{ nome: 'a', cena: ruim }, ...muitas], imagens: [], modelos: [{ ...token(), pasta: '' }, { ...token({ cor: 'azul' }), pasta: '' }] }))
     expect(lida.cenas).toHaveLength(301)
     expect(lida.cenas[0].cena.mapa).toEqual(mapa)
     expect(lida.cenas[0].cena.tokens.map((t) => t.id)).toEqual(['t1'])

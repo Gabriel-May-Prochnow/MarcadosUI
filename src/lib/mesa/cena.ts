@@ -224,6 +224,9 @@ export const cenaSchema = z.object({
 })
 
 export type Token = z.infer<typeof tokenSchema>
+/** Token guardado para usar de novo. */
+export const modeloSchema = tokenSchema.extend({ pasta: z.string().max(60).default('') })
+export type Modelo = z.infer<typeof modeloSchema>
 export type Acao = z.infer<typeof acaoSchema>
 export type Cena = z.infer<typeof cenaSchema>
 export type Efeito = z.infer<typeof efeitoSchema>
