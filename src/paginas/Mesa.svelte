@@ -82,7 +82,7 @@
   }
 
   function saindo() {
-    mestre?.gravar()
+    mestre?.sair()
     jogador?.sair()
   }
 

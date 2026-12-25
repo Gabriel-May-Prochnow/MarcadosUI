@@ -451,6 +451,8 @@ function mapaNaCena(c: Cena, item: guarda.ItemBiblioteca) {
 
 export class SalaMestre extends Sala {
   readonly mestre = true
+  /** Jogadores sem sinal, ainda na lista porque podem voltar sozinhos. */
+  semSinal = $state<string[]>([])
   /** A mesa foi aberta em outra aba ou aparelho, que passou a valer no lugar desta. */
   substituida = $state(false)
   cenas = $state.raw<CenaDaLista[]>([])
@@ -2180,6 +2182,11 @@ export class SalaMestre extends Sala {
           this.repassar({ t: 'regua', quem: jogador.id, nome: '', medida: null })
           this.atualizarPessoas()
         },
+        aoMudarSinal: () => {
+          // Caiu e já tinha voltado por outra página: a ligação antiga não faz falta.
+          if (jogador.ligacao.sumida && this.comMesmoNome(jogador).length) jogador.ligacao.fechar()
+          else this.atualizarSinal()
+        },
         aoMensagem: (dado) => this.receber(jogador, lerDoJogador(dado)),
         aoPedacoImagem: (dado) => receptor.receber(dado),
       }),
@@ -2210,6 +2217,7 @@ export class SalaMestre extends Sala {
       jogador.janela = m.janela
       // A mesma janela voltou: a ligação antiga pode levar meio minuto para cair sozinha.
       if (m.janela) for (const j of [...this.jogadores.values()]) if (j !== jogador && j.janela === m.janela) j.ligacao.fechar()
+      for (const j of this.comMesmoNome(jogador)) if (j.ligacao.sumida) j.ligacao.fechar()
       this.conhecidos.set(m.nome, m.uid)
       this.enviarCenaPara(jogador)
       if (this.diario) jogador.ligacao.enviar({ t: 'diario', texto: this.diario } satisfies MensagemMestre)
@@ -2339,7 +2347,17 @@ export class SalaMestre extends Sala {
     }
   }
 
+  /** Outras ligações de quem usa o mesmo nome. */
+  private comMesmoNome(jogador: Jogador) {
+    return [...this.jogadores.values()].filter((j) => j !== jogador && j.nome && j.nome === jogador.nome)
+  }
+
+  private atualizarSinal() {
+    this.semSinal = [...this.jogadores.values()].flatMap((j) => (j.nome && j.ligacao.sumida ? [j.nome] : []))
+  }
+
   private atualizarPessoas() {
+    this.atualizarSinal()
     this.pessoas = [...this.jogadores.values()].flatMap((j) => (j.nome ? [j.nome] : []))
     this.repassar({ t: 'pessoas', nomes: $state.snapshot(this.pessoas) })
     this.conferirCopia()
@@ -2351,6 +2369,13 @@ export class SalaMestre extends Sala {
     clearTimeout(this.enviarDepois)
     for (const id of [...this.vistas.keys()]) this.soltarVistas(id)
     for (const j of [...this.jogadores.values()]) j.ligacao.fechar()
+  }
+
+  /** A página está fechando: grava e avisa os jogadores na hora. */
+  sair() {
+    this.gravar()
+    for (const j of this.jogadores.values()) j.ligacao.enviar({ t: 'tchau' } satisfies MensagemMestre)
+    this.desligar()
   }
 
   encerrar() {
@@ -2375,6 +2400,10 @@ export class SalaJogador extends Sala {
   /** Já viu o mapa nesta sessão: se a conexão cai, ele continua na tela enquanto ela não volta. */
   private jaViu = $state(false)
   readonly reconectando = $derived(this.jaViu && (this.situacao === 'conectando' || this.situacao === 'falhou'))
+  /** O sinal do mestre sumiu, mas a ligação ainda pode voltar sozinha. */
+  semSinal = $state(false)
+  /** O mestre fechou ou recarregou a página: a volta vem com a próxima sessão dele. */
+  mestreSaiu = $state(false)
   /** O jogador ainda não fechou a imagem mostrada pelo mestre. */
   vendoImagem = $state(false)
   private viuPistas = false
@@ -2418,7 +2447,7 @@ export class SalaJogador extends Sala {
   }
 
   podeMover(token: Token): boolean {
-    return this.situacao === 'conectado' && this.meus.includes(token.id)
+    return this.situacao === 'conectado' && !this.semSinal && this.meus.includes(token.id)
   }
 
   /** Onde o mestre sabe que cada token está, durante o arrasto. */
@@ -2441,7 +2470,7 @@ export class SalaJogador extends Sala {
 
   /** A internet voltou ou a página voltou à frente: não espera a próxima tentativa. */
   private readonly voltou = () => {
-    if (document.visibilityState === 'hidden') return
+    if (document.visibilityState === 'hidden' || this.mestreSaiu) return
     if (this.situacao === 'falhou' || (this.situacao === 'conectando' && !this.ligacao)) this.tentarDeNovo()
   }
 
@@ -2500,6 +2529,8 @@ export class SalaJogador extends Sala {
     const antiga = this.ligacao
     this.ligacao = null
     antiga?.fechar()
+    this.semSinal = false
+    this.mestreSaiu = false
     this.pedidas.clear()
     this.pessoas = []
     this.reguas = []
@@ -2544,6 +2575,7 @@ export class SalaJogador extends Sala {
         ligacao.enviar({ t: 'ola', nome: this.nome, uid: this.uid, janela: this.janela } satisfies MensagemJogador)
       },
       aoFechar: caiu,
+      aoMudarSinal: () => vale() && (this.semSinal = ligacao.sumida),
       aoMensagem: (dado) => vale() && this.receber(lerDoMestre(dado)),
       aoPedacoImagem: (dado) => comPedacos.receber(dado),
     })
@@ -2565,7 +2597,12 @@ export class SalaJogador extends Sala {
 
   private receber(m: MensagemMestre | null) {
     if (!m) return
-    if (m.t === 'cena') {
+    if (m.t === 'tchau') {
+      this.cancelar()
+      this.sons = []
+      this.mestreSaiu = true
+      this.situacao = 'conectando'
+    } else if (m.t === 'cena') {
       for (const meu of this.cena.tokens) {
         // Esta cena saiu do mestre antes de ele receber o último movimento daqui?
         const adiantado = m.movido !== undefined && (this.movidos.get(meu.id) ?? 0) > m.movido

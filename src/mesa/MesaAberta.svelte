@@ -448,10 +448,12 @@
       <button class="botao-primario" onclick={() => tentar('Não foi possível mostrar a cena', () => mestre.mostrarAosJogadores())} disabled={ocupado}>{mestre.dividido ? 'Mostrar a todos' : 'Mostrar aos jogadores'}</button>
     </div>
   {/if}
-  {#if jogador?.reconectando}
+  {#if jogador?.semSinal}
+    <div class="preparo" role="status"><span>Sem sinal do mestre. Esperando voltar…</span></div>
+  {:else if jogador?.reconectando}
     <div class="preparo" role="status">
-      <span>A conexão caiu. Voltando…</span>
-      <button onclick={() => jogador.tentarDeNovo()}>Tentar agora</button>
+      <span>{jogador.mestreSaiu ? 'O mestre saiu da mesa. Você volta sozinho quando ele abrir de novo.' : 'A conexão caiu. Voltando…'}</span>
+      {#if !jogador.mestreSaiu}<button onclick={() => jogador.tentarDeNovo()}>Tentar agora</button>{/if}
     </div>
   {/if}
   {#if mestre?.lembrarCopia}
@@ -550,7 +552,7 @@
 {#if !painel && !pinoDoJogador && doJogador && (doJogador.condicoes.length || doJogador.pv || podeMirar || minhas.includes(doJogador.fichaId ?? '') || jogador?.figuras.includes(doJogador.id))}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
     <strong>{doJogador.nome || 'Token sem nome'}</strong>
-    {#if doJogador.pv && jogador?.pvs.includes(doJogador.id)}
+    {#if doJogador.pv && jogador?.pvs.includes(doJogador.id) && !jogador.semSinal}
       <label>
         PV, de {doJogador.pv.max}
         <input
@@ -615,7 +617,7 @@
       </li>
       {#each sala.pessoas as nome, i (i)}
         <li>
-          {nome}
+          <span>{nome}{#if mestre?.semSinal.includes(nome)}{' '}<small>(sem sinal)</small>{/if}</span>
           {#if mestre}{@render escrever(nome)}{/if}
         </li>
       {/each}
@@ -625,7 +627,7 @@
         <legend>Em que cena cada um está</legend>
         {#each mestre.jogadoresConhecidos as nome (nome)}
           <label>
-            <span>{nome}{#if !sala.pessoas.includes(nome)}<small> (saiu)</small>{/if}</span>
+            <span>{nome}{#if !sala.pessoas.includes(nome)}{' '}<small>(saiu)</small>{/if}</span>
             <select value={mestre.cenaDe(nome)} disabled={ocupado} onchange={(e) => mandarPara(nome, e.currentTarget.value)}>
               {#each mestre.cenas as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}
             </select>
