@@ -3,35 +3,45 @@
 
 import { z } from 'zod'
 import type { ImagemSalva } from './armazenamentoMesa'
-import { cenaSchema, imagensDaCena, type Cena } from './cena'
-import { LIMITE_IMAGEM, TIPOS_IMAGEM } from './protocolo'
+import { cenaSchema, imagensDaCena, LIMITE_MODELOS, tokenSchema, type Cena, type Token } from './cena'
+import { LETRAS_DIARIO, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_VIDEO } from './protocolo'
 
 const MARCA = 'MARCADOS-MESA-1\n'
 
 const indice = z.object({
-  cenas: z.array(z.object({ nome: z.string().max(80), cena: cenaSchema })).max(200),
+  diario: z.string().max(LETRAS_DIARIO).default(''),
+  notas: z.string().max(LETRAS_DIARIO).default(''),
+  modelos: z.array(tokenSchema).max(LIMITE_MODELOS).default([]),
+  cenas: z.array(z.object({ /** Para os pinos que levam a outra cena. */ id: z.string().max(40).optional(), nome: z.string().max(80), cena: cenaSchema })).max(200),
   imagens: z
     .array(
       z.object({
         hash: z.string().regex(/^[0-9a-f]{64}$/),
         nome: z.string().max(80),
-        tipo: z.enum(['mapa', 'token']),
+        tipo: z.enum(['mapa', 'token', 'imagem']),
+        video: z.boolean().optional(),
         largura: z.number().int().min(1),
         altura: z.number().int().min(1),
-        formato: z.enum(TIPOS_IMAGEM),
-        tamanho: z.number().int().min(1).max(LIMITE_IMAGEM),
+        formato: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO]),
+        tamanho: z.number().int().min(1).max(LIMITE_VIDEO),
       }),
     )
     .max(5000),
 })
 
 export interface ConteudoCopia {
-  cenas: { nome: string; cena: Cena }[]
+  diario?: string
+  notas?: string
+  modelos?: Token[]
+  cenas: { id?: string; nome: string; cena: Cena }[]
   imagens: ImagemSalva[]
 }
 
-export function montarCopia({ cenas, imagens }: ConteudoCopia): Blob {
+export function montarCopia({ cenas, imagens, diario = '', notas = '', modelos = [] }: ConteudoCopia): Blob {
   const dados = {
+    diario,
+    notas,
+    modelos,
     cenas,
     imagens: imagens.map(({ blob, ...i }) => ({ ...i, formato: blob.type, tamanho: blob.size })),
   }
@@ -59,6 +69,6 @@ export async function lerCopia(arquivo: Blob): Promise<ConteudoCopia> {
     return { ...i, blob }
   })
   const tem = new Set(imagens.map((i) => i.hash))
-  if (posicao !== arquivo.size || lido.cenas.some((c) => imagensDaCena(c.cena).some((h) => !tem.has(h)))) throw invalido()
-  return { cenas: lido.cenas, imagens }
+  if (posicao !== arquivo.size || [...lido.cenas.flatMap((c) => imagensDaCena(c.cena)), ...lido.modelos.flatMap((t) => t.imagem ?? [])].some((h) => !tem.has(h))) throw invalido()
+  return { cenas: lido.cenas, imagens, diario: lido.diario, notas: lido.notas, modelos: lido.modelos }
 }

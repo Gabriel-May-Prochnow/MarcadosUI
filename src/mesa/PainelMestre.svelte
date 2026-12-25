@@ -1,5 +1,6 @@
 <script lang="ts" module>
-  export type Painel = 'mapa' | 'token' | 'grade' | 'nevoa' | 'desenho' | 'efeito' | 'iniciativa'
+  export type Painel = 'mapa' | 'token' | 'grade' | 'nevoa' | 'desenho' | 'efeito' | 'iniciativa' | 'imagem' | 'pino' | 'parede'
+  export type ModoParede = 'parede' | 'sala' | 'porta' | 'apagar'
 </script>
 
 <script lang="ts">
@@ -7,14 +8,19 @@
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar, enderecoDa } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Efeito, type Retangulo } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
+  import { comPorta, grudar, paredePerto } from '../lib/mesa/visao'
   import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from '../lib/mesa/iniciativa'
+  import { contemTexto } from '../lib/agentes'
+  import { expressaoValida } from '../lib/dados'
   import { FORMAS_NEVOA, type FormaNevoa } from './nevoa'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { gerarCodigo } from '../lib/campanhaMapeamento'
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
+  import Cores from './Cores.svelte'
+  import { CORES } from './cores'
 
   interface Props {
     sala: SalaMestre
@@ -26,6 +32,10 @@
     formaNevoa: FormaNevoa
     /** Largura do pincel, em quadrados. */
     pincel: number
+    modoParede: ModoParede
+    /** Pino aberto. */
+    pino: string | null
+    ver: (p: { x: number; y: number }) => void
     centro: () => { x: number; y: number }
     fechar: () => void
     ocupado: boolean
@@ -40,6 +50,9 @@
     tipoEfeito = $bindable(),
     formaNevoa = $bindable(),
     pincel = $bindable(),
+    pino = $bindable(),
+    modoParede = $bindable(),
+    ver,
     centro,
     fechar,
     ocupado,
@@ -50,17 +63,19 @@
   let quadradosMarcados = $state(3)
   let proporcao = $state(true)
 
+  /** Nomes para escolher o dono: quem está na mesa e quem já é dono de algum token. */
+  const donos = $derived([...new Set([...sala.pessoas, ...sala.cena.tokens.flatMap((t) => t.dono ?? [])])].sort((a, b) => a.localeCompare(b, 'pt-BR')))
   const token = $derived(painel ? undefined : selecionados.length === 1 ? sala.cena.tokens.find((t) => t.id === selecionados[0]) : undefined)
   const grupo = $derived(sala.cena.tokens.filter((t) => selecionados.includes(t.id)))
   const mapas = $derived(sala.biblioteca.filter((b) => b.tipo === 'mapa'))
   const figuras = $derived(sala.biblioteca.filter((b) => b.tipo === 'token'))
+  const pistas = $derived(sala.biblioteca.filter((b) => b.tipo === 'imagem'))
   const fichasFora = $derived(sala.fichas.filter((f) => !sala.cena.tokens.some((t) => t.fichaId === f.id)))
-  const foraDaIniciativa = $derived(sala.cena.tokens.filter((t) => !sala.cena.iniciativa?.ordem.some((o) => o.id === t.id)))
-  const CORES = ['#e5484d', '#f5a524', '#46a758', '#3fa7d6', '#ffffff', '#0e1013']
+  const foraDaIniciativa = $derived(sala.cena.tokens.filter((t) => !t.objeto && !sala.cena.iniciativa?.ordem.some((o) => o.id === t.id)))
 
   // As miniaturas só são lidas quando o painel abre.
   $effect(() => {
-    const lista = painel === 'mapa' ? mapas : painel === 'token' ? figuras : []
+    const lista = painel === 'mapa' ? mapas : painel === 'token' ? figuras : painel === 'imagem' ? pistas : []
     if (lista.length) sala.carregarImagens(lista.map((b) => b.hash))
   })
 
@@ -78,10 +93,18 @@
 
   /** Retângulo marcado no mapa: névoa ou alinhamento da grade. */
   export function marcar(r: Retangulo) {
-    if (painel === 'nevoa') {
+    if (painel === 'parede') {
+      const [d, b] = [r.x + r.l, r.y + r.a]
+      novasParedes([
+        { x1: r.x, y1: r.y, x2: d, y2: r.y },
+        { x1: d, y1: r.y, x2: d, y2: b },
+        { x1: d, y1: b, x2: r.x, y2: b },
+        { x1: r.x, y1: b, x2: r.x, y2: r.y },
+      ])
+    } else if (painel === 'nevoa') {
       mudarNevoa({ modo: modoNevoa, ...r })
     } else if (alinhando) {
-      const grade = gradePelaMarcacao(r, quadradosMarcados)
+      const grade = gradePelaMarcacao(r, quadradosMarcados, sala.cena.grade.tipo)
       if (!grade) {
         avisar({ tipo: 'erro', titulo: 'Marcação pequena demais', texto: 'Aproxime o mapa e marque de novo.' })
         return
@@ -96,7 +119,7 @@
       avisar({ tipo: 'erro', titulo: 'Muitos desenhos', texto: 'Apague alguns para continuar.' })
       return
     }
-    sala.alterar((c) => c.desenhos.push({ id: gerarCodigo(12), cor, largura, pontos }))
+    sala.alterar((c) => c.desenhos.push({ id: gerarCodigo(12), cor, largura, pontos, autor: null }))
   }
 
   export function criarEfeito(forma: Forma) {
@@ -105,6 +128,62 @@
       return
     }
     sala.alterar((c) => c.efeitos.push({ id: gerarCodigo(12), cor, ...forma }))
+  }
+
+  const MODOS_PAREDE: Record<ModoParede, { nome: string; ajuda: string }> = {
+    parede: { nome: 'Parede', ajuda: 'Arraste de uma ponta à outra. As pontas grudam nas paredes vizinhas.' },
+    sala: { nome: 'Sala', ajuda: 'Arraste em volta de uma sala: faz as quatro paredes.' },
+    porta: { nome: 'Porta', ajuda: 'Arraste em cima de uma parede para abrir o vão. Depois, clique na porta para abrir e fechar.' },
+    apagar: { nome: 'Apagar', ajuda: 'Clique em uma parede ou porta.' },
+  }
+
+  function novasParedes(lista: { x1: number; y1: number; x2: number; y2: number }[]) {
+    if (sala.cena.paredes.length + lista.length + 2 > LIMITE_PAREDES) {
+      avisar({ tipo: 'erro', titulo: 'Muitas paredes', texto: 'Apague algumas para continuar.' })
+      return false
+    }
+    sala.alterar((c) => c.paredes.push(...lista.map((s) => ({ id: gerarCodigo(12), ...s, porta: null }))))
+    return true
+  }
+
+  export function marcarParede(de: { x: number; y: number }, ate: { x: number; y: number }, folga: number) {
+    if (modoParede === 'apagar') {
+      const alvo = paredePerto(sala.cena.paredes, ate, folga)
+      if (alvo) sala.alterar((c) => (c.paredes = c.paredes.filter((p) => p.id !== alvo.id)))
+      return
+    }
+    if (Math.hypot(de.x - ate.x, de.y - ate.y) < folga) return
+    if (modoParede === 'porta') {
+      const s = { x1: de.x, y1: de.y, x2: ate.x, y2: ate.y }
+      if (sala.cena.paredes.length + 2 <= LIMITE_PAREDES) sala.alterar((c) => (c.paredes = comPorta(c.paredes, s, folga * 1.5, () => gerarCodigo(12))))
+      return
+    }
+    const [a, b] = [grudar(sala.cena.paredes, de, folga), grudar(sala.cena.paredes, ate, folga)]
+    novasParedes([{ x1: a.x, y1: a.y, x2: b.x, y2: b.y }])
+  }
+
+  export function usarPorta(id: string) {
+    sala.alterar((c) => {
+      const p = c.paredes.find((q) => q.id === id)
+      if (p) p.porta = p.porta === 'aberta' ? 'fechada' : 'aberta'
+    })
+  }
+
+  export function criarPino(p: { x: number; y: number }) {
+    if (sala.cena.pinos.length >= LIMITE_PINOS) {
+      avisar({ tipo: 'erro', titulo: 'Muitos pinos', texto: 'Apague alguns para continuar.' })
+      return
+    }
+    const id = gerarCodigo(12)
+    sala.alterar((c) => c.pinos.push({ id, ...dentroDoMapa(c, p.x, p.y), titulo: '', texto: '', visivel: false, imagem: null, cena: null }))
+    pino = id
+  }
+
+  export function moverPino(id: string, x: number, y: number) {
+    sala.alterar((c) => {
+      const p = c.pinos.find((q) => q.id === id)
+      if (p) Object.assign(p, dentroDoMapa(c, x, y))
+    }, `pino-${id}`)
   }
 
   export function mudarToken(id: string, tamanho: number) {
@@ -124,8 +203,43 @@
     avisar({ tipo: 'info', titulo: n === 1 ? 'Token removido' : `${n} tokens removidos`, texto: 'Use Desfazer para voltar.' })
   }
 
+  /** Esconde dos jogadores; se todos já estão escondidos, mostra. */
+  export function esconderSelecionado() {
+    const esconder = grupo.some((t) => !t.oculto)
+    sala.alterar(() => grupo.forEach((t) => (t.oculto = esconder)))
+  }
+
   export function duplicarSelecionado() {
     if (grupo.length) tentar('Não foi possível duplicar', async () => (selecionados = sala.duplicarTokens(selecionados)))
+  }
+
+  export function copiarSelecionado() {
+    if (!grupo.length) return
+    sala.copiarTokens(selecionados)
+    avisar({ tipo: 'info', titulo: grupo.length === 1 ? 'Token copiado' : `${grupo.length} tokens copiados`, texto: 'Para colar, aqui ou em outra cena, use Ctrl+V ou o botão Token.' })
+  }
+
+  export function colar() {
+    if (!sala.copiados.length) return
+    fechar()
+    const c = centro()
+    tentar('Não foi possível colar', async () => (selecionados = await sala.colarTokens(c.x, c.y)))
+  }
+
+  /** A partir daqui a lista ganha uma busca. */
+  const MUITOS = 8
+  let busca = $state('')
+  $effect(() => {
+    void painel
+    busca = ''
+  })
+  /** Rolar as ações dos tokens sem os jogadores verem. */
+  let acaoSecreta = $state(false)
+  let valorPv = $state<number | null>(null)
+  function pvDoGrupo(sentido: 1 | -1) {
+    if (!valorPv || valorPv < 1) return
+    sala.somarPv(selecionados, sentido * Math.min(9999, Math.floor(valorPv)))
+    valorPv = null
   }
 
   /** Lado do mapa digitado em quadrados; com a proporção mantida, o outro lado acompanha. */
@@ -158,6 +272,16 @@
     })
   }
 
+  function novasPistas(e: Event) {
+    const lista = arquivos(e)
+    tentar('Não foi possível abrir a imagem', async () => {
+      for (const f of lista) {
+        const { hash } = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'imagem')
+        if (lista.length === 1) await sala.mostrarATodos(hash)
+      }
+    })
+  }
+
   function novasFiguras(e: Event) {
     const lista = arquivos(e)
     fechar()
@@ -170,11 +294,65 @@
     })
   }
 
+  /** Arquivos arrastados do computador: em cima de um token, trocam a figura dele; no mapa, viram tokens. Vídeo vira o mapa. */
+  export function soltarArquivos(lista: File[], p: { x: number; y: number }, tokenId?: string) {
+    tentar('Não foi possível usar o arquivo', async () => {
+      let n = 0
+      for (const f of lista) {
+        if (f.type.startsWith('video/')) await sala.usarMapa(await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'mapa'))
+        else {
+          const { hash } = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'token')
+          if (tokenId && lista.length === 1) await sala.trocarFigura(tokenId, hash)
+          else await sala.adicionarToken({ nome: nomeDoArquivo(f), imagem: hash }, p.x + n++ * sala.cena.grade.tamanho, p.y)
+        }
+      }
+    })
+  }
+
+  function novaFigura(e: Event) {
+    const [f] = arquivos(e)
+    const id = token?.id
+    if (f && id) tentar('Não foi possível trocar a imagem', async () => sala.trocarFigura(id, (await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'token')).hash))
+  }
+
+  function imagemDoPino(e: Event) {
+    const [f] = arquivos(e)
+    const id = pino
+    if (f)
+      tentar('Não foi possível abrir a imagem', async () => {
+        const { hash } = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'imagem')
+        sala.alterar((c) => {
+          const p = c.pinos.find((q) => q.id === id)
+          if (p) p.imagem = hash
+        })
+      })
+  }
+
   /** Põe o token no meio da tela e fecha o painel, para já poder arrastar. */
   function por(acao: (x: number, y: number) => Promise<unknown>) {
     fechar()
     const c = centro()
     tentar('Não foi possível adicionar o token', () => acao(c.x, c.y))
+  }
+
+  /** O painel continua aberto: cada clique põe mais um. */
+  function usarModelo(modelo: Token) {
+    const c = centro()
+    tentar('Não foi possível adicionar o token', () => sala.usarModelo(modelo, c.x, c.y))
+  }
+
+  function guardarModelo(id: string) {
+    tentar('Não foi possível guardar o modelo', async () => {
+      await sala.guardarModelo(id)
+      avisar({ tipo: 'info', titulo: 'Modelo guardado', texto: 'Para usar de novo, em qualquer cena, abra o botão Token.' })
+    })
+  }
+
+  function todasAsFichas() {
+    const lista = [...fichasFora]
+    por(async (x, y) => {
+      for (const f of lista) await sala.adicionarFicha(f, x, y)
+    })
   }
 
   async function tokenSemImagem() {
@@ -186,6 +364,12 @@
   async function novaCena() {
     const nome = (await perguntar('Nome da cena', `Cena ${sala.cenas.length + 1}`, { botao: 'Criar' }))?.trim()
     if (nome) tentar('Não foi possível criar a cena', () => sala.criarCena(nome))
+  }
+
+  async function duplicarCena() {
+    const atual = sala.cenas.find((c) => c.id === sala.cenaId)
+    const nome = (await perguntar('Nome da cópia', `${atual?.nome ?? 'Cena'} (cópia)`, { botao: 'Duplicar' }))?.trim()
+    if (nome) tentar('Não foi possível duplicar a cena', () => sala.duplicarCena(nome))
   }
 
   async function renomearCena() {
@@ -203,6 +387,21 @@
   async function apagarItem(item: ItemBiblioteca) {
     if (!(await confirmar(`Apagar "${item.nome}" da biblioteca deste aparelho?`, { botao: 'Apagar', perigo: true }))) return
     tentar('Não foi possível apagar', () => sala.apagarDaBiblioteca(item.hash))
+  }
+
+  function acharGrade() {
+    tentar('Não foi possível ler o mapa', async () => {
+      if (await sala.acharGradeDoMapa()) avisar({ tipo: 'info', titulo: 'Grade encontrada', texto: 'Se não casou direito, use Desfazer e alinhe à mão.' })
+      else avisar({ tipo: 'info', titulo: 'Não achei uma grade clara neste mapa', texto: 'Use "Alinhar à mão".' })
+    })
+  }
+
+  function acharParedes() {
+    tentar('Não foi possível ler o mapa', async () => {
+      const n = await sala.acharParedesDoMapa()
+      if (n) avisar({ tipo: 'info', titulo: 'Paredes encontradas', texto: 'Confira no mapa: as portas são por sua conta. Se não ficou bom, use Desfazer.' })
+      else avisar({ tipo: 'info', titulo: 'Não achei paredes claras neste mapa', texto: 'Funciona com paredes escuras e grossas. Neste, desenhe à mão.' })
+    })
   }
 
   function baixarCopia() {
@@ -233,11 +432,12 @@
 </script>
 
 {#snippet biblioteca(itens: ItemBiblioteca[], usar: (i: ItemBiblioteca) => void)}
+  {#if itens.length > MUITOS}<input type="search" bind:value={busca} placeholder="Procurar pelo nome" aria-label="Procurar na biblioteca" />{/if}
   <ul class="biblioteca">
-    {#each itens as item (item.hash)}
+    {#each itens.length > MUITOS ? itens.filter((i) => contemTexto(i.nome, busca)) : itens as item (item.hash)}
       <li>
         <button class="miniatura" onclick={() => usar(item)} disabled={ocupado} title={item.nome} aria-label="Usar {item.nome}">
-          {#if sala.imagens[item.hash]}<img src={sala.imagens[item.hash]} alt="" />{/if}
+          {#if sala.imagens[item.hash] && item.video}<!-- svelte-ignore a11y_media_has_caption --><video src={sala.imagens[item.hash]} muted preload="metadata"></video>{:else if sala.imagens[item.hash]}<img src={sala.imagens[item.hash]} alt="" />{/if}
         </button>
         <span>{item.nome}</span>
         <button class="botao-icone" onclick={() => apagarItem(item)} disabled={ocupado} aria-label="Apagar {item.nome}" title="Apagar da biblioteca">
@@ -248,13 +448,15 @@
   </ul>
 {/snippet}
 
-{#snippet cores()}
-  <div class="cores">
-    {#each CORES as c, i (c)}
-      <button class="cor" style:background={c} aria-pressed={cor === c} aria-label="Cor {i + 1}" onclick={() => (cor = c)}></button>
-    {/each}
+{#snippet danoECura(rotulo: string)}
+  <div class="linha">
+    <input type="number" min="1" max="9999" bind:value={valorPv} placeholder="Quanto" aria-label={rotulo} />
+    <button onclick={() => pvDoGrupo(-1)} disabled={!valorPv}>Dano</button>
+    <button onclick={() => pvDoGrupo(1)} disabled={!valorPv}>Cura</button>
   </div>
 {/snippet}
+
+{#snippet cores()}<Cores {cor} usar={(c) => (cor = c)} />{/snippet}
 
 {#if token}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
@@ -269,33 +471,6 @@
         }}
       />
     </label>
-    <label>
-      Tamanho, em quadrados
-      <input
-        type="number"
-        min={TOKEN_MIN}
-        max={TOKEN_MAX}
-        step="any"
-        value={token.tamanho}
-        oninput={(e) => numero(e, TOKEN_MIN, TOKEN_MAX, (n) => sala.alterar(() => (token.tamanho = n), 'tamanho'))}
-      />
-    </label>
-    <label>
-      Opacidade: {Math.round(token.opacidade * 100)}%
-      <input type="range" min="0.1" max="1" step="0.05" value={token.opacidade} oninput={(e) => numero(e, 0.1, 1, (n) => sala.alterar(() => (token.opacidade = n), 'opacidade'))} />
-    </label>
-    {#if token.imagem}
-      <label class="opcao">
-        <input
-          type="checkbox"
-          checked={token.formato === 'circulo'}
-          onchange={(e) => {
-            const v = e.currentTarget.checked
-            sala.alterar(() => Object.assign(token, { formato: v ? 'circulo' : 'livre', formatoEscolhido: true }))
-          }}
-        /> Bolinha colorida embaixo da imagem
-      </label>
-    {/if}
     {#if token.pv}
       <div class="linha">
         <label>
@@ -318,6 +493,7 @@
           />
         </label>
       </div>
+      {#if sala.podeMudarFicha(token)}{@render danoECura('Dano ou cura')}{/if}
       {#if sala.mostrarPv || sala.mostrarMachucado}
         <label class="opcao">
           <input
@@ -336,27 +512,113 @@
     {:else}
       <button onclick={() => sala.alterar(() => (token.pv = { atual: 10, max: 10 }))}>Adicionar PV</button>
     {/if}
+    {#if token.acoes.length}
+      <div class="acoes">
+        {#each token.acoes as a (a.id)}
+          <div class="linha">
+            {#if a.teste}
+              <button onclick={() => sala.rolarAcao(token, a, 'teste', acaoSecreta)} title="{a.teste.dados}d20 {a.teste.bonus < 0 ? '' : '+'}{a.teste.bonus}">{a.nome || 'Ação'}</button>
+            {/if}
+            {#if expressaoValida(a.dano)}
+              <button onclick={() => sala.rolarAcao(token, a, 'dano', acaoSecreta)}>{a.teste ? a.dano : `${a.nome || 'Ação'} ${a.dano}`}</button>
+            {/if}
+          </div>
+        {/each}
+        <label class="opcao"><input type="checkbox" bind:checked={acaoSecreta} /> Só eu vejo o resultado</label>
+      </div>
+    {/if}
+    {#if !token.fichaId}
+      <label>
+        Defesa, só para você
+        <input
+          type="number"
+          min="0"
+          max="999"
+          placeholder="Aparece na iniciativa"
+          value={token.defesa}
+          oninput={(e) => {
+            const n = e.currentTarget.valueAsNumber
+            sala.alterar(() => (token.defesa = n >= 0 ? Math.min(999, Math.floor(n)) : null), 'defesa')
+          }}
+        />
+      </label>
+    {/if}
     <Condicoes
       ativas={token.condicoes}
       editavel={sala.podeMudarFicha(token)}
       mudar={(chave, ligar) => sala.mudarCondicao(token.id, chave, ligar)}
     />
     {#if token.fichaId}
+      {#if sala.resumoDaFicha(token)}<p>{sala.resumoDaFicha(token)}</p>{/if}
       <p class="fraco">
         {sala.podeMudarFicha(token) ? 'PV e condições mudam também na ficha.' : 'PV e condições vêm da ficha. O dono não liberou edição pelo mestre.'}
         <a href={enderecoDa({ pagina: 'ficha', id: token.fichaId })} target="_blank">Abrir a ficha</a>
       </p>
     {/if}
-    <label class="opcao">
-      <input
-        type="checkbox"
-        checked={token.jogadorMove}
+    <label>
+      Quem pode mover
+      <select
+        value={!token.jogadorMove ? 'mestre' : token.soDono ? 'dono' : 'todos'}
         onchange={(e) => {
-          const v = e.currentTarget.checked
-          sala.alterar(() => (token.jogadorMove = v))
+          const v = e.currentTarget.value
+          sala.alterar(() => Object.assign(token, { jogadorMove: v !== 'mestre', soDono: v !== 'todos' }))
         }}
-      /> Jogadores podem mover
+      >
+        <option value="dono">Só o dono</option>
+        <option value="todos">Todos os jogadores</option>
+        <option value="mestre">Só o mestre</option>
+      </select>
     </label>
+    {#if token.jogadorMove && token.soDono}
+      <label>
+        Dono
+        <select
+          value={token.dono ?? ''}
+          onchange={(e) => {
+            const v = e.currentTarget.value
+            sala.alterar(() => (token.dono = v || null))
+          }}
+        >
+          <option value="">{token.fichaId ? `Dono da ficha${sala.donoDaFicha(token) ? ` (${sala.donoDaFicha(token)})` : ''}` : 'Ninguém ainda'}</option>
+          {#each donos as nome (nome)}<option value={nome}>{nome}</option>{/each}
+        </select>
+      </label>
+      {#if token.fichaId}
+        <p class="fraco">O dono da ficha move se entrou no site com a conta dele. Se não, escolha o nome dele aqui.</p>
+      {:else if !donos.length}
+        <p class="fraco">Os nomes aparecem quando os jogadores entram na mesa.</p>
+      {/if}
+    {/if}
+    {#if sala.cena.visaoLigada}
+      <label>
+        Enxerga até, em metros
+        <input
+          type="number"
+          min="0"
+          step="any"
+          placeholder={sala.cena.escuro ? 'Só com luz' : 'Sem limite'}
+          value={token.alcance}
+          oninput={(e) => {
+            const n = e.currentTarget.valueAsNumber
+            sala.alterar(() => (token.alcance = Number.isFinite(n) ? Math.max(0, Math.min(100_000, n)) : null), 'alcance')
+          }}
+        />
+      </label>
+      <label>
+        Ilumina até, em metros
+        <input
+          type="number"
+          min="0"
+          step="any"
+          placeholder="Não ilumina"
+          value={token.luz}
+          oninput={(e) => {
+            const n = e.currentTarget.valueAsNumber
+            sala.alterar(() => (token.luz = n > 0 ? Math.max(0.1, Math.min(100_000, n)) : null), 'luz')
+          }}
+        />
+      </label>
+    {/if}
     <label class="opcao">
       <input
         type="checkbox"
@@ -367,6 +629,132 @@
         }}
       /> Escondido dos jogadores
     </label>
+    <details>
+      <summary>Mais opções</summary>
+      <div class="mais">
+        <label>
+          Tamanho, em quadrados
+          <input
+            type="number"
+            min={TOKEN_MIN}
+            max={TOKEN_MAX}
+            step="any"
+            value={token.tamanho}
+            oninput={(e) => numero(e, TOKEN_MIN, TOKEN_MAX, (n) => sala.alterar(() => (token.tamanho = n), 'tamanho'))}
+          />
+        </label>
+        <label>
+          Opacidade: {Math.round(token.opacidade * 100)}%
+          <input type="range" min="0.1" max="1" step="0.05" value={token.opacidade} oninput={(e) => numero(e, 0.1, 1, (n) => sala.alterar(() => (token.opacidade = n), 'opacidade'))} />
+        </label>
+        <label class="arquivo">
+          <Icone nome="imagem" tamanho={16} /> {token.imagem ? 'Trocar imagem' : 'Pôr imagem'}
+          <input class="sr-only" type="file" accept="image/*" onchange={novaFigura} disabled={ocupado} aria-label="Escolher a imagem do token" />
+        </label>
+        {#if token.imagem}
+          <label class="opcao">
+            <input
+              type="checkbox"
+              checked={token.formato === 'circulo'}
+              onchange={(e) => {
+                const v = e.currentTarget.checked
+                sala.alterar(() => Object.assign(token, { formato: v ? 'circulo' : 'livre', formatoEscolhido: true }))
+              }}
+            /> Bolinha colorida embaixo da imagem
+          </label>
+        {/if}
+        <label class="opcao">
+          <input
+            type="checkbox"
+            checked={token.fixo}
+            onchange={(e) => {
+              const v = e.currentTarget.checked
+              sala.alterar(() => (token.fixo = v))
+            }}
+          /> Preso no lugar
+        </label>
+        <label class="opcao">
+          <input
+            type="checkbox"
+            checked={token.objeto}
+            onchange={(e) => {
+              const v = e.currentTarget.checked
+              sala.alterar(() => (token.objeto = v))
+            }}
+          /> Objeto do cenário, embaixo dos outros
+        </label>
+        <label>
+          Acompanha
+          <select
+            value={token.presoA ?? ''}
+            onchange={(e) => {
+              const v = e.currentTarget.value
+              sala.alterar(() => (token.presoA = v || null))
+            }}
+          >
+            <option value="">Ninguém</option>
+            {#each sala.cena.tokens.filter((t) => t.id !== token.id) as t (t.id)}<option value={t.id}>{t.nome || 'Token sem nome'}</option>{/each}
+          </select>
+        </label>
+        <label class="opcao">
+          <input
+            type="checkbox"
+            checked={!!token.aura}
+            onchange={(e) => {
+              const v = e.currentTarget.checked
+              sala.alterar(() => (token.aura = v ? { metros: 3, cor: CORES[3] } : null))
+            }}
+          /> Aura em volta
+        </label>
+        {#if token.aura}
+          {@const aura = token.aura}
+          <label>
+            Alcance da aura, em metros
+            <input type="number" min="0.1" step="any" value={aura.metros} oninput={(e) => numero(e, 0.1, 10_000, (n) => sala.alterar(() => (aura.metros = n), 'aura'))} />
+          </label>
+          <Cores cor={aura.cor} usar={(c) => sala.alterar(() => (aura.cor = c))} />
+        {/if}
+        {#if token.imagem}
+          <label>
+            Girar a imagem: {Math.round(token.angulo)}°
+            <input type="range" min="0" max="360" step="15" value={token.angulo} oninput={(e) => numero(e, 0, 360, (n) => sala.alterar(() => (token.angulo = n % 360), 'angulo'))} />
+          </label>
+        {/if}
+        {#if token.formato === 'circulo' || !token.imagem}
+          <span class="fraco">Cor do token</span>
+          <Cores cor={token.cor} usar={(c) => sala.alterar(() => (token.cor = c))} />
+        {/if}
+        <strong>Ações</strong>
+        {#each token.acoes as a (a.id)}
+          <div class="acao">
+            <div class="linha">
+              <input value={a.nome} maxlength="60" placeholder="Mordida" aria-label="Nome da ação" oninput={(e) => { const v = e.currentTarget.value; sala.alterar(() => (a.nome = v), `acao-${a.id}`) }} />
+              <button class="botao-icone" onclick={() => sala.alterar(() => (token.acoes = token.acoes.filter((x) => x.id !== a.id)))} aria-label="Apagar a ação {a.nome}" title="Apagar a ação"><Icone nome="lixeira" tamanho={14} /></button>
+            </div>
+            <label class="opcao">
+              <input type="checkbox" checked={!!a.teste} onchange={(e) => { const v = e.currentTarget.checked; sala.alterar(() => (a.teste = v ? { dados: 1, bonus: 0 } : null)) }} /> Tem teste
+            </label>
+            {#if a.teste}
+              {@const t = a.teste}
+              <div class="linha">
+                <label>Dados <input type="number" min="0" max="20" value={t.dados} oninput={(e) => inteiro(e, 0, 20, (n) => sala.alterar(() => (t.dados = n), `acao-${a.id}`))} /></label>
+                <label>Bônus <input type="number" min="-99" max="99" value={t.bonus} oninput={(e) => inteiro(e, -99, 99, (n) => sala.alterar(() => (t.bonus = n), `acao-${a.id}`))} /></label>
+              </div>
+            {/if}
+            <label>
+              Dano
+              <input value={a.dano} maxlength="60" placeholder="1d8+3" aria-invalid={!!a.dano && !expressaoValida(a.dano)} oninput={(e) => { const v = e.currentTarget.value; sala.alterar(() => (a.dano = v), `acao-${a.id}`) }} />
+            </label>
+          </div>
+        {/each}
+        <button
+          disabled={token.acoes.length >= LIMITE_ACOES}
+          onclick={() => sala.alterar(() => token.acoes.push({ id: gerarCodigo(12), nome: '', teste: { dados: 1, bonus: 0 }, dano: '' }))}>Adicionar ação</button
+        >
+        <button onclick={() => guardarModelo(token.id)} disabled={ocupado}>Guardar como modelo</button>
+        <button onclick={copiarSelecionado}>Copiar para outra cena</button>
+      </div>
+    </details>
     <div class="linha">
       <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
       <button class="botao-perigo" onclick={removerSelecionado}><Icone nome="lixeira" tamanho={14} /> Remover</button>
@@ -379,7 +767,11 @@
       <button onclick={() => sala.alterar(() => grupo.forEach((t) => (t.oculto = true)))} disabled={grupo.every((t) => t.oculto)}>Esconder</button>
       <button onclick={() => sala.alterar(() => grupo.forEach((t) => (t.oculto = false)))} disabled={!grupo.some((t) => t.oculto)}>Mostrar</button>
     </div>
+    {#if grupo.some((t) => t.pv && sala.podeMudarFicha(t))}
+      {@render danoECura('PV para todos')}
+    {/if}
     <button onclick={() => sala.alterar((c) => porNaIniciativa(c, selecionados))}>Pôr na iniciativa</button>
+    <button onclick={copiarSelecionado}>Copiar para outra cena</button>
     <div class="linha">
       <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
       <button class="botao-perigo" onclick={removerSelecionado}><Icone nome="lixeira" tamanho={14} /> Remover</button>
@@ -404,13 +796,15 @@
     <p class="fraco">Ao trocar de cena, só você vê. Os jogadores mudam quando você mostrar a cena a eles.</p>
     <div class="linha">
       <button onclick={novaCena} disabled={ocupado}>Nova</button>
+      <button onclick={duplicarCena} disabled={ocupado}>Duplicar</button>
       <button onclick={renomearCena} disabled={ocupado}>Renomear</button>
       <button class="botao-perigo" onclick={apagarCena} disabled={ocupado || sala.cenas.length < 2}>Apagar</button>
     </div>
     <label class="arquivo botao-primario">
       <Icone nome="subir" tamanho={16} /> Abrir imagem do mapa
-      <input class="sr-only" type="file" accept="image/*" multiple onchange={novoMapa} disabled={ocupado} aria-label="Escolher a imagem do mapa" />
+      <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm" multiple onchange={novoMapa} disabled={ocupado} aria-label="Escolher a imagem do mapa" />
     </label>
+    <p class="fraco">Mapa animado também serve: vídeo MP4 ou WebM de até 50 MB, sem som.</p>
     {#if mapas.length}{@render biblioteca(mapas, (i) => tentar('Não foi possível usar este mapa', () => sala.usarMapa(i)))}{/if}
     {#if sala.cena.mapa}
       {@const mapa = sala.cena.mapa}
@@ -428,6 +822,22 @@
       <p class="fraco">Em quadrados. Também dá para puxar o canto do mapa.</p>
       <label class="opcao"><input type="checkbox" bind:checked={proporcao} /> Manter a proporção</label>
     {/if}
+    <label>
+      Clima
+      <select
+        value={sala.cena.clima ?? ''}
+        onchange={(e) => {
+          const v = (e.currentTarget.value || null) as Clima | null
+          sala.alterar((c) => (c.clima = v))
+        }}
+      >
+        <option value="">Nenhum</option>
+        <option value="chuva">Chuva</option>
+        <option value="neve">Neve</option>
+        <option value="neblina">Neblina</option>
+        <option value="cinzas">Cinzas</option>
+      </select>
+    </label>
     <details>
       <summary>Cópia de segurança</summary>
       <p class="fraco">Os mapas e tokens ficam só neste aparelho. A cópia leva tudo para outro.</p>
@@ -449,6 +859,9 @@
           <span>{f.nome}</span> <small>{f.pv.atual}/{f.pv.max} PV</small>
         </button>
       {/each}
+      {#if fichasFora.length > 1}
+        <button onclick={todasAsFichas} disabled={ocupado}>Pôr todas ({fichasFora.length})</button>
+      {/if}
       <h3>Outros tokens</h3>
     {/if}
     <label class="arquivo botao-primario">
@@ -456,6 +869,20 @@
       <input class="sr-only" type="file" accept="image/*" multiple onchange={novasFiguras} disabled={ocupado} aria-label="Escolher imagens de tokens" />
     </label>
     <button onclick={tokenSemImagem}>Só com nome</button>
+    {#if sala.copiados.length}
+      <button onclick={colar} disabled={ocupado}>Colar {sala.copiados.length === 1 ? sala.copiados[0].nome || 'token copiado' : `${sala.copiados.length} tokens copiados`}</button>
+    {/if}
+    {#if sala.modelos.length}
+      <h3>Modelos</h3>
+      {#each sala.modelos as t (t.id)}
+        <div class="linha modelo">
+          <button class="ficha" onclick={() => usarModelo(t)} disabled={ocupado}>
+            <span>{t.nome || 'Sem nome'}</span> {#if t.pv}<small>{t.pv.max} PV</small>{/if}
+          </button>
+          <button class="botao-icone" onclick={() => tentar('Não foi possível apagar', () => sala.apagarModelo(t.id))} aria-label="Apagar o modelo {t.nome}" title="Apagar o modelo"><Icone nome="lixeira" tamanho={14} /></button>
+        </div>
+      {/each}
+    {/if}
     <label class="opcao">
       <input
         type="checkbox"
@@ -474,19 +901,191 @@
           const v = e.currentTarget.checked
           tentar('Não foi possível guardar a escolha', () => sala.mudarMostrarMachucado(v))
         }}
-      /> Marcar como machucado quem está com metade dos PV
+      /> Marcar como machucado quem está com metade dos PV, e quem chegou a 0
+    </label>
+    <label class="opcao">
+      <input
+        type="checkbox"
+        checked={sala.jogadoresTrocamFigura}
+        onchange={(e) => {
+          const v = e.currentTarget.checked
+          tentar('Não foi possível guardar a escolha', () => sala.mudarTrocamFigura(v))
+        }}
+      /> Cada jogador pode trocar a imagem do próprio token
     </label>
     {#if figuras.length}
       <h3>Já usados</h3>
       {@render biblioteca(figuras, (i) => por((x, y) => sala.adicionarToken({ nome: i.nome, imagem: i.hash }, x, y)))}
     {/if}
   </section>
+{:else if painel === 'parede'}
+  <section class="painel cartao-mesa largo" aria-label="Paredes">
+    <label class="opcao">
+      <input
+        type="checkbox"
+        checked={sala.cena.visaoLigada}
+        onchange={(e) => {
+          const v = e.currentTarget.checked
+          sala.alterar((c) => (c.visaoLigada = v))
+        }}
+      /> Cada jogador vê só o que o token dele enxerga
+    </label>
+    {#if sala.cena.visaoLigada}
+      <label class="opcao">
+        <input
+          type="checkbox"
+          checked={sala.cena.lembrarVisto}
+          onchange={(e) => {
+            const v = e.currentTarget.checked
+            sala.alterar((c) => (c.lembrarVisto = v))
+          }}
+        /> Lembrar os lugares já vistos
+      </label>
+      <label class="opcao">
+        <input
+          type="checkbox"
+          checked={sala.cena.escuro}
+          onchange={(e) => {
+            const v = e.currentTarget.checked
+            sala.alterar((c) => (c.escuro = v))
+          }}
+        /> Está escuro: só aparece o que tiver luz
+      </label>
+      {#if sala.cena.escuro}
+        <p class="fraco">Para fazer uma tocha ou lanterna, clique num token e preencha "Ilumina até". "Enxerga até" vale mesmo sem luz.</p>
+      {/if}
+    {/if}
+    {#if sala.cena.visaoLigada && !sala.olhos.length}
+      <p class="aviso-visao">Nenhum token tem dono, então os jogadores não veem nada. Clique num token e escolha o dono.</p>
+    {/if}
+    <div class="linha quebra">
+      {#each Object.entries(MODOS_PAREDE) as [modo, { nome }] (modo)}
+        <button aria-pressed={modoParede === modo} onclick={() => (modoParede = modo as ModoParede)}>{nome}</button>
+      {/each}
+    </div>
+    <p class="fraco">{MODOS_PAREDE[modoParede].ajuda}</p>
+    {#if sala.cena.mapa && !sala.cena.mapa.video}
+      <button onclick={acharParedes} disabled={ocupado}>Achar as paredes do mapa</button>
+    {/if}
+    <button onclick={() => sala.alterar((c) => (c.paredes = []))} disabled={!sala.cena.paredes.length}>Apagar todas</button>
+  </section>
+{:else if painel === 'pino'}
+  {@const aberto = sala.cena.pinos.find((p) => p.id === pino)}
+  <section class="painel cartao-mesa largo" aria-label="Pinos">
+    {#if aberto}
+      <label>
+        Título
+        <input
+          value={aberto.titulo}
+          maxlength="80"
+          oninput={(e) => {
+            const v = e.currentTarget.value
+            sala.alterar(() => (aberto.titulo = v), `pino-titulo-${aberto.id}`)
+          }}
+        />
+      </label>
+      <label>
+        Anotações
+        <textarea
+          rows="6"
+          maxlength={LETRAS_PINO}
+          value={aberto.texto}
+          oninput={(e) => {
+            const v = e.currentTarget.value
+            sala.alterar(() => (aberto.texto = v), `pino-texto-${aberto.id}`)
+          }}
+        ></textarea>
+      </label>
+      <label class="opcao">
+        <input
+          type="checkbox"
+          checked={aberto.visivel}
+          onchange={(e) => {
+            const v = e.currentTarget.checked
+            sala.alterar(() => (aberto.visivel = v))
+          }}
+        /> Mostrar aos jogadores, com o texto e a imagem
+      </label>
+      {#if aberto.imagem}
+        {#if sala.imagens[aberto.imagem]}<img class="foto-pino" src={sala.imagens[aberto.imagem]} alt="" />{/if}
+        <div class="linha">
+          <button onclick={() => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(aberto.imagem))}>Abrir para todos</button>
+          <button onclick={() => sala.alterar(() => (aberto.imagem = null))}>Tirar imagem</button>
+        </div>
+      {:else}
+        <label class="arquivo">
+          <Icone nome="imagem" tamanho={16} /> Pôr imagem
+          <input class="sr-only" type="file" accept="image/*" onchange={imagemDoPino} disabled={ocupado} aria-label="Escolher a imagem do pino" />
+        </label>
+      {/if}
+      {#if sala.cenas.length > 1}
+        <label>
+          Leva a outra cena
+          <select
+            value={sala.cenas.some((c) => c.id === aberto.cena) ? aberto.cena : ''}
+            onchange={(e) => {
+              const v = e.currentTarget.value || null
+              sala.alterar(() => (aberto.cena = v))
+            }}
+          >
+            <option value="">Nenhuma</option>
+            {#each sala.cenas.filter((c) => c.id !== sala.cenaId) as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}
+          </select>
+        </label>
+        {#if sala.cenas.some((c) => c.id === aberto.cena)}
+          <button
+            disabled={ocupado}
+            onclick={() => {
+              const destino = aberto.cena!
+              pino = null
+              tentar('Não foi possível trocar de cena', () => sala.trocarCena(destino))
+            }}>Abrir esta cena</button
+          >
+        {/if}
+      {/if}
+      <div class="linha">
+        <button onclick={() => (pino = null)}>Ver todos</button>
+        <button
+          class="botao-perigo"
+          onclick={() => {
+            sala.alterar((c) => (c.pinos = c.pinos.filter((p) => p.id !== aberto.id)))
+            pino = null
+            avisar({ tipo: 'info', titulo: 'Pino apagado', texto: 'Use Desfazer para voltar.' })
+          }}><Icone nome="lixeira" tamanho={14} /> Apagar</button
+        >
+      </div>
+    {:else}
+      <p class="fraco">Clique no mapa para pôr um pino com anotações. Só você vê, até mostrar aos jogadores.</p>
+      {#each sala.cena.pinos as p, i (p.id)}
+        <button
+          class="ficha"
+          onclick={() => {
+            pino = p.id
+            ver(p)
+          }}><span>{i + 1}. {p.titulo || 'Sem título'}</span></button
+        >
+      {/each}
+    {/if}
+  </section>
+{:else if painel === 'imagem'}
+  <section class="painel cartao-mesa largo" aria-label="Mostrar imagem">
+    <label class="arquivo botao-primario">
+      <Icone nome="subir" tamanho={16} /> Abrir e mostrar
+      <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm" multiple onchange={novasPistas} disabled={ocupado} aria-label="Escolher a imagem para mostrar" />
+    </label>
+    <p class="fraco">Pista, foto, documento ou vídeo curto: aparece por cima do mapa de todos. Várias de uma vez só ficam guardadas aqui, para mostrar depois.</p>
+    {#if pistas.length}{@render biblioteca(pistas, (i) => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(i.hash)))}{/if}
+  </section>
 {:else if painel === 'grade'}
   <section class="painel cartao-mesa" aria-label="Grade">
     {#if alinhando}
-      <p>Arraste no mapa em volta de {quadradosMarcados} × {quadradosMarcados} quadrados desenhados nele.</p>
+      {#if sala.cena.grade.tipo === 'hexagonal'}
+        <p>Arraste no mapa da borda esquerda à direita de {quadradosMarcados} hexágonos lado a lado, começando na altura da ponta de cima deles.</p>
+      {:else}
+        <p>Arraste no mapa em volta de {quadradosMarcados} × {quadradosMarcados} quadrados desenhados nele.</p>
+      {/if}
       <label>
-        Quantos quadrados de lado
+        {sala.cena.grade.tipo === 'hexagonal' ? 'Quantos hexágonos' : 'Quantos quadrados de lado'}
         <input type="number" min="1" max="50" value={quadradosMarcados} oninput={(e) => inteiro(e, 1, 50, (n) => (quadradosMarcados = n))} />
       </label>
       <button onclick={() => (alinhando = false)}>Cancelar</button>
@@ -500,6 +1099,19 @@
             sala.alterar((c) => (c.grade.visivel = v))
           }}
         /> Mostrar a grade
+      </label>
+      <label>
+        Formato
+        <select
+          value={sala.cena.grade.tipo}
+          onchange={(e) => {
+            const v = e.currentTarget.value as 'quadrada' | 'hexagonal'
+            sala.alterar((c) => Object.assign(c.grade, { tipo: v, x: 0, y: 0 }))
+          }}
+        >
+          <option value="quadrada">Quadrados</option>
+          <option value="hexagonal">Hexágonos</option>
+        </select>
       </label>
       <label>
         Opacidade da grade: {Math.round(sala.cena.grade.opacidade * 100)}%
@@ -525,7 +1137,7 @@
       </label>
       <p class="fraco">Segure Shift ao arrastar para fazer o contrário só naquela vez.</p>
       <label>
-        Metros por quadrado
+        {sala.cena.grade.tipo === 'hexagonal' ? 'Metros por hexágono' : 'Metros por quadrado'}
         <input
           type="number"
           min="0.01"
@@ -535,7 +1147,7 @@
         />
       </label>
       <label>
-        Tamanho do quadrado, em pixels
+        {sala.cena.grade.tipo === 'hexagonal' ? 'Largura do hexágono' : 'Tamanho do quadrado'}, em pixels
         <input
           type="number"
           min="10"
@@ -545,7 +1157,10 @@
           oninput={(e) => numero(e, 10, 1000, (n) => sala.alterar((c) => (c.grade.tamanho = n), 'grade-tamanho'))}
         />
       </label>
-      <button onclick={() => (alinhando = true)}>Alinhar com o mapa</button>
+      {#if sala.cena.mapa && !sala.cena.mapa.video}
+        <button onclick={acharGrade} disabled={ocupado}>Achar a grade do mapa</button>
+      {/if}
+      <button onclick={() => (alinhando = true)}>Alinhar à mão</button>
     {/if}
   </section>
 {:else if painel === 'nevoa'}
@@ -561,13 +1176,13 @@
       /> Cobrir o mapa com névoa
     </label>
     {#if sala.cena.nevoa.ligada}
-      <div class="linha">
+      <div class="linha quebra">
         {#each Object.entries(FORMAS_NEVOA) as [forma, nome] (forma)}
           <button aria-pressed={formaNevoa === forma} onclick={() => (formaNevoa = forma as FormaNevoa)}>{nome}</button>
         {/each}
       </div>
       <p class="fraco">
-        {#if formaNevoa === 'poligono'}Clique em cada canto. Para fechar, clique de novo no primeiro.{:else}Arraste no mapa para {modoNevoa === 'revelar' ? 'revelar' : 'cobrir'}.{/if}
+        {#if formaNevoa === 'poligono'}Clique em cada canto. Para fechar, clique de novo no primeiro.{:else if formaNevoa === 'circulo'}Arraste do centro para a borda.{:else}Arraste no mapa para {modoNevoa === 'revelar' ? 'revelar' : 'cobrir'}.{/if}
       </p>
       {#if formaNevoa === 'pincel'}
         <label>
@@ -586,6 +1201,16 @@
 {:else if painel === 'desenho'}
   <section class="painel cartao-mesa" aria-label="Desenho">
     {@render cores()}
+    <label class="opcao">
+      <input
+        type="checkbox"
+        checked={sala.jogadoresDesenham}
+        onchange={(e) => {
+          const v = e.currentTarget.checked
+          tentar('Não foi possível guardar a escolha', () => sala.mudarJogadoresDesenham(v))
+        }}
+      /> Jogadores podem desenhar
+    </label>
     <div class="linha">
       <button onclick={() => sala.alterar((c) => c.desenhos.pop())} disabled={!sala.cena.desenhos.length}>Desfazer</button>
       <button onclick={() => sala.alterar((c) => (c.desenhos = []))} disabled={!sala.cena.desenhos.length}>Apagar tudo</button>
@@ -625,7 +1250,7 @@
   {@const ini = sala.cena.iniciativa}
   <section class="painel cartao-mesa largo" aria-label="Iniciativa">
     {#if !ini}
-      <button class="botao-primario" onclick={() => sala.alterar((c) => porNaIniciativa(c, c.tokens.map((t) => t.id)))} disabled={!sala.cena.tokens.length}>
+      <button class="botao-primario" onclick={() => sala.alterar((c) => porNaIniciativa(c, c.tokens.filter((t) => !t.objeto).map((t) => t.id)))} disabled={!sala.cena.tokens.length}>
         Começar com todos os tokens
       </button>
       <p class="fraco">Para usar só alguns, selecione os tokens e use "Pôr na iniciativa".</p>
@@ -703,8 +1328,42 @@
     display: flex;
     gap: var(--space-2);
   }
+  .mais {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .quebra {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .acoes,
+  .acao {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .acao {
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--borda);
+  }
+  .acao .botao-icone {
+    flex: none;
+  }
+  .foto-pino {
+    max-width: 100%;
+    max-height: 200px;
+    object-fit: contain;
+    border-radius: var(--raio);
+  }
+  .aviso-visao {
+    color: var(--aviso);
+  }
   .linha > * {
     flex: 1;
+  }
+  .modelo > .botao-icone {
+    flex: none;
   }
   .linha > button {
     padding-inline: var(--space-1);
@@ -798,7 +1457,7 @@
     padding: 0;
     overflow: hidden;
   }
-  .miniatura img {
+  .miniatura :is(img, video) {
     display: block;
     width: 100%;
     height: 100%;
@@ -807,20 +1466,6 @@
   button[aria-pressed='true'] {
     border-color: var(--destaque);
     color: var(--destaque-forte);
-  }
-  .cores {
-    display: flex;
-    justify-content: space-between;
-  }
-  .cor {
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    border-radius: 50%;
-  }
-  .cor[aria-pressed='true'] {
-    outline: 2px solid var(--destaque-forte);
-    outline-offset: 2px;
   }
   @media (max-width: 700px) {
     /* No celular o painel fica embaixo, para o mapa continuar à vista. */

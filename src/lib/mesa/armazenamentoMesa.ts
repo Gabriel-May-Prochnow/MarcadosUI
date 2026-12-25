@@ -2,7 +2,7 @@
 // (separado do das fichas). As imagens são guardadas pelo hash: a mesma imagem nunca se repete.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { cenaSchema, imagensDaCena, type Cena } from './cena'
+import { cenaSchema, imagensDaCena, type Cena, type Token } from './cena'
 
 export interface CenaSalva {
   id: string
@@ -15,9 +15,12 @@ export interface CenaSalva {
 export interface ItemBiblioteca {
   hash: string
   nome: string
-  tipo: 'mapa' | 'token'
+  /** `imagem` = pista, foto ou documento para mostrar a todos. */
+  tipo: 'mapa' | 'token' | 'imagem'
   largura: number
   altura: number
+  /** Mapa animado. */
+  video?: boolean
 }
 
 export interface ImagemSalva extends ItemBiblioteca {
@@ -32,6 +35,13 @@ export interface OpcoesMesa {
   mostrarPv: boolean
   /** Os jogadores veem quem está com metade dos PV ou menos. */
   mostrarMachucado?: boolean
+  jogadoresDesenham?: boolean
+  jogadoresTrocamFigura?: boolean
+  /** Diário que o grupo lê e anotações só do mestre. */
+  diario?: string
+  notas?: string
+  /** Tokens guardados para usar de novo. */
+  modelos?: Token[]
 }
 
 interface Esquema extends DBSchema {
@@ -93,10 +103,11 @@ export async function obterImagem(hash: string): Promise<ImagemSalva | null> {
   return (await (await banco()).get('imagens', hash)) ?? null
 }
 
-/** Nome de uma cena (de qualquer campanha) que usa a imagem, ou null se ela pode ser apagada. */
-export async function cenaQueUsa(hash: string): Promise<string | null> {
+/** Nome de uma cena ou de um modelo (de qualquer campanha) que usa a imagem, ou null se ela pode ser apagada. */
+export async function quemUsa(hash: string): Promise<string | null> {
   const cenas = await (await banco()).getAll('cenas')
-  return cenas.find((c) => imagensDaCena(c.cena).includes(hash))?.nome ?? null
+  const modelos = (await (await banco()).getAll('opcoes')).flatMap((o) => o.modelos ?? [])
+  return cenas.find((c) => imagensDaCena(c.cena).includes(hash))?.nome ?? modelos.find((t) => t.imagem === hash)?.nome ?? null
 }
 
 export async function apagarImagem(hash: string) {

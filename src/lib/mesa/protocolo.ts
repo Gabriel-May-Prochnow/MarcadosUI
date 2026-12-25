@@ -2,8 +2,13 @@
 // conferido aqui: quem tem o link pode mandar qualquer coisa. Puro, testado no Vitest.
 
 import { z } from 'zod'
-import { cenaSchema } from './cena'
+import { rolarExpressao, rolarTeste, type Aleatorio } from '../dados'
+import { cenaSchema, LIMITE_PONTOS, LIMITE_TOKENS } from './cena'
 
+/** Tamanho do diário do grupo e das anotações do mestre. */
+export const LETRAS_DIARIO = 50_000
+/** O que um jogador escreve no diário de cada vez. */
+export const LETRAS_TRECHO = 2000
 const id = z.string().min(1).max(40)
 const posicao = z.number().min(-100_000).max(100_000)
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
@@ -12,16 +17,40 @@ const mover = z.object({ t: z.literal('mover'), id, x: posicao, y: posicao })
 const ponto = z.object({ x: posicao, y: posicao })
 const medida = z.object({ de: ponto, ate: ponto }).nullable()
 
+const pedidoRolagem = z.discriminatedUnion('tipo', [
+  z.object({ tipo: z.literal('soma'), expressao: z.string().min(1).max(60) }),
+  /** Fica o maior d20 (regra do teste). */
+  z.object({ tipo: z.literal('teste'), dados: z.number().int().min(0).max(20), bonus: z.number().int().min(-99).max(99) }),
+])
+
 const doJogador = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40) }),
+  z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40), /** Conta, se tiver. */ uid: z.string().max(128).optional() }),
   mover,
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao }),
   z.object({ t: z.literal('regua'), medida }),
+  z.object({ t: z.literal('desenho'), cor: z.string().regex(/^#[0-9a-f]{6}$/i), largura: z.number().min(0.5).max(200), pontos: z.array(posicao).min(4).max(LIMITE_PONTOS) }),
+  /** Apaga os desenhos de quem pede. */
+  z.object({ t: z.literal('apagarDesenhos') }),
+  z.object({ t: z.literal('rolar'), pedido: pedidoRolagem }),
+  /** PV atuais de um token de quem pede. */
+  z.object({ t: z.literal('pv'), id, atual: z.number().int().min(-9999).max(9999) }),
+  /** Trocar a figura de um token de quem pede; a imagem vai no outro canal. */
+  z.object({ t: z.literal('figura'), id, imagem: hash }),
+  /** Acrescenta um trecho ao diário do grupo. */
+  z.object({ t: z.literal('escrever'), texto: z.string().trim().min(1).max(LETRAS_TRECHO) }),
   z.object({ t: z.literal('pedir'), imagem: hash }),
 ])
 
 const doMestre = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('cena'), cena: cenaSchema }),
+  /** `meus`: tokens que quem recebe pode mover; `olhos`: tokens pelos quais ele enxerga. */
+  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cuja figura quem recebe pode trocar. */ figuras: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false) }),
+  /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
+  z.object({ t: z.literal('mostrar'), imagem: hash.nullable(), video: z.boolean().default(false) }),
+  z.object({ t: z.literal('diario'), texto: z.string().max(LETRAS_DIARIO) }),
+  /** Com a mesa pausada, os jogadores não veem o mapa nem recebem o que muda nele. */
+  z.object({ t: z.literal('pausa'), ligada: z.boolean() }),
+  /** Parte do mapa que o mestre quer que todos vejam: centro e lados. */
+  z.object({ t: z.literal('camera'), x: posicao, y: posicao, l: z.number().min(1).max(1_000_000), a: z.number().min(1).max(1_000_000) }),
   mover,
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao, nome: z.string().max(40) }),
   z.object({ t: z.literal('regua'), quem: id, nome: z.string().max(40), medida }),
@@ -41,8 +70,23 @@ const doMestre = z.discriminatedUnion('t', [
 
 export type MensagemJogador = z.infer<typeof doJogador>
 export type MensagemMestre = z.infer<typeof doMestre>
+export type Camera = Omit<Extract<MensagemMestre, { t: 'camera' }>, 't'>
 export type Medida = NonNullable<z.infer<typeof medida>>
 export type RolagemMesa = Extract<MensagemMestre, { t: 'rolagem' }>['rolagem']
+
+export type PedidoRolagem = z.infer<typeof pedidoRolagem>
+
+/** Rola um pedido feito na mesa; null se a expressão não valer. */
+export function rolarNaMesa(pedido: PedidoRolagem, aleatorio?: Aleatorio): Pick<RolagemMesa, 'titulo' | 'resultado' | 'critico'> | null {
+  try {
+    const teste = pedido.tipo === 'teste'
+    const r = teste ? rolarTeste(pedido.dados, pedido.bonus, aleatorio) : rolarExpressao(pedido.expressao, { aleatorio })
+    const partes = r.detalhe.replace(/ = -?\d+$/, '')
+    return { titulo: `${teste ? 'Teste' : pedido.expressao} ${partes}`.slice(0, 200), resultado: String(r.total), critico: 'natural' in r && r.natural === 20 }
+  } catch {
+    return null
+  }
+}
 
 /** Resultado de uma rolagem do log, em poucas palavras. */
 export function resultadoCurto(r: { total: number; attack: number | null; damage: number | null }): string {
@@ -112,13 +156,18 @@ export const lerDoMestre = (texto: unknown): MensagemMestre | null => ler(doMest
 /** Pedaço que todos os navegadores aceitam num canal de dados. */
 export const TAMANHO_PEDACO = 16 * 1024
 export const LIMITE_IMAGEM = 25 * 1024 * 1024
-/** Só formatos de foto: nada que possa levar código (SVG, HTML). */
+/** Mapa animado: vai inteiro para cada jogador, direto do mestre. */
+export const LIMITE_VIDEO = 50 * 1024 * 1024
+/** Figura de token mandada por um jogador ao mestre. */
+export const LIMITE_FIGURA = 2 * 1024 * 1024
+export const TIPOS_VIDEO = ['video/mp4', 'video/webm'] as const
+/** Só formatos de foto e vídeo: nada que possa levar código (SVG, HTML). */
 export const TIPOS_IMAGEM = ['image/webp', 'image/png', 'image/jpeg'] as const
 
 const cabecalho = z.object({
   imagem: hash,
-  tipo: z.enum(TIPOS_IMAGEM),
-  tamanho: z.number().int().min(1).max(LIMITE_IMAGEM),
+  tipo: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO]),
+  tamanho: z.number().int().min(1).max(LIMITE_VIDEO),
 })
 export type Cabecalho = z.infer<typeof cabecalho>
 
@@ -128,11 +177,15 @@ export class ReceptorImagens {
   private pedacos: ArrayBuffer[] = []
   private recebido = 0
 
-  constructor(private aoCompletar: (c: Cabecalho, bytes: ArrayBuffer[]) => void) {}
+  constructor(
+    private aoCompletar: (c: Cabecalho, bytes: ArrayBuffer[]) => void,
+    private limite = LIMITE_VIDEO,
+  ) {}
 
   receber(dado: unknown) {
     if (typeof dado === 'string') {
-      this.atual = ler(cabecalho, dado)
+      const c = ler(cabecalho, dado)
+      this.atual = c && c.tamanho <= this.limite ? c : null
       this.pedacos = []
       this.recebido = 0
       return

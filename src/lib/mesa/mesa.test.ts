@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, lugarLivre, medir, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
+import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lugarLivre, medir, modeloDe, nomeNumerado, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
 import { condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
-import { comMetros, desenhoDoEfeito, efeitoArrastado, metrosDoEfeito } from './efeitos'
+import { comMetros, desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito } from './efeitos'
 import { Historico } from './historico'
 import { definirIniciativa, passarVez, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
+import { areaVisivel, bloqueios, comPorta, grudar, naVista, paredePerto, vistasDe } from './visao'
 import { lerCopia, montarCopia } from './copia'
-import { Juntador, lerDoJogador, lerDoMestre, LIMITE_IMAGEM, partir, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
+import { Juntador, lerDoJogador, lerDoMestre, LIMITE_VIDEO, partir, rolarNaMesa, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
 
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, angulo: 0, luz: null, defesa: null, acoes: [], oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, aura: null, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -33,14 +34,14 @@ describe('cena da mesa', () => {
   })
 
   it('na beirada de um mapa que não é múltiplo da grade, fica no último quadrado', () => {
-    const c = { ...cenaVazia(), mapa: { imagem: H1, largura: 150, altura: 150 } }
+    const c = { ...cenaVazia(), mapa: { imagem: H1, largura: 150, altura: 150, video: false } }
     expect(posicaoFinal(c, { tamanho: 1 }, 150, 0)).toEqual({ x: 105, y: 35 })
   })
 
   it('lista as imagens sem repetir, com o mapa primeiro', () => {
     const c = cenaVazia()
     c.tokens = [token({ imagem: H2 }), token({ id: 't2', imagem: H2 }), token({ id: 't3' })]
-    c.mapa = { imagem: H1, largura: 10, altura: 10 }
+    c.mapa = { imagem: H1, largura: 10, altura: 10, video: false }
     expect(imagensDaCena(c)).toEqual([H1, H2])
   })
 
@@ -55,6 +56,82 @@ describe('cena da mesa', () => {
   })
 })
 
+describe('paredes e visão', () => {
+  const ids = () => {
+    let n = 0
+    return () => `p${++n}`
+  }
+  const parede = (x1: number, y1: number, x2: number, y2: number) => ({ id: `${x1}-${y1}-${x2}`, x1, y1, x2, y2, porta: null })
+  /** O ponto está dentro do que se vê? */
+  const ve = (area: { x: number; y: number }[], x: number, y: number) => {
+    let dentro = false
+    area.forEach((a, i) => {
+      const b = area[(i + 1) % area.length]
+      if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) dentro = !dentro
+    })
+    return dentro
+  }
+  const mapa = { largura: 1000, altura: 1000, video: false }
+
+  it('sem parede vê tudo; a parede esconde o que está atrás', () => {
+    expect(ve(areaVisivel({ x: 500, y: 500 }, [], mapa), 990, 10)).toBe(true)
+    const a = areaVisivel({ x: 200, y: 500 }, [parede(500, 300, 500, 700)], mapa)
+    expect(ve(a, 450, 500)).toBe(true)
+    expect(ve(a, 800, 500)).toBe(false)
+    expect(ve(a, 800, 50)).toBe(true)
+  })
+
+  it('sala fechada não deixa ver fora; porta aberta deixa', () => {
+    const c = cenaVazia()
+    c.paredes = [parede(300, 300, 700, 300), parede(700, 300, 700, 700), parede(700, 700, 300, 700), parede(300, 700, 300, 300)]
+    const daSala = () => areaVisivel({ x: 500, y: 500 }, bloqueios(c), mapa)
+    for (const [x, y] of [[900, 500], [100, 100], [500, 950], [710, 290]]) expect(ve(daSala(), x, y)).toBe(false)
+    c.paredes = comPorta(c.paredes, { x1: 703, y1: 550, x2: 698, y2: 450 }, 10, ids())
+    expect(c.paredes).toHaveLength(6)
+    expect(ve(daSala(), 900, 500)).toBe(false)
+    c.paredes.find((p) => p.porta)!.porta = 'aberta'
+    expect(ve(daSala(), 900, 500)).toBe(true)
+    expect(ve(daSala(), 900, 900)).toBe(false)
+  })
+
+  it('pontas grudam e a parede mais perto é achada', () => {
+    const p = [parede(0, 0, 100, 0), parede(0, 50, 100, 50)]
+    expect(grudar(p, { x: 96, y: 3 }, 10)).toEqual({ x: 100, y: 0 })
+    expect(grudar(p, { x: 50, y: 3 }, 10)).toEqual({ x: 50, y: 3 })
+    expect(paredePerto(p, { x: 50, y: 44 }, 10)).toBe(p[1])
+    expect(paredePerto(p, { x: 50, y: 25 }, 10)).toBeUndefined()
+  })
+})
+
+describe('pinos do mestre', () => {
+  it('só vão para os jogadores se ele mostrar, e acompanham o mapa', () => {
+    const c = { ...cenaVazia(), mapa: { imagem: H1, largura: 1000, altura: 1000, video: false } }
+    c.pinos = [{ id: 'p', x: 100, y: 200, titulo: 'Sala', texto: 'armadilha', visivel: false, imagem: null, cena: 'porao' }]
+    expect(cenaParaJogador(c, true).pinos).toEqual([])
+    c.pinos.push({ ...c.pinos[0], id: 'q', visivel: true })
+    expect(cenaParaJogador(c, true).pinos.map((p) => [p.id, p.cena])).toEqual([['q', null]])
+    redimensionarMapa(c, 2000, 500)
+    expect(c.pinos[0]).toMatchObject({ x: 200, y: 100 })
+  })
+})
+
+describe('quem move o token', () => {
+  const ana = { nome: 'Ana', uid: 'u1' }
+  it('só o dono, pelo nome ou pela ficha', () => {
+    expect(jogadorPodeMover(token(), ana)).toBe(false)
+    expect(jogadorPodeMover(token({ dono: ' ana' }), ana)).toBe(true)
+    expect(jogadorPodeMover(token({ dono: 'Beto' }), ana)).toBe(false)
+    expect(jogadorPodeMover(token(), ana, 'u1')).toBe(true)
+    expect(jogadorPodeMover(token(), { nome: 'Ana' }, 'u1')).toBe(false)
+  })
+  it('sem a trava todos movem; só do mestre ou escondido, ninguém', () => {
+    expect(jogadorPodeMover(token({ soDono: false }), ana)).toBe(true)
+    expect(jogadorPodeMover(token({ soDono: false, jogadorMove: false }), ana)).toBe(false)
+    expect(jogadorPodeMover(token({ dono: 'Ana', oculto: true }), ana)).toBe(false)
+    expect(jogadorPodeMover(token({ dono: 'Ana', fixo: true }), ana)).toBe(false)
+  })
+})
+
 describe('mensagens da mesa', () => {
   it('aceita as válidas e recusa o resto', () => {
     expect(lerDoJogador('{"t":"ola","nome":" Ana "}')).toEqual({ t: 'ola', nome: 'Ana' })
@@ -66,7 +143,60 @@ describe('mensagens da mesa', () => {
   it('o jogador não consegue mandar uma cena', () => {
     const cena = JSON.stringify({ t: 'cena', cena: cenaVazia() })
     expect(lerDoJogador(cena)).toBeNull()
-    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia() })
+    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), meus: [], olhos: [], pvs: [], figuras: [], suaVez: false, desenhar: false })
+  })
+})
+
+describe('token que acompanha outro', () => {
+  it('vai junto, também por tabela e em círculo; preso no lugar não vai', () => {
+    const c = cenaVazia()
+    c.tokens = [token({ id: 'a', presoA: 'c' }), token({ id: 'b', presoA: 'a' }), token({ id: 'c', presoA: 'b' }), token({ id: 'd', presoA: 'a', fixo: true }), token({ id: 'e' })]
+    expect(acompanhantes(c, ['a']).sort()).toEqual(['b', 'c'])
+    expect(acompanhantes(c, ['e'])).toEqual([])
+  })
+})
+
+describe('grade hexagonal', () => {
+  const hex = () => {
+    const c = cenaVazia()
+    c.grade.tipo = 'hexagonal'
+    return c
+  }
+  it('encaixa no centro do hexágono mais perto, nas duas linhas', () => {
+    const alto = 70 / Math.sqrt(3)
+    const p = posicaoFinal(hex(), { tamanho: 1 }, 40, 30)
+    expect(p.x).toBeCloseTo(35)
+    expect(p.y).toBeCloseTo(alto)
+    const q = posicaoFinal(hex(), { tamanho: 1 }, 75, 100)
+    expect(q.x).toBeCloseTo(70)
+    expect(q.y).toBeCloseTo(alto * 2.5)
+    // Encaixar de novo não anda, e os vizinhos ficam a um hexágono de distância.
+    expect(posicaoFinal(hex(), { tamanho: 1 }, q.x, q.y)).toEqual(q)
+    expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeCloseTo(70)
+    expect(medir(hex(), p, q)).toBe('1 hexágono · 1,5 m')
+  })
+  it('na beirada continua dentro do mapa', () => {
+    for (const [x, y] of [[0, 0], [2100, 1400], [2100, 0]]) {
+      const p = posicaoFinal(hex(), { tamanho: 1 }, x, y)
+      expect(p.x >= 0 && p.x <= 2100 && p.y >= 0 && p.y <= 1400).toBe(true)
+      expect(Math.hypot(p.x - x, p.y - y)).toBeLessThan(75)
+    }
+  })
+  it('alinha pela largura', () => {
+    expect(gradePelaMarcacao({ x: 110, y: 10, l: 150, a: 5 }, 3, 'hexagonal')).toEqual({ tamanho: 50, x: 10, y: 10 })
+  })
+})
+
+describe('dados da mesa', () => {
+  it('soma e teste, com o crítico só no teste', () => {
+    expect(rolarNaMesa({ tipo: 'soma', expressao: '2d6+3' }, () => 0.5)).toEqual({ titulo: '2d6+3 [4, 4]+3', resultado: '11', critico: false })
+    const seq = [0.1, 0.99, 0.3]
+    expect(rolarNaMesa({ tipo: 'teste', dados: 3, bonus: 5 }, () => seq.shift()!)).toEqual({ titulo: 'Teste [3d, 20, 7d]+5', resultado: '25', critico: true })
+    expect(rolarNaMesa({ tipo: 'soma', expressao: 'abc' })).toBeNull()
+  })
+  it('pedido fora do limite não passa', () => {
+    expect(lerDoJogador(JSON.stringify({ t: 'rolar', pedido: { tipo: 'teste', dados: 99, bonus: 0 } }))).toBeNull()
+    expect(lerDoJogador(JSON.stringify({ t: 'rolar', pedido: { tipo: 'soma', expressao: 'd6' } }))).not.toBeNull()
   })
 })
 
@@ -91,7 +221,7 @@ describe('imagens em pedaços', () => {
 
   it('descarta tipo proibido, tamanho exagerado e bytes a mais', () => {
     const { r, prontas } = receber()
-    for (const m of [{ tipo: 'image/svg+xml' }, { tamanho: LIMITE_IMAGEM + 1 }]) {
+    for (const m of [{ tipo: 'image/svg+xml' }, { tamanho: LIMITE_VIDEO + 1 }]) {
       r.receber(cab(m))
       r.receber(new ArrayBuffer(30))
     }
@@ -143,10 +273,10 @@ describe('grade alinhada, régua e o que o jogador recebe', () => {
 
   it('mudar o tamanho do mapa leva junto tokens, névoa e desenhos', () => {
     const c = cenaVazia()
-    c.mapa = { imagem: H1, largura: 1000, altura: 500 }
+    c.mapa = { imagem: H1, largura: 1000, altura: 500, video: false }
     c.tokens = [token({ x: 500, y: 250 })]
     c.nevoa.areas = [{ modo: 'revelar', x: 100, y: 100, l: 200, a: 50 }]
-    c.desenhos = [{ id: 'd', cor: '#ffffff', largura: 4, pontos: [10, 20, 30, 40] }]
+    c.desenhos = [{ id: 'd', cor: '#ffffff', largura: 4, pontos: [10, 20, 30, 40], autor: null }]
     redimensionarMapa(c, 2000, 500)
     expect(c.mapa).toMatchObject({ largura: 2000, altura: 500 })
     expect(c.tokens[0]).toMatchObject({ x: 1000, y: 250, tamanho: 1 })
@@ -184,7 +314,7 @@ describe('grade alinhada, régua e o que o jogador recebe', () => {
 describe('névoa em formas e machucado', () => {
   it('aceita retângulo, polígono e pincel, e o mapa redimensionado leva todos', () => {
     const c = cenaVazia()
-    c.mapa = { imagem: H1, largura: 1000, altura: 1000 }
+    c.mapa = { imagem: H1, largura: 1000, altura: 1000, video: false }
     c.nevoa.areas = [
       { modo: 'cobrir', x: 1, y: 2, l: 3, a: 4 },
       { modo: 'revelar', pontos: [0, 0, 10, 0, 10, 10] },
@@ -322,21 +452,64 @@ describe('mensagens compridas', () => {
   })
 })
 
+describe('modelos de token', () => {
+  it('perde o que é daquela cena e numera os repetidos', () => {
+    const m = modeloDe(token({ nome: 'Goblin', dono: 'Ana', fichaId: 'f', presoA: 'x', oculto: true, condicoes: ['caido'], pv: { atual: 2, max: 9 }, defesa: 14 }))
+    expect(m).toMatchObject({ dono: null, fichaId: null, presoA: null, oculto: false, condicoes: [], pv: { atual: 9, max: 9 }, defesa: 14 })
+    const c = cenaVazia()
+    expect(nomeNumerado(c, 'Goblin')).toBe('Goblin')
+    c.tokens = [token({ nome: 'Goblin' }), token({ nome: 'Goblin 2' })]
+    expect([nomeNumerado(c, 'Goblin'), nomeNumerado(c, '')]).toEqual(['Goblin 3', ''])
+  })
+})
+
+describe('mover área de efeito', () => {
+  it('leva a área inteira e encaixa só a origem', () => {
+    const c = cenaVazia()
+    const e = { tipo: 'cone' as const, x: 70, y: 70, x2: 200, y2: 95 }
+    expect(efeitoLevado(c, e, { x: 215, y: 140 })).toEqual({ ...e, x: 210, y: 140, x2: 340, y2: 165 })
+    expect(efeitoLevado(c, e, { x: 215, y: 140 }, false)).toEqual({ ...e, x: 215, y: 140, x2: 345, y2: 165 })
+  })
+})
+
+describe('luz', () => {
+  it('no escuro, só se vê o que está iluminado e sem parede no meio', () => {
+    const c = cenaVazia()
+    c.escuro = true
+    c.tokens = [token({ id: 'eu', x: 100, y: 100 }), token({ id: 'tocha', x: 700, y: 100, luz: 3 })]
+    const ve = (x: number, y = 100) => vistasDe(c, ['eu'], (t) => t).some((v) => naVista(v, { x, y }, 0))
+    expect([ve(110), ve(300), ve(700), ve(850), ve(1000)]).toEqual([true, false, true, true, false])
+    c.tokens[1].oculto = true
+    expect(ve(700)).toBe(false)
+    c.tokens[1].oculto = false
+    c.paredes = [{ id: 'p', x1: 400, y1: 0, x2: 400, y2: 1400, porta: null }]
+    expect(ve(700)).toBe(false)
+    c.paredes[0].porta = 'aberta'
+    c.tokens[0].alcance = 3
+    expect([ve(200), ve(300), ve(700)]).toEqual([true, false, true])
+    c.escuro = false
+    c.tokens[0].alcance = null
+    expect(ve(1000)).toBe(true)
+  })
+})
+
 describe('cópia de segurança', () => {
   const imagem = (hash: string, texto: string) => ({
     hash, nome: 'Mapa', tipo: 'mapa' as const, largura: 5, altura: 5, blob: new Blob([texto], { type: 'image/png' }),
   })
 
   it('ida e volta', async () => {
-    const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5 } }
-    const lida = await lerCopia(montarCopia({ cenas: [{ nome: 'Praça', cena }], imagens: [imagem(H1, 'abc'), imagem(H2, 'defg')] }))
+    const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5, video: false } }
+    const lida = await lerCopia(montarCopia({ diario: 'Sessão 1', cenas: [{ nome: 'Praça', cena }], imagens: [imagem(H1, 'abc'), imagem(H2, 'defg')] }))
+    expect(lida.diario).toBe('Sessão 1')
     expect(lida.cenas).toEqual([{ nome: 'Praça', cena }])
+    expect(lida.modelos).toEqual([])
     expect(await Promise.all(lida.imagens.map((i) => i.blob.text()))).toEqual(['abc', 'defg'])
     expect(lida.imagens[0].blob.type).toBe('image/png')
   })
 
   it('recusa outro arquivo, cópia cortada e cena sem a imagem', async () => {
-    const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5 } }
+    const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5, video: false } }
     const boa = montarCopia({ cenas: [], imagens: [imagem(H1, 'abc')] })
     for (const ruim of [new Blob(['oi']), new Blob(['x'.repeat(100)]), boa.slice(0, boa.size - 1), montarCopia({ cenas: [{ nome: 'a', cena }], imagens: [] })])
       await expect(lerCopia(ruim)).rejects.toThrow('não é uma cópia')

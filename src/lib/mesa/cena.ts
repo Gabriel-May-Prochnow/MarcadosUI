@@ -8,6 +8,11 @@ export const LIMITE_TOKENS = 200
 export const LIMITE_AREAS = 500
 export const LIMITE_DESENHOS = 200
 export const LIMITE_EFEITOS = 50
+export const LIMITE_PAREDES = 1000
+export const LIMITE_ACOES = 20
+export const LIMITE_MODELOS = 200
+export const LIMITE_PINOS = 100
+export const LETRAS_PINO = 5000
 /** Números por traço (x e y alternados). */
 export const LIMITE_PONTOS = 1200
 /** Um quadrado da grade, em metros, até o mestre mudar (regra do Ordem Paranormal). */
@@ -20,6 +25,15 @@ export const TABULEIRO_VAZIO = { largura: 2100, altura: 1400 }
 
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
 const posicao = z.number().min(-100_000).max(100_000)
+
+/** O que o mestre rola pelo token com um clique: um ataque, por exemplo. */
+const acaoSchema = z.object({
+  id: z.string().min(1).max(40),
+  nome: z.string().max(60),
+  /** Teste: d20s (fica o maior) mais o bônus; null = só dano. */
+  teste: z.object({ dados: z.number().int().min(0).max(20), bonus: z.number().int().min(-99).max(99) }).nullable(),
+  dano: z.string().max(60),
+})
 
 export const tokenSchema = z.object({
   id: z.string().min(1).max(40),
@@ -36,7 +50,22 @@ export const tokenSchema = z.object({
   /** O mestre escolheu o formato; sem isso, imagem com fundo transparente entra como `livre`. */
   formatoEscolhido: z.boolean().default(false),
   opacidade: z.number().min(0.1).max(1).default(1),
+  /** Giro da imagem, em graus. */
+  angulo: z.number().min(0).max(360).default(0),
+  /** Desligado, só o mestre move. */
   jogadorMove: z.boolean(),
+  /** Entre os jogadores, só o dono move; desligado, todos movem. */
+  soDono: z.boolean().default(true),
+  /** Nome na mesa do jogador dono. Token de ficha também é de quem é dono dela. */
+  dono: z.string().max(40).nullable().default(null),
+  /** Ninguém arrasta, nem o mestre, até soltar no cartão do token. */
+  fixo: z.boolean().default(false),
+  /** Token que este acompanha: montaria, quem está no colo, objeto carregado. */
+  presoA: z.string().max(40).nullable().default(null),
+  /** Parte do cenário: fica embaixo dos outros e não entra na iniciativa. */
+  objeto: z.boolean().default(false),
+  /** Círculo em volta, medido da borda do token. */
+  aura: z.object({ metros: z.number().min(0.1).max(10_000), cor: z.string().regex(/^#[0-9a-f]{6}$/i) }).nullable().default(null),
   /** Só o mestre vê; nem chega a ser enviado aos jogadores. */
   oculto: z.boolean().default(false),
   /** Ficha da campanha a que o token pertence: PV e condições ficam iguais nos dois. */
@@ -46,8 +75,18 @@ export const tokenSchema = z.object({
   condicoes: z.array(z.string().min(1).max(40)).max(60).default([]),
   /** Com os PV liberados na mesa, os deste token aparecem para os jogadores. */
   pvVisivel: z.boolean().default(true),
+  /** Até onde enxerga, em metros, com a visão por personagem ligada; null = sem limite. */
+  alcance: z.number().min(0).max(100_000).nullable().default(null),
+  /** Até onde ilumina, em metros (tocha, lanterna); null = não é luz. */
+  luz: z.number().min(0.1).max(100_000).nullable().default(null),
+  /** Só o mestre vê. Em token de ficha, vale a da ficha. */
+  defesa: z.number().int().min(-99).max(999).nullable().default(null),
+  /** Só o mestre vê. */
+  acoes: z.array(acaoSchema).max(LIMITE_ACOES).default([]),
   /** Só no que vai para os jogadores: está com metade dos PV ou menos. */
   machucado: z.boolean().default(false),
+  /** Só no que vai para os jogadores: está com 0 PV ou menos. */
+  semPv: z.boolean().default(false),
 })
 
 const modoArea = z.enum(['revelar', 'cobrir'])
@@ -72,6 +111,8 @@ const desenhoSchema = z.object({
   cor: z.string().regex(/^#[0-9a-f]{6}$/i),
   largura: z.number().min(0.5).max(200),
   pontos: z.array(posicao).min(2).max(LIMITE_PONTOS),
+  /** Nome do jogador que fez; null = o mestre. */
+  autor: z.string().max(40).nullable().default(null),
 })
 
 const efeitoSchema = z.object({
@@ -84,6 +125,29 @@ const efeitoSchema = z.object({
   /** Até onde vai: a borda do círculo ou a ponta do cone e da linha. */
   x2: posicao,
   y2: posicao,
+})
+
+/** Segura a visão. Porta aberta deixa passar. */
+const paredeSchema = z.object({
+  id: z.string().min(1).max(40),
+  x1: posicao,
+  y1: posicao,
+  x2: posicao,
+  y2: posicao,
+  porta: z.enum(['aberta', 'fechada']).nullable().default(null),
+})
+
+/** Anotação do mestre num lugar do mapa; os jogadores só recebem as que ele mostrar. */
+const pinoSchema = z.object({
+  id: z.string().min(1).max(40),
+  x: posicao,
+  y: posicao,
+  titulo: z.string().max(80),
+  texto: z.string().max(LETRAS_PINO),
+  visivel: z.boolean().default(false),
+  imagem: hash.nullable().default(null),
+  /** Outra cena a que este lugar leva; só o mestre vê. */
+  cena: z.string().max(40).nullable().default(null),
 })
 
 const iniciativaSchema = z.object({
@@ -100,6 +164,8 @@ export const cenaSchema = z.object({
       /** Tamanho em que o mapa aparece; pode ser diferente do tamanho da imagem. */
       largura: z.number().int().min(1).max(LADO_MAXIMO),
       altura: z.number().int().min(1).max(LADO_MAXIMO),
+      /** Mapa animado: a imagem é um vídeo. */
+      video: z.boolean().default(false),
     })
     .nullable(),
   grade: z.object({
@@ -108,8 +174,10 @@ export const cenaSchema = z.object({
     /** Lado do quadrado, em pixels do mapa. */
     tamanho: z.number().min(10).max(1000),
     /** Onde a primeira linha passa, para casar com a grade já desenhada no mapa. */
-    x: z.number().min(0).max(1000).default(0),
-    y: z.number().min(0).max(1000).default(0),
+    x: z.number().min(0).max(2000).default(0),
+    y: z.number().min(0).max(2000).default(0),
+    /** Hexágonos em pé: `tamanho` é a largura de um lado reto ao outro. */
+    tipo: z.enum(['quadrada', 'hexagonal']).default('quadrada'),
     metros: z.number().min(0.01).max(100_000).default(METROS_POR_QUADRADO),
     opacidade: z.number().min(0.05).max(1).default(1),
   }),
@@ -121,12 +189,26 @@ export const cenaSchema = z.object({
   desenhos: z.array(desenhoSchema).max(LIMITE_DESENHOS).default([]),
   efeitos: z.array(efeitoSchema).max(LIMITE_EFEITOS).default([]),
   iniciativa: iniciativaSchema.nullable().default(null),
+  paredes: z.array(paredeSchema).max(LIMITE_PAREDES).default([]),
+  /** Efeito animado por cima do mapa. */
+  clima: z.enum(['chuva', 'neve', 'neblina', 'cinzas']).nullable().default(null),
+  /** Cada jogador vê só o que os tokens dele enxergam. */
+  visaoLigada: z.boolean().default(false),
+  /** Com a visão ligada, quem não tem alcance próprio só vê o que está iluminado. */
+  escuro: z.boolean().default(false),
+  /** Com a visão ligada, o que já foi visto continua aparecendo apagado, sem os tokens. */
+  lembrarVisto: z.boolean().default(true),
+  pinos: z.array(pinoSchema).max(LIMITE_PINOS).default([]),
 })
 
 export type Token = z.infer<typeof tokenSchema>
+export type Acao = z.infer<typeof acaoSchema>
 export type Cena = z.infer<typeof cenaSchema>
 export type Efeito = z.infer<typeof efeitoSchema>
 export type Iniciativa = z.infer<typeof iniciativaSchema>
+export type Parede = z.infer<typeof paredeSchema>
+export type Clima = NonNullable<Cena['clima']>
+export type Pino = z.infer<typeof pinoSchema>
 export type Area = z.infer<typeof areaSchema>
 export interface Retangulo {
   x: number
@@ -136,16 +218,30 @@ export interface Retangulo {
 }
 
 export function cenaVazia(): Cena {
-  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null }
+  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, tipo: 'quadrada', metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], visaoLigada: false, escuro: false, lembrarVisto: true, clima: null, pinos: [] }
 }
 
 export function dimensoes(cena: Cena): { largura: number; altura: number } {
   return cena.mapa ?? TABULEIRO_VAZIO
 }
 
+/** O token como modelo para usar de novo: sem dono, ficha, companhia e com os PV cheios. */
+export function modeloDe(token: Token): Token {
+  return { ...token, fichaId: null, presoA: null, dono: null, oculto: false, fixo: false, condicoes: [], pv: token.pv && { ...token.pv, atual: token.pv.max } }
+}
+
+/** "Goblin", depois "Goblin 2", "Goblin 3"... */
+export function nomeNumerado(cena: Cena, nome: string): string {
+  const usados = new Set(cena.tokens.map((t) => t.nome))
+  if (!nome || !usados.has(nome)) return nome
+  let n = 2
+  while (usados.has(`${nome.slice(0, 55)} ${n}`)) n++
+  return `${nome.slice(0, 55)} ${n}`
+}
+
 /** Hashes de todas as imagens usadas na cena, sem repetir; o mapa vem primeiro. */
 export function imagensDaCena(cena: Cena): string[] {
-  const lista = [cena.mapa?.imagem, ...cena.tokens.map((t) => t.imagem)]
+  const lista = [cena.mapa?.imagem, ...cena.tokens.map((t) => t.imagem), ...cena.pinos.map((p) => p.imagem)]
   return [...new Set(lista.filter((h): h is string => !!h))]
 }
 
@@ -167,6 +263,27 @@ function encaixarEixo(valor: number, tamanho: number, inicio: number, lado: numb
   return n * tamanho + desvio
 }
 
+/** Centro do hexágono mais perto, sem sair do mapa. */
+export function centroHexagono(cena: Cena, x: number, y: number): { x: number; y: number } {
+  const { tamanho: t, x: gx, y: gy } = cena.grade
+  const { largura, altura } = dimensoes(cena)
+  const alto = t / Math.sqrt(3)
+  const linha0 = Math.round((y - gy - alto) / (1.5 * alto))
+  let melhor = { x, y }
+  let menor = Infinity
+  for (let linha = linha0 - 2; linha <= linha0 + 2; linha++) {
+    const cy = gy + alto + linha * 1.5 * alto
+    const inicio = gx + (Math.abs(linha) % 2 ? t : t / 2)
+    const coluna0 = Math.round((x - inicio) / t)
+    for (let coluna = coluna0 - 1; coluna <= coluna0 + 1; coluna++) {
+      const cx = inicio + coluna * t
+      const d = Math.hypot(cx - x, cy - y)
+      if (cx >= 0 && cy >= 0 && cx <= largura && cy <= altura && d < menor) [melhor, menor] = [{ x: cx, y: cy }, d]
+    }
+  }
+  return melhor
+}
+
 /** Onde o token fica ao ser solto: dentro do mapa e, se ligado, encaixado na grade. */
 export function posicaoFinal(
   cena: Cena,
@@ -177,6 +294,7 @@ export function posicaoFinal(
 ): { x: number; y: number } {
   const p = dentroDoMapa(cena, x, y)
   if (!encaixar) return p
+  if (cena.grade.tipo === 'hexagonal') return centroHexagono(cena, p.x, p.y)
   const { largura, altura } = dimensoes(cena)
   return dentroDoMapa(
     cena,
@@ -223,11 +341,39 @@ export function proximaCor(cena: Cena): string {
 }
 
 /** Grade que casa com um retângulo marcado em volta de `quadrados` × `quadrados` do mapa. */
-export function gradePelaMarcacao(r: Retangulo, quadrados: number): { tamanho: number; x: number; y: number } | null {
-  const tamanho = (r.l + r.a) / 2 / quadrados
+export function gradePelaMarcacao(r: Retangulo, quadrados: number, tipo: Cena['grade']['tipo'] = 'quadrada'): { tamanho: number; x: number; y: number } | null {
+  const hexagonal = tipo === 'hexagonal'
+  // Nos hexágonos só a largura conta: a marcação começa no canto de uma linha deles.
+  const tamanho = (hexagonal ? r.l : (r.l + r.a) / 2) / quadrados
   if (!(tamanho >= 10 && tamanho <= 1000)) return null
-  const resto = (n: number) => ((n % tamanho) + tamanho) % tamanho
-  return { tamanho, x: resto(r.x), y: resto(r.y) }
+  const resto = (n: number, ciclo: number) => ((n % ciclo) + ciclo) % ciclo
+  return { tamanho, x: resto(r.x, tamanho), y: resto(r.y, hexagonal ? tamanho * Math.sqrt(3) : tamanho) }
+}
+
+/** O token é deste jogador? `donoDaFicha` = conta do dono da ficha ligada a ele. */
+export function ehDono(token: Pick<Token, 'dono'>, jogador: { nome: string; uid?: string }, donoDaFicha?: string): boolean {
+  const igual = (a: string, b: string) => a.trim().localeCompare(b.trim(), 'pt-BR', { sensitivity: 'base' }) === 0
+  return (!!donoDaFicha && donoDaFicha === jogador.uid) || (!!token.dono && igual(token.dono, jogador.nome))
+}
+
+/** Este jogador pode mover o token? */
+export function jogadorPodeMover(
+  token: Pick<Token, 'jogadorMove' | 'soDono' | 'dono' | 'oculto' | 'fixo'>,
+  jogador: { nome: string; uid?: string },
+  donoDaFicha?: string,
+): boolean {
+  if (token.oculto || token.fixo || !token.jogadorMove) return false
+  return !token.soDono || ehDono(token, jogador, donoDaFicha)
+}
+
+/** Tokens que andam junto com estes, direto ou por tabela (quem está preso no lugar não anda). */
+export function acompanhantes(cena: Cena, ids: string[]): string[] {
+  const todos = new Set(ids)
+  for (let antes = -1; antes !== todos.size; ) {
+    antes = todos.size
+    for (const t of cena.tokens) if (t.presoA && !t.fixo && todos.has(t.presoA)) todos.add(t.id)
+  }
+  return [...todos].filter((id) => !ids.includes(id))
 }
 
 /** Está com metade dos PV ou menos? */
@@ -236,7 +382,7 @@ export function metadeDosPv(t: Pick<Token, 'pv'>): boolean {
 }
 
 /**
- * O que os jogadores podem receber: sem tokens escondidos (nem na iniciativa), sem os valores da
+ * O que os jogadores podem receber: sem os pinos que o mestre não mostrou, sem tokens escondidos (nem na iniciativa), sem os valores da
  * iniciativa e com PV só se o mestre liberou na mesa (`mostrarPv`) e não reservou os daquele token. Com
  * `mostrarMachucado`, quem está com metade dos PV ou menos vai marcado, sem o número.
  * O id da ficha vai junto para o dono poder abri-la; as regras do Firestore é que protegem a ficha.
@@ -244,8 +390,13 @@ export function metadeDosPv(t: Pick<Token, 'pv'>): boolean {
 export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado = false): Cena {
   const tokens = cena.tokens.filter((t) => !t.oculto).map((t) => ({
     ...t,
+    dono: null,
+    presoA: null,
+    defesa: null,
+    acoes: [],
     pv: mostrarPv && t.pvVisivel ? t.pv : null,
     machucado: mostrarMachucado && t.pvVisivel && metadeDosPv(t),
+    semPv: mostrarMachucado && t.pvVisivel && !!t.pv && t.pv.atual <= 0,
   }))
   const visivel = (id: string | null) => tokens.some((t) => t.id === id)
   const iniciativa = cena.iniciativa && {
@@ -253,14 +404,15 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
     vez: visivel(cena.iniciativa.vez) ? cena.iniciativa.vez : null,
     ordem: cena.iniciativa.ordem.filter((o) => visivel(o.id)).map((o) => ({ ...o, valor: null })),
   }
-  return { ...cena, tokens, iniciativa }
+  return { ...cena, tokens, iniciativa, pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, cena: null })) }
 }
 
 /** Distância em linha reta para a régua. */
 export function medir(cena: Cena, a: { x: number; y: number }, b: { x: number; y: number }): string {
   const quadrados = Math.hypot(a.x - b.x, a.y - b.y) / cena.grade.tamanho
   const n = (v: number) => (Math.round(v * 10) / 10).toLocaleString('pt-BR')
-  return `${n(quadrados)} ${Math.round(quadrados * 10) === 10 ? 'quadrado' : 'quadrados'} · ${n(quadrados * cena.grade.metros)} m`
+  const nome = cena.grade.tipo === 'hexagonal' ? 'hexágono' : 'quadrado'
+  return `${n(quadrados)} ${nome}${Math.round(quadrados * 10) === 10 ? '' : 's'} · ${n(quadrados * cena.grade.metros)} m`
 }
 
 /**
@@ -274,7 +426,7 @@ export function redimensionarMapa(cena: Cena, largura: number, altura: number) {
   const fx = l / cena.mapa.largura
   const fy = a / cena.mapa.altura
   Object.assign(cena.mapa, { largura: l, altura: a })
-  for (const t of cena.tokens) Object.assign(t, dentroDoMapa(cena, t.x * fx, t.y * fy))
+  for (const t of [...cena.tokens, ...cena.pinos]) Object.assign(t, dentroDoMapa(cena, t.x * fx, t.y * fy))
   const lim = (n: number) => limitar(n, -100_000, 100_000)
   const pontos = (lista: number[]) => lista.map((n, i) => lim(Math.round(n * (i % 2 ? fy : fx) * 10) / 10))
   for (const r of cena.nevoa.areas) {
@@ -284,6 +436,7 @@ export function redimensionarMapa(cena: Cena, largura: number, altura: number) {
     } else Object.assign(r, { x: lim(r.x * fx), y: lim(r.y * fy), l: lim(r.l * fx), a: lim(r.a * fy) })
   }
   for (const e of cena.efeitos) Object.assign(e, { x: lim(e.x * fx), y: lim(e.y * fy), x2: lim(e.x2 * fx), y2: lim(e.y2 * fy) })
+  for (const p of cena.paredes) Object.assign(p, { x1: lim(p.x1 * fx), y1: lim(p.y1 * fy), x2: lim(p.x2 * fx), y2: lim(p.y2 * fy) })
   for (const d of cena.desenhos) {
     d.pontos = pontos(d.pontos)
     d.largura = limitar(d.largura * Math.sqrt(fx * fy), 0.5, 200)

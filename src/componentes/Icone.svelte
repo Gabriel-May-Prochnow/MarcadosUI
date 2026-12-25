@@ -34,6 +34,14 @@
     | 'selecao'
     | 'efeito'
     | 'iniciativa'
+    | 'imagem'
+    | 'olho'
+    | 'pausa'
+    | 'trazer'
+    | 'parede'
+    | 'porta'
+    | 'porta-aberta'
+    | 'pino'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -114,6 +122,27 @@
     <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.2 15.2 20 20" />
   {:else if nome === 'livro'}
     <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3 M9 7h6" />
+  {:else if nome === 'imagem'}
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <circle cx="8.5" cy="9.5" r="1.5" />
+    <path d="M4 18l5.5-5 3.5 3 3-2.5 4.5 4" />
+  {:else if nome === 'pino'}
+    <path d="M12 21s6.5-6.3 6.5-11.5a6.5 6.5 0 0 0-13 0C5.5 14.7 12 21 12 21z" />
+    <circle cx="12" cy="9.5" r="2.2" />
+  {:else if nome === 'parede'}
+    <path d="M3 5h18v14H3z M3 9.7h18 M3 14.3h18 M9 5v4.7 M15 9.7v4.6 M9 14.3V19" />
+  {:else if nome === 'porta'}
+    <path d="M6 21V3h12v18 M3 21h18 M14.5 12v1" />
+  {:else if nome === 'porta-aberta'}
+    <path d="M6 21V3h12v18 M3 21h3 M18 21h3 M6 3l7 3v18l-7-3" />
+  {:else if nome === 'trazer'}
+    <circle cx="12" cy="12" r="2.5" />
+    <path d="M12 2v5 M9.8 5 12 7.2 14.2 5 M12 22v-5 M9.8 19 12 16.8 14.2 19 M2 12h5 M5 9.8 7.2 12 5 14.2 M22 12h-5 M19 9.8 16.8 12 19 14.2" />
+  {:else if nome === 'pausa'}
+    <path d="M8 5v14 M16 5v14" />
+  {:else if nome === 'olho'}
+    <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+    <circle cx="12" cy="12" r="3" />
   {:else if nome === 'olho-fechado'}
     <path d="M3 12c2.2-3.8 5.3-5.7 9-5.7s6.8 1.9 9 5.7c-2.2 3.8-5.3 5.7-9 5.7S5.2 15.8 3 12z M4 4l16 16" />
   {:else if nome === 'pessoas'}

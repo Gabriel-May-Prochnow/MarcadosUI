@@ -66,7 +66,7 @@
     localStorage.setItem(CHAVE_NOME, limpo)
     const { db } = await api()
     if (saiu || jogador) return
-    jogador = new SalaJogador(db, id, limpo)
+    jogador = new SalaJogador(db, id, limpo, conta.permitido ? conta.usuario?.uid : undefined)
     jogador.iniciar()
     estado = 'jogador'
   }
@@ -98,7 +98,7 @@
   {#if estado === 'mestre' && mestre && !mestre.substituida}
     <MesaAberta sala={mestre} {mestre} {voltar} {trocarLink} />
   {:else if estado === 'jogador' && jogador?.situacao === 'conectado'}
-    <MesaAberta sala={jogador} {voltar} />
+    <MesaAberta sala={jogador} {jogador} {voltar} />
   {:else}
     <div class="painel centro">
       {#if mesa}<h1>{mesa.name}</h1>{/if}

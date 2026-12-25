@@ -162,11 +162,31 @@ Feito:
 4. **Ajustes do mapa (pedido do usuário, 25/12/2026):** metros por quadrado, opacidade da grade, tamanho livre de tokens e mapa (campos ou alça no canto), token com fundo transparente e opacidade própria, Shift inverte o encaixe na grade, duplicar token (Ctrl+D) e Delete para remover.
 5. **Segunda rodada (pedido do usuário, 25/12/2026):** token da ficha com PV e condições iguais nos dois lados (a ligação parte da ficha, como no D&D Beyond), condições também na ficha e no Escudo, desfazer/refazer, iniciativa, seleção de vários tokens, apontar no mapa e áreas de efeito.
 6. **Terceira rodada (pedido do usuário, 25/12/2026):** imagem transparente sem a bolinha colorida (opção em cada token), preparar uma cena sem os jogadores verem, névoa com polígono e pincel, marca de machucado com metade dos PV e régua/arrasto com a distância para todos.
+7. **Quarta rodada (pedido do usuário, 25/12/2026):** mostrar uma imagem para todos, cada jogador move só o próprio token (com opção de tirar a trava em cada token) e levar a câmera de todos, só quando o mestre aciona.
+8. **Diferenças para o Owlbear e o Maps (pedido do usuário, 25/12/2026; publicar só com aprovação dele):**
+   - pinos com anotações que só o mestre vê;
+   - paredes, portas e visão por personagem, e o mestre pode ver a mesa como os jogadores;
+   - mapa animado (vídeo MP4 ou WebM de até 50 MB);
+   - pausar a mesa para os jogadores;
+   - rolar dados na própria mesa, também para quem não tem conta (quem sorteia é o navegador do mestre);
+   - token com 0 PV aparece caído, aura em volta do token, pôr todas as fichas de uma vez, objetos do cenário, token preso no lugar, névoa em círculo e desenho pelos jogadores (se o mestre deixar);
+   - grade hexagonal, clima por cima do mapa (chuva, neve, neblina, cinzas) e diário do grupo, com anotações só do mestre (tudo no aparelho do mestre e na cópia de segurança);
+   - achar sozinho a grade desenhada no mapa, lembrar (apagado) o que cada jogador já viu e token que acompanha outro;
+   - pino que o mestre mostra aos jogadores, e SAN, PE, defesa, bloqueio e esquiva da ficha no cartão do token (só o mestre);
+   - copiar tokens e colar em outra cena, duplicar a cena, dano e cura em um ou vários tokens de uma vez e aviso "É a sua vez!" para o jogador;
+   - luz: na cena escura só aparece o que tochas e lanternas iluminam (qualquer token pode iluminar);
+   - novidades do Maps em 2026: o jogador vê e muda os PV do próprio token e acrescenta ao diário; arrastar imagens do computador para a mesa (em cima de um token, troca a figura dele); pino com imagem e com ligação para outra cena; vídeo curto mostrado a todos; defesa no token durante a iniciativa (só o mestre); o jogador troca a imagem do próprio token, se o mestre deixar;
+   - modelos de token (inimigos prontos, com imagem, PV, defesa e tamanho), guardados na campanha e na cópia de segurança;
+   - girar a imagem e escolher a cor do token, mover e girar áreas de efeito, uma tecla para cada ferramenta (aparece ao passar o mouse no botão) e Shift+H para esconder ou mostrar;
+   - ações no token (ataque com teste e dano) que o mestre rola com um clique e que vão junto no modelo;
+   - busca pelo nome na biblioteca, quando há muitos mapas ou figuras;
+   - achar sozinho as paredes do mapa, quando são escuras e grossas (`acharParedes.ts`; testado só com mapas inventados).
 
 Falta:
 
 - [x] Publicar a primeira versão (regras e site, 25/12/2026). O usuário testou e funcionou.
 - [x] Publicar as melhorias do item 4 (25/12/2026).
 - [x] Publicar as melhorias do item 5 (25/12/2026).
-- [ ] Publicar as melhorias do item 6 (só o site; as regras não mudaram).
+- [x] Publicar as melhorias do item 6 (25/12/2026).
+- [ ] Publicar as melhorias dos itens 7 e 8 (só o site; as regras não mudaram). Só com aprovação do usuário.
 - [ ] Testar no Safari/iPhone.
