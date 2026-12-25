@@ -26,6 +26,8 @@
     ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao' | 'poligono' | 'pincel' | 'pino' | 'parede' | 'luz' | 'circulo'
     /** Para onde o mestre levou a vista de todos. */
     camera?: Camera | null
+    /** Personagem de quem joga. */
+    comeco?: Token
     /** Largura do pincel da névoa, em pixels do mapa. */
     larguraPincel?: number
     /** Área da névoa: polígono ou, com `largura`, pincel. */
@@ -67,6 +69,7 @@
     tipoEfeito = 'circulo',
     larguraPincel = 70,
     camera = null,
+    comeco,
     aoNevoa,
     mostrarParedes = false,
     aoParede,
@@ -85,6 +88,9 @@
     aoMudarMapa,
   }: Props = $props()
 
+  /** Lado do quadrado na tela, em pixels: menor que isso não dá para tocar; o outro é bom para jogar. */
+  const LADO_MIUDO = 26
+  const LADO_BOM = 40
   const ZOOM_MIN = 0.05
   const ZOOM_MAX = 6
   /** Menos que isso é clique, não arrasto. */
@@ -335,6 +341,13 @@
     vista = { zoom, x: (width - tamanho.largura * zoom) / 2, y: Math.max(topo, (height - tamanho.altura * zoom) / 2) }
   }
 
+  /** Leva a vista até um personagem, em tamanho bom de ver e de tocar. */
+  export function acharToken(t: Token) {
+    const zoom = limitarZoom(Math.max(vista.zoom, LADO_BOM / sala.cena.grade.tamanho))
+    vista = { ...vista, zoom }
+    irPara(t)
+  }
+
   /** Ponto do mapa que está no meio da tela (onde nasce um token novo). */
   export function centro() {
     const { width, height } = area.getBoundingClientRect()
@@ -379,10 +392,14 @@
     aoSoltarArquivos(arquivos, noMapa(naArea(e)), (e.target as HTMLElement).closest<HTMLElement>('[data-token]')?.dataset.token)
   }
 
-  // Mapa novo (ou o primeiro que chega): mostra inteiro.
+  // Mapa novo (ou o primeiro que chega): mostra inteiro. Se os quadrados ficam pequenos demais para o dedo,
+  // o jogador já começa no personagem dele.
   $effect(() => {
     void imagemDoMapa
-    untrack(enquadrar)
+    untrack(() => {
+      enquadrar()
+      if (comeco && vista.zoom * sala.cena.grade.tamanho < LADO_MIUDO) acharToken(comeco)
+    })
   })
 
   onMount(() => {

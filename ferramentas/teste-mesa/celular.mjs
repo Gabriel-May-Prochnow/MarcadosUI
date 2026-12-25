@@ -113,6 +113,33 @@ await parte('Dois dedos com cada ferramenta', async () => {
   }
 })
 
+await parte('Jogador acha o personagem dele', async () => {
+  // Mapa largo numa tela em pé: inteiro, os quadrados ficam miúdos demais para o dedo.
+  const { buffer } = await mapaDeTeste(P, 2100, 1400)
+  await P.evaluate(async (b64) => {
+    const s = window.mesaTeste
+    await s.usarMapa(await s.guardarNaBiblioteca(await (await fetch(`data:image/png;base64,${b64}`)).blob(), 'Largo', 'mapa'))
+    s.alterar((c) => (c.nevoa.ligada = false))
+  }, buffer.toString('base64'))
+  const ana = (await cena()).tokens.find((t) => t.nome === 'Ana')
+  const noMeio = async () => {
+    const [x, y] = await naTela(A, ana.x, ana.y)
+    const { width, height } = A.viewportSize()
+    return Math.abs(x - width / 2) < 3 && Math.abs(y - height / 2) < 3
+  }
+  await pausa(1200)
+  conferir(await noMeio(), 'o mapa abre no personagem dele')
+  await botao('Ver o mapa inteiro', A).tap()
+  conferir(!(await noMeio()), 'o mapa inteiro continua a um toque')
+  await botao('Achar meu personagem', A).tap()
+  conferir(await noMeio(), 'o botão leva até o personagem')
+  await botao('Ver o mapa inteiro', A).tap()
+  await botao('É a sua vez!', A).tap()
+  conferir(await noMeio(), 'o aviso da vez também')
+  await foto('celular-achar', A)
+  await botao('Ver o mapa inteiro', A).tap()
+})
+
 await parte('Jogador', async () => {
   await A.locator('[data-token][aria-label=Delegado]').tap()
   await botao('Mirar', A).tap()

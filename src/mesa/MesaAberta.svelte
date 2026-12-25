@@ -54,6 +54,13 @@
   const estreita = new MediaQuery('max-width: 999px')
   const toque = matchMedia('(pointer: coarse)').matches
   let atalhos = $state(false)
+  let achado = -1
+  /** Quem tem mais de um personagem passa por todos, um a cada clique. */
+  function acharPersonagem() {
+    const meus = jogador!.personagens
+    achado = (achado + 1) % meus.length
+    tabuleiro?.acharToken(meus[achado])
+  }
   const CHAVE_VOLUME = 'mesa-volume'
   /** Volume dos sons da mesa neste aparelho. */
   let volume = $state(Math.min(1, Math.max(0, Number(localStorage.getItem(CHAVE_VOLUME) ?? 1) || 0)))
@@ -250,6 +257,7 @@
   bind:selecionados
   {ferramenta}
   camera={jogador?.camera}
+  comeco={jogador?.personagens[0]}
   {tipoEfeito}
   escolheVarios={!!mestre}
   mostrarParedes={painel === 'parede'}
@@ -323,6 +331,9 @@
 
 <div class="barra direita">
   <button class="botao" onclick={() => tabuleiro?.enquadrar()} aria-label="Ver o mapa inteiro" title="Ver o mapa inteiro"><Icone nome="enquadrar" /></button>
+  {#if jogador?.personagens.length}
+    <button class="botao" onclick={acharPersonagem} aria-label="Achar meu personagem" title="Achar meu personagem"><Icone nome="achar" /></button>
+  {/if}
   {#if !mestre && sala.sons.length && !celular.current}
     <button class="botao" onclick={() => abrir('som')} aria-expanded={painel === 'som'} aria-label="Volume do som" title="Volume do som"><Icone nome="som" /></button>
   {/if}
@@ -416,7 +427,10 @@
   {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
   {#if jogador?.suaVez}
-    <div class="preparo sua-vez" role="status">É a sua vez!</div>
+    {@const daVez = jogador.personagens.find((t) => t.id === sala.cena.iniciativa?.vez)}
+    <div role="status">
+      <button class="preparo sua-vez" onclick={() => daVez && tabuleiro?.acharToken(daVez)} title="Achar meu personagem">É a sua vez!</button>
+    </div>
   {/if}
   {#if mestre?.mostrada}
     <div class="preparo" role="status">
@@ -733,6 +747,8 @@
     outline: 2px solid var(--destaque);
   }
   .sua-vez {
+    min-height: 40px;
+    color: inherit;
     border-color: var(--aviso);
     font-weight: 700;
   }

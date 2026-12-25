@@ -1016,7 +1016,7 @@ export class SalaMestre extends Sala {
     if (vista.mapa) vista.mapa = { ...vista.mapa, recortado: recebido.serie || undefined }
     const tem = (ids: string[]) => ids.filter((id) => recebido.tokens.has(id))
     if (!seMudou || resumo !== recebido.resumo || serie !== recebido.serie)
-      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, suaVez: this.vezDe(jogador, vista), desenhar: this.jogadoresDesenham, parados: this.movimento === 'parado', alvos: this.alvos.filter((a) => recebido.tokens.has(a.id)), movido: jogador.movido ?? 0 } satisfies MensagemMestre)
+      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, seus: tem(seusTokens), suaVez: this.vezDe(jogador, vista), desenhar: this.jogadoresDesenham, parados: this.movimento === 'parado', alvos: this.alvos.filter((a) => recebido.tokens.has(a.id)), movido: jogador.movido ?? 0 } satisfies MensagemMestre)
     this.mandarPedacos(jogador, cena)
   }
 
@@ -1990,6 +1990,8 @@ export class SalaJogador extends Sala {
   camera = $state.raw<Camera | null>(null)
   private meus = $state.raw<string[]>([])
   olhos = $state.raw<string[]>([])
+  private seus = $state.raw<string[]>([])
+  readonly personagens = $derived(this.cena.tokens.filter((t) => this.seus.includes(t.id)))
   /** Tokens cuja figura este jogador pode trocar. */
   figuras = $state.raw<string[]>([])
   /** Tokens cujos PV este jogador pode mudar. */
@@ -2187,6 +2189,7 @@ export class SalaJogador extends Sala {
       this.pedacos.usar(m.cena.mapa?.recortado ?? 0)
       this.meus = m.meus
       this.olhos = m.olhos
+      this.seus = m.seus
       this.suaVez = m.suaVez
       this.parados = m.parados
       this.alvos = m.alvos

@@ -41,6 +41,7 @@
     | 'parede'
     | 'porta'
     | 'porta-aberta'
+    | 'achar'
     | 'pino'
     | 'som'
     | 'tocar'
@@ -138,6 +139,10 @@
   {:else if nome === 'pino'}
     <path d="M12 21s6.5-6.3 6.5-11.5a6.5 6.5 0 0 0-13 0C5.5 14.7 12 21 12 21z" />
     <circle cx="12" cy="9.5" r="2.2" />
+  {:else if nome === 'achar'}
+    <circle cx="12" cy="12" r="6.5" />
+    <circle cx="12" cy="12" r="1.5" />
+    <path d="M12 2v3.5 M12 18.5V22 M2 12h3.5 M18.5 12H22" />
   {:else if nome === 'parede'}
     <path d="M3 5h18v14H3z M3 9.7h18 M3 14.3h18 M9 5v4.7 M15 9.7v4.6 M9 14.3V19" />
   {:else if nome === 'porta'}
