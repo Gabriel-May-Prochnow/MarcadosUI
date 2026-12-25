@@ -2,7 +2,8 @@
 // (separado do das fichas). As imagens são guardadas pelo hash: a mesma imagem nunca se repete.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { imagensDaCena, lerCena, type Cena, type Token } from './cena'
+import { semPastas, type Pastas } from './biblioteca'
+import { imagensDaCena, lerCena, type Cena, type Modelo } from './cena'
 import type { Lugar } from './divisao'
 
 export interface CenaSalva {
@@ -35,6 +36,10 @@ export interface ItemBiblioteca {
   video?: boolean
   /** Do som, em segundos. */
   duracao?: number
+  /** Pasta em cada lista em que aparece. */
+  pastas?: { mapa?: string; token?: string }
+  /** Tamanho com que o token entra no mapa, em quadrados; sem isso, 1. */
+  lado?: number
 }
 
 export interface ImagemSalva extends ItemBiblioteca {
@@ -69,7 +74,9 @@ export interface OpcoesMesa {
   /** Imagens que os jogadores podem rever. */
   pistas?: string[]
   /** Tokens guardados para usar de novo. */
-  modelos?: Token[]
+  modelos?: Modelo[]
+  /** Pastas criadas, para as vazias não sumirem. */
+  pastas?: Partial<Pastas>
   /** Última cópia de segurança e última vez que o mestre deixou para depois. */
   copiaEm?: string
   copiaAdiadaEm?: string
@@ -140,7 +147,7 @@ export function salvarOpcoes(opcoes: OpcoesMesa) {
 export async function listarBiblioteca(): Promise<ItemBiblioteca[]> {
   const todas = await (await banco()).getAll('imagens')
   return todas
-    .map(({ hash, nome, tipo, tambem, largura, altura, video, duracao }) => ({ hash, nome, tipo, largura, altura, ...(tambem ? { tambem } : {}), ...(video ? { video } : {}), ...(duracao ? { duracao } : {}) }))
+    .map(({ hash, nome, tipo, tambem, largura, altura, video, duracao, pastas, lado }) => ({ hash, nome, tipo, largura, altura, ...(tambem ? { tambem } : {}), ...(video ? { video } : {}), ...(duracao ? { duracao } : {}), ...(pastas ? { pastas } : {}), ...(lado ? { lado } : {}) }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
 }
 
@@ -160,6 +167,28 @@ export async function obterImagem(hash: string): Promise<ImagemSalva | null> {
   if (!g || g.blob) return g ?? null
   const { bytes, formato, ...item } = g
   return { ...item, blob: new Blob([bytes], { type: formato }) }
+}
+
+/** Muda o que se sabe da imagem sem mexer nela. */
+export async function mudarItens(hashes: string[], mudar: (item: ItemBiblioteca) => Partial<Pick<ItemBiblioteca, 'nome' | 'pastas' | 'lado'>>) {
+  const tx = (await banco()).transaction('imagens', 'readwrite')
+  for (const hash of hashes) {
+    const g = await tx.store.get(hash)
+    if (g) await tx.store.put({ ...g, ...mudar(g) })
+  }
+  await tx.done
+}
+
+/** A biblioteca é de todas as campanhas, e as pastas dela também: ficam num registro à parte. */
+const DA_BIBLIOTECA = '*biblioteca'
+
+export async function lerPastas(campanhaId: string): Promise<Pastas> {
+  const [daqui, geral] = [await lerOpcoes(campanhaId), await lerOpcoes(DA_BIBLIOTECA)]
+  return { ...semPastas(), ...geral?.pastas, cena: daqui?.pastas?.cena ?? [] }
+}
+
+export function salvarPastasDaBiblioteca({ mapa, token }: Pastas) {
+  return salvarOpcoes({ campanhaId: DA_BIBLIOTECA, cenaId: '', mostrarPv: false, pastas: { mapa, token } })
 }
 
 /** Nome de uma cena ou de um modelo (de qualquer campanha) que usa a imagem, ou null se ela pode ser apagada. */

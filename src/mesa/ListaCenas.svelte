@@ -17,7 +17,7 @@
   let sobre = $state<string | null>(null)
   const nova = '\u0000'
 
-  const pastas = $derived([...new Set(sala.cenas.map((c) => c.pasta).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true })))
+  const pastas = $derived(sala.pastas.cena)
   const achadas = $derived(busca ? sala.cenas.filter((c) => contemTexto(c.nome, busca)) : [])
   const aberta = $derived(sala.cenas.find((c) => c.id === sala.cenaId))
   const daPasta = (pasta: string) => sala.cenas.filter((c) => c.pasta === pasta)
@@ -39,7 +39,7 @@
       pasta = (await perguntar('Nome da pasta', '', { botao: 'Criar' }))?.trim() ?? ''
       if (!pasta) return void (campo.value = aberta?.pasta ?? '')
     }
-    tentar('Não foi possível guardar na pasta', () => sala.mudarPasta(id, pasta))
+    tentar('Não foi possível guardar na pasta', () => sala.porNaPasta('cena', [id], pasta))
   }
   const mover = (id: string, para?: string) => para && tentar('Não foi possível mudar a ordem', () => sala.moverCena(id, para))
 </script>

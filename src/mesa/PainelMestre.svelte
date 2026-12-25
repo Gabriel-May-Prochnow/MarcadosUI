@@ -14,17 +14,20 @@
   import { comPorta, grudar, paredePerto } from '../lib/mesa/visao'
   import { definirIniciativa, encerrarIniciativa, rodadasRestantes, tirarDaIniciativa } from '../lib/mesa/iniciativa'
   import { ehMapaPronto } from '../lib/mesa/mapaPronto'
-  import { contemTexto } from '../lib/agentes'
   import type { ChaveRecurso } from '../lib/esquema'
   import { expressaoValida } from '../lib/dados'
   import { FORMAS_NEVOA, type FormaNevoa } from './nevoa'
-  import type { SalaMestre } from '../lib/mesa/sala.svelte'
+  import type { TipoPasta } from '../lib/mesa/biblioteca'
+  import type { Guardado, SalaMestre } from '../lib/mesa/sala.svelte'
   import { gerarCodigo } from '../lib/campanhaMapeamento'
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Cores from './Cores.svelte'
   import Anotacao from './Anotacao.svelte'
+  import ListaBiblioteca from './ListaBiblioteca.svelte'
   import ListaCenas from './ListaCenas.svelte'
+  import Organizar from './Organizar.svelte'
+  import TamanhoToken from './TamanhoToken.svelte'
   import DanoCura from './DanoCura.svelte'
   import { CORES } from './cores'
 
@@ -130,22 +133,10 @@
     [...new Map(grupo.filter((t) => sala.podeMudarFicha(t)).flatMap((t) => sala.recursosDe(t)).map((r) => [r.chave, { chave: r.chave, rotulo: r.rotulo }])).values()],
   )
   const mudarRecurso = (ids: string[], soma: number, chave: ChaveRecurso) => (chave === 'pv' ? sala.somarPv(ids, soma) : sala.somarRecurso(ids, chave, soma))
-  const mapas = $derived(sala.biblioteca.filter((b) => b.tipo === 'mapa' || b.tambem?.includes('mapa')))
-  const figuras = $derived(sala.biblioteca.filter((b) => b.tipo === 'token' || b.tambem?.includes('token')))
-  const pistas = $derived(sala.biblioteca.filter((b) => b.tipo === 'imagem' || b.tambem?.includes('imagem')))
   const fichasFora = $derived(sala.fichas.filter((f) => !sala.cena.tokens.some((t) => t.fichaId === f.id)))
   /** Sem PV e sem ficha: um personagem caído continua na ordem. */
   const caidos = $derived(sala.cena.tokens.filter((t) => t.pv && t.pv.atual <= 0 && !t.fichaId && sala.cena.iniciativa?.ordem.some((o) => o.id === t.id)).map((t) => t.id))
   const foraDaIniciativa = $derived(sala.cena.tokens.filter((t) => !t.objeto && !sala.cena.iniciativa?.ordem.some((o) => o.id === t.id)))
-
-  // As miniaturas só são lidas quando o painel abre.
-  $effect(() => {
-    const lista = painel === 'mapa' ? mapas : painel === 'token' ? figuras : painel === 'imagem' ? pistas : []
-    if (lista.length) sala.pedirMiniaturas(lista.map((b) => b.hash))
-    // Vídeo não tem miniatura: a lista mostra o primeiro quadro dele.
-    const videos = lista.filter((b) => b.video).map((b) => b.hash)
-    if (videos.length) sala.carregarImagens(videos)
-  })
 
   function mudarNevoa(area: Area) {
     if (sala.cena.nevoa.areas.length >= LIMITE_AREAS) {
@@ -305,13 +296,10 @@
     tentar('Não foi possível colar', async () => (selecionados = await sala.colarTokens(c.x, c.y)))
   }
 
-  /** A partir daqui a lista ganha uma busca. */
-  const MUITOS = 8
-  let busca = $state('')
-  $effect(() => {
-    void painel
-    busca = ''
-  })
+  /** Lista aberta na janela de organizar. */
+  let organizando = $state<TipoPasta | null>(null)
+  /** Tamanho com que entram as próximas imagens abertas como token. */
+  let ladoNovo = $state(1)
   /** Rolar as ações dos tokens sem os jogadores verem. */
   let acaoSecreta = $state(false)
 
@@ -363,14 +351,21 @@
     })
   }
 
+  function usarMapa(hash: string) {
+    const item = sala.biblioteca.find((b) => b.hash === hash)
+    if (item) tentar('Não foi possível usar este mapa', () => sala.usarMapa(item))
+  }
+
   function novasFiguras(e: Event) {
     const lista = arquivos(e)
+    const lado = ladoNovo
+    ladoNovo = 1
     fechar()
     tentar('Não foi possível adicionar o token', async () => {
       const c = centro()
       for (const [i, f] of lista.entries()) {
-        const item = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'token')
-        await sala.adicionarToken({ nome: nomeDoArquivo(f), imagem: item.hash }, c.x + i * sala.cena.grade.tamanho, c.y)
+        const item = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'token', { lado: lado === 1 ? undefined : lado })
+        await sala.adicionarToken({ nome: nomeDoArquivo(f), imagem: item.hash }, c.x + i * lado * sala.cena.grade.tamanho, c.y)
       }
     })
   }
@@ -417,10 +412,19 @@
     tentar('Não foi possível adicionar o token', () => acao(c.x, c.y))
   }
 
-  /** O painel continua aberto: cada clique põe mais um. */
-  function usarModelo(modelo: Token) {
-    const c = centro()
-    tentar('Não foi possível adicionar o token', () => sala.usarModelo(modelo, c.x, c.y))
+  function porToken(g: Guardado, x: number, y: number) {
+    return g.modelo ? sala.usarModelo(g.modelo, x, y) : sala.adicionarToken({ nome: g.nome, imagem: g.id }, x, y)
+  }
+
+  /** O painel continua aberto: cada clique em um modelo põe mais um. */
+  function porGuardado(g: Guardado, p: { x: number; y: number }) {
+    tentar('Não foi possível adicionar o token', () => porToken(g, p.x, p.y))
+  }
+
+  /** Token arrastado da lista até o mapa. */
+  export function soltarGuardado(id: string, p: { x: number; y: number }) {
+    const g = sala.guardados('token').find((i) => i.id === id)
+    if (g) porGuardado(g, p)
   }
 
   function guardarModelo(id: string) {
@@ -464,11 +468,6 @@
     const atual = sala.cenas.find((c) => c.id === sala.cenaId)
     if (!atual || !(await confirmar(`Apagar a cena "${atual.nome}"? O mapa e as figuras continuam na biblioteca.${sala.preparando ? '' : ' Os jogadores que estão nela vão para outra cena.'}`, { botao: 'Apagar', perigo: true }))) return
     tentar('Não foi possível apagar a cena', () => sala.apagarCena(atual.id))
-  }
-
-  async function apagarItem(item: ItemBiblioteca) {
-    if (!(await confirmar(`Apagar "${item.nome}" da biblioteca deste aparelho?`, { botao: 'Apagar', perigo: true }))) return
-    tentar('Não foi possível apagar', () => sala.apagarDaBiblioteca(item.hash))
   }
 
   function acharGrade() {
@@ -532,23 +531,6 @@
 </script>
 
 <svelte:document onfocusin={entrarNoCampo} onfocusout={sairDoCampo} />
-
-{#snippet biblioteca(itens: ItemBiblioteca[], usar: (i: ItemBiblioteca) => void)}
-  {#if itens.length > MUITOS}<input type="search" bind:value={busca} placeholder="Procurar pelo nome" aria-label="Procurar na biblioteca" />{/if}
-  <ul class="biblioteca">
-    {#each itens.length > MUITOS ? itens.filter((i) => contemTexto(i.nome, busca)) : itens as item (item.hash)}
-      <li>
-        <button class="miniatura" onclick={() => usar(item)} disabled={ocupado} title={item.nome} aria-label="Usar {item.nome}">
-          {#if sala.imagens[item.hash] && item.video}<!-- svelte-ignore a11y_media_has_caption --><video src={sala.imagens[item.hash]} muted preload="metadata"></video>{:else if sala.miniaturas[item.hash]}<img src={sala.miniaturas[item.hash]} alt="" />{/if}
-        </button>
-        <span>{item.nome}</span>
-        <button class="botao-icone" onclick={() => apagarItem(item)} disabled={ocupado} aria-label="Apagar {item.nome}" title="Apagar da biblioteca">
-          <Icone nome="lixeira" tamanho={14} />
-        </button>
-      </li>
-    {/each}
-  </ul>
-{/snippet}
 
 {#snippet cores()}<Cores {cor} usar={(c) => (cor = c)} />{/snippet}
 
@@ -917,6 +899,7 @@
         tentar('Não foi possível trocar de cena', () => sala.trocarCena(id))
       }}
     />
+    <button class="organizar" onclick={() => (organizando = 'cena')}><Icone nome="dossie" tamanho={16} /> Organizar cenas e mapas</button>
     <p class="fraco">Ao trocar de cena, só você vê. Os jogadores mudam quando você mostrar a cena a eles.</p>
     <div class="linha quebra">
       <button onclick={novaCena} disabled={ocupado}>Nova</button>
@@ -929,7 +912,10 @@
       <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm,.dd2vtt,.uvtt,.df2vtt" multiple onchange={novoMapa} disabled={ocupado} aria-label="Escolher a imagem do mapa" />
     </label>
     <p class="fraco">Também serve vídeo (MP4 ou WebM, até 50 MB) e o arquivo do Dungeondraft (.dd2vtt), que já traz grade, paredes, portas e luzes.</p>
-    {#if mapas.length}{@render biblioteca(mapas, (i) => tentar('Não foi possível usar este mapa', () => sala.usarMapa(i)))}{/if}
+    {#if sala.guardados('mapa').length}
+      <h3>Mapas guardados</h3>
+      <ListaBiblioteca {sala} tipo="mapa" {ocupado} {tentar} usar={(g) => usarMapa(g.id)} />
+    {/if}
     {#if sala.cena.mapa}
       {@const mapa = sala.cena.mapa}
       {@const lado = sala.cena.grade.tamanho}
@@ -997,21 +983,20 @@
       <Icone nome="subir" tamanho={16} /> Abrir imagem
       <input class="sr-only" type="file" accept="image/*" multiple onchange={novasFiguras} disabled={ocupado} aria-label="Escolher imagens de tokens" />
     </label>
+    <div class="tamanho-novo">
+      <span>Tamanho ao entrar, em quadrados</span>
+      <TamanhoToken valor={ladoNovo} rotulo="Tamanho das imagens que você abrir" mudar={(n) => (ladoNovo = n)} />
+    </div>
     <button onclick={tokenSemImagem}>Só com nome</button>
     {#if sala.copiados.length}
       <button onclick={colar} disabled={ocupado}>Colar {sala.copiados.length === 1 ? sala.copiados[0].nome || 'token copiado' : `${sala.copiados.length} tokens copiados`}</button>
     {/if}
-    {#if sala.modelos.length}
-      <h3>Modelos</h3>
-      {#each sala.modelos as t (t.id)}
-        <div class="linha modelo">
-          <button class="ficha" onclick={() => usarModelo(t)} disabled={ocupado}>
-            <span>{t.nome || 'Sem nome'}</span> {#if t.pv}<small>{t.pv.max} PV</small>{/if}
-          </button>
-          <button class="botao-icone" onclick={() => tentar('Não foi possível apagar', () => sala.apagarModelo(t.id))} aria-label="Apagar o modelo {t.nome}" title="Apagar o modelo"><Icone nome="lixeira" tamanho={14} /></button>
-        </div>
-      {/each}
+    {#if sala.guardados('token').length}
+      <h3>Guardados</h3>
+      <ListaBiblioteca {sala} tipo="token" {ocupado} {tentar} usar={(g) => (g.modelo ? porGuardado(g, centro()) : por((x, y) => porToken(g, x, y)))} />
+      <p class="fraco so-mouse">Também dá para arrastar da lista até o mapa.</p>
     {/if}
+    <button class="organizar" onclick={() => (organizando = 'token')}><Icone nome="dossie" tamanho={16} /> Organizar tokens em pastas</button>
     <label class="opcao">
       <input
         type="checkbox"
@@ -1042,10 +1027,6 @@
         }}
       /> Cada jogador pode trocar a imagem do próprio token
     </label>
-    {#if figuras.length}
-      <h3>Já usados</h3>
-      {@render biblioteca(figuras, (i) => por((x, y) => sala.adicionarToken({ nome: i.nome, imagem: i.hash }, x, y)))}
-    {/if}
   </section>
 {:else if painel === 'parede'}
   <section class="painel cartao-mesa largo" aria-label="Paredes">
@@ -1290,7 +1271,7 @@
       <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm" multiple onchange={novasPistas} disabled={ocupado} aria-label="Escolher a imagem para mostrar" />
     </label>
     <p class="fraco">Pista, foto, documento ou vídeo curto: aparece por cima do mapa de todos. Várias de uma vez só ficam guardadas aqui, para mostrar depois. O que você mostra, menos vídeo, fica nas pistas do Diário para o grupo rever.</p>
-    {#if pistas.length}{@render biblioteca(pistas, (i) => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(i.hash)))}{/if}
+    <ListaBiblioteca {sala} tipo="imagem" {ocupado} {tentar} usar={(g) => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(g.id))} />
   </section>
 {:else if painel === 'grade'}
   <section class="painel cartao-mesa" aria-label="Grade">
@@ -1524,6 +1505,29 @@
   </section>
 {/if}
 
+{#if organizando}
+  <Organizar
+    {sala}
+    bind:tipo={organizando}
+    fechar={() => (organizando = null)}
+    abrirCena={(id) => {
+      organizando = null
+      selecionados = []
+      tentar('Não foi possível trocar de cena', () => sala.trocarCena(id))
+    }}
+    usarMapa={(hash) => {
+      organizando = null
+      usarMapa(hash)
+    }}
+    porNoMapa={(lista) => {
+      organizando = null
+      por(async (x, y) => {
+        for (const g of lista) await porToken(g, x, y)
+      })
+    }}
+  />
+{/if}
+
 <style>
   :global(.cartao-mesa) {
     position: absolute;
@@ -1595,9 +1599,6 @@
   .linha > * {
     flex: 1;
   }
-  .modelo > .botao-icone {
-    flex: none;
-  }
   .linha > button {
     padding-inline: var(--space-1);
   }
@@ -1617,6 +1618,19 @@
   .arquivo:focus-within {
     outline: 2px solid var(--destaque-forte);
     outline-offset: 1px;
+  }
+  .organizar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+  }
+  .tamanho-novo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--texto-suave);
   }
   .fraco,
   summary {
@@ -1679,26 +1693,6 @@
     height: 14px;
     border-radius: 50%;
   }
-  .biblioteca {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-  .biblioteca li {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .biblioteca span {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .quebra {
     flex-wrap: wrap;
   }
@@ -1719,24 +1713,14 @@
     border-left: 3px solid var(--aviso);
     background: var(--bg-campo);
   }
-  .miniatura {
-    flex: none;
-    width: 56px;
-    height: 42px;
-    padding: 0;
-    overflow: hidden;
-  }
-  .miniatura :is(img, video) {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
   button[aria-pressed='true'] {
     border-color: var(--destaque);
     color: var(--destaque-forte);
   }
   @media (pointer: coarse) {
+    .so-mouse {
+      display: none;
+    }
     /* Para o dedo. Com letra menor que 16px, o iPhone aproxima a página ao tocar no campo. */
     :global(.cartao-mesa :is(button, select, summary, .opcao, .arquivo, a, input:not([type='checkbox'], .sr-only))) {
       min-height: 40px;

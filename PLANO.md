@@ -192,6 +192,7 @@ Feito:
    - para a história: sons e música para todos, pistas para rever no Diário, bilhete que só uma pessoa lê, escada que leva o grupo a outra cena, SAN e PE das fichas no painel do token.
    - Ficou de fora: loja de extensões, grade isométrica, dados 3D.
 10. **Grupo dividido (pedido do usuário, 25/12/2026; publicar só com aprovação dele):** jogadores em cenas diferentes ao mesmo tempo. O mestre divide pelo pino que leva a outra cena ("Levar só alguns") ou em "Quem está na mesa"; o personagem vai junto. Cada um só recebe a cena em que está; o quadro "Grupo dividido" mostra quem está onde, troca de cena com um toque e junta todos de novo. Teste: `ferramentas/teste-mesa/dividir.mjs`.
+11. **Pastas e tamanho dos tokens (pedido do usuário, 25/12/2026):** janela "Organizar", aberta pelos painéis Mapa e Token, com cenas, mapas e tokens (figuras e modelos) em pastas: criar, renomear, juntar, apagar sem perder o que está dentro, arrastar ou mover vários de uma vez, renomear e apagar. O tamanho de cada token é dado na biblioteca, antes de ele ir para o mapa (como no Maps do D&D Beyond), um a um ou vários juntos. Vários mapas viram uma cena cada. No painel Token dá para arrastar da lista até o mapa. Teste: `ferramentas/teste-mesa/pastas.mjs`.
 
 Falta:
 
@@ -202,6 +203,7 @@ Falta:
 - [x] Publicar as melhorias dos itens 7 e 8 (25/12/2026).
 - [x] Publicar as melhorias do item 9 (25/12/2026).
 - [x] Publicar o item 10 (25/12/2026).
+- [ ] Publicar o item 11 (só hosting; falta o ok do usuário).
 - [ ] Testar no Safari/iPhone e num Android de verdade.
 
 ## Etapa 8: temas dos elementos e novo visual (25/12/2026, pedido do usuário)
