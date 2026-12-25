@@ -895,17 +895,22 @@ export class SalaMestre extends Sala {
     if (!nevoa.ligada && !visaoLigada) return
     if (this.vistasDepois !== undefined) return void (this.andouDeNovo = true)
     this.vistasDepois = setTimeout(async () => {
-      const cena = fotografar(this.noAr())
-      const { envios } = this
-      this.observador.comecar()
-      for (const j of [...this.jogadores.values()]) {
-        // Outra cena já foi para todos no meio da volta.
-        if (this.pausada || envios !== this.envios) break
-        const agora = new Map(this.noAr().tokens.map((t) => [t.id, t]))
-        for (const t of cena.tokens) Object.assign(t, { x: agora.get(t.id)?.x ?? t.x, y: agora.get(t.id)?.y ?? t.y })
-        if (j.nome) this.enviarCenaPara(j, cena, true)
-        // Um jogador de cada vez: com muita gente, a conta toda de uma vez travaria o arrasto.
-        await new Promise((ok) => setTimeout(ok))
+      // Um erro no meio não pode deixar as vistas paradas até o fim da sessão.
+      try {
+        const cena = fotografar(this.noAr())
+        const { envios } = this
+        this.observador.comecar()
+        for (const j of [...this.jogadores.values()]) {
+          // Outra cena já foi para todos no meio da volta.
+          if (this.pausada || envios !== this.envios) break
+          const agora = new Map(this.noAr().tokens.map((t) => [t.id, t]))
+          for (const t of cena.tokens) Object.assign(t, { x: agora.get(t.id)?.x ?? t.x, y: agora.get(t.id)?.y ?? t.y })
+          if (j.nome) this.enviarCenaPara(j, cena, true)
+          // Um jogador de cada vez: com muita gente, a conta toda de uma vez travaria o arrasto.
+          await new Promise((ok) => setTimeout(ok))
+        }
+      } catch (e) {
+        console.error('Falha ao conferir o que cada um vê', e)
       }
       this.vistasDepois = undefined
       if (this.andouDeNovo) this.conferirVistas()
@@ -1486,7 +1491,9 @@ export class SalaMestre extends Sala {
     try {
       await alterarFicha(this.db, ficha.id, alterar)
     } catch (e) {
-      mostrar(ficha)
+      // Só o que esta mudança mexeu: o resto pode ter mudado enquanto gravava.
+      const agora = this.fichas.find((x) => x.id === ficha.id)
+      if (agora) mostrar({ ...agora, ...Object.fromEntries(Object.keys(novo).map((k) => [k, ficha[k as keyof FichaMesa]])) })
       this.aoErro(`Não foi possível alterar ${ficha.nome}`, e)
     }
   }

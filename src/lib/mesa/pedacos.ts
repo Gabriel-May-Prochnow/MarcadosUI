@@ -152,13 +152,56 @@ async function paraBlob(c: OffscreenCanvas | HTMLCanvasElement, type: string): P
 
 // ---------- Jogador ----------
 
+/** A tela como imagem já lida: entra no lugar da outra sem piscar. */
+export async function imagemDaTela(tela: HTMLCanvasElement): Promise<HTMLImageElement> {
+  const blob = await new Promise<Blob | null>((ok) => tela.toBlob(ok))
+  if (!blob) throw new Error('Tela sem imagem')
+  const url = URL.createObjectURL(blob)
+  const img = new Image()
+  img.src = url
+  await img.decode().finally(() => URL.revokeObjectURL(url))
+  return img
+}
+
+/** Sem pedaço novo por este tempo, a tela vira imagem. */
+const SOSSEGO = 600
+
+/** Sem placa de vídeo, uma tela pesa a cada quadro e uma imagem não: fica a imagem enquanto nada muda. */
+class Quadro {
+  private espera: ReturnType<typeof setTimeout> | undefined
+  private img: HTMLImageElement | null = null
+  private vez = 0
+
+  constructor(readonly tela: HTMLCanvasElement) {}
+
+  /** Vai pintar: a tela volta para a página. */
+  pintar(): CanvasRenderingContext2D {
+    this.vez++
+    this.img?.replaceWith(this.tela)
+    this.img = null
+    clearTimeout(this.espera)
+    this.espera = setTimeout(() => this.descansar(), SOSSEGO)
+    return this.tela.getContext('2d')!
+  }
+
+  private async descansar() {
+    const { vez } = this
+    const img = await imagemDaTela(this.tela).catch(() => null)
+    if (!img || vez !== this.vez) return
+    img.style.cssText = this.tela.style.cssText
+    this.tela.replaceWith(img)
+    this.img = img
+  }
+}
+
 interface Leva {
   largura: number
   altura: number
   mapa: HTMLDivElement
   /** Tapa o que ainda não chegou, por cima da grade e dos desenhos. */
-  tampa: HTMLCanvasElement
-  blocos: Map<string, CanvasRenderingContext2D>
+  tampa: HTMLDivElement
+  furos: Quadro
+  blocos: Map<string, Quadro>
 }
 
 /** Mapa que vai se formando com os pedaços recebidos. Cada leva é um mapa; só a da cena aparece. */
@@ -211,15 +254,16 @@ export class MapaEmPedacos {
     let leva = this.levas.get(serie)
     if (!leva) {
       const amostra = sobraDe(p.celula) * 2
-      const tampa = Object.assign(document.createElement('canvas'), { width: Math.ceil(p.largura / amostra), height: Math.ceil(p.altura / amostra) })
-      const g = tampa.getContext('2d')!
+      const tela = Object.assign(document.createElement('canvas'), { width: Math.ceil(p.largura / amostra), height: Math.ceil(p.altura / amostra) })
+      const g = tela.getContext('2d')!
       g.fillStyle = '#0e1013'
-      g.fillRect(0, 0, tampa.width, tampa.height)
+      g.fillRect(0, 0, tela.width, tela.height)
       const inteiro = 'position:absolute;inset:0;width:100%;height:100%'
-      tampa.style.cssText = `${inteiro};width:${((tampa.width * amostra) / p.largura) * 100}%;height:${((tampa.height * amostra) / p.altura) * 100}%;image-rendering:pixelated`
-      const mapa = document.createElement('div')
-      mapa.style.cssText = inteiro
-      leva = { largura: p.largura, altura: p.altura, mapa, tampa, blocos: new Map() }
+      tela.style.cssText = `${inteiro};max-width:none;width:${((tela.width * amostra) / p.largura) * 100}%;height:${((tela.height * amostra) / p.altura) * 100}%;image-rendering:pixelated`
+      const [mapa, tampa] = [document.createElement('div'), document.createElement('div')]
+      mapa.style.cssText = tampa.style.cssText = inteiro
+      tampa.append(tela)
+      leva = { largura: p.largura, altura: p.altura, mapa, tampa, furos: new Quadro(tela), blocos: new Map() }
       this.levas.set(serie, leva)
       if (serie === this.atual) this.mostrar()
     }
@@ -232,32 +276,32 @@ export class MapaEmPedacos {
     if (bitmap.width !== l || bitmap.height !== a) return
     for (let j = Math.max(0, Math.floor((y - EMENDA) / LADO_BLOCO)); j * LADO_BLOCO < y + a; j++) {
       for (let i = Math.max(0, Math.floor((x - EMENDA) / LADO_BLOCO)); i * LADO_BLOCO < x + l; i++) {
-        const g = this.bloco(leva, i, j)
+        const g = this.bloco(leva, i, j).pintar()
         g.save()
         recortarCelulas(g, p, sobraDe(p.celula), i * LADO_BLOCO, j * LADO_BLOCO)
         g.drawImage(bitmap, x - i * LADO_BLOCO, y - j * LADO_BLOCO)
         g.restore()
       }
     }
-    const g = leva.tampa.getContext('2d')!
+    const g = leva.furos.pintar()
     const amostra = sobraDe(p.celula) * 2
     const n = p.celula / amostra
     // Tira a tampa das células e de meia amostra em volta, como no mapa.
     for (const r of retangulosDoPedaco(p, 0)) g.clearRect(r.x / amostra - 0.5, r.y / amostra - 0.5, r.l / amostra + 1, n + 1)
   }
 
-  private bloco(leva: Leva, i: number, j: number): CanvasRenderingContext2D {
-    let g = leva.blocos.get(`${i},${j}`)
-    if (!g) {
+  private bloco(leva: Leva, i: number, j: number): Quadro {
+    let quadro = leva.blocos.get(`${i},${j}`)
+    if (!quadro) {
       const [x, y] = [i * LADO_BLOCO, j * LADO_BLOCO]
       const c = Object.assign(document.createElement('canvas'), { width: Math.min(LADO_BLOCO + EMENDA, leva.largura - x), height: Math.min(LADO_BLOCO + EMENDA, leva.altura - y) })
       const parte = (v: number, de: number) => `${(v / de) * 100}%`
-      c.style.cssText = `position:absolute;left:${parte(x, leva.largura)};top:${parte(y, leva.altura)};width:${parte(c.width, leva.largura)};height:${parte(c.height, leva.altura)}`
+      c.style.cssText = `position:absolute;max-width:none;left:${parte(x, leva.largura)};top:${parte(y, leva.altura)};width:${parte(c.width, leva.largura)};height:${parte(c.height, leva.altura)}`
       leva.mapa.append(c)
-      g = c.getContext('2d')!
-      leva.blocos.set(`${i},${j}`, g)
+      quadro = new Quadro(c)
+      leva.blocos.set(`${i},${j}`, quadro)
     }
-    return g
+    return quadro
   }
 }
 

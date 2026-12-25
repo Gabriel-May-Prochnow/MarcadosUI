@@ -245,10 +245,10 @@ async function sessao(nome, navMestre, navJogador, ajustarM, ajustarJ) {
   await conferir(pj, await pm.evaluate((id) => ({ ...window.mesaTeste.cena.tokens.find((t) => t.id === id) }), ids.lobo))
   await tela(pj, `${nome}-aberta`)
   await alterar(pm, NEVOA)
-  await esperar(pj, `${nome}: névoa`, () => !!document.querySelector('#nevoa-mesa'))
+  await esperar(pj, `${nome}: névoa`, () => !!document.querySelector('[data-camada=nevoa]'))
   await tela(pj, `${nome}-nevoa`)
   await alterar(pm, VISAO)
-  await esperar(pj, `${nome}: visão`, () => !!document.querySelector('#visao-mesa'))
+  await esperar(pj, `${nome}: visão`, () => !!document.querySelector('[data-camada=visao]'))
   await tela(pj, `${nome}-visao`)
   const erros = [...(await pm.erros()), ...(await pj.erros())]
   if (erros.length) throw new Error(`${nome}: ${erros.join('\n')}`)

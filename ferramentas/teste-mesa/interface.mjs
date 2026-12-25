@@ -1,7 +1,7 @@
 // Cada ferramenta da mesa pela tela, como uma pessoa usaria: mestre e jogadora no computador e no
 // celular. Depois de cada parte, a cena precisa continuar valendo no esquema.
 import { readFileSync } from 'node:fs'
-import { abrirJogador, abrirMestre, esperar, gravar, ler, mapaDeTeste, playwright } from './apoio.mjs'
+import { abrirJogador, abrirMestre, esperar, gravar, ler, mapaDeTeste, playwright, temApagado } from './apoio.mjs'
 
 const pw = playwright()
 const navegador = await pw.chromium.launch()
@@ -203,7 +203,7 @@ await parte('Paredes e visão', async () => {
   conferir((await vistos()).includes('Orc'), 'ao soltar, vê')
   await alterar((c) => (c.tokens[2].nome = 'Goblin'))
   await pausa(300)
-  conferir((await A.locator('#visao-mesa path[fill="#a0a0a0"]').count()) > 1, 'lugares já vistos continuam lembrados')
+  conferir(await A.evaluate(temApagado), 'lugares já vistos continuam lembrados')
   await alterar((c) => {
     c.visaoLigada = false
     c.tokens = c.tokens.slice(0, 3)

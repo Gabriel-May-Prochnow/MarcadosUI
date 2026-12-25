@@ -67,6 +67,11 @@ await parte('PV', async () => {
   await tecla('Enter', A)
   await pausa(300)
   conferir((await doToken('ana')).pv.atual === 14, 'jogadora tira os próprios PV')
+  await A.getByRole('spinbutton', { name: 'PV, de 20' }).fill('9')
+  await clicar(A, 1200, 900)
+  await pausa(300)
+  conferir((await doToken('ana')).pv.atual === 9, 'o número digitado vale mesmo clicando direto no mapa')
+  await P.evaluate(() => window.mesaTeste.mudarPv('ana', 14))
 })
 
 await parte('Dano rolado', async () => {

@@ -1,6 +1,6 @@
 // O que chega mesmo no aparelho do jogador com névoa e visão por personagem: pedaços do mapa, tokens
 // e paredes. `--fotos <pasta>` guarda as telas; `--carga` mede o mestre com 5 jogadores andando.
-import { abrirJogador, abrirMestre, esperar, playwright } from './apoio.mjs'
+import { abrirJogador, abrirMestre, esperar, playwright, temApagado } from './apoio.mjs'
 
 const fotos = process.argv.includes('--fotos') ? process.argv[process.argv.indexOf('--fotos') + 1] : null
 const navegador = await playwright().chromium.launch()
@@ -42,7 +42,7 @@ const pixels = (pagina, pontos) =>
   pagina.evaluate((pontos) => {
     const [leva] = [...window.mesaTeste.pedacos.levas.values()].slice(-1)
     return pontos.map(([x, y]) => {
-      const g = leva?.blocos.get(`${Math.floor(x / 1024)},${Math.floor(y / 1024)}`)
+      const g = leva?.blocos.get(`${Math.floor(x / 1024)},${Math.floor(y / 1024)}`)?.tela.getContext('2d')
       const [r, v, b, a] = g ? g.getImageData(x % 1024, y % 1024, 1, 1).data : [0, 0, 0, 0]
       return a ? [r, v, b] : null
     })
@@ -53,10 +53,10 @@ const chegou = (pagina) =>
   pagina.evaluate(() => {
     const [leva] = [...window.mesaTeste.pedacos.levas.values()].slice(-1)
     const r = { x0: Infinity, y0: Infinity, x1: -1, y1: -1, n: 0 }
-    for (const [k, g] of leva?.blocos ?? []) {
+    for (const [k, { tela }] of leva?.blocos ?? []) {
       const [i, j] = k.split(',').map((n) => n * 1024)
-      const { width: l, height: a } = g.canvas
-      const { data } = g.getImageData(0, 0, Math.min(l, 1024), Math.min(a, 1024))
+      const { width: l, height: a } = tela
+      const { data } = tela.getContext('2d').getImageData(0, 0, Math.min(l, 1024), Math.min(a, 1024))
       const [w] = [Math.min(l, 1024)]
       for (let p = 0; p < data.length / 4; p++) {
         if (!data[p * 4 + 3]) continue
@@ -147,7 +147,7 @@ const diferenca = await p.evaluate(() => {
   const [leva] = window.mesaTeste.pedacos.levas.values()
   const c = new OffscreenCanvas(leva.largura, leva.altura)
   const g = c.getContext('2d')
-  for (const [k, b] of leva.blocos) g.drawImage(b.canvas, k.split(',')[0] * 1024, k.split(',')[1] * 1024)
+  for (const [k, b] of leva.blocos) g.drawImage(b.tela, k.split(',')[0] * 1024, k.split(',')[1] * 1024)
   return [...new Uint8Array(g.getImageData(0, 0, c.width, c.height).data.buffer)].length && c.convertToBlob().then(async (b) => btoa(Array.from(new Uint8Array(await b.arrayBuffer()), (n) => String.fromCharCode(n)).join('')))
 })
 const erro = await mexer(async (b64) => {
@@ -230,7 +230,7 @@ console.log(`do soltar até o outro lado aparecer: ${Date.now() - solto} ms`)
 await parado(p)
 conferir((await chegou(p)).x1 > 1500, 'ao soltar, os pedaços do outro lado chegam')
 await foto(p, '7-outro-lado')
-conferir((await chegou(p)).x0 === 0 && (await p.evaluate(() => document.querySelectorAll('#visao-mesa path[fill="#a0a0a0"]').length)) > 0, 'o lado de cá continua aparecendo, apagado')
+conferir((await chegou(p)).x0 === 0 && (await p.evaluate(temApagado)), 'o lado de cá continua aparecendo, apagado')
 
 // ---------- A tela do jogador é a mesma de antes ----------
 // "Ver como os jogadores" desenha com a cena inteira; o jogador, só com o que recebeu.

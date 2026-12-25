@@ -47,7 +47,7 @@ const inicio = await m.pagina.evaluate(async () => {
 const antes = Date.now()
 const nomes = ['Ana', 'Beto', 'Caio', 'Duda', 'Eva', 'Fabi', 'Gil', 'Hugo', 'Iris', 'Joca'].slice(0, JOGADORES)
 const jogadores = await Promise.all(nomes.map((n) => abrirJogador(navegador, m.codigo, n, { erros })))
-await Promise.all(jogadores.map((j) => esperar(j.pagina, 'mapa no jogador', () => document.querySelector('.fundo')?.naturalWidth === 4096 || document.querySelector('.mapa canvas'), null, 30_000)))
+await Promise.all(jogadores.map((j) => esperar(j.pagina, 'mapa no jogador', () => document.querySelector('.fundo')?.naturalWidth === 4096 || document.querySelector('.partes img, .partes canvas'), null, 30_000)))
 console.log(`mapa de ${(inicio / 1048576).toFixed(1)} MB em ${jogadores.length} jogadores: ${Date.now() - antes} ms, com a entrada na mesa`)
 const ana = jogadores[0].pagina
 const cdp = await ana.context().newCDPSession(ana)

@@ -131,7 +131,7 @@ export interface Vista {
   id: string
   de: Ponto
   area: Ponto[]
-  /** A mesma área, como caminho de SVG. */
+  /** A mesma área em texto, para comparar duas vistas. */
   d: string
   /** Em pixels do mapa; null = sem limite. */
   raio: number | null

@@ -108,3 +108,14 @@ export async function esperar(pagina, oque, fn, arg, timeout = 10_000) {
     throw new Error(`Não aconteceu: ${oque}`)
   }
 }
+
+/** Na página: há algum lugar já visto e agora só apagado? */
+export function temApagado() {
+  const img = document.querySelector('[data-camada=visao] > *')
+  const c = Object.assign(document.createElement('canvas'), { width: 600, height: 450 })
+  const g = c.getContext('2d')
+  g.drawImage(img, 0, 0, c.width, c.height)
+  const { data } = g.getImageData(0, 0, c.width, c.height)
+  for (let i = 3; i < data.length; i += 4) if (data[i] > 140 && data[i] < 180) return true
+  return false
+}
