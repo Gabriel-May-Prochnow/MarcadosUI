@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { acrescentar, porSessao } from './diario'
+import { lerAnotacao } from './anotacao'
 import { precisaDeCopia } from './copia'
 
 describe('diário por sessão', () => {
@@ -30,5 +31,16 @@ describe('lembrete da cópia de segurança', () => {
     expect(precisaDeCopia({ desde: ha(30), copiaEm: ha(6) }, agora)).toBe(true)
     expect(precisaDeCopia({ desde: ha(30), copiaEm: ha(6), adiadaEm: ha(1) }, agora)).toBe(false)
     expect(precisaDeCopia({ desde: ha(30), adiadaEm: ha(3) }, agora)).toBe(true)
+  })
+})
+
+describe('texto dos pinos', () => {
+  it('tópicos e ligações; a que não acha o pino vira texto comum', () => {
+    const pinos = [{ id: 'p1', titulo: 'Porão' }]
+    expect(lerAnotacao('- Leva ao [[porao]]\n\nVer [[Sótão]] a - b', pinos)).toEqual([
+      { topico: true, pedacos: [{ texto: 'Leva ao ' }, { texto: 'porao', pino: 'p1' }] },
+      { topico: false, pedacos: [] },
+      { topico: false, pedacos: [{ texto: 'Ver ' }, { texto: 'Sótão' }, { texto: ' a - b' }] },
+    ])
   })
 })

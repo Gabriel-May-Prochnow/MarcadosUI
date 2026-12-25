@@ -149,6 +149,8 @@ const pinoSchema = z.object({
   y: posicao,
   titulo: z.string().max(80),
   texto: z.string().max(LETRAS_PINO),
+  /** Só o mestre vê, mesmo com o pino à mostra. */
+  segredo: z.string().max(LETRAS_PINO).default(''),
   visivel: z.boolean().default(false),
   imagem: hash.nullable().default(null),
   /** Outra cena a que este lugar leva; só o mestre vê. */
@@ -503,7 +505,7 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
   }))
   const visivel = (id: string) => tokens.some((t) => t.id === id)
   const iniciativa = cena.iniciativa && iniciativaVista(cena.iniciativa, visivel)
-  return { ...cena, tokens, iniciativa, pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, cena: null })) }
+  return { ...cena, tokens, iniciativa, pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, cena: null, segredo: '' })) }
 }
 
 /** Distância pelos pontos, de um em um, para a régua. */

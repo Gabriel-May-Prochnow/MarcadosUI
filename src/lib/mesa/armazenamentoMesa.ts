@@ -9,6 +9,9 @@ export interface CenaSalva {
   campanhaId: string
   nome: string
   criadaEm: string
+  /** Grupo em que o mestre a guardou, e o lugar na lista. */
+  pasta?: string
+  ordem?: number
   cena: Cena
   /** A cena como estava guardada, quando só deu para ler uma parte dela. */
   original?: unknown
@@ -16,11 +19,15 @@ export interface CenaSalva {
   avisada?: boolean
 }
 
+type TipoImagem = 'mapa' | 'token' | 'imagem'
+
 export interface ItemBiblioteca {
   hash: string
   nome: string
   /** `imagem` = pista, foto ou documento para mostrar a todos. */
-  tipo: 'mapa' | 'token' | 'imagem'
+  tipo: TipoImagem
+  /** Outras listas em que a mesma imagem também aparece. */
+  tambem?: TipoImagem[]
   largura: number
   altura: number
   /** Mapa animado. */
@@ -99,7 +106,7 @@ export async function listarCenas(campanhaId: string): Promise<CenaSalva[]> {
       const { cena, inteira } = lerCena(c.cena)
       return inteira ? { ...c, cena } : { ...c, cena, original: c.original ?? c.cena }
     })
-    .sort((a, b) => a.criadaEm.localeCompare(b.criadaEm))
+    .sort((a, b) => (a.ordem ?? Infinity) - (b.ordem ?? Infinity) || a.criadaEm.localeCompare(b.criadaEm))
 }
 
 export function salvarCena(c: CenaSalva) {
@@ -121,7 +128,7 @@ export function salvarOpcoes(opcoes: OpcoesMesa) {
 export async function listarBiblioteca(): Promise<ItemBiblioteca[]> {
   const todas = await (await banco()).getAll('imagens')
   return todas
-    .map(({ hash, nome, tipo, largura, altura, video }) => ({ hash, nome, tipo, largura, altura, ...(video ? { video } : {}) }))
+    .map(({ hash, nome, tipo, tambem, largura, altura, video }) => ({ hash, nome, tipo, largura, altura, ...(tambem ? { tambem } : {}), ...(video ? { video } : {}) }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
 }
 

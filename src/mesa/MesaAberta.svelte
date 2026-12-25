@@ -19,6 +19,7 @@
   import PainelDiario from './PainelDiario.svelte'
   import PainelDados from './PainelDados.svelte'
   import FichaAoLado from './FichaAoLado.svelte'
+  import Anotacao from './Anotacao.svelte'
   import Atalhos from './Atalhos.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
 
@@ -360,7 +361,7 @@
   <section class="painel cartao-mesa" aria-label="Anotação">
     <strong>{pinoDoJogador.titulo || 'Sem título'}</strong>
     {#if pinoDoJogador.imagem && sala.imagens[pinoDoJogador.imagem]}<img class="foto-pino" src={sala.imagens[pinoDoJogador.imagem]} alt="" />{/if}
-    {#if pinoDoJogador.texto}<p class="texto-pino">{pinoDoJogador.texto}</p>{/if}
+    {#if pinoDoJogador.texto}<Anotacao texto={pinoDoJogador.texto} pinos={sala.cena.pinos} abrir={(id) => ((pino = id), tabuleiro?.irPara(sala.cena.pinos.find((p) => p.id === id)!))} />{/if}
     <button onclick={() => (pino = null)}>Fechar</button>
   </section>
 {/if}
@@ -552,10 +553,6 @@
     max-height: 40vh;
     object-fit: contain;
     border-radius: var(--raio);
-  }
-  .texto-pino {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
   .pausa {
     position: absolute;

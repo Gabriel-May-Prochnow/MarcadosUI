@@ -5,6 +5,7 @@
 
 <script lang="ts">
   // Controles do mestre: cenas e mapas, tokens, grade, névoa, desenho e o token selecionado.
+  import { untrack } from 'svelte'
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
@@ -20,6 +21,8 @@
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Cores from './Cores.svelte'
+  import Anotacao from './Anotacao.svelte'
+  import ListaCenas from './ListaCenas.svelte'
   import DanoCura from './DanoCura.svelte'
   import { CORES } from './cores'
 
@@ -62,6 +65,20 @@
     tentar,
   }: Props = $props()
 
+  /** Pino novo abre para escrever; os outros, para ler. */
+  let editandoPino = $state(false)
+  $effect(() => {
+    void pino
+    untrack(() => (editandoPino = pino === pinoNovo))
+  })
+  let pinoNovo: string | null = null
+  function irAoPino(id: string) {
+    const p = sala.cena.pinos.find((q) => q.id === id)
+    if (!p) return
+    pino = id
+    ver(p)
+  }
+
   let modoNevoa = $state<'revelar' | 'cobrir'>('revelar')
   let quadradosMarcados = $state(3)
   let proporcao = $state(true)
@@ -70,9 +87,9 @@
   const donos = $derived([...new Set([...sala.pessoas, ...sala.cena.tokens.flatMap((t) => t.dono ?? [])])].sort((a, b) => a.localeCompare(b, 'pt-BR')))
   const token = $derived(painel ? undefined : selecionados.length === 1 ? sala.cena.tokens.find((t) => t.id === selecionados[0]) : undefined)
   const grupo = $derived(sala.cena.tokens.filter((t) => selecionados.includes(t.id)))
-  const mapas = $derived(sala.biblioteca.filter((b) => b.tipo === 'mapa'))
-  const figuras = $derived(sala.biblioteca.filter((b) => b.tipo === 'token'))
-  const pistas = $derived(sala.biblioteca.filter((b) => b.tipo === 'imagem'))
+  const mapas = $derived(sala.biblioteca.filter((b) => b.tipo === 'mapa' || b.tambem?.includes('mapa')))
+  const figuras = $derived(sala.biblioteca.filter((b) => b.tipo === 'token' || b.tambem?.includes('token')))
+  const pistas = $derived(sala.biblioteca.filter((b) => b.tipo === 'imagem' || b.tambem?.includes('imagem')))
   const fichasFora = $derived(sala.fichas.filter((f) => !sala.cena.tokens.some((t) => t.fichaId === f.id)))
   /** Sem PV e sem ficha: um personagem caído continua na ordem. */
   const caidos = $derived(sala.cena.tokens.filter((t) => t.pv && t.pv.atual <= 0 && !t.fichaId && sala.cena.iniciativa?.ordem.some((o) => o.id === t.id)).map((t) => t.id))
@@ -81,7 +98,10 @@
   // As miniaturas só são lidas quando o painel abre.
   $effect(() => {
     const lista = painel === 'mapa' ? mapas : painel === 'token' ? figuras : painel === 'imagem' ? pistas : []
-    if (lista.length) sala.carregarImagens(lista.map((b) => b.hash))
+    if (lista.length) sala.pedirMiniaturas(lista.map((b) => b.hash))
+    // Vídeo não tem miniatura: a lista mostra o primeiro quadro dele.
+    const videos = lista.filter((b) => b.video).map((b) => b.hash)
+    if (videos.length) sala.carregarImagens(videos)
   })
 
   function mudarNevoa(area: Area) {
@@ -180,8 +200,8 @@
       return
     }
     const id = gerarCodigo(12)
-    sala.alterar((c) => c.pinos.push({ id, ...dentroDoMapa(c, p.x, p.y), titulo: '', texto: '', visivel: false, imagem: null, cena: null }))
-    pino = id
+    sala.alterar((c) => c.pinos.push({ id, ...dentroDoMapa(c, p.x, p.y), titulo: '', texto: '', segredo: '', visivel: false, imagem: null, cena: null }))
+    pinoNovo = pino = id
   }
 
   export function moverPino(id: string, x: number, y: number) {
@@ -456,7 +476,7 @@
     {#each itens.length > MUITOS ? itens.filter((i) => contemTexto(i.nome, busca)) : itens as item (item.hash)}
       <li>
         <button class="miniatura" onclick={() => usar(item)} disabled={ocupado} title={item.nome} aria-label="Usar {item.nome}">
-          {#if sala.imagens[item.hash] && item.video}<!-- svelte-ignore a11y_media_has_caption --><video src={sala.imagens[item.hash]} muted preload="metadata"></video>{:else if sala.imagens[item.hash]}<img src={sala.imagens[item.hash]} alt="" />{/if}
+          {#if sala.imagens[item.hash] && item.video}<!-- svelte-ignore a11y_media_has_caption --><video src={sala.imagens[item.hash]} muted preload="metadata"></video>{:else if sala.miniaturas[item.hash]}<img src={sala.miniaturas[item.hash]} alt="" />{/if}
         </button>
         <span>{item.nome}</span>
         <button class="botao-icone" onclick={() => apagarItem(item)} disabled={ocupado} aria-label="Apagar {item.nome}" title="Apagar da biblioteca">
@@ -809,22 +829,17 @@
   </section>
 {:else if painel === 'mapa'}
   <section class="painel cartao-mesa largo" aria-label="Mapa">
-    <label>
-      Cena
-      <select
-        value={sala.cenaId}
-        disabled={ocupado}
-        onchange={(e) => {
-          const id = e.currentTarget.value
-          selecionados = []
-          tentar('Não foi possível trocar de cena', () => sala.trocarCena(id))
-        }}
-      >
-        {#each sala.cenas as c (c.id)}<option value={c.id}>{c.nome}{c.id === sala.cenaNoArId ? ' (jogadores aqui)' : ''}</option>{/each}
-      </select>
-    </label>
+    <ListaCenas
+      {sala}
+      {ocupado}
+      {tentar}
+      abrir={(id) => {
+        selecionados = []
+        tentar('Não foi possível trocar de cena', () => sala.trocarCena(id))
+      }}
+    />
     <p class="fraco">Ao trocar de cena, só você vê. Os jogadores mudam quando você mostrar a cena a eles.</p>
-    <div class="linha">
+    <div class="linha quebra">
       <button onclick={novaCena} disabled={ocupado}>Nova</button>
       <button onclick={duplicarCena} disabled={ocupado}>Duplicar</button>
       <button onclick={renomearCena} disabled={ocupado}>Renomear</button>
@@ -1002,7 +1017,30 @@
 {:else if painel === 'pino'}
   {@const aberto = sala.cena.pinos.find((p) => p.id === pino)}
   <section class="painel cartao-mesa largo" aria-label="Pinos">
-    {#if aberto}
+    {#if aberto && !editandoPino && (aberto.titulo || aberto.texto || aberto.segredo)}
+      <strong>{aberto.titulo || 'Sem título'}</strong>
+      {#if aberto.imagem && sala.imagens[aberto.imagem]}<img class="foto-pino" src={sala.imagens[aberto.imagem]} alt="" />{/if}
+      {#if aberto.texto}<Anotacao texto={aberto.texto} pinos={sala.cena.pinos} abrir={irAoPino} />{/if}
+      {#if aberto.segredo}
+        <div class="segredo"><small>Só para você</small><Anotacao texto={aberto.segredo} pinos={sala.cena.pinos} abrir={irAoPino} /></div>
+      {/if}
+      <button aria-pressed={aberto.visivel} onclick={() => sala.alterar(() => (aberto.visivel = !aberto.visivel))}>{aberto.visivel ? 'Os jogadores veem' : 'Mostrar aos jogadores'}</button>
+      {#if aberto.imagem}<button onclick={() => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(aberto.imagem))}>Abrir a imagem para todos</button>{/if}
+      {#if sala.cenas.some((c) => c.id === aberto.cena)}
+        <button
+          disabled={ocupado}
+          onclick={() => {
+            const destino = aberto.cena!
+            pino = null
+            tentar('Não foi possível trocar de cena', () => sala.trocarCena(destino))
+          }}>Ir para {sala.cenas.find((c) => c.id === aberto.cena)?.nome}</button
+        >
+      {/if}
+      <div class="linha">
+        <button onclick={() => (pino = null)}>Ver todos</button>
+        <button class="botao-primario" onclick={() => (editandoPino = true)}>Editar</button>
+      </div>
+    {:else if aberto}
       <label>
         Título
         <input
@@ -1017,15 +1055,45 @@
       <label>
         Anotações
         <textarea
-          rows="6"
+          rows="5"
           maxlength={LETRAS_PINO}
           value={aberto.texto}
+          placeholder="Comece a linha com - para fazer um tópico"
           oninput={(e) => {
             const v = e.currentTarget.value
             sala.alterar(() => (aberto.texto = v), `pino-texto-${aberto.id}`)
           }}
         ></textarea>
       </label>
+      <label>
+        Só para você, mesmo se mostrar o pino
+        <textarea
+          rows="4"
+          maxlength={LETRAS_PINO}
+          value={aberto.segredo}
+          oninput={(e) => {
+            const v = e.currentTarget.value
+            sala.alterar(() => (aberto.segredo = v), `pino-segredo-${aberto.id}`)
+          }}
+        ></textarea>
+      </label>
+      {#if !aberto.texto && !aberto.segredo}
+        <button onclick={() => sala.alterar(() => Object.assign(aberto, { texto: 'O que se vê:\n- \n\nPistas:\n- ', segredo: 'Testes:\n- \n\nO que acontece:\n- ' }))}>Começar com um modelo</button>
+      {/if}
+      {#if sala.cena.pinos.some((p) => p !== aberto && p.titulo.trim())}
+        <select
+          aria-label="Ligar a outro pino"
+          value=""
+          onchange={(e) => {
+            const titulo = e.currentTarget.value
+            e.currentTarget.value = ''
+            if (titulo) sala.alterar(() => (aberto.texto = `${aberto.texto.trimEnd()}${aberto.texto.trim() ? '\n' : ''}[[${titulo}]]`.slice(0, LETRAS_PINO)))
+          }}
+        >
+          <option value="">Ligar a outro pino…</option>
+          {#each sala.cena.pinos.filter((p) => p.id !== aberto.id && p.titulo.trim()) as p (p.id)}<option value={p.titulo.trim()}>{p.titulo}</option>{/each}
+        </select>
+      {/if}
       <label class="opcao">
         <input
           type="checkbox"
@@ -1074,7 +1142,7 @@
         {/if}
       {/if}
       <div class="linha">
-        <button onclick={() => (pino = null)}>Ver todos</button>
+        <button onclick={() => ((editandoPino = false), aberto.titulo || aberto.texto || aberto.segredo || (pino = null))}>Pronto</button>
         <button
           class="botao-perigo"
           onclick={() => {
@@ -1486,6 +1554,17 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .quebra {
+    flex-wrap: wrap;
+  }
+  .quebra button {
+    flex: 1 1 80px;
+  }
+  .segredo {
+    padding: var(--space-2);
+    border-left: 3px solid var(--aviso);
+    background: var(--bg-campo);
   }
   .miniatura {
     flex: none;

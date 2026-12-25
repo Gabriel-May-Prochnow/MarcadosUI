@@ -106,7 +106,7 @@ describe('paredes e visão', () => {
 describe('pinos do mestre', () => {
   it('só vão para os jogadores se ele mostrar, e acompanham o mapa', () => {
     const c = { ...cenaVazia(), mapa: { imagem: H1, largura: 1000, altura: 1000, video: false } }
-    c.pinos = [{ id: 'p', x: 100, y: 200, titulo: 'Sala', texto: 'armadilha', visivel: false, imagem: null, cena: 'porao' }]
+    c.pinos = [{ id: 'p', x: 100, y: 200, titulo: 'Sala', texto: 'armadilha', segredo: '', visivel: false, imagem: null, cena: 'porao' }]
     expect(cenaParaJogador(c, true).pinos).toEqual([])
     c.pinos.push({ ...c.pinos[0], id: 'q', visivel: true })
     expect(cenaParaJogador(c, true).pinos.map((p) => [p.id, p.cena])).toEqual([['q', null]])

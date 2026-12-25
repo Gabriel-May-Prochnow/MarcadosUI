@@ -103,3 +103,17 @@ export async function temTransparencia(blob: Blob): Promise<boolean> {
   for (let i = 3; i < data.length; i += 4) if (data[i] < 128) vazios++
   return vazios > lado * lado * 0.03
 }
+
+/** Versão pequena, para as listas: com muitos mapas, abrir cada um inteiro travaria a tela. */
+export async function fazerMiniatura(blob: Blob, lado = 160): Promise<Blob | null> {
+  const bitmap = await createImageBitmap(blob)
+  const escala = Math.min(1, lado / Math.min(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * escala))
+  canvas.height = Math.max(1, Math.round(bitmap.height * escala))
+  const g = canvas.getContext('2d')!
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  return new Promise((ok) => canvas.toBlob(ok, 'image/webp', 0.8))
+}

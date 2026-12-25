@@ -46,7 +46,7 @@ import { acharParedes } from './acharParedes'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { definirIniciativa, fimDoPrazo, passarVez, porNaIniciativa, prazosVencidos, tirarDaIniciativa } from './iniciativa'
-import { LADO_IMAGEM, LADO_MAPA, LADO_TOKEN, prepararImagem, prepararVideo, temTransparencia } from './imagemMesa'
+import { fazerMiniatura, LADO_IMAGEM, LADO_MAPA, LADO_TOKEN, prepararImagem, prepararVideo, temTransparencia } from './imagemMesa'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
 import { acrescentar } from './diario'
 import {
@@ -354,11 +354,19 @@ function resumir(agente: Agente): string {
   return [...outros, `Defesa ${defesa}`, `Bloqueio ${bloqueio}`, `Esquiva ${esquiva}`].join(' · ')
 }
 
+export interface CenaDaLista {
+  id: string
+  nome: string
+  pasta: string
+  /** Hash do mapa, para a miniatura. */
+  mapa: string | null
+}
+
 export class SalaMestre extends Sala {
   readonly mestre = true
   /** A mesa foi aberta em outra aba ou aparelho, que passou a valer no lugar desta. */
   substituida = $state(false)
-  cenas = $state<{ id: string; nome: string }[]>([])
+  cenas = $state.raw<CenaDaLista[]>([])
   /** Cena aberta na tela do mestre. */
   cenaId = $state('')
   /** Cena que os jogadores veem. */
@@ -491,7 +499,7 @@ export class SalaMestre extends Sala {
   }
 
   private listarNomes() {
-    this.cenas = [...this.salvas.values()].map(({ id, nome }) => ({ id, nome }))
+    this.cenas = [...this.salvas.values()].map(({ id, nome, pasta, cena }) => ({ id, nome, pasta: pasta ?? '', mapa: (id === this.cenaId ? this.cena : cena).mapa?.imagem ?? null }))
   }
 
   private async mostrarCena(c: guarda.CenaSalva) {
@@ -508,6 +516,7 @@ export class SalaMestre extends Sala {
     this.historico.limpar()
     this.verHistorico()
     this.aplicarFichas(this.cena)
+    this.listarNomes()
     await this.ajustarFormatos()
     await this.salvarOpcoes()
   }
@@ -678,6 +687,49 @@ export class SalaMestre extends Sala {
     c.nome = nome.trim().slice(0, 80)
     await guarda.salvarCena(c)
     this.listarNomes()
+  }
+
+  /** Guarda a cena numa pasta; vazio = fora delas. */
+  async mudarPasta(id: string, pasta: string) {
+    const c = this.salvas.get(id)
+    if (!c) return
+    c.pasta = pasta.trim().slice(0, 60)
+    await guarda.salvarCena(c)
+    this.listarNomes()
+  }
+
+  /** Põe a cena no lugar de outra da lista, na pasta dela. */
+  async moverCena(id: string, para: string) {
+    const [c, alvo] = [this.salvas.get(id), this.salvas.get(para)]
+    if (!c || !alvo || c === alvo) return
+    const lista = [...this.salvas.values()]
+    const [de, ate] = [lista.indexOf(c), lista.indexOf(alvo)]
+    lista.splice(de, 1)
+    lista.splice(ate, 0, c)
+    c.pasta = alvo.pasta
+    this.salvas = new Map(lista.map((x) => [x.id, x]))
+    this.listarNomes()
+    for (const [ordem, x] of lista.entries()) {
+      if (x.ordem === ordem && x !== c) continue
+      x.ordem = ordem
+      await guarda.salvarCena(x)
+    }
+  }
+
+  /** Miniaturas por hash, feitas uma de cada vez quando uma lista abre. */
+  miniaturas = $state.raw<Record<string, string>>({})
+  private fila: Promise<void> = Promise.resolve()
+
+  pedirMiniaturas(hashes: string[]) {
+    this.fila = this.fila.then(async () => {
+      for (const hash of new Set(hashes)) {
+        if (this.encerrada || hash in this.miniaturas || this.biblioteca.find((b) => b.hash === hash)?.video) continue
+        const img = await guarda.obterImagem(hash)
+        const mini = img && (await fazerMiniatura(img.blob).catch(() => null))
+        if (this.encerrada) return
+        this.miniaturas = { ...this.miniaturas, [hash]: mini ? URL.createObjectURL(mini) : '' }
+      }
+    })
   }
 
   async apagarCena(id: string) {
@@ -963,6 +1015,11 @@ export class SalaMestre extends Sala {
     const { hash, blob, largura, altura, video } = animado ? await prepararVideo(arquivo) : await prepararImagem(arquivo, { mapa: LADO_MAPA, token: LADO_TOKEN, imagem: LADO_IMAGEM }[tipo])
     const jaTem = this.biblioteca.find((b) => b.hash === hash)
     if (jaTem) {
+      if (jaTem.tipo !== tipo && !jaTem.tambem?.includes(tipo)) {
+        const guardada = await guarda.obterImagem(hash)
+        if (guardada) await guarda.salvarImagem({ ...guardada, tambem: [...(jaTem.tambem ?? []), tipo] })
+        this.biblioteca = await guarda.listarBiblioteca()
+      }
       await this.carregarImagens([hash])
       return jaTem
     }
@@ -1449,7 +1506,7 @@ export class SalaMestre extends Sala {
       const img = await guarda.obterImagem(item.hash)
       if (img) imagens.push(img)
     }
-    return montarCopia({ diario: this.diario, notas: this.notas, modelos: this.modelos, cenas: [...this.salvas.values()].map(({ id, nome, cena }) => ({ id, nome, cena })), imagens })
+    return montarCopia({ diario: this.diario, notas: this.notas, modelos: this.modelos, cenas: [...this.salvas.values()].map(({ id, nome, pasta, cena }) => ({ id, nome, pasta, cena })), imagens })
   }
 
   /** Acrescenta o que está na cópia; nada do que já existe é trocado. */
@@ -1457,7 +1514,7 @@ export class SalaMestre extends Sala {
     const { cenas, imagens, diario, notas, modelos = [] } = await lerCopia(arquivo)
     for (const img of imagens) if (!(await guarda.obterImagem(img.hash))) await guarda.salvarImagem(img)
     guarda.pedirPersistencia()
-    const novas = cenas.map(({ id, nome, cena }) => ({ antigo: id, nova: this.cenaNova(nome, cena) }))
+    const novas = cenas.map(({ id, nome, pasta, cena }) => ({ antigo: id, nova: { ...this.cenaNova(nome, cena), pasta } }))
     for (const { nova } of novas) {
       // Os pinos levavam às cenas pelos números antigos.
       for (const p of nova.cena.pinos) p.cena = novas.find((n) => n.antigo && n.antigo === p.cena)?.nova.id ?? null
@@ -1686,6 +1743,7 @@ export class SalaMestre extends Sala {
     this.gravar()
     this.desligar()
     this.soltarImagens()
+    for (const url of Object.values(this.miniaturas)) URL.revokeObjectURL(url)
     if (!this.substituida) sinal.marcarAberta(this.db, this.mesa.id, null).catch(() => {})
   }
 }

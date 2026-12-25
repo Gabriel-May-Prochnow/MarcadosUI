@@ -12,13 +12,14 @@ const indice = z.object({
   diario: z.string().max(LETRAS_DIARIO).default(''),
   notas: z.string().max(LETRAS_DIARIO).default(''),
   modelos: z.array(z.unknown()).default([]),
-  cenas: z.array(z.object({ /** Para os pinos que levam a outra cena. */ id: z.string().max(40).optional(), nome: z.string().max(80), cena: z.unknown() })).max(5000),
+  cenas: z.array(z.object({ /** Para os pinos que levam a outra cena. */ id: z.string().max(40).optional(), nome: z.string().max(80), pasta: z.string().max(60).optional(), cena: z.unknown() })).max(5000),
   imagens: z
     .array(
       z.object({
         hash: z.string().regex(/^[0-9a-f]{64}$/),
         nome: z.string().max(80),
         tipo: z.enum(['mapa', 'token', 'imagem']),
+        tambem: z.array(z.enum(['mapa', 'token', 'imagem'])).max(3).optional(),
         video: z.boolean().optional(),
         largura: z.number().int().min(1),
         altura: z.number().int().min(1),
@@ -33,7 +34,7 @@ export interface ConteudoCopia {
   diario?: string
   notas?: string
   modelos?: Token[]
-  cenas: { id?: string; nome: string; cena: Cena }[]
+  cenas: { id?: string; nome: string; pasta?: string; cena: Cena }[]
   imagens: ImagemSalva[]
 }
 
