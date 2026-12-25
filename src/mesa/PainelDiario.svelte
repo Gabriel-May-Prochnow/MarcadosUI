@@ -4,9 +4,10 @@
   import { onMount } from 'svelte'
   import { porSessao } from '../lib/mesa/diario'
   import { LETRAS_DIARIO, LETRAS_TRECHO } from '../lib/mesa/protocolo'
+  import Pistas from './Pistas.svelte'
   import type { Sala, SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
 
-  let { sala, mestre, jogador }: { sala: Sala; mestre: SalaMestre | null; jogador: SalaJogador | null } = $props()
+  let { sala, mestre, jogador, verPista }: { sala: Sala; mestre: SalaMestre | null; jogador: SalaJogador | null; verPista: (hash: string) => void } = $props()
 
   let trecho = $state('')
   let onde = $state<'notas' | 'diario'>('notas')
@@ -82,6 +83,7 @@
     {#if mestre}<button onclick={() => (editando = true)}>Editar tudo</button>{/if}
   {/if}
   {#if mestre && onde === 'diario'}<p class="fraco">Os jogadores leem na mesa e podem acrescentar.</p>{/if}
+  {#if !mestre || onde === 'diario'}<Pistas {sala} {mestre} {jogador} ver={verPista} />{/if}
 </section>
 
 <style>

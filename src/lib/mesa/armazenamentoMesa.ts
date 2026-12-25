@@ -63,6 +63,8 @@ export interface OpcoesMesa {
   /** Diário que o grupo lê e anotações só do mestre. */
   diario?: string
   notas?: string
+  /** Imagens que os jogadores podem rever. */
+  pistas?: string[]
   /** Tokens guardados para usar de novo. */
   modelos?: Token[]
   /** Última cópia de segurança e última vez que o mestre deixou para depois. */

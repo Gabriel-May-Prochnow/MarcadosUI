@@ -143,7 +143,7 @@ describe('mensagens da mesa', () => {
   it('o jogador não consegue mandar uma cena', () => {
     const cena = JSON.stringify({ t: 'cena', cena: cenaVazia() })
     expect(lerDoJogador(cena)).toBeNull()
-    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), luzes: [], meus: [], olhos: [], pvs: [], figuras: [], suaVez: false, desenhar: false, parados: false, alvos: [] })
+    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), luzes: [], meus: [], olhos: [], seus: [], pvs: [], figuras: [], suaVez: false, desenhar: false, parados: false, alvos: [] })
   })
 })
 
@@ -244,9 +244,10 @@ describe('sons', () => {
 
   it('vão na cópia de segurança com a duração', async () => {
     const item = { hash: 'b'.repeat(64), nome: 'Chuva', tipo: 'som' as const, largura: 1, altura: 1, duracao: 61.5, blob: new Blob(['abc'], { type: 'audio/mpeg' }) }
-    const { imagens } = await lerCopia(montarCopia({ cenas: [], imagens: [item] }))
+    const { imagens, pistas } = await lerCopia(montarCopia({ cenas: [], imagens: [item], pistas: [item.hash] }))
     expect(imagens[0]).toMatchObject({ nome: 'Chuva', tipo: 'som', duracao: 61.5 })
     expect(imagens[0].blob.type).toBe('audio/mpeg')
+    expect(pistas).toEqual([item.hash])
   })
 })
 

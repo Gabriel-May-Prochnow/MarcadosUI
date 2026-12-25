@@ -54,6 +54,8 @@
   const estreita = new MediaQuery('max-width: 999px')
   const toque = matchMedia('(pointer: coarse)').matches
   let atalhos = $state(false)
+  /** Pista que o jogador está revendo. */
+  let pista = $state<string | null>(null)
   let achado = -1
   /** Quem tem mais de um personagem passa por todos, um a cada clique. */
   function acharPersonagem() {
@@ -240,6 +242,7 @@
     }
     if (e.key !== 'Escape') return
     if (jogador?.vendoImagem) return void (jogador.vendoImagem = false)
+    if (pista) return void (pista = null)
     painel = null
     selecionados = []
     pino = null
@@ -459,6 +462,13 @@
   </div>
 {/if}
 
+{#if pista && !jogador?.vendoImagem && sala.imagens[pista]}
+  <div class="mostrada" role="dialog" aria-label="Pista">
+    <img src={sala.imagens[pista]} alt="Mostrada antes pelo mestre" />
+    <button onclick={() => (pista = null)}><Icone nome="fechar" /> Fechar</button>
+  </div>
+{/if}
+
 {#if jogador && !painel && pinoDoJogador}
   <section class="painel cartao-mesa" aria-label="Anotação">
     <strong>{pinoDoJogador.titulo || 'Sem título'}</strong>
@@ -479,7 +489,7 @@
 
 {#if fichaAberta}<FichaAoLado id={fichaAberta} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
 
-{#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} />{/if}
+{#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} verPista={(hash) => (mestre ? tentar('Não foi possível mostrar a imagem', () => mestre.mostrarATodos(hash)) : (pista = hash))} />{/if}
 {#if painel === 'som' && (mestre || sala.sons.length)}<PainelSom {mestre} {ocupado} {tentar} bind:volume />{/if}
 {#if painel === 'dados'}<PainelDados {sala} {mestre} fechar={() => (painel = null)} />{/if}
 

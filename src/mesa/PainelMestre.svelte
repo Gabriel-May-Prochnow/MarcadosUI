@@ -1257,7 +1257,7 @@
       <Icone nome="subir" tamanho={16} /> Abrir e mostrar
       <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm" multiple onchange={novasPistas} disabled={ocupado} aria-label="Escolher a imagem para mostrar" />
     </label>
-    <p class="fraco">Pista, foto, documento ou vídeo curto: aparece por cima do mapa de todos. Várias de uma vez só ficam guardadas aqui, para mostrar depois.</p>
+    <p class="fraco">Pista, foto, documento ou vídeo curto: aparece por cima do mapa de todos. Várias de uma vez só ficam guardadas aqui, para mostrar depois. O que você mostra, menos vídeo, fica nas pistas do Diário para o grupo rever.</p>
     {#if pistas.length}{@render biblioteca(pistas, (i) => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(i.hash)))}{/if}
   </section>
 {:else if painel === 'grade'}

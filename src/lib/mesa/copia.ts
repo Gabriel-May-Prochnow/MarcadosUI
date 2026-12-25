@@ -4,13 +4,14 @@
 import { z } from 'zod'
 import type { ImagemSalva } from './armazenamentoMesa'
 import { consertar, lerCena, tokenSchema, type Cena, type Token } from './cena'
-import { LETRAS_DIARIO, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_SOM, TIPOS_VIDEO } from './protocolo'
+import { LETRAS_DIARIO, LIMITE_PISTAS, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_SOM, TIPOS_VIDEO } from './protocolo'
 
 const MARCA = 'MARCADOS-MESA-1\n'
 
 const indice = z.object({
   diario: z.string().max(LETRAS_DIARIO).default(''),
   notas: z.string().max(LETRAS_DIARIO).default(''),
+  pistas: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(LIMITE_PISTAS).default([]),
   modelos: z.array(z.unknown()).default([]),
   cenas: z.array(z.object({ /** Para os pinos que levam a outra cena. */ id: z.string().max(40).optional(), nome: z.string().max(80), pasta: z.string().max(60).optional(), cena: z.unknown() })).max(5000),
   imagens: z
@@ -34,15 +35,18 @@ const indice = z.object({
 export interface ConteudoCopia {
   diario?: string
   notas?: string
+  /** Imagens que os jogadores podem rever. */
+  pistas?: string[]
   modelos?: Token[]
   cenas: { id?: string; nome: string; pasta?: string; cena: Cena }[]
   imagens: ImagemSalva[]
 }
 
-export function montarCopia({ cenas, imagens, diario = '', notas = '', modelos = [] }: ConteudoCopia): Blob {
+export function montarCopia({ cenas, imagens, diario = '', notas = '', pistas = [], modelos = [] }: ConteudoCopia): Blob {
   const dados = {
     diario,
     notas,
+    pistas,
     modelos,
     cenas,
     imagens: imagens.map(({ blob, ...i }) => ({ ...i, formato: blob.type, tamanho: blob.size })),
@@ -73,7 +77,7 @@ export async function lerCopia(arquivo: Blob): Promise<ConteudoCopia> {
   // Imagem que já faltava quando a cópia foi feita não impede de abrir o resto.
   if (posicao !== arquivo.size) throw invalido()
   const cenas = lido.cenas.map((c) => ({ ...c, cena: lerCena(c.cena).cena }))
-  return { cenas, imagens, diario: lido.diario, notas: lido.notas, modelos: lido.modelos.flatMap((t) => consertar(tokenSchema, t) ?? []) }
+  return { cenas, imagens, diario: lido.diario, notas: lido.notas, pistas: lido.pistas, modelos: lido.modelos.flatMap((t) => consertar(tokenSchema, t) ?? []) }
 }
 
 const DIA = 86_400_000

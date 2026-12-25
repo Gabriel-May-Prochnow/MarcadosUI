@@ -56,6 +56,7 @@ import {
   lerDoJogador,
   lerDoMestre,
   LIMITE_FIGURA,
+  LIMITE_PISTAS,
   LIMITE_SONS,
   ReceptorImagens,
   resultadoCurto,
@@ -156,6 +157,8 @@ export abstract class Sala {
   /** Imagem que o mestre está mostrando a todos por cima do mapa. */
   mostrada = $state<string | null>(null)
   sons = $state.raw<SomNoAr[]>([])
+  /** Imagens já mostradas, da mais antiga à mais nova. */
+  pistas = $state.raw<string[]>([])
   /** Mapa em pedaços e luzes de quem não está à vista (só no jogador). */
   pedacos: MapaEmPedacos | null = null
   luzes = $state.raw<CenaRecortada['luzes']>([])
@@ -518,6 +521,7 @@ export class SalaMestre extends Sala {
     this.pausada = opcoes?.pausada ?? false
     this.diario = opcoes?.diario ?? ''
     this.notas = opcoes?.notas ?? ''
+    this.pistas = opcoes?.pistas ?? []
     this.copia = { copiaEm: opcoes?.copiaEm, copiaAdiadaEm: opcoes?.copiaAdiadaEm }
     this.modelos = (opcoes?.modelos ?? []).flatMap((t) => consertar(tokenSchema, t) ?? [])
     const comDefeito = lista.filter((c) => c.original !== undefined && !c.avisada)
@@ -606,7 +610,7 @@ export class SalaMestre extends Sala {
   }
 
   private salvarOpcoes() {
-    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, movimento: this.movimento, pausada: this.pausada, diario: this.diario, notas: this.notas, modelos: $state.snapshot(this.modelos) as Token[], ...this.copia })
+    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, movimento: this.movimento, pausada: this.pausada, diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: $state.snapshot(this.modelos) as Token[], ...this.copia })
   }
 
   /** Mostra ou esconde os PV para os jogadores, em todas as cenas da campanha. */
@@ -1090,6 +1094,18 @@ export class SalaMestre extends Sala {
     this.mostrada = hash
     this.mostradaVideo = !!this.biblioteca.find((b) => b.hash === hash)?.video
     this.repassar({ t: 'mostrar', imagem: hash, video: this.mostradaVideo })
+    // Quem já viu pode rever; vídeo é pesado demais para ficar guardado com cada jogador.
+    if (hash && !this.mostradaVideo && !this.pistas.includes(hash)) await this.mudarPistas([...this.pistas, hash])
+  }
+
+  private async mudarPistas(pistas: string[]) {
+    this.pistas = pistas.slice(-LIMITE_PISTAS)
+    this.repassar({ t: 'pistas', pistas: this.pistas })
+    await this.salvarOpcoes()
+  }
+
+  tirarPista(hash: string) {
+    this.mudarPistas(this.pistas.filter((h) => h !== hash)).catch((e) => this.aoErro('Não foi possível salvar as pistas neste aparelho', e))
   }
 
   private ultimoSom = 0
@@ -1157,6 +1173,7 @@ export class SalaMestre extends Sala {
     if (cena) throw new Error(`Esta imagem está em uso em "${cena}". Tire de lá antes de apagar.`)
     if (this.mostrada === hash) await this.mostrarATodos(null)
     if (this.sons.some((s) => s.hash === hash)) this.pararSom(hash)
+    if (this.pistas.includes(hash)) await this.mudarPistas(this.pistas.filter((h) => h !== hash))
     await guarda.apagarImagem(hash)
     // Um passo antigo poderia pedir de volta a imagem apagada.
     this.historico.limpar()
@@ -1713,12 +1730,12 @@ export class SalaMestre extends Sala {
       const img = await guarda.obterImagem(item.hash)
       if (img) imagens.push(img)
     }
-    return montarCopia({ diario: this.diario, notas: this.notas, modelos: this.modelos, cenas: [...this.salvas.values()].map(({ id, nome, pasta, cena }) => ({ id, nome, pasta, cena })), imagens })
+    return montarCopia({ diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos, cenas: [...this.salvas.values()].map(({ id, nome, pasta, cena }) => ({ id, nome, pasta, cena })), imagens })
   }
 
   /** Acrescenta o que está na cópia; nada do que já existe é trocado. */
   async abrirCopia(arquivo: Blob): Promise<number> {
-    const { cenas, imagens, diario, notas, modelos = [] } = await lerCopia(arquivo)
+    const { cenas, imagens, diario, notas, pistas = [], modelos = [] } = await lerCopia(arquivo)
     for (const img of imagens) if (!(await guarda.obterImagem(img.hash))) await guarda.salvarImagem(img)
     guarda.pedirPersistencia()
     const novas = cenas.map(({ id, nome, pasta, cena }) => ({ antigo: id, nova: { ...this.cenaNova(nome, cena), pasta } }))
@@ -1734,8 +1751,8 @@ export class SalaMestre extends Sala {
     this.mudarNotas(juntar(this.notas, notas))
     const igual = (a: Token, b: Token) => JSON.stringify({ ...a, id: '' }) === JSON.stringify({ ...b, id: '' })
     this.modelos = [...this.modelos, ...modelos.filter((t) => !this.modelos.some((m) => igual(m, t))).map((t) => ({ ...t, id: gerarCodigo(12) }))].slice(0, LIMITE_MODELOS)
-    await this.salvarOpcoes()
     this.biblioteca = await guarda.listarBiblioteca()
+    await this.mudarPistas([...pistas.filter((h) => !this.pistas.includes(h) && this.biblioteca.some((b) => b.hash === h)), ...this.pistas])
     this.listarNomes()
     return cenas.length
   }
@@ -1842,11 +1859,12 @@ export class SalaMestre extends Sala {
       if (this.pausada) jogador.ligacao.enviar({ t: 'pausa', ligada: true } satisfies MensagemMestre)
       if (this.mostrada) jogador.ligacao.enviar({ t: 'mostrar', imagem: this.mostrada, video: this.mostradaVideo } satisfies MensagemMestre)
       jogador.ligacao.enviar(this.mensagemSons())
+      jogador.ligacao.enviar({ t: 'pistas', pistas: this.pistas } satisfies MensagemMestre)
       this.atualizarPessoas()
     } else if (m.t === 'tchau') {
       jogador.ligacao.fechar()
     } else if (m.t === 'pedir') {
-      if (m.imagem !== this.mostrada && !this.sons.some((s) => s.hash === m.imagem) && !jogador.recebido.imagens.has(m.imagem)) return
+      if (m.imagem !== this.mostrada && !this.pistas.includes(m.imagem) && !this.sons.some((s) => s.hash === m.imagem) && !jogador.recebido.imagens.has(m.imagem)) return
       const img = await guarda.obterImagem(m.imagem)
       if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob)
     } else if (m.t === 'rolar') {
@@ -1986,6 +2004,7 @@ export class SalaJogador extends Sala {
   readonly reconectando = $derived(this.jaViu && (this.situacao === 'conectando' || this.situacao === 'falhou'))
   /** O jogador ainda não fechou a imagem mostrada pelo mestre. */
   vendoImagem = $state(false)
+  private viuPistas = false
   /** Última parte do mapa para onde o mestre levou todos. */
   camera = $state.raw<Camera | null>(null)
   private meus = $state.raw<string[]>([])
@@ -2207,6 +2226,9 @@ export class SalaJogador extends Sala {
     } else if (m.t === 'sons') {
       this.sons = m.sons.map(({ imagem, ha, ...s }) => ({ ...s, hash: imagem, comecou: Date.now() - ha }))
       this.buscarImagens()
+    } else if (m.t === 'pistas') {
+      this.pistas = m.pistas
+      this.buscarImagens()
     } else if (m.t === 'camera') {
       this.camera = m
     } else if (m.t === 'diario') {
@@ -2227,10 +2249,17 @@ export class SalaJogador extends Sala {
     }
   }
 
+  /** As pistas só vêm quando o jogador abre a lista; depois ficam até ele sair. */
+  abrirPistas() {
+    if (this.viuPistas) return
+    this.viuPistas = true
+    this.buscarImagens()
+  }
+
   /** Pede as imagens em uso que faltam e solta as que saíram de uso. */
   private buscarImagens() {
     const cena = this.cena.mapa?.recortado ? { ...this.cena, mapa: null } : this.cena
-    const usadas = [...imagensDaCena(cena), ...(this.mostrada ? [this.mostrada] : []), ...this.sons.map((s) => s.hash)]
+    const usadas = [...imagensDaCena(cena), ...(this.mostrada ? [this.mostrada] : []), ...this.sons.map((s) => s.hash), ...(this.viuPistas ? [...this.pistas].reverse() : [])]
     this.soltarImagens(usadas)
     for (const h of this.pedidas) if (!usadas.includes(h)) this.pedidas.delete(h)
     for (const imagem of usadas) {
