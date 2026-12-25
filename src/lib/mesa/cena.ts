@@ -9,8 +9,11 @@ export const LIMITE_AREAS = 500
 export const LIMITE_DESENHOS = 200
 /** Números por traço (x e y alternados). */
 export const LIMITE_PONTOS = 1200
-/** Um quadrado da grade, em metros (regra do Ordem Paranormal). */
+/** Um quadrado da grade, em metros, até o mestre mudar (regra do Ordem Paranormal). */
 export const METROS_POR_QUADRADO = 1.5
+export const TOKEN_MIN = 0.1
+export const TOKEN_MAX = 50
+const LADO_MAXIMO = 20_000
 /** Tabuleiro usado enquanto não há mapa. */
 export const TABULEIRO_VAZIO = { largura: 2100, altura: 1400 }
 
@@ -26,7 +29,10 @@ export const tokenSchema = z.object({
   x: posicao,
   y: posicao,
   /** Lado do token, em quadrados da grade. */
-  tamanho: z.number().min(0.5).max(10),
+  tamanho: z.number().min(TOKEN_MIN).max(TOKEN_MAX),
+  /** `circulo` recorta e põe borda; `livre` mostra a imagem inteira, com o fundo transparente dela. */
+  formato: z.enum(['circulo', 'livre']).default('circulo'),
+  opacidade: z.number().min(0.1).max(1).default(1),
   jogadorMove: z.boolean(),
   /** Só o mestre vê; nem chega a ser enviado aos jogadores. */
   oculto: z.boolean().default(false),
@@ -56,8 +62,9 @@ export const cenaSchema = z.object({
   mapa: z
     .object({
       imagem: hash,
-      largura: z.number().int().min(1).max(20_000),
-      altura: z.number().int().min(1).max(20_000),
+      /** Tamanho em que o mapa aparece; pode ser diferente do tamanho da imagem. */
+      largura: z.number().int().min(1).max(LADO_MAXIMO),
+      altura: z.number().int().min(1).max(LADO_MAXIMO),
     })
     .nullable(),
   grade: z.object({
@@ -68,6 +75,8 @@ export const cenaSchema = z.object({
     /** Onde a primeira linha passa, para casar com a grade já desenhada no mapa. */
     x: z.number().min(0).max(1000).default(0),
     y: z.number().min(0).max(1000).default(0),
+    metros: z.number().min(0.01).max(100_000).default(METROS_POR_QUADRADO),
+    opacidade: z.number().min(0.05).max(1).default(1),
   }),
   tokens: z.array(tokenSchema).max(LIMITE_TOKENS),
   /** Ligada, cobre o mapa todo; as áreas valem na ordem em que foram feitas. */
@@ -88,7 +97,7 @@ export interface Retangulo {
 }
 
 export function cenaVazia(): Cena {
-  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [] }
+  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [] }
 }
 
 export function dimensoes(cena: Cena): { largura: number; altura: number } {
@@ -120,9 +129,15 @@ function encaixarEixo(valor: number, tamanho: number, inicio: number, lado: numb
 }
 
 /** Onde o token fica ao ser solto: dentro do mapa e, se ligado, encaixado na grade. */
-export function posicaoFinal(cena: Cena, token: Pick<Token, 'tamanho'>, x: number, y: number): { x: number; y: number } {
+export function posicaoFinal(
+  cena: Cena,
+  token: Pick<Token, 'tamanho'>,
+  x: number,
+  y: number,
+  encaixar = cena.grade.encaixar,
+): { x: number; y: number } {
   const p = dentroDoMapa(cena, x, y)
-  if (!cena.grade.encaixar) return p
+  if (!encaixar) return p
   const { largura, altura } = dimensoes(cena)
   return dentroDoMapa(
     cena,
@@ -191,5 +206,31 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean): Cena {
 export function medir(cena: Cena, a: { x: number; y: number }, b: { x: number; y: number }): string {
   const quadrados = Math.hypot(a.x - b.x, a.y - b.y) / cena.grade.tamanho
   const n = (v: number) => (Math.round(v * 10) / 10).toLocaleString('pt-BR')
-  return `${n(quadrados)} ${Math.round(quadrados * 10) === 10 ? 'quadrado' : 'quadrados'} · ${n(quadrados * METROS_POR_QUADRADO)} m`
+  return `${n(quadrados)} ${Math.round(quadrados * 10) === 10 ? 'quadrado' : 'quadrados'} · ${n(quadrados * cena.grade.metros)} m`
+}
+
+/**
+ * Muda o tamanho do mapa em relação à grade. Tokens, névoa e desenhos acompanham o lugar do mapa em que
+ * estavam; o tamanho dos tokens (em quadrados) não muda.
+ */
+export function redimensionarMapa(cena: Cena, largura: number, altura: number) {
+  if (!cena.mapa) return
+  const l = Math.round(limitar(largura, 10, LADO_MAXIMO))
+  const a = Math.round(limitar(altura, 10, LADO_MAXIMO))
+  const fx = l / cena.mapa.largura
+  const fy = a / cena.mapa.altura
+  Object.assign(cena.mapa, { largura: l, altura: a })
+  for (const t of cena.tokens) Object.assign(t, dentroDoMapa(cena, t.x * fx, t.y * fy))
+  const lim = (n: number) => limitar(n, -100_000, 100_000)
+  for (const r of cena.nevoa.areas) Object.assign(r, { x: lim(r.x * fx), y: lim(r.y * fy), l: lim(r.l * fx), a: lim(r.a * fy) })
+  for (const d of cena.desenhos) {
+    d.pontos = d.pontos.map((n, i) => lim(Math.round(n * (i % 2 ? fy : fx) * 10) / 10))
+    d.largura = limitar(d.largura * Math.sqrt(fx * fy), 0.5, 200)
+  }
+}
+
+/** Tamanho do token puxado pela alça: de meio em meio quadrado com o encaixe ligado, livre sem ele. */
+export function tamanhoPuxado(cena: Cena, distancia: number, encaixar = cena.grade.encaixar): number {
+  const quadrados = (distancia * 2) / cena.grade.tamanho
+  return encaixar ? limitar(Math.round(quadrados * 2) / 2, 0.5, TOKEN_MAX) : limitar(Math.round(quadrados * 100) / 100, TOKEN_MIN, TOKEN_MAX)
 }

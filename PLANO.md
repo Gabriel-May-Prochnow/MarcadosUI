@@ -154,13 +154,15 @@ Lista única do que ainda falta, fora da Etapa 5. Marque aqui ao concluir.
 
 Mapa com tokens para o grupo jogar junto, no estilo do Owlbear Rodeo, sem mensalidade: as imagens ficam no aparelho do mestre e vão direto para os jogadores (WebRTC).
 
-Feito na branch `claude/project-thread-8swaq6` (PR 2):
+Feito:
 
 1. **Mesa por link:** mapa, zoom, grade, tokens com ou sem imagem, movimento ao vivo, entrada só com link e nome.
 2. **Uso no dia a dia:** várias cenas por campanha, biblioteca de mapas e tokens, grade alinhada ao desenho do mapa, cópia de segurança em arquivo.
-3. **Extras:** névoa, régua (1 quadrado = 1,5 m), desenho, tokens escondidos, PV (à mão ou da ficha ligada ao token) e rolagens da campanha aparecendo no mapa.
+3. **Extras:** névoa, régua (1 quadrado = 1,5 m, até o mestre mudar), desenho, tokens escondidos, PV (à mão ou da ficha ligada ao token) e rolagens da campanha aparecendo no mapa.
+4. **Ajustes do mapa (pedido do usuário, 25/12/2026):** metros por quadrado, opacidade da grade, tamanho livre de tokens e mapa (campos ou alça no canto), token com fundo transparente e opacidade própria, Shift inverte o encaixe na grade, duplicar token (Ctrl+D) e Delete para remover.
 
 Falta:
 
-- [ ] Publicar: `npx firebase deploy --only firestore:rules` **antes** do site (sem as regras novas, a mesa não abre e apagar campanha falha); depois `npm run build` e `npx firebase deploy --only hosting`.
-- [ ] Testar no site publicado com duas pessoas em internets diferentes, e no Safari/iPhone.
+- [x] Publicar a primeira versão (regras e site, 25/12/2026). O usuário testou e funcionou.
+- [ ] Publicar as melhorias do item 4 (só o site; as regras não mudaram).
+- [ ] Testar no Safari/iPhone.

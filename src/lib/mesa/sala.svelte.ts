@@ -78,13 +78,14 @@ export abstract class Sala {
     )
   }
 
-  soltar(id: string) {
+  /** `encaixar` troca, só desta vez, a escolha da grade (Shift ao soltar). */
+  soltar(id: string, encaixar = this.cena.grade.encaixar) {
     this.arrastando = null
     clearTimeout(this.envioPendente)
     this.envioPendente = undefined
     const token = this.cena.tokens.find((t) => t.id === id)
     if (!token || !this.podeMover(token)) return
-    Object.assign(token, posicaoFinal(this.cena, token, token.x, token.y))
+    Object.assign(token, posicaoFinal(this.cena, token, token.x, token.y, encaixar))
     this.avisarMovimento(token)
   }
 
@@ -354,6 +355,8 @@ export class SalaMestre extends Sala {
         imagem: dados.imagem ?? null,
         cor: proximaCor(c),
         tamanho: 1,
+        formato: 'circulo',
+        opacidade: 1,
         jogadorMove: true,
         oculto: false,
         fichaId: dados.ficha?.id ?? null,
@@ -377,6 +380,16 @@ export class SalaMestre extends Sala {
       }
     }
     return this.adicionarToken({ nome: ficha.nome, imagem, ficha }, x, y)
+  }
+
+  /** Cópia ao lado, com o mesmo jeito. A ligação com a ficha não se repete: a cópia vira um token comum. */
+  duplicarToken(id: string): string | null {
+    const original = this.cena.tokens.find((t) => t.id === id)
+    if (!original) return null
+    if (this.cena.tokens.length >= LIMITE_TOKENS) throw new Error(`A mesa aceita até ${LIMITE_TOKENS} tokens.`)
+    const copia: Token = { ...$state.snapshot(original), id: gerarCodigo(12), fichaId: null }
+    this.alterar((c) => c.tokens.push({ ...copia, ...lugarLivre(c, copia, original.x + c.grade.tamanho * Math.max(1, copia.tamanho), original.y) }))
+    return copia.id
   }
 
   removerToken(id: string) {
