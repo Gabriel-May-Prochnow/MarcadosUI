@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lugarLivre, medir, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
+import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lugarLivre, medir, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
 import { condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
 import { comMetros, desenhoDoEfeito, efeitoArrastado, metrosDoEfeito } from './efeitos'
 import { Historico } from './historico'
@@ -11,7 +11,7 @@ import { Juntador, lerDoJogador, lerDoMestre, LIMITE_VIDEO, partir, rolarNaMesa,
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, objeto: false, aura: null, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, aura: null, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -142,6 +142,15 @@ describe('mensagens da mesa', () => {
     const cena = JSON.stringify({ t: 'cena', cena: cenaVazia() })
     expect(lerDoJogador(cena)).toBeNull()
     expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), meus: [], olhos: [], desenhar: false })
+  })
+})
+
+describe('token que acompanha outro', () => {
+  it('vai junto, também por tabela e em círculo; preso no lugar não vai', () => {
+    const c = cenaVazia()
+    c.tokens = [token({ id: 'a', presoA: 'c' }), token({ id: 'b', presoA: 'a' }), token({ id: 'c', presoA: 'b' }), token({ id: 'd', presoA: 'a', fixo: true }), token({ id: 'e' })]
+    expect(acompanhantes(c, ['a']).sort()).toEqual(['b', 'c'])
+    expect(acompanhantes(c, ['e'])).toEqual([])
   })
 })
 

@@ -12,6 +12,7 @@ import { nomePericia } from '../regras'
 import { documentoParaAgente, type DocumentoFicha } from '../nuvemMapeamento'
 import * as guarda from './armazenamentoMesa'
 import {
+  acompanhantes,
   cenaParaJogador,
   cenaVazia,
   dentroDoMapa,
@@ -29,6 +30,7 @@ import {
   type Cena,
   type Token,
 } from './cena'
+import { acharGrade } from './acharGrade'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
@@ -127,7 +129,8 @@ export abstract class Sala {
     if (!token) return
     if (!this.arrastando.length) {
       this.antesDeMover()
-      this.arrastando = [id, ...grupo.filter((g) => g !== id && this.achar(g))]
+      const juntos = [id, ...grupo.filter((g) => g !== id && this.achar(g))]
+      this.arrastando = [...juntos, ...acompanhantes(this.cena, juntos)]
     }
     const de = this.arrasto?.de ?? { x: token.x, y: token.y }
     const p = dentroDoMapa(this.cena, x, y)
@@ -169,7 +172,9 @@ export abstract class Sala {
     if (!token) return
     this.antesDeMover('passo')
     const lado = this.cena.grade.tamanho
-    const tokens = [token, ...grupo.flatMap((g) => (g === id ? [] : (this.achar(g) ?? [])))]
+    const juntos = [id, ...grupo.filter((g) => g !== id && this.achar(g))]
+    const levados = acompanhantes(this.cena, juntos)
+    const tokens = [token, ...this.cena.tokens.filter((t) => t !== token && (juntos.includes(t.id) || levados.includes(t.id)))]
     this.levarAte(tokens, token, posicaoFinal(this.cena, token, token.x + dx * lado, token.y + dy * lado))
   }
 
@@ -696,6 +701,16 @@ export class SalaMestre extends Sala {
     this.biblioteca = await guarda.listarBiblioteca()
   }
 
+  /** Procura a grade desenhada no mapa. Devolve se achou. */
+  async acharGradeDoMapa(): Promise<boolean> {
+    const mapa = this.cena.mapa
+    const img = mapa && !mapa.video ? await guarda.obterImagem(mapa.imagem) : null
+    const grade = img && (await acharGrade(img.blob, mapa!))
+    if (!grade || this.cena.mapa?.imagem !== mapa?.imagem) return false
+    this.alterar((c) => Object.assign(c.grade, grade, { visivel: true, tipo: 'quadrada' }))
+    return true
+  }
+
   async usarMapa(item: guarda.ItemBiblioteca) {
     await this.carregarImagens([item.hash])
     this.alterar((c) => {
@@ -741,6 +756,7 @@ export class SalaMestre extends Sala {
         machucado: false,
         semPv: false,
         fixo: false,
+        presoA: null,
         objeto: false,
         aura: null,
       }
@@ -767,7 +783,7 @@ export class SalaMestre extends Sala {
   duplicarTokens(ids: string[]): string[] {
     const originais = $state.snapshot(this.cena.tokens).filter((t) => ids.includes(t.id))
     if (this.cena.tokens.length + originais.length > LIMITE_TOKENS) throw new Error(`A mesa aceita até ${LIMITE_TOKENS} tokens.`)
-    const copias = originais.map((t): Token => ({ ...t, id: gerarCodigo(12), fichaId: null }))
+    const copias = originais.map((t): Token => ({ ...t, id: gerarCodigo(12), fichaId: null, presoA: null }))
     this.alterar((c) => {
       for (const t of copias) c.tokens.push({ ...t, ...lugarLivre(c, t, t.x + c.grade.tamanho * Math.max(1, t.tamanho), t.y) })
     })
@@ -777,6 +793,7 @@ export class SalaMestre extends Sala {
   removerTokens(ids: string[]) {
     this.alterar((c) => {
       c.tokens = c.tokens.filter((t) => !ids.includes(t.id))
+      for (const t of c.tokens) if (t.presoA && ids.includes(t.presoA)) t.presoA = null
       if (c.iniciativa) tirarDaIniciativa(c.iniciativa, ids)
     })
   }
@@ -1083,7 +1100,15 @@ export class SalaMestre extends Sala {
         return
       }
       if (!this.preparando) this.registrar(`jogador-${token.id}`)
-      Object.assign(token, dentroDoMapa(cena, m.x, m.y))
+      const p = dentroDoMapa(cena, m.x, m.y)
+      const [dx, dy] = [p.x - token.x, p.y - token.y]
+      Object.assign(token, p)
+      const levados = acompanhantes(cena, [token.id])
+      for (const t of cena.tokens) {
+        if (!levados.includes(t.id) || this.arrastando.includes(t.id)) continue
+        Object.assign(t, dentroDoMapa(cena, t.x + dx, t.y + dy))
+        if (!t.oculto) this.repassar({ t: 'mover', id: t.id, x: t.x, y: t.y })
+      }
       this.repassar({ t: 'mover', id: token.id, x: token.x, y: token.y }, jogador)
       if (this.preparando) this.gravarNoArDepois()
       else this.agendarGravacao()

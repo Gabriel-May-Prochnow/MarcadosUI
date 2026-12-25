@@ -299,6 +299,13 @@
     tentar('Não foi possível apagar', () => sala.apagarDaBiblioteca(item.hash))
   }
 
+  function acharGrade() {
+    tentar('Não foi possível ler o mapa', async () => {
+      if (await sala.acharGradeDoMapa()) avisar({ tipo: 'info', titulo: 'Grade encontrada', texto: 'Se não casou direito, use Desfazer e alinhe à mão.' })
+      else avisar({ tipo: 'info', titulo: 'Não achei uma grade clara neste mapa', texto: 'Use "Alinhar à mão".' })
+    })
+  }
+
   function baixarCopia() {
     tentar('Não foi possível baixar a cópia', async () => {
       const url = URL.createObjectURL(await sala.copiaDeSeguranca())
@@ -518,6 +525,19 @@
             }}
           /> Objeto do cenário, embaixo dos outros
         </label>
+        <label>
+          Acompanha
+          <select
+            value={token.presoA ?? ''}
+            onchange={(e) => {
+              const v = e.currentTarget.value
+              sala.alterar(() => (token.presoA = v || null))
+            }}
+          >
+            <option value="">Ninguém</option>
+            {#each sala.cena.tokens.filter((t) => t.id !== token.id) as t (t.id)}<option value={t.id}>{t.nome || 'Token sem nome'}</option>{/each}
+          </select>
+        </label>
         <label class="opcao">
           <input
             type="checkbox"
@@ -684,6 +704,18 @@
         }}
       /> Cada jogador vê só o que o token dele enxerga
     </label>
+    {#if sala.cena.visaoLigada}
+      <label class="opcao">
+        <input
+          type="checkbox"
+          checked={sala.cena.lembrarVisto}
+          onchange={(e) => {
+            const v = e.currentTarget.checked
+            sala.alterar((c) => (c.lembrarVisto = v))
+          }}
+        /> Lembrar os lugares já vistos
+      </label>
+    {/if}
     {#if sala.cena.visaoLigada && !sala.olhos.length}
       <p class="aviso-visao">Nenhum token tem dono, então os jogadores não veem nada. Clique num token e escolha o dono.</p>
     {/if}
@@ -837,7 +869,10 @@
           oninput={(e) => numero(e, 10, 1000, (n) => sala.alterar((c) => (c.grade.tamanho = n), 'grade-tamanho'))}
         />
       </label>
-      <button onclick={() => (alinhando = true)}>Alinhar com o mapa</button>
+      {#if sala.cena.mapa && !sala.cena.mapa.video}
+        <button onclick={acharGrade} disabled={ocupado}>Achar a grade do mapa</button>
+      {/if}
+      <button onclick={() => (alinhando = true)}>Alinhar à mão</button>
     {/if}
   </section>
 {:else if painel === 'nevoa'}

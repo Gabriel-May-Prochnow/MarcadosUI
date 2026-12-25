@@ -8,7 +8,7 @@
   import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { nomeCondicao } from '../lib/condicoes'
   import { desenhoDoEfeito, efeitoArrastado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
-  import { areaVisivel, bloqueios } from '../lib/mesa/visao'
+  import { areaVisivel, bloqueios, enxerga } from '../lib/mesa/visao'
   import type { Camera } from '../lib/mesa/protocolo'
   import Clima from './Clima.svelte'
   import type { Sala } from '../lib/mesa/sala.svelte'
@@ -131,9 +131,33 @@
       // Enquanto o token é arrastado, a vista continua de onde ele saiu: não dá para espiar atrás da parede.
       const de = sala.arrasto && sala.arrastando[0] === id ? sala.arrasto.de : { x: t.x, y: t.y }
       const raio = t.alcance === null ? null : (t.alcance / sala.cena.grade.metros) * lado
-      return [{ id, de, raio, d: areaVisivel(de, paredes, tamanho).map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join('') + 'Z' }]
+      const area = areaVisivel(de, paredes, tamanho)
+      return [{ id, de, raio, area, d: area.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join('') + 'Z' }]
     })
   })
+  /** Lugares de onde já se viu alguma coisa, enquanto a mesa está aberta. */
+  let vistos = $state.raw<{ de: Ponto; raio: number | null; d: string }[]>([])
+  $effect(() => {
+    void [sala.cena.mapa?.imagem, tamanho.largura, tamanho.altura]
+    vistos = []
+  })
+  $effect(() => {
+    const agora = visto
+    if (!agora || !sala.cena.lembrarVisto || comoJogador) return
+    // Só quando os tokens param: guardar cada passo do arrasto pesaria à toa.
+    const espera = setTimeout(() => {
+      const novos = agora.filter((v) => !vistos.some((u) => u.d === v.d && u.raio === v.raio && u.de.x === v.de.x && u.de.y === v.de.y))
+      if (novos.length) vistos = [...vistos, ...novos.map(({ de, raio, d }) => ({ de, raio, d }))].slice(-200)
+    }, 250)
+    return () => clearTimeout(espera)
+  })
+  /** O token aparece na tela? No escuro, só os próprios e os que estão à vista. */
+  const aVista = (t: Token) =>
+    !visto ||
+    t.objeto ||
+    sala.olhos.includes(t.id) ||
+    sala.podeMover(t) ||
+    visto.some((v) => (v.raio === null || Math.hypot(t.x - v.de.x, t.y - v.de.y) <= v.raio + (t.tamanho * lado) / 2) && enxerga(v.area, t))
   const linha = (pontos: number[]) => pontos.reduce((d, n, i) => d + (i % 2 ? ' ' : i ? ' L' : 'M') + n, '')
 
   $effect(() => {
@@ -507,12 +531,12 @@
     {/if}
     {#if tokensNaTela.some((t) => t.aura)}
       <svg class="grade efeitos" aria-hidden="true" stroke-width={2 / vista.zoom}>
-        {#each tokensNaTela as t (t.id)}
+        {#each tokensNaTela.filter(aVista) as t (t.id)}
           {#if t.aura}<circle cx={t.x} cy={t.y} r={(t.tamanho / 2 + t.aura.metros / sala.cena.grade.metros) * lado} fill={t.aura.cor} stroke={t.aura.cor} />{/if}
         {/each}
       </svg>
     {/if}
-    {#each tokensNaTela as t (t.id)}
+    {#each tokensNaTela.filter(aVista) as t (t.id)}
       {@const px = t.tamanho * lado}
       <button
         class="token"
@@ -605,6 +629,10 @@
       <svg class="nevoa" class:sombra={true} width={tamanho.largura} height={tamanho.altura} aria-hidden="true">
         <mask id="visao-mesa" maskUnits="userSpaceOnUse" x="0" y="0" width={tamanho.largura} height={tamanho.altura}>
           <rect width="100%" height="100%" fill="white" />
+          {#each sala.cena.lembrarVisto ? vistos : [] as v, i (i)}
+            {#if v.raio !== null}<clipPath id="visto-{i}"><circle cx={v.de.x} cy={v.de.y} r={v.raio} /></clipPath>{/if}
+            <path d={v.d} fill="#a0a0a0" clip-path={v.raio === null ? undefined : `url(#visto-${i})`} />
+          {/each}
           {#each visto as v (v.id)}
             {#if v.raio !== null}<clipPath id="alcance-{v.id}"><circle cx={v.de.x} cy={v.de.y} r={v.raio} /></clipPath>{/if}
             <path d={v.d} fill="black" clip-path={v.raio === null ? undefined : `url(#alcance-${v.id})`} />
@@ -697,7 +725,7 @@
       </span>
     {/each}
     {#each sala.rolagens as r (r.id)}
-      {#each sala.cena.tokens.filter((t) => r.tokens.includes(t.id)) as t (t.id)}
+      {#each tokensNaTela.filter((t) => r.tokens.includes(t.id) && aVista(t)) as t (t.id)}
         <span
           class="balao"
           class:critico={r.critico}

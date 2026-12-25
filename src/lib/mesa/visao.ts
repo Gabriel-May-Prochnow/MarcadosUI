@@ -51,6 +51,16 @@ export function areaVisivel(de: Ponto, segmentos: Segmento[], contorno: { largur
   return pontos
 }
 
+/** O ponto está dentro da área vista? */
+export function enxerga(area: Ponto[], p: Ponto): boolean {
+  let dentro = false
+  area.forEach((a, i) => {
+    const b = area[(i + 1) % area.length]
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) dentro = !dentro
+  })
+  return dentro
+}
+
 /** O que segura a visão: paredes e portas fechadas. */
 export const bloqueios = (cena: Cena): Parede[] => cena.paredes.filter((p) => p.porta !== 'aberta')
 

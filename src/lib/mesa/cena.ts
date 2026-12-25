@@ -47,6 +47,8 @@ export const tokenSchema = z.object({
   dono: z.string().max(40).nullable().default(null),
   /** Ninguém arrasta, nem o mestre, até soltar no cartão do token. */
   fixo: z.boolean().default(false),
+  /** Token que este acompanha: montaria, quem está no colo, objeto carregado. */
+  presoA: z.string().max(40).nullable().default(null),
   /** Parte do cenário: fica embaixo dos outros e não entra na iniciativa. */
   objeto: z.boolean().default(false),
   /** Círculo em volta, medido da borda do token. */
@@ -169,6 +171,8 @@ export const cenaSchema = z.object({
   clima: z.enum(['chuva', 'neve', 'neblina', 'cinzas']).nullable().default(null),
   /** Cada jogador vê só o que os tokens dele enxergam. */
   visaoLigada: z.boolean().default(false),
+  /** Com a visão ligada, o que já foi visto continua aparecendo apagado, sem os tokens. */
+  lembrarVisto: z.boolean().default(true),
   pinos: z.array(pinoSchema).max(LIMITE_PINOS).default([]),
 })
 
@@ -188,7 +192,7 @@ export interface Retangulo {
 }
 
 export function cenaVazia(): Cena {
-  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, tipo: 'quadrada', metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], visaoLigada: false, clima: null, pinos: [] }
+  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, tipo: 'quadrada', metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], visaoLigada: false, lembrarVisto: true, clima: null, pinos: [] }
 }
 
 export function dimensoes(cena: Cena): { largura: number; altura: number } {
@@ -322,6 +326,16 @@ export function jogadorPodeMover(
   return !token.soDono || ehDono(token, jogador, donoDaFicha)
 }
 
+/** Tokens que andam junto com estes, direto ou por tabela (quem está preso no lugar não anda). */
+export function acompanhantes(cena: Cena, ids: string[]): string[] {
+  const todos = new Set(ids)
+  for (let antes = -1; antes !== todos.size; ) {
+    antes = todos.size
+    for (const t of cena.tokens) if (t.presoA && !t.fixo && todos.has(t.presoA)) todos.add(t.id)
+  }
+  return [...todos].filter((id) => !ids.includes(id))
+}
+
 /** Está com metade dos PV ou menos? */
 export function metadeDosPv(t: Pick<Token, 'pv'>): boolean {
   return !!t.pv && t.pv.atual * 2 <= t.pv.max
@@ -337,6 +351,7 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
   const tokens = cena.tokens.filter((t) => !t.oculto).map((t) => ({
     ...t,
     dono: null,
+    presoA: null,
     pv: mostrarPv && t.pvVisivel ? t.pv : null,
     machucado: mostrarMachucado && t.pvVisivel && metadeDosPv(t),
     semPv: mostrarMachucado && t.pvVisivel && !!t.pv && t.pv.atual <= 0,
