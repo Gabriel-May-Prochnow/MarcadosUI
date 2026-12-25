@@ -59,6 +59,7 @@
     | 'esforco'
     | 'determinacao'
     | 'reticencias'
+    | 'alcance'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -160,6 +161,10 @@
     <path d="M12 2v3.5 M12 18.5V22 M2 12h3.5 M18.5 12H22" />
   {:else if nome === 'parede'}
     <path d="M3 5h18v14H3z M3 9.7h18 M3 14.3h18 M9 5v4.7 M15 9.7v4.6 M9 14.3V19" />
+  {:else if nome === 'alcance'}
+    <circle cx="12" cy="12" r="9" stroke-dasharray="3.6 3.5" />
+    <path d="M12 12h5.5 M15 9.5l2.5 2.5-2.5 2.5" />
+    <circle cx="12" cy="12" r="1.3" />
   {:else if nome === 'porta'}
     <path d="M6 21V3h12v18 M3 21h18 M14.5 12v1" />
   {:else if nome === 'porta-aberta'}

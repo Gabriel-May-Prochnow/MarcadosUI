@@ -1,15 +1,26 @@
 <script lang="ts">
   // A ficha ao lado do mapa: o jogador usa a dele e o mestre, qualquer uma da campanha. O que se rola
   // aqui vai para o log da campanha e aparece na mesa.
-  import { onDestroy } from 'svelte'
+  import { onDestroy, setContext } from 'svelte'
   import { armazenamentoNuvemDaConta, quemSou } from '../lib/conta.svelte'
   import { tema } from '../lib/tema.svelte'
   import { enderecoDa, ficha, usarDestinoLog } from '../lib/estado.svelte'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
+  import { MESA_DA_FICHA, type MesaDaFicha } from '../lib/mesa/alcance'
   import Ficha from '../paginas/Ficha.svelte'
   import Icone from '../componentes/Icone.svelte'
 
-  let { id, mestre, campanha, fechar }: { id: string; mestre: SalaMestre | null; campanha: string; fechar: () => void } = $props()
+  let { id, mestre, campanha, fechar, ...mesa }: MesaDaFicha & { id: string; mestre: SalaMestre | null; campanha: string; fechar: () => void } = $props()
+
+  setContext<MesaDaFicha>(MESA_DA_FICHA, {
+    get noMapa() {
+      return mesa.noMapa
+    },
+    get vendo() {
+      return mesa.vendo
+    },
+    verAlcance: (...a) => mesa.verAlcance(...a),
+  })
 
   let secreta = $state(false)
 

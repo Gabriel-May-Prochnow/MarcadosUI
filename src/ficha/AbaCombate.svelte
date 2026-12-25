@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { getContext } from 'svelte'
+  import { alcanceDoAtaque, MESA_DA_FICHA, type MesaDaFicha } from '../lib/mesa/alcance'
   import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novoAtaque, novoDanoAdicional, type Ataque } from '../lib/esquema'
@@ -12,6 +14,8 @@
   import CampoNumero from '../componentes/CampoNumero.svelte'
 
   const agente = $derived(ficha.agente!)
+  /** Só existe com a ficha aberta ao lado do mapa. */
+  const mesa = getContext<MesaDaFicha | undefined>(MESA_DA_FICHA)
   let filtro = $state('')
   let expressao = $state('')
 
@@ -96,6 +100,12 @@
       {#snippet cabecalho()}
         <span class="resumo">Dano: <strong>{textoDano(ataque)}</strong></span>
         <span class="resumo">Crítico: <strong>{ataque.critMargin < 20 ? `${ataque.critMargin}/` : ''}x{ataque.critMult}</strong></span>
+        {@const alcance = alcanceDoAtaque(ataque)}
+        {#if mesa?.noMapa && alcance}
+          <button class="botao-icone rolar" aria-pressed={mesa.vendo === ataque.id} onclick={() => mesa.verAlcance(alcance, { id: ataque.id, nome: ataque.name })} aria-label="Ver o alcance: {ataque.name}" title="Ver o alcance no mapa">
+            <Icone nome="alcance" />
+          </button>
+        {/if}
         <button class="botao-icone rolar" onclick={() => rolarAtaqueDaFicha(ataque)} title="Rolar ataque e dano">
           <Icone nome="d20" />
         </button>
@@ -271,6 +281,7 @@
   .resumo strong {
     color: var(--texto);
   }
+  .rolar[aria-pressed='true'],
   .rolar:hover:not(:disabled) {
     color: var(--destaque-forte);
   }

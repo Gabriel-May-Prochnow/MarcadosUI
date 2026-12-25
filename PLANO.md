@@ -262,3 +262,12 @@ Falta:
 - [x] Ataques das ameaças do Livro de Regras (versão 1.2): 20 fichas completadas; silhueta, máscara do desespero e os dois enxames não têm teste de ataque.
 - [ ] Ataques das 50 ameaças dos outros livros: 19 do Sobrevivendo ao Horror e 31 dos Arquivos Secretos (01, 02, 04, 05, 06, 07 e 09). Precisa dos PDFs.
 - [x] Tamanho das criaturas colossais conferido no livro: 9 m, 6 quadrados.
+
+## Etapa 12: alcance dos ataques no mapa (25/12/2026, pedido do usuário)
+
+- No cartão do token, Toque, Curto, Médio e Longo desenham o círculo e destacam quem está nele. Ao lado de cada ataque (ficha ao lado do mapa e ações do token), um botão mostra o alcance daquela arma.
+- O dano rolado só vai para quem está no alcance do ataque; a mira também, com o círculo aberto.
+- "Tirar todos os tokens" em "Mais", com confirmação. O botão do menu mostra a ferramenta em uso.
+- Distâncias conferidas no Livro de Regras 1.2. As regras do Firestore não mudaram.
+- [ ] Publicar.
+- [ ] Decidir o ataque até o dobro do alcance, com penalidade, que o livro permite: hoje fica fora.

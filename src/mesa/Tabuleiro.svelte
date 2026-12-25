@@ -66,6 +66,8 @@
     /** Token da biblioteca arrastado até o mapa. */
     aoSoltarGuardado?: (id: string, p: Ponto) => void
     aoDesenhar?: (pontos: number[], largura: number) => void
+    /** Círculo do alcance de um ataque, em volta deste token, e quem ele pega. */
+    alcance?: { token: Token; raio: number; alvos: string[] } | null
     /** Só o mestre muda tamanhos. */
     aoMudarToken?: (id: string, tamanho: number) => void
     /** Quando existe, o canto do mapa pode ser puxado. */
@@ -82,6 +84,7 @@
     ponta = 'redonda',
     camera = null,
     comeco,
+    alcance = null,
     aoNevoa,
     mostrarParedes = false,
     luzEscolhida = null,
@@ -762,6 +765,7 @@
         {#if sala.alvos.some((a) => a.id === t.id)}
           <svg class="mira" viewBox="0 0 100 100" role="img" aria-label="Na mira de {sala.alvos.filter((a) => a.id === t.id).map((a) => a.quem).join(', ')}">{#each ['borda', ''] as classe (classe)}<path class={classe} d="M50 0v20 M50 80v20 M0 50h20 M80 50h20 M50 8a42 42 0 1 0 .1 0" />{/each}</svg>
         {/if}
+        {#if alcance?.alvos.includes(t.id)}<span class="aro"></span>{/if}
         {#if defesa(t) !== null}<span class="defesa" style:font-size="{px * 0.22}px" title="Defesa">{defesa(t)}</span>{/if}
         {#if t.pv && (comoJogador ? t.pvVisivel && sala instanceof SalaMestre && (sala.mostrarPv || (sala.vendoComo !== null && sala.olhos.includes(t.id))) : t.pvVisivel || sala.mestre)}
           <span class="pv" title="{t.pv.atual} de {t.pv.max} PV{t.temporarios ? ` e ${t.temporarios} temporários` : ''}">
@@ -834,6 +838,9 @@
           <circle class="chama" class:escolhida={l.id === luzEscolhida} cx={l.x} cy={l.y} r={(l.id === luzEscolhida ? 9 : 6) / vista.zoom} />
         {/each}
       </svg>
+    {/if}
+    {#if alcance}
+      <svg class="marcacao raio-alcance" aria-hidden="true" stroke-width={2.5 / vista.zoom}><circle cx={alcance.token.x} cy={alcance.token.y} r={alcance.raio} /></svg>
     {/if}
     {#if sala.mestre && !comoJogador && sala.cena.paredes.length}
       {#if mostrarParedes}
@@ -1053,6 +1060,24 @@
     border: calc(var(--traco) * 1.5) solid var(--aviso);
     border-radius: 50%;
     pointer-events: none;
+  }
+  .aro {
+    position: absolute;
+    inset: calc(var(--traco) * -2.5);
+    border: calc(var(--traco) * 2) solid var(--sucesso);
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 var(--traco) rgb(0 0 0 / 65%),
+      0 0 calc(var(--traco) * 5) calc(var(--traco) * 2) var(--sucesso);
+    pointer-events: none;
+  }
+  /* Quem é a vez também está no alcance: um aro por fora do outro. */
+  .da-vez > .aro {
+    inset: calc(var(--traco) * -5.5);
+  }
+  .marcacao.raio-alcance {
+    fill: rgb(92 196 111 / 7%);
+    stroke: var(--sucesso);
   }
   .token.sem-pv > :is(img, .letras),
   .token.sem-pv::before {

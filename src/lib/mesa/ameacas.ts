@@ -2,6 +2,7 @@
 
 import { gerarCodigo } from '../campanhaMapeamento'
 import type { AmeacaCatalogo } from '../catalogo/tipos'
+import { lerAlcance } from './alcance'
 import { LIMITE_ACOES, type TesteMesa, type Token } from './cena'
 
 /** Não têm teste de ataque no próprio livro: o dano delas é automático ou vem de outra ação. */
@@ -44,6 +45,7 @@ export function tokenDaAmeaca(a: AmeacaCatalogo): Pick<Token, 'nome' | 'tamanho'
       nome: `${x.nome}${x.quantidade > 1 ? ` ×${x.quantidade}` : ''}`.slice(0, 60),
       teste: lerTesteAmeaca(x.teste),
       dano: danoRolavel(x.dano),
+      alcance: lerAlcance(x.alcance),
     })),
     ameaca: a.id,
   }
