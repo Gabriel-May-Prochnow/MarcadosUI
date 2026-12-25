@@ -702,7 +702,7 @@
     color: var(--perigo);
   }
   .manual {
-    border-color: var(--pe);
+    border-color: var(--aviso);
   }
   .limites {
     border-collapse: collapse;
@@ -766,7 +766,7 @@
   .equipado {
     background: var(--destaque-fundo);
     border-color: var(--destaque);
-    color: var(--destaque);
+    color: var(--destaque-forte);
   }
   dl {
     display: grid;

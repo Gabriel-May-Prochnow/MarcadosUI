@@ -3,6 +3,7 @@
   // aqui vai para o log da campanha e aparece na mesa.
   import { onDestroy } from 'svelte'
   import { armazenamentoNuvemDaConta, quemSou } from '../lib/conta.svelte'
+  import { tema } from '../lib/tema.svelte'
   import { enderecoDa, ficha, usarDestinoLog } from '../lib/estado.svelte'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import Ficha from '../paginas/Ficha.svelte'
@@ -31,9 +32,9 @@
   onDestroy(() => usarDestinoLog(null))
 </script>
 
-<aside class="ao-lado" aria-label="Ficha">
+<aside class="ao-lado" aria-label="Ficha" data-tema={tema.daFicha}>
   <header>
-    <strong>{ficha.agente?.info.name || 'Ficha'}</strong>
+    <strong class="letra-tema">{ficha.agente?.info.name || 'Ficha'}</strong>
     {#if mestre}<label title="As rolagens desta ficha não aparecem para os jogadores"><input type="checkbox" bind:checked={secreta} /> Só eu vejo</label>{/if}
     <a class="botao-icone" href={enderecoDa({ pagina: 'ficha', id })} target="_blank" aria-label="Abrir em outra aba" title="Abrir em outra aba"><Icone nome="link" /></a>
     <button class="botao-icone" onclick={fechar} aria-label="Fechar a ficha" title="Fechar a ficha"><Icone nome="fechar" /></button>
@@ -59,9 +60,10 @@
     display: flex;
     flex-direction: column;
     width: 430px;
-    border: 1px solid var(--borda);
-    border-radius: var(--raio-g);
-    background: var(--bg);
+    border: 1px solid var(--borda-forte);
+    border-top: 3px solid var(--destaque);
+    border-radius: var(--raio-p);
+    background: var(--fundo-pagina), var(--bg);
     box-shadow: var(--sombra);
     overflow: hidden;
   }
@@ -74,6 +76,7 @@
     background: var(--bg-elevado);
   }
   strong {
+    font-size: calc(19px * var(--escala-titulo));
     flex: 1;
     min-width: 0;
     overflow: hidden;

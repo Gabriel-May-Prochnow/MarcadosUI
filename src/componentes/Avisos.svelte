@@ -1,11 +1,14 @@
 <script lang="ts">
   import { avisos, fecharAviso } from '../lib/estado.svelte'
   import Icone from './Icone.svelte'
+  import Simbolo from './Simbolo.svelte'
+  import { tema } from '../lib/tema.svelte'
 </script>
 
 <div class="avisos" aria-live="polite">
   {#each avisos as aviso (aviso.id)}
     <div class="aviso {aviso.tipo}" class:critico={aviso.rolagem?.critical}>
+      {#if aviso.tipo === 'rolagem'}<span class="fundo"><Simbolo elemento={tema.atual} tamanho={110} /></span>{/if}
       <div class="corpo">
         <strong>
           {#if aviso.tipo === 'rolagem'}<Icone nome="d20" tamanho={16} />{/if}
@@ -13,8 +16,8 @@
         </strong>
         {#if aviso.rolagem?.kind === 'attack'}
           <div class="ataque">
-            <span><small>ATAQUE</small>{aviso.rolagem.attack}</span>
-            <span><small>DANO</small>{aviso.rolagem.damage}</span>
+            <span><small>Ataque</small>{aviso.rolagem.attack}</span>
+            <span><small>Dano</small>{aviso.rolagem.damage}</span>
           </div>
           {#if aviso.rolagem.critical}<span class="selo">Crítico</span>{/if}
         {:else if aviso.rolagem}
@@ -41,15 +44,31 @@
     flex-direction: column;
     gap: var(--space-2);
     z-index: 50;
-    width: min(320px, calc(100vw - var(--space-6)));
+    width: min(340px, calc(100vw - var(--space-6)));
+  }
+  .fundo {
+    position: absolute;
+    right: 26px;
+    top: 50%;
+    display: grid;
+    transform: translateY(-50%);
+    color: var(--destaque);
+    opacity: 0.22;
+    pointer-events: none;
+  }
+  .critico .fundo {
+    color: var(--sucesso);
+    opacity: 0.35;
   }
   .aviso {
+    position: relative;
+    overflow: hidden;
     display: flex;
     gap: var(--space-2);
     align-items: flex-start;
     background: var(--bg-elevado);
     border: 1px solid var(--borda-forte);
-    border-left: 3px solid var(--destaque);
+    border-left: 4px solid var(--acento-3);
     border-radius: var(--raio);
     padding: var(--space-3);
     box-shadow: var(--sombra);
@@ -62,6 +81,7 @@
     border-left-color: var(--sucesso);
   }
   .corpo {
+    position: relative;
     flex: 1;
     min-width: 0;
   }
@@ -84,8 +104,11 @@
     overflow-wrap: anywhere;
   }
   .total {
-    font-size: 26px;
-    font-weight: 700;
+    font-family: var(--fonte-titulo);
+    font-variant-numeric: lining-nums;
+    font-size: calc(40px * var(--escala-titulo));
+    font-weight: var(--peso-titulo);
+    line-height: 1;
   }
   .critico .total,
   .critico .ataque span {
@@ -95,8 +118,10 @@
     display: flex;
     gap: var(--space-5);
     margin-top: var(--space-1);
-    font-size: 26px;
-    font-weight: 700;
+    font-family: var(--fonte-titulo);
+    font-variant-numeric: lining-nums;
+    font-size: calc(34px * var(--escala-titulo));
+    font-weight: var(--peso-titulo);
   }
   .ataque span {
     display: flex;
@@ -104,6 +129,7 @@
     line-height: 1.1;
   }
   .ataque small {
+    font-family: var(--fonte);
     font-size: var(--texto-p);
     font-weight: 400;
     color: var(--texto-fraco);
@@ -118,7 +144,7 @@
   }
   @media (max-width: 760px) {
     .avisos {
-      bottom: 84px;
+      bottom: calc(76px + env(safe-area-inset-bottom));
     }
   }
   @keyframes entrar {

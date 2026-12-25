@@ -273,16 +273,16 @@
     <div class="principal">
       <section class="painel mesa">
         <div>
-          <h2 class="titulo-secao"><Icone nome="mapa" tamanho={14} /> Mesa</h2>
+          <h2 class="titulo-secao"><Icone nome="mapa" tamanho={20} /> Mesa</h2>
           <p class="fraco">
             {souMestre ? 'Abra um mapa, coloque tokens e chame todos com um link.' : 'O mapa e os tokens da sessão, ao vivo.'}
           </p>
         </div>
-        <button class="botao-primario" onclick={abrirMesa} disabled={ocupado}>{souMestre ? 'Abrir a mesa' : 'Entrar na mesa'}</button>
+        <button class="botao-primario abrir-mesa" onclick={abrirMesa} disabled={ocupado}>{souMestre ? 'Abrir a mesa' : 'Entrar na mesa'}</button>
       </section>
       {#if souMestre}
         <section class="painel">
-          <h2 class="titulo-secao"><Icone nome="link" tamanho={14} /> Convidar jogadores</h2>
+          <h2 class="titulo-secao"><Icone nome="link" tamanho={20} /> Convidar jogadores</h2>
           <p class="fraco">Mande este link para cada jogador. Quem abrir escolhe a ficha e entra na campanha.</p>
           <div class="convite">
             <input readonly value={link || 'Carregando link…'} aria-label="Link de convite" onfocus={(e) => e.currentTarget.select()} />
@@ -292,7 +292,7 @@
         </section>
 
         <section>
-          <h2 class="titulo-secao"><Icone nome="escudo" tamanho={14} /> Escudo do Mestre</h2>
+          <h2 class="titulo-secao"><Icone nome="escudo" tamanho={20} /> Escudo do Mestre</h2>
           {#if escudo.length}
             <div class="grade-escudo">
               {#each escudo as f (f.agente.id)}
@@ -338,7 +338,7 @@
       {/if}
 
       <section class="painel">
-        <h2 class="titulo-secao"><Icone nome="pessoas" tamanho={14} /> Jogadores</h2>
+        <h2 class="titulo-secao"><Icone nome="pessoas" tamanho={20} /> Jogadores</h2>
         <ul class="membros">
           <li>
             <span><strong>{campanha.gmName || 'Mestre'}</strong> <small class="fraco">mestre</small></span>
@@ -426,13 +426,12 @@
     gap: var(--space-1);
   }
   h1 {
-    font-size: 22px;
     margin-bottom: var(--space-1);
   }
   .titulo-secao {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-2);
   }
   .fraco {
     color: var(--texto-fraco);
@@ -454,10 +453,17 @@
     min-width: 0;
   }
   .mesa {
+    border-color: var(--destaque);
+    background-color: var(--bg-elevado);
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: var(--space-3);
+  }
+  .abrir-mesa {
+    flex: none;
+    min-height: 44px;
+    padding-inline: var(--space-5);
   }
   .mesa .titulo-secao {
     margin-bottom: var(--space-1);
@@ -484,7 +490,7 @@
   }
   details summary {
     cursor: pointer;
-    color: var(--destaque);
+    color: var(--destaque-forte);
     margin-bottom: var(--space-2);
   }
   .acoes {
@@ -562,6 +568,12 @@
     padding: 0 var(--space-3) var(--space-3);
     font-size: var(--texto-p);
     color: var(--texto-suave);
+  }
+  @media (max-width: 480px) {
+    .mesa {
+      flex-direction: column;
+      align-items: stretch;
+    }
   }
   @media (max-width: 1000px) {
     .layout {

@@ -1,36 +1,9 @@
-/* Tokens do tema. Use sempre as variáveis em vez de valores soltos. */
+/* Tokens de espaço, letra e peças comuns. Use sempre as variáveis em vez de valores soltos. */
+/* As cores e a letra dos títulos vêm do tema: src/temas.css. */
 :root {
-  --bg: #0e1013;
-  --bg-elevado: #161a1f;
-  --bg-campo: #1d2228;
-  --bg-hover: #242a31;
-  --borda: #2b323a;
-  --borda-forte: #3a434d;
-
-  --texto: #e8eaed;
-  --texto-suave: #a3abb5;
-  --texto-fraco: #6f7883;
-
-  --destaque: #2fbfa5;
-  --destaque-forte: #49d8bd;
-  --destaque-fundo: rgb(47 191 165 / 14%);
-
-  --pv: #e5484d;
-  --san: #8e6cf0;
-  --pe: #f5a524;
-  --pd: #3fa7d6;
-  --perigo: #e5484d;
-  --sucesso: #46a758;
-  --aviso: #d9a441;
-
-  --treino-0: var(--texto);
-  --treino-5: #5bc46b;
-  --treino-10: #4ea3f0;
-  --treino-15: #f08c3a;
-
-  --raio-p: 4px;
-  --raio: 8px;
-  --raio-g: 12px;
+  --raio-p: 3px;
+  --raio: 5px;
+  --raio-g: 6px;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -39,20 +12,26 @@
   --space-5: 24px;
   --space-6: 32px;
 
-  --fonte: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --fonte: 'Archivo Variable', system-ui, 'Segoe UI', Roboto, Arial, sans-serif;
   --fonte-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  --texto-p: 12px;
-  --texto-m: 14px;
+  --texto-p: 12.5px;
+  --texto-m: 14.5px;
   --texto-g: 18px;
 
-  --sombra: 0 8px 24px rgb(0 0 0 / 45%);
-
-  color-scheme: dark;
   font-family: var(--fonte);
   font-size: var(--texto-m);
   line-height: 1.45;
-  color: var(--texto);
   background: var(--bg);
+  scrollbar-color: var(--borda-forte) transparent;
+}
+
+/* Contas feitas com as cores do tema: ficam junto de cada `data-tema`, para valer também num pedaço da página. */
+[data-tema] {
+  --treino-0: var(--texto);
+  --destaque-fundo: color-mix(in srgb, var(--destaque) 16%, transparent);
+  --sombra: 0 10px 30px rgb(0 0 0 / 38%);
+  color: var(--texto);
+  accent-color: var(--destaque);
 }
 
 *,
@@ -64,6 +43,22 @@
 body {
   margin: 0;
   min-height: 100vh;
+  isolation: isolate;
+}
+
+/* A atmosfera do tema, parada atrás da página. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--fundo-pagina);
+  pointer-events: none;
+}
+
+::selection {
+  background: var(--destaque);
+  color: var(--sobre-destaque);
 }
 
 h1,
@@ -74,12 +69,25 @@ h4 {
   line-height: 1.2;
 }
 
+/* Letra do elemento: títulos, nomes e números grandes. */
+h1,
+h2,
+.letra-tema {
+  font-family: var(--fonte-titulo);
+  font-weight: var(--peso-titulo);
+  font-variant-numeric: lining-nums;
+  text-wrap: balance;
+}
+h1 {
+  font-size: calc(30px * var(--escala-titulo));
+}
+
 p {
   margin: 0 0 var(--space-2);
 }
 
 a {
-  color: var(--destaque);
+  color: var(--destaque-forte);
 }
 
 button,
@@ -113,7 +121,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 button:focus-visible {
-  outline: 2px solid var(--destaque);
+  outline: 2px solid var(--acento-3);
   outline-offset: 1px;
 }
 
@@ -150,8 +158,7 @@ input[type='number']::-webkit-outer-spin-button {
   display: block;
   font-size: var(--texto-p);
   color: var(--texto-fraco);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 600;
 }
 
 button {
@@ -163,6 +170,10 @@ button {
 }
 button:hover:not(:disabled) {
   background: var(--bg-hover);
+  border-color: var(--destaque);
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 button:disabled {
   opacity: 0.5;
@@ -172,11 +183,12 @@ button:disabled {
 .botao-primario {
   background: var(--destaque);
   border-color: var(--destaque);
-  color: #06201b;
-  font-weight: 600;
+  color: var(--sobre-destaque);
+  font-weight: 650;
 }
 .botao-primario:hover:not(:disabled) {
-  background: var(--destaque-forte);
+  background: var(--destaque-hover);
+  border-color: var(--destaque-hover);
 }
 
 .botao-perigo {
@@ -194,22 +206,32 @@ button:disabled {
   border-color: transparent;
 }
 .botao-icone:hover:not(:disabled) {
-  border-color: var(--borda);
+  border-color: var(--borda-forte);
 }
 
+/* Cantos marcados na cor do tema, como a moldura de um dossiê. */
 .painel {
-  background: var(--bg-elevado);
+  --canto: var(--destaque);
+  background:
+    linear-gradient(var(--canto) 0 0) 0 0 / 14px 2px,
+    linear-gradient(var(--canto) 0 0) 0 0 / 2px 14px,
+    linear-gradient(var(--canto) 0 0) 100% 100% / 14px 2px,
+    linear-gradient(var(--canto) 0 0) 100% 100% / 2px 14px,
+    var(--bg-elevado);
+  background-repeat: no-repeat;
+  background-origin: border-box;
   border: 1px solid var(--borda);
-  border-radius: var(--raio-g);
+  border-radius: var(--raio-p);
   padding: var(--space-4);
 }
 
 .titulo-secao {
-  font-size: var(--texto-p);
-  color: var(--texto-suave);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: calc(19px * var(--escala-titulo));
+  color: var(--texto);
   margin-bottom: var(--space-3);
+}
+.titulo-secao > svg {
+  color: var(--destaque-forte);
 }
 
 .vazio {
@@ -255,4 +277,14 @@ button:disabled {
 .barra-ferramentas .filtro {
   flex: 1 1 160px;
   width: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

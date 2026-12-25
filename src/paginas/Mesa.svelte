@@ -8,6 +8,8 @@
   import { mensagemAmigavel } from '../lib/mensagens'
   import { SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
   import type { Mesa } from '../lib/mesa/sinal'
+  import Simbolo from '../componentes/Simbolo.svelte'
+  import { tema } from '../lib/tema.svelte'
   import MesaAberta from '../mesa/MesaAberta.svelte'
 
   let { id }: { id: string } = $props()
@@ -117,6 +119,7 @@
     <MesaAberta sala={jogador} {jogador} {voltar} campanha={mesa!.campaignId} />
   {:else}
     <div class="painel centro">
+      <span class="simbolo"><Simbolo elemento={tema.atual} tamanho={110} selo /></span>
       {#if mesa}<h1>{mesa.name}</h1>{/if}
       {#if estado === 'erro'}
         <p>{erro}</p>
@@ -156,7 +159,10 @@
     display: grid;
     place-items: center;
     padding: var(--space-4);
-    background: var(--bg);
+    background: var(--fundo-pagina), var(--bg);
+  }
+  .simbolo {
+    color: var(--destaque-forte);
   }
   .centro {
     display: flex;
@@ -166,7 +172,6 @@
     text-align: center;
   }
   h1 {
-    font-size: 22px;
     overflow-wrap: anywhere;
   }
   form,

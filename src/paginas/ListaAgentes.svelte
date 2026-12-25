@@ -25,6 +25,8 @@
   } from '../lib/importacao'
   import { avisar, irPara } from '../lib/estado.svelte'
   import { reduzirSeGrande } from '../lib/imagens'
+  import Simbolo from '../componentes/Simbolo.svelte'
+  import { tema } from '../lib/tema.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
 
@@ -341,11 +343,9 @@
 </section>
 
 {#if logadoNoGrupo}
-  <section class="copias painel">
-    <div>
-      <strong>Passar fichas entre este aparelho e sua conta online</strong>
-      <small>Antes de copiar, aparece um resumo do que vai acontecer para você confirmar.</small>
-    </div>
+  <details class="copias">
+    <summary><Icone nome="refazer" tamanho={16} /> Passar fichas entre este aparelho e sua conta online</summary>
+    <p>Antes de copiar, aparece um resumo do que vai acontecer para você confirmar.</p>
     <div class="acoes">
       <button
         onclick={() => prepararCopia('enviar')}
@@ -363,7 +363,7 @@
       </button>
       {#if copia.preparando}<span class="fraco">Comparando…</span>{/if}
     </div>
-  </section>
+  </details>
 {/if}
 <input
   bind:this={entradaArquivo}
@@ -382,28 +382,30 @@
   <p class="vazio">Carregando…</p>
 {:else if !agentes.length}
   <div class="vazio painel">
+    <span class="simbolo-vazio"><Simbolo elemento={tema.atual} tamanho={140} selo /></span>
     <p>Nenhum agente ainda.</p>
     <p>Crie uma ficha nova ou abra uma ficha salva em arquivo.</p>
   </div>
 {:else}
   <ul class="grade">
     {#each visiveis as agente (agente.id)}
-      <li class="cartao">
-        <div class="foto">
+      {@const elemento = agente.theme || tema.site}
+      <li class="cartao" data-tema={elemento}>
+        <a class="capa" href="#/agente/{encodeURIComponent(agente.id)}" tabindex="-1" aria-hidden="true">
+          <span class="selo-capa"><Simbolo {elemento} tamanho={190} selo /></span>
           {#if agente.info.photoUrl}
             <img src={agente.info.photoUrl} alt="" />
-          {:else}
-            <span>{(agente.info.name || '?').slice(0, 1).toUpperCase()}</span>
           {/if}
-        </div>
+          <span class="nex">NEX {agente.nex}%</span>
+        </a>
         <div class="info">
           <h2>{agente.info.name || 'Agente sem nome'}</h2>
-          <p>{agente.info.class || agente.info.classCalc} · NEX {agente.nex}%</p>
+          <p>{agente.info.class || agente.info.classCalc}{agente.info.track ? ` · ${agente.info.track}` : ''}</p>
           <p class="data">Registrado em {formatoData.format(new Date(agente.createdAt))}</p>
           {#if naNuvem && !ehMinha(agente)}<p class="dono">Ficha de outra pessoa do grupo</p>{/if}
         </div>
         <div class="botoes">
-          <a class="botao-primario acessar" href="#/agente/{encodeURIComponent(agente.id)}">Acessar ficha</a>
+          <a class="botao-primario acessar" href="#/agente/{encodeURIComponent(agente.id)}">Abrir ficha</a>
           {#if !naNuvem && logadoNoGrupo}
             <button
               class="botao-icone"
@@ -566,9 +568,6 @@
     gap: var(--space-3);
     margin-bottom: var(--space-4);
   }
-  h1 {
-    font-size: 24px;
-  }
   .sub {
     color: var(--texto-fraco);
     margin: var(--space-1) 0 0;
@@ -584,6 +583,21 @@
     gap: var(--space-1);
     padding: var(--space-2) var(--space-3);
   }
+  @media (max-width: 600px) {
+    .cabecalho .acoes {
+      width: 100%;
+    }
+    .cabecalho .acoes button {
+      flex: 1 1 auto;
+      justify-content: center;
+    }
+    .botoes :is(a, button) {
+      min-height: 42px;
+    }
+    .botoes .botao-icone {
+      min-width: 42px;
+    }
+  }
   .busca {
     width: 100%;
     max-width: 420px;
@@ -595,71 +609,96 @@
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
     gap: var(--space-3);
   }
   .grade > .vazio {
     grid-column: 1 / -1;
   }
   .cartao {
-    display: grid;
-    grid-template-columns: 64px 1fr;
-    gap: var(--space-3);
+    display: flex;
+    flex-direction: column;
     background: var(--bg-elevado);
-    border: 1px solid var(--borda);
-    border-radius: var(--raio-g);
-    padding: var(--space-3);
+    border: 1px solid var(--borda-forte);
+    border-radius: var(--raio-p);
+    overflow: hidden;
+    transition: border-color 0.15s, transform 0.15s;
   }
-  .foto {
-    width: 64px;
-    height: 64px;
-    border-radius: var(--raio);
-    background: var(--bg-campo);
-    border: 1px solid var(--borda);
+  .cartao:hover {
+    border-color: var(--destaque-forte);
+    transform: translateY(-2px);
+  }
+  .capa {
+    position: relative;
     display: grid;
     place-items: center;
+    height: 190px;
     overflow: hidden;
-    font-size: 26px;
-    font-weight: 700;
-    color: var(--destaque);
+    background: var(--fundo-pagina), var(--bg);
+    border-bottom: 3px solid var(--destaque);
+    color: var(--destaque-forte);
   }
-  .foto img {
+  .selo-capa {
+    display: grid;
+    opacity: 0.55;
+  }
+  .capa img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: 50% 25%;
+  }
+  .nex {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    padding: 3px 10px;
+    background: var(--destaque);
+    color: var(--sobre-destaque);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .info {
+    flex: 1;
+    padding: var(--space-3) var(--space-3) 0;
   }
   .info h2 {
-    font-size: 16px;
+    font-size: calc(23px * var(--escala-titulo));
+    line-height: 1.15;
     overflow-wrap: anywhere;
   }
   .info p {
     margin: var(--space-1) 0 0;
     color: var(--texto-suave);
-    font-size: var(--texto-p);
   }
   .info .data {
     color: var(--texto-fraco);
+    font-size: var(--texto-p);
   }
   .info .dono {
-    color: var(--destaque);
+    color: var(--destaque-forte);
+  }
+  .simbolo-vazio {
+    color: var(--destaque-forte);
   }
   .copias {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
     margin-bottom: var(--space-4);
   }
-
-  .copias > div:first-child {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
+  .copias summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+    color: var(--texto-suave);
+    cursor: pointer;
   }
-
-  .copias small {
+  .copias summary:hover {
+    color: var(--texto);
+  }
+  .copias p {
+    margin: var(--space-1) 0 var(--space-2);
     color: var(--texto-suave);
   }
 
@@ -686,7 +725,7 @@
     color: var(--texto-fraco);
   }
   .botoes {
-    grid-column: 1 / -1;
+    padding: var(--space-3);
     display: flex;
     gap: var(--space-1);
     align-items: center;
@@ -728,7 +767,7 @@
     color: var(--texto-fraco);
   }
   .alerta {
-    color: var(--pe);
+    color: var(--aviso);
   }
   .erros-titulo {
     color: var(--perigo);

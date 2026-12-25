@@ -42,8 +42,8 @@
         </strong>
         {#if r.kind === 'attack'}
           <div class="ataque">
-            <span><small>ATAQUE</small>{r.attack}</span>
-            <span><small>DANO</small>{r.damage}</span>
+            <span><small>Ataque</small>{r.attack}</span>
+            <span><small>Dano</small>{r.damage}</span>
           </div>
         {:else}
           <div class="linha">
@@ -89,7 +89,7 @@
   .cartao {
     background: var(--bg-campo);
     border: 1px solid var(--borda);
-    border-left: 3px solid var(--destaque);
+    border-left: 3px solid var(--acento-3);
     border-radius: var(--raio);
     padding: var(--space-2) var(--space-3);
   }
@@ -128,14 +128,20 @@
     overflow-wrap: anywhere;
   }
   .total {
-    font-size: 22px;
-    font-weight: 700;
+    font-family: var(--fonte-titulo);
+    font-variant-numeric: lining-nums;
+    font-size: calc(26px * var(--escala-titulo));
+    font-weight: var(--peso-titulo);
+    line-height: 1.1;
   }
   .ataque {
     display: flex;
     gap: var(--space-5);
-    font-size: 22px;
-    font-weight: 700;
+    font-family: var(--fonte-titulo);
+    font-variant-numeric: lining-nums;
+    font-size: calc(26px * var(--escala-titulo));
+    font-weight: var(--peso-titulo);
+    line-height: 1.1;
   }
   .ataque span {
     display: flex;
@@ -143,6 +149,7 @@
     line-height: 1.1;
   }
   .ataque small {
+    font-family: var(--fonte);
     font-size: var(--texto-p);
     font-weight: 400;
     color: var(--texto-fraco);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tema } from '../lib/tema.svelte'
   // Uma ficha no Escudo do Mestre: recursos ao vivo, defesas e resistências.
   // O mestre ajusta PV/SAN/PE/PD só quando a ficha permite ("Mestre pode editar").
   import type { Agente, ChaveRecurso } from '../lib/esquema'
@@ -43,7 +44,7 @@
   }
 </script>
 
-<article class="cartao" class:morrendo={r.morrendo}>
+<article class="cartao" data-tema={agente.theme || tema.site} class:morrendo={r.morrendo}>
   <header>
     {#if agente.info.photoUrl}
       <img src={agente.info.photoUrl} alt="" />
@@ -113,7 +114,8 @@
   .cartao {
     background: var(--bg-elevado);
     border: 1px solid var(--borda);
-    border-radius: var(--raio-g);
+    border-top: 3px solid var(--destaque);
+    border-radius: var(--raio-p);
     padding: var(--space-3);
     display: flex;
     flex-direction: column;
@@ -151,14 +153,17 @@
   }
   .titulo a {
     color: var(--texto);
-    font-weight: 700;
+    font-family: var(--fonte-titulo);
+    font-size: calc(19px * var(--escala-titulo));
+    font-weight: var(--peso-titulo);
+    line-height: 1.2;
     text-decoration: none;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .titulo a:hover {
-    color: var(--destaque);
+    color: var(--destaque-forte);
   }
   .titulo small {
     color: var(--texto-fraco);
@@ -178,7 +183,7 @@
     gap: var(--space-2);
   }
   .barra {
-    height: 8px;
+    height: 10px;
     background: var(--bg-campo);
     border-radius: 999px;
     overflow: hidden;
@@ -242,7 +247,7 @@
     color: var(--perigo);
   }
   .loucura {
-    color: var(--san);
+    color: var(--el-energia);
   }
   .resistencias p {
     margin: 0 0 var(--space-1);

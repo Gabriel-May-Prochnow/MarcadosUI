@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tema } from '../lib/tema.svelte'
   // A tela da mesa: o mapa ocupa tudo e os botões flutuam por cima. No celular, as ferramentas do
   // mestre ficam guardadas num botão só, para o mapa aparecer limpo.
   import { confirmar } from '../lib/dialogos.svelte'
@@ -649,6 +650,7 @@
       </label>
       {#if mestre.movimento === 'vez'}<p class="fraco">Vale enquanto a iniciativa estiver correndo.</p>{/if}
     {/if}
+    <button class="tema-da-mesa" onclick={() => ((tema.escolhendo = true), (painel = null))}><Icone nome="paleta" tamanho={16} /> Tema do site</button>
     <button class="so-com-teclado" onclick={() => ((atalhos = true), (painel = null))}>Atalhos do teclado (?)</button>
     {#if trocarLink}
       <button onclick={novoLink} disabled={ocupado}>Gerar link novo</button>
@@ -676,6 +678,15 @@
     border-radius: var(--raio-g);
     background: var(--bg-elevado);
     box-shadow: var(--sombra);
+  }
+  .barra {
+    border-bottom: 2px solid var(--destaque);
+  }
+  .tema-da-mesa {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
   }
   .esquerda {
     left: var(--space-3);
@@ -764,10 +775,11 @@
     background: var(--bg-hover);
   }
   .botao[aria-expanded='true'] {
-    color: var(--destaque-forte);
+    color: var(--acento-2);
+    background: var(--destaque-fundo);
   }
   .botao-primario {
-    color: var(--bg);
+    color: var(--sobre-destaque);
   }
   @media (pointer: coarse) {
     .so-com-teclado {

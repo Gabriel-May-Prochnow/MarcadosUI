@@ -61,7 +61,10 @@ npm run dev:emulador # site usando os emuladores (nada vai para o projeto real);
 - Formulários de criação/edição trabalham num rascunho (`structuredClone($state.snapshot(...))`) e só gravam ao salvar.
 - Listas (ataques, habilidades, rituais, itens) são exibidas em ordem alfabética do nome, com filtro sem acentos (`contemTexto`).
 - Textos da interface para quem não é da área de tecnologia: "Na conta" / "Neste aparelho" (não "nuvem", "navegador", "JSON"), botões com rótulo de ação ("Abrir arquivo", "Baixar cópia"). Erros do Firebase passam por `mensagemAmigavel` (`src/lib/mensagens.ts`).
-- Estilos usam os tokens de `src/app.css` (`--space-*`, `--raio*`, cores). Tema escuro com destaque verde-azulado (`--destaque`), propositalmente diferente do roxo do C.R.I.S.
+- Estilos usam os tokens de `src/app.css` (`--space-*`, `--raio*`) e as cores e letras do tema (`src/temas.css`); nunca cor solta. Texto na cor do tema usa `--destaque-forte`; `--destaque` é para fundo e borda, com `--sobre-destaque` por cima.
+- **Temas** (pedido do usuário, 25/12/2026): um por elemento (Sangue, Morte, Conhecimento, Energia, Medo; Medo é claro). `src/lib/temas.ts` (lista, `elementoDe`), `tema.svelte.ts` (o do site, no aparelho, `ficha-op:tema`, lido também pelo script do `index.html`; `tema.daFicha`), campo `theme` do agente ('' = igual ao site). O tema vale pelo atributo `data-tema`, no `<html>` ou num pedaço da página (cartão da lista, Escudo, ficha ao lado do mapa). O mapa da mesa tem cores fixas nos cinco (`.area` em `Tabuleiro.svelte`, iguais às de `pedacos.ts`). `temas.test.ts` confere o contraste; `ferramentas/teste-mesa/temas.mjs` testa no navegador.
+- Símbolos dos elementos (`src/lib/simbolos.ts`, `Simbolo.svelte`) são desenhos próprios. Nunca trocar pelos dos livros.
+- No celular (até 760 px) a ficha é dividida em partes pela barra de baixo (`src/ficha/secoes.ts`).
 - Ao mudar o formato do agente: atualizar o esquema com valor padrão (fichas antigas são normalizadas ao carregar), os testes e o `exemplos/agente-exemplo.json`.
 
 ## Versão online (Firebase)

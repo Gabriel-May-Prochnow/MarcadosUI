@@ -9,26 +9,28 @@
   import Defesa from './Defesa.svelte'
   import Pericias from './Pericias.svelte'
 
-  /** `compacta`: com as perícias e a defesa numa aba, para caber ao lado do mapa. */
-  let { compacta = false }: { compacta?: boolean } = $props()
+  import Icone from '../componentes/Icone.svelte'
+  import { ABA_PERICIAS, ABAS_FICHA, type ChaveAba } from './secoes'
 
-  const PERICIAS = { chave: 'pericias', nome: 'Perícias' } as const
-  const TODAS = [
-    { chave: 'combate', nome: 'Combate' },
-    { chave: 'habilidades', nome: 'Habilidades' },
-    { chave: 'rituais', nome: 'Rituais' },
-    { chave: 'inventario', nome: 'Inventário' },
-    { chave: 'descricao', nome: 'Descrição' },
-  ] as const
-  type ChaveAba = (typeof TODAS)[number]['chave'] | 'pericias'
-  const ABAS = $derived(compacta ? [PERICIAS, ...TODAS] : TODAS)
+  interface Props {
+    /** Com as perícias e a defesa numa aba, para caber ao lado do mapa. */
+    compacta?: boolean
+    /** Mostra só esta aba, sem os botões (no celular, quem troca é a barra de baixo). */
+    fixa?: ChaveAba
+  }
+  let { compacta = false, fixa }: Props = $props()
+
+  const ABAS = $derived(compacta ? [ABA_PERICIAS, ...ABAS_FICHA] : ABAS_FICHA)
 
   let escolhida = $state<ChaveAba>()
-  const atual = $derived(escolhida ?? ABAS[0].chave)
+  const atual = $derived(fixa ?? escolhida ?? ABAS[0].chave)
 </script>
 
 <section class="painel">
-  <div class="abas" role="tablist">
+  {#if fixa}
+    <h2 class="titulo-secao">{ABAS_FICHA.find((a) => a.chave === fixa)?.nome}</h2>
+  {:else}
+  <div class="abas" class:muitas={compacta} role="tablist">
     {#each ABAS as aba (aba.chave)}
       <button
         role="tab"
@@ -36,11 +38,13 @@
         class:ativa={atual === aba.chave}
         onclick={() => (escolhida = aba.chave)}
       >
-        {aba.nome}
+        <Icone nome={aba.icone} tamanho={22} />
+        <span>{compacta ? aba.curto : aba.nome}</span>
       </button>
     {/each}
   </div>
-  <div class="conteudo" role="tabpanel">
+  {/if}
+  <div class="conteudo" role={fixa ? undefined : 'tabpanel'}>
     {#if atual === 'pericias'}
       <div class="juntas"><Atributos /><Defesa /><Pericias /></div>
     {:else if atual === 'combate'}
@@ -66,31 +70,38 @@
   }
   .abas {
     display: flex;
-    gap: var(--space-1);
     border-bottom: 1px solid var(--borda);
     margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) var(--space-4);
-    padding: 0 var(--space-2);
-    overflow-x: auto;
   }
   .abas button {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
     background: none;
     border: none;
-    border-bottom: 2px solid transparent;
+    border-bottom: 3px solid transparent;
     border-radius: 0;
-    padding: var(--space-3) var(--space-3);
+    padding: var(--space-3) 2px var(--space-2);
     color: var(--texto-suave);
-    text-transform: uppercase;
-    font-size: var(--texto-p);
-    letter-spacing: 0.06em;
     font-weight: 600;
-    white-space: nowrap;
+    font-size: 13px;
+  }
+  .abas.muitas button {
+    font-size: 12px;
   }
   .abas button:hover:not(:disabled) {
-    background: none;
+    background: var(--bg-hover);
     color: var(--texto);
   }
   .abas button.ativa {
-    color: var(--destaque);
-    border-bottom-color: var(--destaque);
+    color: var(--texto);
+    border-bottom-color: var(--acento-2);
+    background: linear-gradient(transparent, var(--destaque-fundo));
+  }
+  .abas button.ativa :global(svg) {
+    color: var(--acento-2);
   }
 </style>

@@ -1,0 +1,204 @@
+/* Cores e letra de cada tema (um por elemento). Vale no <html> e também num pedaço da página
+   (data-tema num cartão ou na ficha ao lado do mapa), por isso cada bloco traz todas as variáveis.
+   O contraste é conferido em src/lib/temas.test.ts. */
+
+[data-tema='sangue'] {
+  color-scheme: dark;
+  --bg: #120607;
+  --bg-elevado: #1c0b0d;
+  --bg-campo: #281114;
+  --bg-hover: #36181c;
+  --borda: #46191e;
+  --borda-forte: #75292f;
+  --texto: #f8ebe7;
+  --texto-suave: #d3b0aa;
+  --texto-fraco: #ab837e;
+  --destaque: #d3202b;
+  --destaque-hover: #dd2632;
+  --destaque-forte: #ff6b60;
+  --sobre-destaque: #ffffff;
+  --acento-2: #ff6b60;
+  --acento-3: #ff6b60;
+  --pv: #d3303a;
+  --san: #7d5ae0;
+  --pe: #c67a10;
+  --pd: #2b86b3;
+  --perigo: #ff6b6f;
+  --sucesso: #5cc46f;
+  --aviso: #eeb04a;
+  --treino-5: #6fcf7e;
+  --treino-10: #6fb4f7;
+  --treino-15: #fb9d50;
+  --el-sangue: #ff5a55;
+  --el-morte: #c9c4c0;
+  --el-conhecimento: #f2c33d;
+  --el-energia: #c86bff;
+  --el-medo: #9cc4ff;
+  --fonte-titulo: 'Grenze Variable', Georgia, serif;
+  --peso-titulo: 700;
+  --escala-titulo: 1.15;
+  --fundo-pagina:
+    radial-gradient(120% 70% at 50% 110%, rgb(170 15 25 / 34%), transparent 70%),
+    radial-gradient(60% 40% at 0% 0%, rgb(120 10 20 / 30%), transparent 70%);
+}
+
+[data-tema='morte'] {
+  color-scheme: dark;
+  --bg: #050505;
+  --bg-elevado: #101010;
+  --bg-campo: #1a1a1a;
+  --bg-hover: #272727;
+  --borda: #323232;
+  --borda-forte: #636363;
+  --texto: #f6f6f4;
+  --texto-suave: #bcbcb8;
+  --texto-fraco: #8f8f8b;
+  --destaque: #f0f0ec;
+  --destaque-hover: #ffffff;
+  --destaque-forte: #ffffff;
+  --sobre-destaque: #0a0a0a;
+  --acento-2: #ffffff;
+  --acento-3: #ffffff;
+  --pv: #b23a40;
+  --san: #7566a8;
+  --pe: #a8752a;
+  --pd: #3f7f9e;
+  --perigo: #f2757a;
+  --sucesso: #7fc48c;
+  --aviso: #dcb566;
+  --treino-5: #86cf93;
+  --treino-10: #86b9ea;
+  --treino-15: #eda063;
+  --el-sangue: #ee6a66;
+  --el-morte: #deded8;
+  --el-conhecimento: #e3bf55;
+  --el-energia: #c283ea;
+  --el-medo: #a3c3ee;
+  --fonte-titulo: 'Special Elite', 'Courier New', monospace;
+  --peso-titulo: 400;
+  --escala-titulo: 1;
+  --fundo-pagina: repeating-radial-gradient(circle at 85% 15%, transparent 0 34px, rgb(255 255 255 / 3.5%) 35px 36px, transparent 37px 70px);
+}
+
+[data-tema='conhecimento'] {
+  color-scheme: dark;
+  --bg: #100c05;
+  --bg-elevado: #1b150a;
+  --bg-campo: #272011;
+  --bg-hover: #362c17;
+  --borda: #473917;
+  --borda-forte: #7d6424;
+  --texto: #faf2dd;
+  --texto-suave: #d5c497;
+  --texto-fraco: #a59469;
+  --destaque: #e6b325;
+  --destaque-hover: #f5c53c;
+  --destaque-forte: #ffd65c;
+  --sobre-destaque: #1a1202;
+  --acento-2: #ffd65c;
+  --acento-3: #ffd65c;
+  --pv: #c93a3a;
+  --san: #7c62d0;
+  --pe: #b97b12;
+  --pd: #2f86ac;
+  --perigo: #ff7a74;
+  --sucesso: #79c777;
+  --aviso: #ff9f4a;
+  --treino-5: #84cf82;
+  --treino-10: #7db8f0;
+  --treino-15: #fb9d50;
+  --el-sangue: #ff6a62;
+  --el-morte: #cbc8bf;
+  --el-conhecimento: #ffd043;
+  --el-energia: #c97af7;
+  --el-medo: #a0c5fb;
+  --fonte-titulo: 'Cinzel Variable', Georgia, serif;
+  --peso-titulo: 700;
+  --escala-titulo: 0.95;
+  --fundo-pagina:
+    radial-gradient(70% 55% at 50% 0%, rgb(230 179 37 / 16%), transparent 70%),
+    repeating-linear-gradient(60deg, transparent 0 58px, rgb(230 179 37 / 4%) 59px 60px),
+    repeating-linear-gradient(-60deg, transparent 0 58px, rgb(230 179 37 / 4%) 59px 60px);
+}
+
+[data-tema='energia'] {
+  color-scheme: dark;
+  --bg: #090512;
+  --bg-elevado: #130b22;
+  --bg-campo: #1c1131;
+  --bg-hover: #2a1a47;
+  --borda: #3b2364;
+  --borda-forte: #6d3bb5;
+  --texto: #f3edff;
+  --texto-suave: #bfaee2;
+  --texto-fraco: #9584bd;
+  --destaque: #a11cf0;
+  --destaque-hover: #ab2cf5;
+  --destaque-forte: #d58bff;
+  --sobre-destaque: #ffffff;
+  --acento-2: #3dff8f;
+  --acento-3: #2ee6ff;
+  --pv: #dc2f5c;
+  --san: #7a4df0;
+  --pe: #c07a12;
+  --pd: #1c8fb5;
+  --perigo: #ff6b8b;
+  --sucesso: #3dff8f;
+  --aviso: #ffc247;
+  --treino-5: #3dff8f;
+  --treino-10: #2ee6ff;
+  --treino-15: #ff9d57;
+  --el-sangue: #ff5f78;
+  --el-morte: #c6bfd6;
+  --el-conhecimento: #ffd43b;
+  --el-energia: #cf6bff;
+  --el-medo: #9fc8ff;
+  --fonte-titulo: 'Oxanium Variable', 'Segoe UI', sans-serif;
+  --peso-titulo: 700;
+  --escala-titulo: 1;
+  --fundo-pagina:
+    radial-gradient(50% 45% at 100% 0%, rgb(46 230 255 / 14%), transparent 70%),
+    radial-gradient(55% 50% at 0% 100%, rgb(61 255 143 / 10%), transparent 70%),
+    radial-gradient(60% 50% at 20% 0%, rgb(161 28 240 / 24%), transparent 70%),
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 1.6%) 0 1px, transparent 1px 4px);
+}
+
+[data-tema='medo'] {
+  color-scheme: light;
+  --bg: #e6eef8;
+  --bg-elevado: #fbfdff;
+  --bg-campo: #eff5fc;
+  --bg-hover: #dbe7f6;
+  --borda: #bfd0e6;
+  --borda-forte: #7f9fc8;
+  --texto: #0a1a33;
+  --texto-suave: #36506f;
+  --texto-fraco: #516a8b;
+  --destaque: #1550cc;
+  --destaque-hover: #0f43b0;
+  --destaque-forte: #0f43b0;
+  --sobre-destaque: #ffffff;
+  --acento-2: #0f43b0;
+  --acento-3: #0f43b0;
+  --pv: #cf2f38;
+  --san: #6a48d2;
+  --pe: #a8660a;
+  --pd: #16759f;
+  --perigo: #b81d28;
+  --sucesso: #1a6b2f;
+  --aviso: #7f5200;
+  --treino-5: #1a6b2f;
+  --treino-10: #1459b5;
+  --treino-15: #9c4300;
+  --el-sangue: #c4202b;
+  --el-morte: #3f454d;
+  --el-conhecimento: #8a6400;
+  --el-energia: #8a1fd0;
+  --el-medo: #1550cc;
+  --fonte-titulo: 'Cormorant Variable', Georgia, serif;
+  --peso-titulo: 700;
+  --escala-titulo: 1.2;
+  --fundo-pagina:
+    radial-gradient(70% 60% at 50% 0%, rgb(255 255 255 / 95%), transparent 75%),
+    radial-gradient(80% 60% at 50% 115%, rgb(21 80 204 / 26%), transparent 70%);
+}

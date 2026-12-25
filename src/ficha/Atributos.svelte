@@ -3,6 +3,8 @@
   import { ficha } from '../lib/estado.svelte'
   import { rolarAtributo } from '../lib/rolagens'
   import { NOMES_ATRIBUTOS, type Atributo } from '../lib/regras'
+  import Simbolo from '../componentes/Simbolo.svelte'
+  import { tema } from '../lib/tema.svelte'
   import Icone from '../componentes/Icone.svelte'
 
   const agente = $derived(ficha.agente!)
@@ -42,7 +44,7 @@
       <polygon points={pontos} class="contorno" />
       <polygon points={pontos} class="interno" transform="translate(150 140) scale(0.55) translate(-150 -140)" />
     </svg>
-    <span class="centro">ATRIBUTOS</span>
+    <span class="centro"><Simbolo elemento={tema.daFicha} tamanho={104} /></span>
 
     {#each Object.entries(POSICOES) as [chave, pos] (chave)}
       {@const atributo = chave as Atributo}
@@ -93,7 +95,7 @@
   }
   .contorno {
     fill: var(--destaque-fundo);
-    stroke: var(--borda-forte);
+    stroke: var(--destaque);
     stroke-width: 2;
   }
   .interno {
@@ -107,9 +109,10 @@
     left: 50%;
     top: 52%;
     transform: translate(-50%, -50%);
-    font-size: var(--texto-p);
-    letter-spacing: 0.12em;
-    color: var(--texto-fraco);
+    display: grid;
+    color: var(--destaque);
+    opacity: 0.45;
+    pointer-events: none;
   }
   .no {
     position: absolute;
@@ -121,26 +124,31 @@
   }
   .valor,
   input {
-    width: 58px;
-    height: 58px;
+    width: 64px;
+    height: 64px;
     border-radius: 50%;
     border: 2px solid var(--destaque);
     background: var(--bg-elevado);
-    font-size: 24px;
-    font-weight: 700;
+    font-family: var(--fonte-titulo);
+    font-size: calc(30px * var(--escala-titulo));
+    font-weight: var(--peso-titulo);
+    font-variant-numeric: lining-nums;
+    line-height: 1;
     text-align: center;
     padding: 0;
   }
   .valor:hover:not(:disabled) {
-    background: var(--destaque-fundo);
+    background: var(--destaque);
+    color: var(--sobre-destaque);
   }
   input {
     border-style: dashed;
   }
   .sigla {
     font-size: var(--texto-p);
-    font-weight: 600;
-    color: var(--texto-suave);
-    letter-spacing: 0.06em;
+    font-weight: 700;
+    color: var(--texto);
+    padding: 0 4px;
+    background: var(--bg-elevado);
   }
 </style>

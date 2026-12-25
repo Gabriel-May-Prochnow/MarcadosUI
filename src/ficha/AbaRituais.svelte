@@ -146,7 +146,7 @@
 
 <div class="lista">
   {#each rituais as r (r.id)}
-    <Card titulo={r.name}>
+    <Card titulo={r.name} elemento={r.element}>
       {#snippet cabecalho()}
         {#each FORMAS as f (f)}
           {#if r.forms[f].trim()}
@@ -283,7 +283,7 @@
     font-weight: 700;
   }
   .manual {
-    border-color: var(--pe);
+    border-color: var(--aviso);
   }
   .barra-ferramentas button {
     display: inline-flex;
@@ -303,10 +303,8 @@
     line-height: 1.2;
   }
   .forma small {
-    font-size: 10px;
+    font-size: 11px;
     color: var(--texto-fraco);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
   .forma span {
     display: inline-flex;
@@ -317,9 +315,7 @@
   }
   .elemento {
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--san);
+    color: var(--el, var(--destaque-forte));
   }
   dl {
     display: grid;

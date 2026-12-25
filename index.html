@@ -4,10 +4,19 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0e1013" />
+    <meta name="theme-color" content="#120708" />
     <meta name="description" content="Ficha de agente para Ordem Paranormal: perícias, rolagens, inventário e rituais." />
     <!-- Nome do site: o mesmo de src/lib/marca.ts -->
     <title>CRAP Ordem Paranormal</title>
+    <!-- Tema escolhido neste aparelho, antes de desenhar a página (lista e chave: src/lib/temas.ts e tema.svelte.ts) -->
+    <script>
+      try {
+        var t = localStorage.getItem('ficha-op:tema')
+        document.documentElement.dataset.tema = /^(sangue|morte|conhecimento|energia|medo)$/.test(t) ? t : 'sangue'
+      } catch (e) {
+        document.documentElement.dataset.tema = 'sangue'
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>

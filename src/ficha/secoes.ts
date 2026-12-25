@@ -1,0 +1,14 @@
+// Partes da ficha que viram abas: no computador, as cinco da coluna da direita; ao lado do mapa,
+// também as perícias; no celular, todas, na barra de baixo.
+export const ABAS_FICHA = [
+  { chave: 'combate', nome: 'Combate', curto: 'Combate', icone: 'combate' },
+  { chave: 'habilidades', nome: 'Habilidades', curto: 'Poderes', icone: 'habilidade' },
+  { chave: 'rituais', nome: 'Rituais', curto: 'Rituais', icone: 'ritual' },
+  { chave: 'inventario', nome: 'Inventário', curto: 'Itens', icone: 'inventario' },
+  { chave: 'descricao', nome: 'Descrição', curto: 'Notas', icone: 'dossie' },
+] as const
+export const ABA_PERICIAS = { chave: 'pericias', nome: 'Perícias', curto: 'Perícias', icone: 'pericia' } as const
+export const SECAO_AGENTE = { chave: 'agente', nome: 'Agente', curto: 'Agente', icone: 'agente' } as const
+
+export type ChaveAba = (typeof ABAS_FICHA)[number]['chave'] | 'pericias'
+export type ChaveSecao = ChaveAba | 'agente'

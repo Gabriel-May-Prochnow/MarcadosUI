@@ -908,6 +908,19 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     cursor: grab;
+    /* O mapa é igual em todos os temas: a névoa tem a mesma cor dos pedaços cortados em pedacos.ts. */
+    --bg: #0e1013;
+    --bg-elevado: #161a1f;
+    --bg-campo: #1d2228;
+    --bg-hover: #242a31;
+    --borda: #2b323a;
+    --texto: #e8eaed;
+    --texto-suave: #a3abb5;
+    --destaque-forte: color-mix(in srgb, var(--destaque) 55%, #fff);
+    --aviso: #eeb04a;
+    --perigo: #ff6b6f;
+    --sucesso: #5cc46f;
+    color: var(--texto);
     background: var(--bg);
   }
   .area:active {
@@ -1233,7 +1246,7 @@
     background: var(--pv);
   }
   .pv .extras {
-    background: var(--destaque);
+    background: #3fa7d6;
   }
   .nevoa,
   .marcacao {

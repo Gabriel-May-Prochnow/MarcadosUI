@@ -2,14 +2,19 @@
   // Card recolhível: cabeçalho sempre visível, detalhes ao clicar em "ver mais".
   import type { Snippet } from 'svelte'
   import Icone from './Icone.svelte'
+  import Simbolo from './Simbolo.svelte'
+  import { elementoDe } from '../lib/temas'
 
   let {
     titulo,
+    elemento = '',
     cabecalho,
     detalhes,
     acoes,
   }: {
     titulo: string
+    /** Elemento (ou texto que o cita): põe o símbolo e a cor dele no cartão. */
+    elemento?: string
     /** Conteúdo extra ao lado do título (ex.: dano, botões de rolar). */
     cabecalho?: Snippet
     detalhes?: Snippet
@@ -18,9 +23,10 @@
   } = $props()
 
   let aberto = $state(false)
+  const simbolo = $derived(elementoDe(elemento))
 </script>
 
-<article class="card" class:aberto>
+<article class="card" class:aberto class:com-elemento={simbolo} style:--el={simbolo && `var(--el-${simbolo})`}>
   <div class="topo">
     <button
       class="alternar"
@@ -30,6 +36,7 @@
       title={aberto ? 'Ver menos' : 'Ver mais'}
     >
       <span class="seta"><Icone nome="chevron" tamanho={16} /></span>
+      {#if simbolo}<span class="simbolo"><Simbolo elemento={simbolo} tamanho={24} /></span>{/if}
       <span class="titulo">{titulo || 'Sem nome'}</span>
     </button>
     {#if cabecalho}
@@ -52,6 +59,15 @@
     border: 1px solid var(--borda);
     border-radius: var(--raio);
   }
+  .com-elemento {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--el) 16%, transparent), transparent 55%) var(--bg-campo);
+    border-color: color-mix(in srgb, var(--el) 45%, var(--borda));
+  }
+  .simbolo {
+    display: inline-grid;
+    flex: none;
+    color: var(--el);
+  }
   .card.aberto {
     border-color: var(--borda-forte);
   }
@@ -60,7 +76,7 @@
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-1) var(--space-2);
-    min-height: 40px;
+    min-height: 46px;
   }
   .alternar {
     flex: 1;
