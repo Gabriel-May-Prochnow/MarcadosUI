@@ -24,6 +24,7 @@ import {
   posicaoFinal,
   proximaCor,
   tamanhoGradeInicial,
+  ehDono,
   type Cena,
   type Token,
 } from './cena'
@@ -87,6 +88,9 @@ export abstract class Sala {
   private envioPendente: ReturnType<typeof setTimeout> | undefined
 
   abstract podeMover(token: Token): boolean
+
+  /** Tokens pelos quais os jogadores (ou este jogador) enxergam. */
+  abstract readonly olhos: string[]
 
   private achar(id: string): Token | undefined {
     const token = this.cena.tokens.find((t) => t.id === id)
@@ -277,6 +281,17 @@ export class SalaMestre extends Sala {
 
   podeMover() {
     return true
+  }
+
+  /** Todos os tokens que são de alguém: é o que se vê sem ser dono de nenhum. */
+  get olhos(): string[] {
+    return this.olhosEm(this.cena)
+  }
+
+  private olhosEm(cena: Cena, jogador?: Jogador): string[] {
+    const visiveis = cena.tokens.filter((t) => !t.oculto)
+    const seus = visiveis.filter((t) => jogador?.nome && ehDono(t, { nome: jogador.nome, uid: jogador.uid }, this.fichaDo(t)?.dono ?? undefined))
+    return (seus.length ? seus : visiveis.filter((t) => t.dono || t.fichaId)).map((t) => t.id)
   }
 
   constructor(
@@ -545,7 +560,7 @@ export class SalaMestre extends Sala {
   private enviarCenaPara(jogador: Jogador) {
     const cena = $state.snapshot(this.noAr()) as Cena
     const meus = cena.tokens.filter((t) => this.jogadorMove(jogador, t)).map((t) => t.id)
-    jogador.ligacao.enviar({ t: 'cena', cena: cenaParaJogador(cena, this.mostrarPv, this.mostrarMachucado), meus } satisfies MensagemMestre)
+    jogador.ligacao.enviar({ t: 'cena', cena: cenaParaJogador(cena, this.mostrarPv, this.mostrarMachucado), meus, olhos: this.olhosEm(cena, jogador) } satisfies MensagemMestre)
   }
 
   private jogadorMove(jogador: Jogador, token: Token): boolean {
@@ -603,10 +618,11 @@ export class SalaMestre extends Sala {
       if (c.mapa?.imagem === item.hash) return
       c.mapa = { imagem: item.hash, largura: item.largura, altura: item.altura }
       Object.assign(c.grade, { tamanho: tamanhoGradeInicial(item.largura, item.altura), x: 0, y: 0 })
-      // Névoa e desenhos eram do mapa antigo; quem ficou fora do mapa novo volta para dentro.
+      // Névoa, paredes e desenhos eram do mapa antigo; quem ficou fora do mapa novo volta para dentro.
       c.nevoa.areas = []
       c.desenhos = []
       c.efeitos = []
+      c.paredes = []
       for (const t of c.tokens) Object.assign(t, posicaoFinal(c, t, t.x, t.y))
       for (const p of c.pinos) Object.assign(p, dentroDoMapa(c, p.x, p.y))
     })
@@ -632,6 +648,7 @@ export class SalaMestre extends Sala {
         jogadorMove: true,
         soDono: true,
         dono: null,
+        alcance: null,
         oculto: false,
         fichaId: dados.ficha?.id ?? null,
         pv: dados.ficha ? { ...dados.ficha.pv } : null,
@@ -1002,6 +1019,7 @@ export class SalaJogador extends Sala {
   /** Última parte do mapa para onde o mestre levou todos. */
   camera = $state.raw<Camera | null>(null)
   private meus = $state.raw<string[]>([])
+  olhos = $state.raw<string[]>([])
 
   private ligacao: Ligacao | null = null
   private sessao: string | null = null
@@ -1130,6 +1148,7 @@ export class SalaJogador extends Sala {
       }
       this.cena = m.cena
       this.meus = m.meus
+      this.olhos = m.olhos
       this.situacao = 'conectado'
       this.falhas = 0
       this.buscarImagens()

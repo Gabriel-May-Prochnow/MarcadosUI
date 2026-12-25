@@ -1,5 +1,6 @@
 <script lang="ts" module>
-  export type Painel = 'mapa' | 'token' | 'grade' | 'nevoa' | 'desenho' | 'efeito' | 'iniciativa' | 'imagem' | 'pino'
+  export type Painel = 'mapa' | 'token' | 'grade' | 'nevoa' | 'desenho' | 'efeito' | 'iniciativa' | 'imagem' | 'pino' | 'parede'
+  export type ModoParede = 'parede' | 'sala' | 'porta' | 'apagar'
 </script>
 
 <script lang="ts">
@@ -7,8 +8,9 @@
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar, enderecoDa } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, dentroDoMapa, LETRAS_PINO, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Efeito, type Retangulo } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, dentroDoMapa, LETRAS_PINO, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Efeito, type Retangulo } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
+  import { comPorta, grudar, paredePerto } from '../lib/mesa/visao'
   import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from '../lib/mesa/iniciativa'
   import { FORMAS_NEVOA, type FormaNevoa } from './nevoa'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
@@ -26,6 +28,7 @@
     formaNevoa: FormaNevoa
     /** Largura do pincel, em quadrados. */
     pincel: number
+    modoParede: ModoParede
     /** Pino aberto. */
     pino: string | null
     ver: (p: { x: number; y: number }) => void
@@ -44,6 +47,7 @@
     formaNevoa = $bindable(),
     pincel = $bindable(),
     pino = $bindable(),
+    modoParede = $bindable(),
     ver,
     centro,
     fechar,
@@ -86,7 +90,15 @@
 
   /** Retângulo marcado no mapa: névoa ou alinhamento da grade. */
   export function marcar(r: Retangulo) {
-    if (painel === 'nevoa') {
+    if (painel === 'parede') {
+      const [d, b] = [r.x + r.l, r.y + r.a]
+      novasParedes([
+        { x1: r.x, y1: r.y, x2: d, y2: r.y },
+        { x1: d, y1: r.y, x2: d, y2: b },
+        { x1: d, y1: b, x2: r.x, y2: b },
+        { x1: r.x, y1: b, x2: r.x, y2: r.y },
+      ])
+    } else if (painel === 'nevoa') {
       mudarNevoa({ modo: modoNevoa, ...r })
     } else if (alinhando) {
       const grade = gradePelaMarcacao(r, quadradosMarcados)
@@ -113,6 +125,45 @@
       return
     }
     sala.alterar((c) => c.efeitos.push({ id: gerarCodigo(12), cor, ...forma }))
+  }
+
+  const MODOS_PAREDE: Record<ModoParede, { nome: string; ajuda: string }> = {
+    parede: { nome: 'Parede', ajuda: 'Arraste de uma ponta à outra. As pontas grudam nas paredes vizinhas.' },
+    sala: { nome: 'Sala', ajuda: 'Arraste em volta de uma sala: faz as quatro paredes.' },
+    porta: { nome: 'Porta', ajuda: 'Arraste em cima de uma parede para abrir o vão. Depois, clique na porta para abrir e fechar.' },
+    apagar: { nome: 'Apagar', ajuda: 'Clique em uma parede ou porta.' },
+  }
+
+  function novasParedes(lista: { x1: number; y1: number; x2: number; y2: number }[]) {
+    if (sala.cena.paredes.length + lista.length + 2 > LIMITE_PAREDES) {
+      avisar({ tipo: 'erro', titulo: 'Muitas paredes', texto: 'Apague algumas para continuar.' })
+      return false
+    }
+    sala.alterar((c) => c.paredes.push(...lista.map((s) => ({ id: gerarCodigo(12), ...s, porta: null }))))
+    return true
+  }
+
+  export function marcarParede(de: { x: number; y: number }, ate: { x: number; y: number }, folga: number) {
+    if (modoParede === 'apagar') {
+      const alvo = paredePerto(sala.cena.paredes, ate, folga)
+      if (alvo) sala.alterar((c) => (c.paredes = c.paredes.filter((p) => p.id !== alvo.id)))
+      return
+    }
+    if (Math.hypot(de.x - ate.x, de.y - ate.y) < folga) return
+    if (modoParede === 'porta') {
+      const s = { x1: de.x, y1: de.y, x2: ate.x, y2: ate.y }
+      if (sala.cena.paredes.length + 2 <= LIMITE_PAREDES) sala.alterar((c) => (c.paredes = comPorta(c.paredes, s, folga * 1.5, () => gerarCodigo(12))))
+      return
+    }
+    const [a, b] = [grudar(sala.cena.paredes, de, folga), grudar(sala.cena.paredes, ate, folga)]
+    novasParedes([{ x1: a.x, y1: a.y, x2: b.x, y2: b.y }])
+  }
+
+  export function usarPorta(id: string) {
+    sala.alterar((c) => {
+      const p = c.paredes.find((q) => q.id === id)
+      if (p) p.porta = p.porta === 'aberta' ? 'fechada' : 'aberta'
+    })
   }
 
   export function criarPino(p: { x: number; y: number }) {
@@ -416,6 +467,22 @@
         <p class="fraco">Os nomes aparecem quando os jogadores entram na mesa.</p>
       {/if}
     {/if}
+    {#if sala.cena.visaoLigada}
+      <label>
+        Enxerga até, em metros
+        <input
+          type="number"
+          min="0"
+          step="any"
+          placeholder="Sem limite"
+          value={token.alcance}
+          oninput={(e) => {
+            const n = e.currentTarget.valueAsNumber
+            sala.alterar(() => (token.alcance = Number.isFinite(n) ? Math.max(0, Math.min(100_000, n)) : null), 'alcance')
+          }}
+        />
+      </label>
+    {/if}
     <label class="opcao">
       <input
         type="checkbox"
@@ -539,6 +606,29 @@
       <h3>Já usados</h3>
       {@render biblioteca(figuras, (i) => por((x, y) => sala.adicionarToken({ nome: i.nome, imagem: i.hash }, x, y)))}
     {/if}
+  </section>
+{:else if painel === 'parede'}
+  <section class="painel cartao-mesa largo" aria-label="Paredes">
+    <label class="opcao">
+      <input
+        type="checkbox"
+        checked={sala.cena.visaoLigada}
+        onchange={(e) => {
+          const v = e.currentTarget.checked
+          sala.alterar((c) => (c.visaoLigada = v))
+        }}
+      /> Cada jogador vê só o que o token dele enxerga
+    </label>
+    {#if sala.cena.visaoLigada && !sala.olhos.length}
+      <p class="aviso-visao">Nenhum token tem dono, então os jogadores não veem nada. Clique num token e escolha o dono.</p>
+    {/if}
+    <div class="linha quebra">
+      {#each Object.entries(MODOS_PAREDE) as [modo, { nome }] (modo)}
+        <button aria-pressed={modoParede === modo} onclick={() => (modoParede = modo as ModoParede)}>{nome}</button>
+      {/each}
+    </div>
+    <p class="fraco">{MODOS_PAREDE[modoParede].ajuda}</p>
+    <button onclick={() => sala.alterar((c) => (c.paredes = []))} disabled={!sala.cena.paredes.length}>Apagar todas</button>
   </section>
 {:else if painel === 'pino'}
   {@const aberto = sala.cena.pinos.find((p) => p.id === pino)}
@@ -822,6 +912,13 @@
   .linha {
     display: flex;
     gap: var(--space-2);
+  }
+  .quebra {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .aviso-visao {
+    color: var(--aviso);
   }
   .linha > * {
     flex: 1;

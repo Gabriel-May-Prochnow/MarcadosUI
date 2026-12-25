@@ -21,8 +21,8 @@ const doJogador = z.discriminatedUnion('t', [
 ])
 
 const doMestre = z.discriminatedUnion('t', [
-  /** `meus`: tokens que quem recebe pode mover. */
-  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]) }),
+  /** `meus`: tokens que quem recebe pode mover; `olhos`: tokens pelos quais ele enxerga. */
+  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]) }),
   /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
   z.object({ t: z.literal('mostrar'), imagem: hash.nullable() }),
   /** Parte do mapa que o mestre quer que todos vejam: centro e lados. */

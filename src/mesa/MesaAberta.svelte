@@ -11,7 +11,7 @@
   import Icone from '../componentes/Icone.svelte'
   import FaixaIniciativa from './FaixaIniciativa.svelte'
   import type { FormaNevoa } from './nevoa'
-  import PainelMestre, { type Painel } from './PainelMestre.svelte'
+  import PainelMestre, { type ModoParede, type Painel } from './PainelMestre.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
 
   let {
@@ -30,6 +30,8 @@
   let formaNevoa = $state<FormaNevoa>('retangulo')
   let pincel = $state(1)
   let pino = $state<string | null>(null)
+  let modoParede = $state<ModoParede>('parede')
+  let comoJogador = $state(false)
   /** Fichas do próprio jogador, quando ele está com a conta aberta. */
   let minhas = $state.raw<string[]>([])
   let menu = $state(false)
@@ -39,7 +41,7 @@
   let cor = $state('#e5484d')
 
   const ferramenta = $derived(
-    painel === 'regua' ? 'regua' : painel === 'pino' ? 'pino' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
+    painel === 'regua' ? 'regua' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : 'parede') : painel === 'pino' ? 'pino' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
   )
 
   const FERRAMENTAS = [
@@ -47,6 +49,7 @@
     { painel: 'token', icone: 'token', nome: 'Token' },
     { painel: 'grade', icone: 'grade', nome: 'Grade' },
     { painel: 'nevoa', icone: 'nevoa', nome: 'Névoa' },
+    { painel: 'parede', icone: 'parede', nome: 'Paredes' },
     { painel: 'desenho', icone: 'lapis', nome: 'Desenho' },
     { painel: 'efeito', icone: 'efeito', nome: 'Área' },
     { painel: 'regua', icone: 'regua', nome: 'Régua' },
@@ -155,6 +158,10 @@
   camera={jogador?.camera}
   {tipoEfeito}
   escolheVarios={!!mestre}
+  mostrarParedes={painel === 'parede'}
+  aoParede={(de, ate, folga) => controles?.marcarParede(de, ate, folga)}
+  aoPorta={(id) => controles?.usarPorta(id)}
+  {comoJogador}
   pinoAberto={pino}
   aoCriarPino={(p) => controles?.criarPino(p)}
   aoAbrirPino={abrirPino}
@@ -182,7 +189,10 @@
     {/each}
     {#if mestre}
       <button class="botao" onclick={levarCamera} disabled={mestre.preparando || !sala.pessoas.length} aria-label="Trazer todos para cá" title="Trazer todos para esta parte do mapa">
-        <Icone nome="camera" /><span class="so-menu">Trazer todos para cá</span>
+        <Icone nome="trazer" /><span class="so-menu">Trazer todos para cá</span>
+      </button>
+      <button class="botao" onclick={() => ((comoJogador = !comoJogador), abrir(null))} aria-pressed={comoJogador} aria-label="Ver como os jogadores" title="Ver como os jogadores">
+        <Icone nome="olho" /><span class="so-menu">Ver como os jogadores</span>
       </button>
       <button class="botao" onclick={() => mestre.desfazer()} disabled={!mestre.podeDesfazer} aria-label="Desfazer" title="Desfazer (Ctrl+Z)">
         <Icone nome="desfazer" /><span class="so-menu">Desfazer</span>
@@ -216,6 +226,7 @@
     bind:formaNevoa
     bind:pincel
     bind:pino
+    bind:modoParede
     ver={(p) => tabuleiro?.irPara(p)}
     bind:alinhando
     bind:cor
@@ -227,6 +238,12 @@
 {/if}
 
 <div class="avisos">
+  {#if comoJogador}
+    <div class="preparo" role="status">
+      <span>Você está vendo como os jogadores.</span>
+      <button onclick={() => (comoJogador = false)}>Voltar</button>
+    </div>
+  {/if}
   {#if mestre?.preparando}
     <div class="preparo" role="status">
       <span>Só você vê esta cena.</span>
@@ -332,6 +349,7 @@
     background: transparent;
   }
   .botao:not(.botao-primario):hover,
+  .botao[aria-pressed='true'],
   .botao[aria-expanded='true'] {
     background: var(--bg-hover);
   }

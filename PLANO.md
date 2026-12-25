@@ -164,7 +164,8 @@ Feito:
 6. **Terceira rodada (pedido do usuário, 25/12/2026):** imagem transparente sem a bolinha colorida (opção em cada token), preparar uma cena sem os jogadores verem, névoa com polígono e pincel, marca de machucado com metade dos PV e régua/arrasto com a distância para todos.
 7. **Quarta rodada (pedido do usuário, 25/12/2026):** mostrar uma imagem para todos, cada jogador move só o próprio token (com opção de tirar a trava em cada token) e levar a câmera de todos, só quando o mestre aciona.
 8. **Diferenças para o Owlbear e o Maps (pedido do usuário, 25/12/2026; publicar só com aprovação dele):**
-   - pinos com anotações que só o mestre vê.
+   - pinos com anotações que só o mestre vê;
+   - paredes, portas e visão por personagem, e o mestre pode ver a mesa como os jogadores.
 
 Falta:
 

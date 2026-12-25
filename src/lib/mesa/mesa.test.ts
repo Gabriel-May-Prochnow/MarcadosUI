@@ -4,13 +4,14 @@ import { condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
 import { comMetros, desenhoDoEfeito, efeitoArrastado, metrosDoEfeito } from './efeitos'
 import { Historico } from './historico'
 import { definirIniciativa, passarVez, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
+import { areaVisivel, bloqueios, comPorta, grudar, paredePerto } from './visao'
 import { lerCopia, montarCopia } from './copia'
 import { Juntador, lerDoJogador, lerDoMestre, LIMITE_IMAGEM, partir, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
 
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -55,6 +56,53 @@ describe('cena da mesa', () => {
   })
 })
 
+describe('paredes e visão', () => {
+  const ids = () => {
+    let n = 0
+    return () => `p${++n}`
+  }
+  const parede = (x1: number, y1: number, x2: number, y2: number) => ({ id: `${x1}-${y1}-${x2}`, x1, y1, x2, y2, porta: null })
+  /** O ponto está dentro do que se vê? */
+  const ve = (area: { x: number; y: number }[], x: number, y: number) => {
+    let dentro = false
+    area.forEach((a, i) => {
+      const b = area[(i + 1) % area.length]
+      if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) dentro = !dentro
+    })
+    return dentro
+  }
+  const mapa = { largura: 1000, altura: 1000 }
+
+  it('sem parede vê tudo; a parede esconde o que está atrás', () => {
+    expect(ve(areaVisivel({ x: 500, y: 500 }, [], mapa), 990, 10)).toBe(true)
+    const a = areaVisivel({ x: 200, y: 500 }, [parede(500, 300, 500, 700)], mapa)
+    expect(ve(a, 450, 500)).toBe(true)
+    expect(ve(a, 800, 500)).toBe(false)
+    expect(ve(a, 800, 50)).toBe(true)
+  })
+
+  it('sala fechada não deixa ver fora; porta aberta deixa', () => {
+    const c = cenaVazia()
+    c.paredes = [parede(300, 300, 700, 300), parede(700, 300, 700, 700), parede(700, 700, 300, 700), parede(300, 700, 300, 300)]
+    const daSala = () => areaVisivel({ x: 500, y: 500 }, bloqueios(c), mapa)
+    for (const [x, y] of [[900, 500], [100, 100], [500, 950], [710, 290]]) expect(ve(daSala(), x, y)).toBe(false)
+    c.paredes = comPorta(c.paredes, { x1: 703, y1: 550, x2: 698, y2: 450 }, 10, ids())
+    expect(c.paredes).toHaveLength(6)
+    expect(ve(daSala(), 900, 500)).toBe(false)
+    c.paredes.find((p) => p.porta)!.porta = 'aberta'
+    expect(ve(daSala(), 900, 500)).toBe(true)
+    expect(ve(daSala(), 900, 900)).toBe(false)
+  })
+
+  it('pontas grudam e a parede mais perto é achada', () => {
+    const p = [parede(0, 0, 100, 0), parede(0, 50, 100, 50)]
+    expect(grudar(p, { x: 96, y: 3 }, 10)).toEqual({ x: 100, y: 0 })
+    expect(grudar(p, { x: 50, y: 3 }, 10)).toEqual({ x: 50, y: 3 })
+    expect(paredePerto(p, { x: 50, y: 44 }, 10)).toBe(p[1])
+    expect(paredePerto(p, { x: 50, y: 25 }, 10)).toBeUndefined()
+  })
+})
+
 describe('pinos do mestre', () => {
   it('nunca vão para os jogadores e acompanham o mapa', () => {
     const c = { ...cenaVazia(), mapa: { imagem: H1, largura: 1000, altura: 1000 } }
@@ -92,7 +140,7 @@ describe('mensagens da mesa', () => {
   it('o jogador não consegue mandar uma cena', () => {
     const cena = JSON.stringify({ t: 'cena', cena: cenaVazia() })
     expect(lerDoJogador(cena)).toBeNull()
-    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), meus: [] })
+    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), meus: [], olhos: [] })
   })
 })
 

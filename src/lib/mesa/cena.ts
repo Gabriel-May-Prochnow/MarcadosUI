@@ -8,6 +8,7 @@ export const LIMITE_TOKENS = 200
 export const LIMITE_AREAS = 500
 export const LIMITE_DESENHOS = 200
 export const LIMITE_EFEITOS = 50
+export const LIMITE_PAREDES = 1000
 export const LIMITE_PINOS = 100
 export const LETRAS_PINO = 5000
 /** Números por traço (x e y alternados). */
@@ -53,6 +54,8 @@ export const tokenSchema = z.object({
   condicoes: z.array(z.string().min(1).max(40)).max(60).default([]),
   /** Com os PV liberados na mesa, os deste token aparecem para os jogadores. */
   pvVisivel: z.boolean().default(true),
+  /** Até onde enxerga, em metros, com a visão por personagem ligada; null = sem limite. */
+  alcance: z.number().min(0).max(100_000).nullable().default(null),
   /** Só no que vai para os jogadores: está com metade dos PV ou menos. */
   machucado: z.boolean().default(false),
 })
@@ -91,6 +94,16 @@ const efeitoSchema = z.object({
   /** Até onde vai: a borda do círculo ou a ponta do cone e da linha. */
   x2: posicao,
   y2: posicao,
+})
+
+/** Segura a visão. Porta aberta deixa passar. */
+const paredeSchema = z.object({
+  id: z.string().min(1).max(40),
+  x1: posicao,
+  y1: posicao,
+  x2: posicao,
+  y2: posicao,
+  porta: z.enum(['aberta', 'fechada']).nullable().default(null),
 })
 
 /** Anotação do mestre num lugar do mapa; nunca é enviada aos jogadores. */
@@ -137,6 +150,9 @@ export const cenaSchema = z.object({
   desenhos: z.array(desenhoSchema).max(LIMITE_DESENHOS).default([]),
   efeitos: z.array(efeitoSchema).max(LIMITE_EFEITOS).default([]),
   iniciativa: iniciativaSchema.nullable().default(null),
+  paredes: z.array(paredeSchema).max(LIMITE_PAREDES).default([]),
+  /** Cada jogador vê só o que os tokens dele enxergam. */
+  visaoLigada: z.boolean().default(false),
   pinos: z.array(pinoSchema).max(LIMITE_PINOS).default([]),
 })
 
@@ -144,6 +160,7 @@ export type Token = z.infer<typeof tokenSchema>
 export type Cena = z.infer<typeof cenaSchema>
 export type Efeito = z.infer<typeof efeitoSchema>
 export type Iniciativa = z.infer<typeof iniciativaSchema>
+export type Parede = z.infer<typeof paredeSchema>
 export type Pino = z.infer<typeof pinoSchema>
 export type Area = z.infer<typeof areaSchema>
 export interface Retangulo {
@@ -154,7 +171,7 @@ export interface Retangulo {
 }
 
 export function cenaVazia(): Cena {
-  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, pinos: [] }
+  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], visaoLigada: false, pinos: [] }
 }
 
 export function dimensoes(cena: Cena): { largura: number; altura: number } {
@@ -248,16 +265,20 @@ export function gradePelaMarcacao(r: Retangulo, quadrados: number): { tamanho: n
   return { tamanho, x: resto(r.x), y: resto(r.y) }
 }
 
-/** Este jogador pode mover o token? `donoDaFicha` = conta do dono da ficha ligada a ele. */
+/** O token é deste jogador? `donoDaFicha` = conta do dono da ficha ligada a ele. */
+export function ehDono(token: Pick<Token, 'dono'>, jogador: { nome: string; uid?: string }, donoDaFicha?: string): boolean {
+  const igual = (a: string, b: string) => a.trim().localeCompare(b.trim(), 'pt-BR', { sensitivity: 'base' }) === 0
+  return (!!donoDaFicha && donoDaFicha === jogador.uid) || (!!token.dono && igual(token.dono, jogador.nome))
+}
+
+/** Este jogador pode mover o token? */
 export function jogadorPodeMover(
   token: Pick<Token, 'jogadorMove' | 'soDono' | 'dono' | 'oculto'>,
   jogador: { nome: string; uid?: string },
   donoDaFicha?: string,
 ): boolean {
   if (token.oculto || !token.jogadorMove) return false
-  if (!token.soDono) return true
-  const igual = (a: string, b: string) => a.trim().localeCompare(b.trim(), 'pt-BR', { sensitivity: 'base' }) === 0
-  return (!!donoDaFicha && donoDaFicha === jogador.uid) || (!!token.dono && igual(token.dono, jogador.nome))
+  return !token.soDono || ehDono(token, jogador, donoDaFicha)
 }
 
 /** Está com metade dos PV ou menos? */
@@ -315,6 +336,7 @@ export function redimensionarMapa(cena: Cena, largura: number, altura: number) {
     } else Object.assign(r, { x: lim(r.x * fx), y: lim(r.y * fy), l: lim(r.l * fx), a: lim(r.a * fy) })
   }
   for (const e of cena.efeitos) Object.assign(e, { x: lim(e.x * fx), y: lim(e.y * fy), x2: lim(e.x2 * fx), y2: lim(e.y2 * fy) })
+  for (const p of cena.paredes) Object.assign(p, { x1: lim(p.x1 * fx), y1: lim(p.y1 * fy), x2: lim(p.x2 * fx), y2: lim(p.y2 * fy) })
   for (const d of cena.desenhos) {
     d.pontos = pontos(d.pontos)
     d.largura = limitar(d.largura * Math.sqrt(fx * fy), 0.5, 200)
