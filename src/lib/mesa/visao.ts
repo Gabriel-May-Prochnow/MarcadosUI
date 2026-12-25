@@ -19,18 +19,48 @@ const FATIAS = 360
 /** Mais perto que isto, em pixels do mapa, o ponto está em cima da parede. */
 const EM_CIMA = 0.5
 
+interface Contorno {
+  largura: number
+  altura: number
+}
+const beiradas = ({ largura: l, altura: a }: Contorno): Segmento[] => [
+  { x1: 0, y1: 0, x2: l, y2: 0 },
+  { x1: l, y1: 0, x2: l, y2: a },
+  { x1: l, y1: a, x2: 0, y2: a },
+  { x1: 0, y1: a, x2: 0, y2: 0 },
+]
+
+/** Onde uma parede passa por cima de outra, ou da beirada do mapa: ali também há uma quina. */
+export function cruzamentos(segmentos: Segmento[], contorno: Contorno): Ponto[] {
+  // Em ordem, da esquerda para a direita: cada parede só confere as que começam antes de ela acabar.
+  const todos = [...segmentos, ...beiradas(contorno)]
+    .map((s) => ({ s, de: Math.min(s.x1, s.x2), ate: Math.max(s.x1, s.x2), topo: Math.min(s.y1, s.y2), base: Math.max(s.y1, s.y2) }))
+    .sort((p, q) => p.de - q.de)
+  const r: Ponto[] = []
+  for (let i = 0; i < todos.length; i++) {
+    const { s, ate, topo, base } = todos[i]
+    const [dx, dy] = [s.x2 - s.x1, s.y2 - s.y1]
+    for (let k = i + 1; k < todos.length && todos[k].de <= ate; k++) {
+      if (todos[k].topo > base || todos[k].base < topo) continue
+      const o = todos[k].s
+      const [ox, oy] = [o.x2 - o.x1, o.y2 - o.y1]
+      const det = dx * oy - dy * ox
+      if (Math.abs(det) < 1e-9) continue
+      const u = ((o.x1 - s.x1) * oy - (o.y1 - s.y1) * ox) / det
+      const v = ((o.x1 - s.x1) * dy - (o.y1 - s.y1) * dx) / det
+      // Nas pontas já passa um raio.
+      if (u > 0 && u < 1 && v > 0 && v < 1) r.push({ x: s.x1 + dx * u, y: s.y1 + dy * u })
+    }
+  }
+  return r
+}
+
 /** Área que se vê de um ponto: a luz para em cada segmento. O contorno fecha a conta (a beirada do mapa). */
-export function areaVisivel(ponto: Ponto, segmentos: Segmento[], contorno: { largura: number; altura: number }): Ponto[] {
+export function areaVisivel(ponto: Ponto, segmentos: Segmento[], contorno: Contorno, quinas = cruzamentos(segmentos, contorno)): Ponto[] {
   const { largura: l, altura: a } = contorno
   // Da beirada ou de cima de uma parede todos os raios parariam no começo, e não se veria nada.
   const de = { x: Math.max(1, Math.min(l - 1, ponto.x)), y: Math.max(1, Math.min(a - 1, ponto.y)) }
-  const todos = [
-    ...segmentos,
-    { x1: 0, y1: 0, x2: l, y2: 0 },
-    { x1: l, y1: 0, x2: l, y2: a },
-    { x1: l, y1: a, x2: 0, y2: a },
-    { x1: 0, y1: a, x2: 0, y2: 0 },
-  ]
+  const todos = [...segmentos, ...beiradas(contorno)]
   // Cada raio só confere os segmentos que ficam na direção dele: com centenas de paredes, a conta inteira travaria o arrasto.
   const fatias: Segmento[][] = Array.from({ length: FATIAS }, () => [])
   const fatia = (ang: number) => Math.floor(((ang + Math.PI) / (2 * Math.PI)) * FATIAS)
@@ -47,7 +77,7 @@ export function areaVisivel(ponto: Ponto, segmentos: Segmento[], contorno: { lar
     for (let k = i; k <= f; k++) fatias[((k % FATIAS) + FATIAS) % FATIAS].push(s)
   }
   // Um raio em cada ponta e outros dois logo ao lado, para passar rente à quina.
-  const angulos: number[] = []
+  const angulos = quinas.map((q) => Math.atan2(q.y - de.y, q.x - de.x))
   for (const s of todos) {
     for (const [x, y] of [[s.x1, s.y1], [s.x2, s.y2]]) {
       const ang = Math.atan2(y - de.y, x - de.x)
@@ -67,7 +97,8 @@ export function areaVisivel(ponto: Ponto, segmentos: Segmento[], contorno: { lar
       if (Math.abs(det) < 1e-9) continue
       const t = ((s.x1 - de.x) * sy - (s.y1 - de.y) * sx) / det
       const u = ((s.x1 - de.x) * dy - (s.y1 - de.y) * dx) / det
-      if (t >= 0 && t < perto && u >= -1e-6 && u <= 1 + 1e-6) perto = t
+      // A folga só cobre o arredondamento da conta: com mais que isso, o raio rente à quina não passaria dela.
+      if (t >= 0 && t < perto && u >= -1e-9 && u <= 1 + 1e-9) perto = t
     }
     if (perto < Infinity) pontos.push({ x: Math.round((de.x + dx * perto) * 10) / 10, y: Math.round((de.y + dy * perto) * 10) / 10 })
   }
@@ -120,14 +151,15 @@ export const fontesDeLuz = (cena: Pick<Cena, 'tokens' | 'luzes'>): Token[] => [
 ]
 
 /** `areaVisivel` que lembra os lugares já calculados, enquanto as paredes forem as mesmas. */
-export function comMemoria(paredes: Segmento[], contorno: { largura: number; altura: number }): (de: Ponto) => Ponto[] {
+export function comMemoria(paredes: Segmento[], contorno: Contorno): (de: Ponto) => Ponto[] {
+  const quinas = cruzamentos(paredes, contorno)
   const feitas = new Map<string, Ponto[]>()
   return (de) => {
     const chave = `${de.x} ${de.y}`
     let area = feitas.get(chave)
     if (!area) {
       if (feitas.size > 200) feitas.clear()
-      feitas.set(chave, (area = areaVisivel(de, paredes, contorno)))
+      feitas.set(chave, (area = areaVisivel(de, paredes, contorno, quinas)))
     }
     return area
   }
@@ -160,7 +192,8 @@ export function vistasDe(cena: Cena, olhos: string[], de: (t: Token) => Ponto, a
     const t = cena.tokens.find((x) => x.id === id)
     if (!t) return []
     if (t.alcance === null && !cena.escuro) return [vista(t, null)]
-    const propria = vista(t, Math.max(pixels(t.alcance ?? 0), corpo(t)))
+    // Como a luz: conta da borda do token.
+    const propria = vista(t, pixels(t.alcance ?? 0) + corpo(t))
     return [propria, ...luzes.map((luz) => ({ ...propria, id: `${id}-${luz.id}`, raio: null, luz }))]
   })
 }
@@ -172,10 +205,13 @@ function pontoNaVista(v: Vista, p: Ponto): boolean {
   return (v.raio === null || Math.hypot(p.x - v.de.x, p.y - v.de.y) <= v.raio) && enxerga(v.area, p) && (!v.luz || pontoNaVista(v.luz, p))
 }
 
-/** Alguma parte de um token (centro e meio lado) aparece nesta vista? */
-export function naVista(v: Vista, p: Ponto, meioLado: number): boolean {
+/** Alguma parte de um token (centro e meio lado) aparece nesta vista? `conta`: a parte está fora da névoa. */
+export function naVista(v: Vista, p: Ponto, meioLado: number, conta: (p: Ponto) => boolean = () => true): boolean {
   if (v.raio !== null && Math.hypot(p.x - v.de.x, p.y - v.de.y) > v.raio + meioLado) return false
-  return (meioLado ? PARTES : PARTES.slice(0, 1)).some(([x, y]) => pontoNaVista(v, { x: p.x + x * meioLado, y: p.y + y * meioLado }))
+  return (meioLado ? PARTES : PARTES.slice(0, 1)).some(([x, y]) => {
+    const parte = { x: p.x + x * meioLado, y: p.y + y * meioLado }
+    return pontoNaVista(v, parte) && conta(parte)
+  })
 }
 
 /** Distância do ponto ao segmento e a posição (0 a 1) do lugar mais perto nele. */

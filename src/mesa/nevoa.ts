@@ -61,8 +61,7 @@ export function tokenCoberto(coberto: (x: number, y: number) => boolean, t: { x:
 }
 
 /** `tokenCoberto` que lembra a resposta de cada lugar: a cada quadro de um arrasto só o token que andou é conferido. */
-export function conferirTokens(areas: Area[]): (t: { x: number; y: number }, meioLado: number) => boolean {
-  const coberto = conferirNevoa(areas)
+export function conferirTokens(coberto: (x: number, y: number) => boolean): (t: { x: number; y: number }, meioLado: number) => boolean {
   const feitos = new Map<string, boolean>()
   return (t, meioLado) => {
     const chave = `${t.x} ${t.y} ${meioLado}`

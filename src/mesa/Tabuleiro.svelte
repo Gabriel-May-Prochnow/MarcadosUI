@@ -16,7 +16,7 @@
   import { ehMapaPronto } from '../lib/mesa/mapaPronto'
   import Clima from './Clima.svelte'
   import { casasDoTraco, partesDoTraco, type Ponta } from '../lib/mesa/pincel'
-  import { conferirTokens, type PontaNevoa } from './nevoa'
+  import { conferirNevoa, conferirTokens, type PontaNevoa } from './nevoa'
   import CamadaNevoa from './CamadaNevoa.svelte'
   import CamadaVisao from './CamadaVisao.svelte'
   import { Lembranca } from './telas'
@@ -211,13 +211,14 @@
     return vistas
   })
   const lembranca = new Lembranca()
-  /** Para quem joga, se a névoa cobre um token; null = sem névoa ou o mestre vendo tudo. */
-  const coberto = $derived(sala.cena.nevoa.ligada && (!sala.mestre || comoJogador) ? conferirTokens($state.snapshot(sala.cena.nevoa.areas) as Area[]) : null)
-  /** O token aparece na tela? Os próprios, sempre; os outros, fora da névoa e à vista. */
+  /** Para quem joga, se a névoa cobre um ponto; null = sem névoa ou o mestre vendo tudo. */
+  const coberto = $derived(sala.cena.nevoa.ligada && (!sala.mestre || comoJogador) ? conferirNevoa($state.snapshot(sala.cena.nevoa.areas) as Area[]) : null)
+  const tokenCoberto = $derived(coberto && conferirTokens(coberto))
+  /** O token aparece na tela? Os próprios, sempre; os outros, só com uma parte à vista e fora da névoa ao mesmo tempo. */
   const aVista = (t: Token) =>
     sala.olhos.includes(t.id) ||
     (comoJogador ? t.jogadorMove && !t.soDono : sala.podeMover(t)) ||
-    (!coberto?.(t, (t.tamanho * lado) / 2) && (!visto || t.objeto || visto.some((v) => naVista(v, t, (t.tamanho * lado) / 2))))
+    (visto && !t.objeto ? visto.some((v) => naVista(v, t, (t.tamanho * lado) / 2, (p) => !coberto?.(p.x, p.y))) : !tokenCoberto?.(t, (t.tamanho * lado) / 2))
   /** Quem joga pode saber onde este token está? */
   export const mostra = (t: Token) => tokensNaTela.includes(t) && aVista(t)
   const linha = (pontos: number[]) => pontos.reduce((d, n, i) => d + (i % 2 ? ' ' : i ? ' L' : 'M') + n, '')

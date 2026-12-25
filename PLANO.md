@@ -204,11 +204,20 @@ Feito:
    - o jogador sem sinal vê o aviso e o token dele não anda, para o movimento não se perder; o que ele moveu nos 5 a 8 s antes do aviso ainda se perde se a queda for longa;
    - o mestre que fecha a página avisa os jogadores, que voltam sozinhos quando ele abre de novo;
    - quem cai e abre a mesa outra vez deixa de aparecer repetido em até uns 8 s. Teste: `ferramentas/teste-mesa/quedas.mjs`.
+14. **Dezenas de testes de luz, portas, paredes e névoa (pedido do usuário, 25/12/2026; publicar só com aprovação dele):** 72 situações montadas à mão, cenas sorteadas e o site aberto com o mestre e dois jogadores, tudo comparado ponto a ponto com uma conta à parte. Apareceram e foram corrigidos:
+   - onde duas paredes se cruzam (ou uma passa da beirada do mapa), um pedaço do canto ficava escuro sem motivo;
+   - perto demais da ponta de uma parede, a luz ou o personagem deixava de ver o que está logo depois dela;
+   - parede colada em quem olha ou numa luz podia não chegar à tela do jogador, que mostrava lugares a mais (sem o mapa embaixo);
+   - token com uma parte na névoa e a outra atrás da parede aparecia;
+   - "Enxerga até" conta da borda do token, como já era em "Ilumina até";
+   - com o aparelho ocupado, a tela do jogador podia levar segundos para acompanhar a porta ou o personagem.
+   Testes: `src/lib/mesa/muralha.test.ts` e `ferramentas/teste-mesa/muralha.mjs`.
 
 Falta:
 
 - [ ] Publicar o item 13 (só hosting; falta o ok do usuário).
-- [ ] Publicar o item 12 (só com aprovação do usuário; as regras do Firestore não mudaram).
+- [ ] Publicar o item 14 (só hosting; falta o ok do usuário).
+- [x] Publicar o item 12 (25/12/2026).
 - [x] Publicar a primeira versão (regras e site, 25/12/2026). O usuário testou e funcionou.
 - [x] Publicar as melhorias do item 4 (25/12/2026).
 - [x] Publicar as melhorias do item 5 (25/12/2026).
@@ -216,7 +225,7 @@ Falta:
 - [x] Publicar as melhorias dos itens 7 e 8 (25/12/2026).
 - [x] Publicar as melhorias do item 9 (25/12/2026).
 - [x] Publicar o item 10 (25/12/2026).
-- [ ] Publicar o item 11 (só hosting; falta o ok do usuário).
+- [x] Publicar o item 11 (25/12/2026).
 - [ ] Testar no Safari/iPhone e num Android de verdade.
 
 ## Etapa 8: temas dos elementos e novo visual (25/12/2026, pedido do usuário)

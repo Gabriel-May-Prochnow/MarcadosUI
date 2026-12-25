@@ -11,6 +11,9 @@ export const SOBRA = 4
 /** Teto da tela, em pixels: o celular recusa telas maiores que isto por perto de 16 milhões. */
 const PIXELS = 2048 * 2048
 
+/** Espera pela imagem, em milissegundos, antes de mostrar a própria tela. */
+const DEMORA = 150
+
 type Pincel = CanvasRenderingContext2D
 
 /** Uma figura por cima do mapa, que muda de vez em quando. */
@@ -20,6 +23,7 @@ export class Camada {
   private fazendo = false
   private deNovo = false
   private vez = 0
+  private demora: ReturnType<typeof setTimeout> | undefined
 
   /** `lugar` fica todo coberto (`:empty`) enquanto a primeira imagem não sai. */
   constructor(private lugar: HTMLElement) {}
@@ -43,16 +47,28 @@ export class Camada {
     g.restore()
   }
 
-  /** Troca a imagem da página pela figura de agora. */
+  /**
+   * Troca a imagem da página pela figura de agora. Com o aparelho ocupado, o navegador leva segundos para
+   * fazer a imagem: se ela demora, a própria tela aparece até lá, para ninguém ver de onde o token já saiu.
+   */
   async mostrar() {
     this.deNovo = true
+    this.demora ??= setTimeout(() => {
+      this.demora = undefined
+      this.lugar.replaceChildren(this.tela)
+    }, DEMORA)
     if (this.fazendo) return
     this.fazendo = true
     while (this.deNovo) {
       this.deNovo = false
       const { vez } = this
       const figura = await imagemDaTela(this.tela).catch(() => this.tela)
-      if (vez === this.vez) this.lugar.replaceChildren(figura)
+      if (vez !== this.vez) continue
+      if (!this.deNovo) {
+        clearTimeout(this.demora)
+        this.demora = undefined
+      } else if (this.lugar.contains(this.tela)) continue
+      this.lugar.replaceChildren(figura)
     }
     this.fazendo = false
   }
