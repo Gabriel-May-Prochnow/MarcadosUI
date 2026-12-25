@@ -1,59 +1,37 @@
 <script lang="ts">
-  import { ficha, avisar } from '../lib/estado.svelte'
+  import { ficha } from '../lib/estado.svelte'
   import { NOMES_CLASSES_HOMEBREW, NOMES_CLASSES_OFICIAIS } from '../lib/regras'
+  import EditorFoto from '../componentes/EditorFoto.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Simbolo from '../componentes/Simbolo.svelte'
   import { tema } from '../lib/tema.svelte'
-  import { reduzirImagem } from '../lib/imagens'
+  import { posicaoDaFoto } from '../lib/foto'
 
   const agente = $derived(ficha.agente!)
   /** No celular os dados ficam recolhidos, para a vida aparecer logo. */
   let dadosAbertos = $state(false)
-  let entradaFoto: HTMLInputElement | undefined = $state()
-
-  /** Reduz a imagem para no máximo 320 px e guarda como data URL (fica dentro do JSON). */
-  async function escolherFoto(arquivo: File | undefined) {
-    if (!arquivo) return
-    if (!arquivo.type.startsWith('image/')) {
-      avisar({ tipo: 'erro', titulo: 'Foto', texto: 'Escolha um arquivo de imagem.' })
-      return
-    }
-    try {
-      agente.info.photoUrl = await reduzirImagem(arquivo, 320)
-    } catch {
-      avisar({ tipo: 'erro', titulo: 'Foto', texto: 'Não foi possível ler a imagem.' })
-    } finally {
-      if (entradaFoto) entradaFoto.value = ''
-    }
-  }
+  let editandoFoto = $state(false)
 </script>
 
 <section class="painel identificacao">
   <div class="marca-dagua"><Simbolo elemento={tema.daFicha} tamanho={260} selo /></div>
   <div class="foto-area">
-    <button
-      class="foto"
-      type="button"
-      onclick={() => entradaFoto?.click()}
-      title={agente.info.photoUrl ? 'Trocar foto' : 'Adicionar foto'}
-    >
+    <button class="foto" type="button" onclick={() => (editandoFoto = true)} title={agente.info.photoUrl ? 'Editar foto' : 'Adicionar foto'}>
       {#if agente.info.photoUrl}
-        <img src={agente.info.photoUrl} alt="Foto do agente" />
+        <img src={agente.info.photoUrl} alt="Foto do agente" style:object-position={posicaoDaFoto(agente.info.photoFocus)} />
       {:else}
         <span>+ Foto</span>
       {/if}
     </button>
     {#if agente.info.photoUrl}
-      <button class="remover" type="button" onclick={() => (agente.info.photoUrl = '')}>Remover</button>
+      <button class="botao-icone editar" type="button" title="Editar foto" aria-label="Editar foto" onclick={() => (editandoFoto = true)}>
+        <Icone nome="lapis" tamanho={14} />
+      </button>
     {/if}
-    <input
-      bind:this={entradaFoto}
-      class="sr-only"
-      type="file"
-      accept="image/*"
-      onchange={(e) => escolherFoto(e.currentTarget.files?.[0])}
-    />
   </div>
+  {#if editandoFoto}
+    <EditorFoto foto={agente.info} onfechar={() => (editandoFoto = false)} salvar={(f) => Object.assign(agente.info, f)} />
+  {/if}
 
   <div class="campos" class:abertos={dadosAbertos}>
     <label class="personagem">
@@ -131,28 +109,24 @@
     object-fit: cover;
     display: block;
   }
-  .remover {
+  /* No canto de fora da foto, para não cobrir o personagem. */
+  .editar {
     position: absolute;
-    inset: auto 2px 2px;
-    padding: 2px;
-    border: none;
-    border-radius: 0;
-    background: color-mix(in srgb, var(--bg-elevado) 85%, transparent);
+    right: -20px;
+    bottom: 0;
+    min-width: 20px;
+    min-height: 28px;
+    padding: 0;
+    color: var(--texto-fraco);
+  }
+  /* Área de toque maior que o desenho. */
+  .editar::after {
+    content: '';
+    position: absolute;
+    inset: -8px -4px -8px -12px;
+  }
+  .editar:is(:hover, :focus-visible) {
     color: var(--texto);
-    font-size: var(--texto-p);
-    opacity: 0;
-  }
-  .foto-area:hover .remover,
-  .remover:focus-visible {
-    opacity: 1;
-  }
-  @media (hover: none) {
-    .remover {
-      opacity: 1;
-    }
-  }
-  .remover:hover:not(:disabled) {
-    color: var(--perigo);
   }
   .campos {
     position: relative;
@@ -190,7 +164,7 @@
     }
     .identificacao {
       grid-template-columns: 84px 1fr;
-      gap: var(--space-1) var(--space-3);
+      gap: var(--space-1) var(--space-5);
       padding: var(--space-3);
     }
     .foto {

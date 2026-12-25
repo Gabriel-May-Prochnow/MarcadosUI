@@ -47,7 +47,7 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   await p.getByRole('button', { name: 'Cancelar' }).click()
   confere(`${aparelho}: baixar todas e abrir o arquivo`, true)
 
-  const pontos = p.getByRole('button', { name: 'Arquivo e cópia de Dario' })
+  const pontos = p.getByRole('button', { name: 'Mais opções de Dario' })
   await pontos.click()
   await item('Baixar arquivo').waitFor()
   if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}-${aparelho}-cartao.png` })
@@ -55,6 +55,7 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   await item('Baixar arquivo').waitFor({ state: 'hidden' })
   await pontos.click()
   await p.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitem')
+  await p.keyboard.press('ArrowDown')
   await p.keyboard.press('ArrowDown')
   await p.keyboard.press('Enter')
   await p.getByText('3 de 5 fichas suas').waitFor()
