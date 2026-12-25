@@ -9,7 +9,7 @@
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, grudar, paredePerto } from '../lib/mesa/visao'
   import { definirIniciativa, encerrarIniciativa, rodadasRestantes, tirarDaIniciativa } from '../lib/mesa/iniciativa'
@@ -78,6 +78,24 @@
     if (!p) return
     pino = id
     ver(p)
+  }
+
+  const nomeDoPino = (p: Pino) => {
+    const destino = sala.cenas.find((c) => c.id === p.cena)
+    return p.titulo || (destino ? `Leva a ${destino.nome}` : 'Sem título')
+  }
+
+  /** O pino é uma escada ou porta: abre a cena dela, sozinho ou com o grupo todo. */
+  function irParaCena(destino: string, comGrupo: boolean) {
+    pino = null
+    tentar('Não foi possível trocar de cena', async () => {
+      if (!comGrupo) return sala.trocarCena(destino)
+      const chegada = await sala.levarGrupo(destino)
+      if (!chegada) return
+      fechar()
+      ver(chegada)
+      avisar({ tipo: 'info', titulo: 'O grupo chegou', texto: 'Os jogadores já estão vendo esta cena.' })
+    })
   }
 
   let modoNevoa = $state<'revelar' | 'cobrir'>('revelar')
@@ -1070,8 +1088,8 @@
 {:else if painel === 'pino'}
   {@const aberto = sala.cena.pinos.find((p) => p.id === pino)}
   <section class="painel cartao-mesa largo" aria-label="Pinos">
-    {#if aberto && !editandoPino && (aberto.titulo || aberto.texto || aberto.segredo)}
-      <strong>{aberto.titulo || 'Sem título'}</strong>
+    {#if aberto && !editandoPino && (aberto.titulo || aberto.texto || aberto.segredo || aberto.cena)}
+      <strong>{nomeDoPino(aberto)}</strong>
       {#if aberto.imagem && sala.imagens[aberto.imagem]}<img class="foto-pino" src={sala.imagens[aberto.imagem]} alt="" />{/if}
       {#if aberto.texto}<Anotacao texto={aberto.texto} pinos={sala.cena.pinos} abrir={irAoPino} />{/if}
       {#if aberto.segredo}
@@ -1080,14 +1098,9 @@
       <button aria-pressed={aberto.visivel} onclick={() => sala.alterar(() => (aberto.visivel = !aberto.visivel))}>{aberto.visivel ? 'Os jogadores veem' : 'Mostrar aos jogadores'}</button>
       {#if aberto.imagem}<button onclick={() => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(aberto.imagem))}>Abrir a imagem para todos</button>{/if}
       {#if sala.cenas.some((c) => c.id === aberto.cena)}
-        <button
-          disabled={ocupado}
-          onclick={() => {
-            const destino = aberto.cena!
-            pino = null
-            tentar('Não foi possível trocar de cena', () => sala.trocarCena(destino))
-          }}>Ir para {sala.cenas.find((c) => c.id === aberto.cena)?.nome}</button
-        >
+        {@const nome = sala.cenas.find((c) => c.id === aberto.cena)?.nome}
+        {#if sala.podeLevarGrupo}<button class="botao-primario" disabled={ocupado} onclick={() => irParaCena(aberto.cena!, true)}>Levar o grupo para {nome}</button>{/if}
+        <button disabled={ocupado} onclick={() => irParaCena(aberto.cena!, false)}>Abrir {nome} só para mim</button>
       {/if}
       <div class="linha">
         <button onclick={() => (pino = null)}>Ver todos</button>
@@ -1200,18 +1213,12 @@
           </select>
         </label>
         {#if sala.cenas.some((c) => c.id === aberto.cena)}
-          <button
-            disabled={ocupado}
-            onclick={() => {
-              const destino = aberto.cena!
-              pino = null
-              tentar('Não foi possível trocar de cena', () => sala.trocarCena(destino))
-            }}>Abrir esta cena</button
-          >
+          <p class="fraco">Ponha lá um pino que leve de volta a esta cena: é nele que o grupo chega.</p>
+          <button disabled={ocupado} onclick={() => irParaCena(aberto.cena!, false)}>Abrir esta cena</button>
         {/if}
       {/if}
       <div class="linha">
-        <button onclick={() => ((editandoPino = false), aberto.titulo || aberto.texto || aberto.segredo || (pino = null))}>Pronto</button>
+        <button onclick={() => ((editandoPino = false), aberto.titulo || aberto.texto || aberto.segredo || aberto.cena || (pino = null))}>Pronto</button>
         <button
           class="botao-perigo"
           onclick={() => {
@@ -1229,7 +1236,7 @@
           onclick={() => {
             pino = p.id
             ver(p)
-          }}><span>{i + 1}. {p.titulo || 'Sem título'}</span></button
+          }}><span>{i + 1}. {nomeDoPino(p)}</span></button
         >
       {/each}
     {/if}

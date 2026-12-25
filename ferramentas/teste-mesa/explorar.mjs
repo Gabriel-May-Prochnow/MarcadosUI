@@ -123,6 +123,7 @@ await parte('Pino que avisa', async () => {
   await P.getByLabel('A que distância, em metros').fill('3')
   await foto('pino')
   await tecla('Escape')
+  await esperar(A, 'Ana no lugar', () => window.mesaTeste.cena.tokens.find((t) => t.nome === 'Ana').x === 245)
   await arrastar(A, [245, 525], [245, 700], [245, 805])
   await pausa(300)
   conferir(!(await P.getByText('Ana chegou perto de Armadilha').count()), 'longe, não avisa')
@@ -231,6 +232,29 @@ await parte('Trazer os personagens', async () => {
   conferir((await cena()).tokens.length === 2 && (await cena(A)).tokens.length === 4, 'não repete, e os jogadores ainda não veem')
   await botao('Mostrar aos jogadores').click()
   await esperar(A, 'a cena nova', () => window.mesaTeste.cena.tokens.length === 2)
+})
+
+await parte('Escada entre andares', async () => {
+  // Porão ↔ térreo, com um pino em cada um.
+  const terreo = await P.evaluate(async () => {
+    const s = window.mesaTeste
+    const porao = s.cenaId
+    const terreo = s.cenas.find((c) => c.id !== porao).id
+    const pino = (cena, x, y) => ({ id: `escada${x}`, x, y, titulo: '', texto: '', segredo: '', visivel: false, imagem: null, cena, avisar: null })
+    s.alterar((c) => c.pinos.push(pino(terreo, 1500, 900)))
+    await s.trocarCena(terreo)
+    s.alterar((c) => c.pinos.push(pino(porao, 800, 500)))
+    await s.trocarCena(porao)
+    return terreo
+  })
+  await tecla('k')
+  await P.locator('[data-pino=escada1500]').click()
+  await P.getByRole('button', { name: /^Levar o grupo para/ }).click()
+  await esperar(A, 'o térreo', () => window.mesaTeste.cena.tokens.length === 4)
+  const { tokens } = await cena()
+  const longe = tokens.filter((t) => t.dono).map((t) => Math.round(Math.hypot(t.x - 800, t.y - 500)))
+  conferir((await P.evaluate(() => window.mesaTeste.cenaId)) === terreo && longe.length === 2 && longe.every((d) => d < 200), `o grupo chega na escada: ${longe}`)
+  conferir(new Set(tokens.map((t) => `${t.x} ${t.y}`)).size === 4, 'ninguém em cima de ninguém')
 })
 
 console.log(erros.length ? `Erros no console:\n${erros.join('\n')}` : 'Sem erros no console')

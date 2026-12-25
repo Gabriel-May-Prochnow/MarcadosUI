@@ -1349,9 +1349,9 @@ export class SalaMestre extends Sala {
 
   /**
    * Traz para a cena aberta os personagens da cena dos jogadores, em volta do ponto. Quem já está aqui fica
-   * onde está e só recebe os PV e as condições de agora. Devolve quantos chegaram.
+   * onde está (ou vem para o ponto, com `juntar`) e recebe os PV e as condições de agora. Devolve quantos chegaram.
    */
-  async trazerGrupo(x: number, y: number): Promise<number> {
+  async trazerGrupo(x: number, y: number, juntar = false): Promise<number> {
     if (!this.preparando) return 0
     const grupo = ($state.snapshot(this.noAr().tokens) as Token[]).filter((t) => (t.dono || t.fichaId) && !t.objeto)
     const aqui = (t: Token) => this.cena.tokens.find((o) => (t.fichaId ? o.fichaId === t.fichaId : !o.fichaId && o.dono === t.dono && o.nome === t.nome))
@@ -1359,7 +1359,9 @@ export class SalaMestre extends Sala {
     this.alterar(() => {
       for (const t of grupo) {
         const mesmo = aqui(t)
-        if (mesmo) Object.assign(mesmo, { pv: t.pv, temporarios: t.temporarios, condicoes: t.condicoes, prazos: [] })
+        if (!mesmo) continue
+        Object.assign(mesmo, { pv: t.pv, temporarios: t.temporarios, condicoes: t.condicoes, prazos: [] })
+        if (juntar) Object.assign(mesmo, lugarLivre({ ...this.cena, tokens: this.cena.tokens.filter((o) => o !== mesmo) }, mesmo, x, y))
       }
     }, 'grupo')
     const antes = this.copiados
@@ -1369,6 +1371,27 @@ export class SalaMestre extends Sala {
     } finally {
       this.copiados = antes
     }
+  }
+
+  /** Há personagens na cena aberta, e os jogadores estão nela? */
+  get podeLevarGrupo(): boolean {
+    return !this.preparando && !!this.cena.tokens.some((t) => (t.dono || t.fichaId) && !t.objeto)
+  }
+
+  /**
+   * Escada, porta, elevador: leva os personagens e os jogadores para outra cena, até o pino de lá que traz de
+   * volta para esta (ou o meio do mapa). Devolve onde chegaram.
+   */
+  async levarGrupo(destino: string): Promise<{ x: number; y: number } | null> {
+    if (!this.podeLevarGrupo) return null
+    const origem = this.cenaId
+    await this.trocarCena(destino)
+    if (this.cenaId !== destino) return null
+    const { largura, altura } = dimensoes(this.cena)
+    const { x, y } = this.cena.pinos.find((p) => p.cena === origem) ?? { x: largura / 2, y: altura / 2 }
+    await this.trazerGrupo(x, y, true)
+    await this.mostrarAosJogadores()
+    return { x, y }
   }
 
   removerTokens(ids: string[]) {
