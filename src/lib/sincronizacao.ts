@@ -24,6 +24,22 @@ function instante(iso: string): number {
   return Number.isNaN(t) ? 0 : t
 }
 
+/** O mínimo para comparar uma ficha entre a conta e o aparelho. */
+export type VersaoFicha = Pick<Agente, 'id' | 'updatedAt'>
+
+/** Onde está a versão mais atualizada de cada ficha guardada nos dois lugares (as iguais ficam de fora). */
+export function ondeMaisNova(naConta: VersaoFicha[], noAparelho: VersaoFicha[]): Map<string, 'conta' | 'aparelho'> {
+  const locais = new Map(noAparelho.map((a) => [a.id, instante(a.updatedAt)]))
+  const onde = new Map<string, 'conta' | 'aparelho'>()
+  for (const a of naConta) {
+    const local = locais.get(a.id)
+    const online = instante(a.updatedAt)
+    if (local === undefined || local === online) continue
+    onde.set(a.id, online > local ? 'conta' : 'aparelho')
+  }
+  return onde
+}
+
 export function planejarSincronizacao(origem: Agente[], destino: Agente[]): PlanoSincronizacao {
   const noDestino = new Map(destino.map((a) => [a.id, a]))
   const plano: PlanoSincronizacao = {
