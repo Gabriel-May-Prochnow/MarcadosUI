@@ -1,6 +1,7 @@
 <script lang="ts">
   import { atributosFinais, criacaoDaClasse, periciasDaCriacao, podeSerPerito, sugerirPericias, treinoDe } from '../lib/criacao'
   import { GRAUS_TREINO, NOMES_ATRIBUTOS, PERICIAS, nomePericia } from '../lib/regras'
+  import Contagem from './Contagem.svelte'
   import { alternar, escolher, rascunho } from './rascunho.svelte'
 
   const e = $derived(rascunho.e)
@@ -14,8 +15,8 @@
   /** Colunas extras: o que se marca só em perícia já treinada. */
   const colunas = $derived(
     [
-      { lista: 'grau35' as Lista, nome: 'NEX 35%', limite: p.grau, ajuda: 'sobem de grau no NEX 35%', usa: e.nex >= 35 },
-      { lista: 'grau70' as Lista, nome: 'NEX 70%', limite: p.grau, ajuda: 'sobem de grau no NEX 70%', usa: e.nex >= 70 },
+      { lista: 'grau35' as Lista, nome: 'NEX 35%', limite: p.grau, ajuda: 'para subir de grau no NEX 35%', usa: e.nex >= 35 },
+      { lista: 'grau70' as Lista, nome: 'NEX 70%', limite: p.grau, ajuda: 'para subir de grau no NEX 70%', usa: e.nex >= 70 },
       { lista: 'perito' as Lista, nome: 'Perito', limite: 2, ajuda: 'para a habilidade Perito (menos Luta e Pontaria)', usa: perito },
     ].filter((c) => c.usa),
   )
@@ -26,7 +27,6 @@
     escolher({ opcoesClasse })
   }
   const nomeGrau = (valor: number) => GRAUS_TREINO.find((g) => g.valor === valor)!.nome
-  const conta = (tem: number, limite: number | null) => (limite === null ? String(tem) : `${tem} de ${limite}`)
 </script>
 
 {#if !classe}
@@ -48,10 +48,11 @@
   <section class="painel">
     <div class="topo">
       <div aria-live="polite">
-        <p class="conta" class:falta={p.livres !== null && e.pericias.length !== p.livres}><b>{conta(e.pericias.length, p.livres)}</b> à sua escolha</p>
+        <Contagem tem={e.pericias.length} total={p.livres} um="perícia" varios="perícias" grande />
         {#each colunas as c (c.lista)}
-          <p class="conta menor" class:falta={c.limite !== null && e[c.lista].length !== c.limite}><b>{conta(e[c.lista].length, c.limite)}</b> {c.ajuda}</p>
+          <Contagem tem={e[c.lista].length} total={c.limite} onde={c.ajuda} />
         {/each}
+        {#if p.livres === null}<p class="sem-numero">O site ainda não sabe quantas perícias {e.classe} treina. Escolha conforme o PDF.</p>{/if}
       </div>
       <button type="button" disabled={cheio} onclick={() => escolher({ pericias: sugerirPericias(e) })}>Completar com sugestões</button>
     </div>
@@ -130,17 +131,8 @@
     gap: var(--space-2);
     margin-bottom: var(--space-3);
   }
-  .conta {
-    margin: 0;
-    color: var(--texto-suave);
-  }
-  .conta b {
-    font-size: 20px;
-  }
-  .menor b {
-    font-size: inherit;
-  }
-  .conta.falta {
+  .sem-numero {
+    margin: var(--space-1) 0 0;
     color: var(--aviso);
   }
   ul {

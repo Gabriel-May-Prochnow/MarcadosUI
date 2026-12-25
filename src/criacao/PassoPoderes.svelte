@@ -125,7 +125,7 @@
     </div>
     {#if cota}
       <p class="conta" class:falta={rituais.length !== cota.total || circulosDemais(e).length > 0} aria-live="polite">
-        <b>{rituais.length} de {cota.total}</b>{#each [2, 3, 4] as c (c)}{#if cota.doCirculo[c - 1]}, no máximo {cota.doCirculo[c - 1]} de {c}º círculo{c < 4 ? ' ou maior' : ''}{/if}{/each}
+        <b>{Math.abs(cota.total - rituais.length)}</b> {rituais.length > cota.total ? 'a mais' : 'para escolher'}{#each [2, 3, 4] as c (c)}{#if cota.doCirculo[c - 1]}, no máximo {cota.doCirculo[c - 1]} de {c}º círculo{c < 4 ? ' ou maior' : ''}{/if}{/each}
       </p>
     {/if}
     <ul class="rituais">
