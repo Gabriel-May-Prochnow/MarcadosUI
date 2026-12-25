@@ -88,9 +88,10 @@ for (const [caso, montar] of Object.entries(CASOS)) {
     s.alterar((x) => Object.assign(x, c))
     s.enviarCena()
     const ms = performance.now() - t0
-    return { tamanho: JSON.stringify(c).length, ms, partes: [c.tokens, c.nevoa.areas, c.desenhos].map((l) => l.length).join() }
+    return { tamanho: JSON.stringify(c).length, ms, partes: [c.nevoa.ligada || c.visaoLigada ? [] : c.tokens, c.nevoa.areas, c.desenhos].map((l) => l.length).join() }
   })()`)
-  await esperar(ana, caso, (n) => { const c = window.mesaTeste.cena; return [c.tokens, c.nevoa.areas, c.desenhos].map((l) => l.length).join() === n }, envio.partes, 20_000)
+  // Com névoa ou visão, os tokens que ela não vê não chegam.
+  await esperar(ana, caso, (n) => { const c = window.mesaTeste.cena; return [c.nevoa.ligada || c.visaoLigada ? [] : c.tokens, c.nevoa.areas, c.desenhos].map((l) => l.length).join() === n }, envio.partes, 20_000)
   await new Promise((ok) => setTimeout(ok, 1200))
   const leitura = await ana.evaluate(async () => {
     const { lerDoMestre } = await import('/src/lib/mesa/protocolo.ts')
