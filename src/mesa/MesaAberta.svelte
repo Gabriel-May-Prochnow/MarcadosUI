@@ -48,20 +48,20 @@
   )
 
   const FERRAMENTAS = [
-    { painel: 'mapa', icone: 'mapa', nome: 'Mapa' },
-    { painel: 'token', icone: 'token', nome: 'Token' },
-    { painel: 'grade', icone: 'grade', nome: 'Grade' },
-    { painel: 'nevoa', icone: 'nevoa', nome: 'Névoa' },
-    { painel: 'parede', icone: 'parede', nome: 'Paredes' },
-    { painel: 'desenho', icone: 'lapis', nome: 'Desenho' },
-    { painel: 'efeito', icone: 'efeito', nome: 'Área' },
-    { painel: 'regua', icone: 'regua', nome: 'Régua' },
-    { painel: 'selecao', icone: 'selecao', nome: 'Selecionar' },
-    { painel: 'iniciativa', icone: 'iniciativa', nome: 'Iniciativa' },
-    { painel: 'dados', icone: 'd20', nome: 'Dados' },
-    { painel: 'imagem', icone: 'imagem', nome: 'Imagem' },
-    { painel: 'diario', icone: 'livro', nome: 'Diário' },
-    { painel: 'pino', icone: 'pino', nome: 'Pinos' },
+    { painel: 'mapa', icone: 'mapa', nome: 'Mapa', tecla: 'M' },
+    { painel: 'token', icone: 'token', nome: 'Token', tecla: 'T' },
+    { painel: 'grade', icone: 'grade', nome: 'Grade', tecla: 'G' },
+    { painel: 'nevoa', icone: 'nevoa', nome: 'Névoa', tecla: 'F' },
+    { painel: 'parede', icone: 'parede', nome: 'Paredes', tecla: 'P' },
+    { painel: 'desenho', icone: 'lapis', nome: 'Desenho', tecla: 'D' },
+    { painel: 'efeito', icone: 'efeito', nome: 'Área', tecla: 'O' },
+    { painel: 'regua', icone: 'regua', nome: 'Régua', tecla: 'R' },
+    { painel: 'selecao', icone: 'selecao', nome: 'Selecionar', tecla: 'S' },
+    { painel: 'iniciativa', icone: 'iniciativa', nome: 'Iniciativa', tecla: 'I' },
+    { painel: 'dados', icone: 'd20', nome: 'Dados', tecla: 'B' },
+    { painel: 'imagem', icone: 'imagem', nome: 'Imagem', tecla: 'V' },
+    { painel: 'diario', icone: 'livro', nome: 'Diário', tecla: 'J' },
+    { painel: 'pino', icone: 'pino', nome: 'Pinos', tecla: 'K' },
   ] as const
   const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'dados' || f.painel === 'diario' || (f.painel === 'desenho' && sala.jogadoresDesenham)))
 
@@ -153,7 +153,12 @@
       e.preventDefault()
       return controles?.colar()
     }
+    if (!digitando && !comCtrl && !e.altKey && !e.shiftKey) {
+      const f = visiveis.find((v) => v.tecla === e.key.toUpperCase())
+      if (f) return abrir(f.painel)
+    }
     if (mestre && selecionados.length && !painelMestre && !digitando) {
+      if (letra === 'h' && e.shiftKey && !comCtrl) return controles?.esconderSelecionado()
       if (letra === 'c' && comCtrl && !getSelection()?.toString()) return controles?.copiarSelecionado()
       if (e.key === 'Delete') return controles?.removerSelecionado()
       if (letra === 'd' && comCtrl) {
@@ -196,6 +201,7 @@
   {cor}
   aoMarcar={marcar}
   aoDesenhar={(pontos, largura) => (jogador ? jogador.desenhar(pontos, largura, cor) : controles?.desenhar(pontos, largura))}
+  aoMudarEfeito={mestre ? (id, forma, ponta) => mestre.alterar((c) => Object.assign(c.efeitos.find((e) => e.id === id)!, forma), `efeito-${id}-${ponta}`) : undefined}
   aoMudarToken={mestre && !painelMestre ? (id, tamanho) => controles?.mudarToken(id, tamanho) : undefined}
   aoMudarMapa={mestre && painel === 'mapa' ? (l, a) => controles?.mudarMapa(l, a) : undefined}
 />
@@ -207,7 +213,7 @@
   {/if}
   <div class="ferramentas" class:aberto={menu} class:do-mestre={!!mestre}>
     {#each visiveis as f (f.painel)}
-      <button class="botao" onclick={() => abrir(f.painel)} aria-expanded={painel === f.painel} aria-label={f.nome} title={f.nome}>
+      <button class="botao" onclick={() => abrir(f.painel)} aria-expanded={painel === f.painel} aria-label={f.nome} title="{f.nome} ({f.tecla})" aria-keyshortcuts={f.tecla}>
         <Icone nome={f.icone} /><span>{f.nome}</span>
       </button>
     {/each}

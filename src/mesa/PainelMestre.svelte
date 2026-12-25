@@ -201,6 +201,12 @@
     avisar({ tipo: 'info', titulo: n === 1 ? 'Token removido' : `${n} tokens removidos`, texto: 'Use Desfazer para voltar.' })
   }
 
+  /** Esconde dos jogadores; se todos já estão escondidos, mostra. */
+  export function esconderSelecionado() {
+    const esconder = grupo.some((t) => !t.oculto)
+    sala.alterar(() => grupo.forEach((t) => (t.oculto = esconder)))
+  }
+
   export function duplicarSelecionado() {
     if (grupo.length) tentar('Não foi possível duplicar', async () => (selecionados = sala.duplicarTokens(selecionados)))
   }
@@ -663,6 +669,16 @@
             <input type="number" min="0.1" step="any" value={aura.metros} oninput={(e) => numero(e, 0.1, 10_000, (n) => sala.alterar(() => (aura.metros = n), 'aura'))} />
           </label>
           <Cores cor={aura.cor} usar={(c) => sala.alterar(() => (aura.cor = c))} />
+        {/if}
+        {#if token.imagem}
+          <label>
+            Girar a imagem: {Math.round(token.angulo)}°
+            <input type="range" min="0" max="360" step="15" value={token.angulo} oninput={(e) => numero(e, 0, 360, (n) => sala.alterar(() => (token.angulo = n % 360), 'angulo'))} />
+          </label>
+        {/if}
+        {#if token.formato === 'circulo' || !token.imagem}
+          <span class="fraco">Cor do token</span>
+          <Cores cor={token.cor} usar={(c) => sala.alterar(() => (token.cor = c))} />
         {/if}
         <button onclick={() => guardarModelo(token.id)} disabled={ocupado}>Guardar como modelo</button>
         <button onclick={copiarSelecionado}>Copiar para outra cena</button>

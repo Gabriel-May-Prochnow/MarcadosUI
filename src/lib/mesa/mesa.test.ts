@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lugarLivre, medir, modeloDe, nomeNumerado, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
 import { condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
-import { comMetros, desenhoDoEfeito, efeitoArrastado, metrosDoEfeito } from './efeitos'
+import { comMetros, desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito } from './efeitos'
 import { Historico } from './historico'
 import { definirIniciativa, passarVez, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
 import { areaVisivel, bloqueios, comPorta, grudar, naVista, paredePerto, vistasDe } from './visao'
@@ -11,7 +11,7 @@ import { Juntador, lerDoJogador, lerDoMestre, LIMITE_VIDEO, partir, rolarNaMesa,
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, luz: null, defesa: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, aura: null, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, angulo: 0, luz: null, defesa: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, aura: null, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -460,6 +460,15 @@ describe('modelos de token', () => {
     expect(nomeNumerado(c, 'Goblin')).toBe('Goblin')
     c.tokens = [token({ nome: 'Goblin' }), token({ nome: 'Goblin 2' })]
     expect([nomeNumerado(c, 'Goblin'), nomeNumerado(c, '')]).toEqual(['Goblin 3', ''])
+  })
+})
+
+describe('mover área de efeito', () => {
+  it('leva a área inteira e encaixa só a origem', () => {
+    const c = cenaVazia()
+    const e = { tipo: 'cone' as const, x: 70, y: 70, x2: 200, y2: 95 }
+    expect(efeitoLevado(c, e, { x: 215, y: 140 })).toEqual({ ...e, x: 210, y: 140, x2: 340, y2: 165 })
+    expect(efeitoLevado(c, e, { x: 215, y: 140 }, false)).toEqual({ ...e, x: 215, y: 140, x2: 345, y2: 165 })
   })
 })
 

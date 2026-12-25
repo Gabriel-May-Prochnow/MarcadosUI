@@ -36,6 +36,13 @@ export function efeitoArrastado(cena: Cena, tipo: Efeito['tipo'], de: Ponto, ate
   return comMetros(cena, { tipo, x, y, x2: ate.x, y2: ate.y }, quadrados * metros)
 }
 
+/** A mesma área com a origem em outro lugar. */
+export function efeitoLevado<T extends Forma>(cena: Cena, e: T, para: Ponto, encaixar = cena.grade.encaixar): T {
+  const [dx, dy] = [e.x2 - e.x, e.y2 - e.y]
+  const { x, y } = efeitoArrastado(cena, e.tipo, para, { x: para.x + dx, y: para.y + dy }, encaixar)
+  return { ...e, x, y, x2: x + dx, y2: y + dy }
+}
+
 /** Caminho SVG. O cone tem a largura igual à distância da origem; a linha, um quadrado de largura. */
 export function desenhoDoEfeito(cena: Cena, e: Forma): string {
   const { x, y, x2, y2 } = e

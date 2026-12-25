@@ -40,6 +40,8 @@ export const tokenSchema = z.object({
   /** O mestre escolheu o formato; sem isso, imagem com fundo transparente entra como `livre`. */
   formatoEscolhido: z.boolean().default(false),
   opacidade: z.number().min(0.1).max(1).default(1),
+  /** Giro da imagem, em graus. */
+  angulo: z.number().min(0).max(360).default(0),
   /** Desligado, só o mestre move. */
   jogadorMove: z.boolean(),
   /** Entre os jogadores, só o dono move; desligado, todos movem. */

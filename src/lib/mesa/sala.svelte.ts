@@ -832,6 +832,7 @@ export class SalaMestre extends Sala {
         soDono: true,
         dono: null,
         alcance: null,
+        angulo: 0,
         luz: null,
         defesa: null,
         oculto: false,

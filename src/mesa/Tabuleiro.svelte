@@ -7,7 +7,7 @@
   import Icone from '../componentes/Icone.svelte'
   import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { nomeCondicao } from '../lib/condicoes'
-  import { desenhoDoEfeito, efeitoArrastado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
+  import { desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
   import { naVista, vistasDe, type Vista } from '../lib/mesa/visao'
   import type { Camera } from '../lib/mesa/protocolo'
   import Clima from './Clima.svelte'
@@ -43,6 +43,8 @@
     cor?: string
     aoMarcar?: (r: Retangulo) => void
     /** Arquivos arrastados do computador, no lugar do mapa ou no token em que caíram. */
+    /** Área de efeito levada pela origem ou puxada pela ponta. */
+    aoMudarEfeito?: (id: string, forma: Forma, ponta: boolean) => void
     aoSoltarArquivos?: (arquivos: File[], p: Ponto, token?: string) => void
     aoDesenhar?: (pontos: number[], largura: number) => void
     /** Só o mestre muda tamanhos. */
@@ -70,6 +72,7 @@
     aoMoverPino,
     aoEfeito,
     aoMarcar,
+    aoMudarEfeito,
     aoSoltarArquivos,
     aoDesenhar,
     aoMudarToken,
@@ -94,7 +97,7 @@
   })
   const fundo = $derived(sala.cena.mapa ? sala.imagens[sala.cena.mapa.imagem] : undefined)
 
-  type Gesto = { tipo: 'porta'; id: string } | { tipo: 'pino'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'selecao'; antes: string[] } | { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'tamanho'; id: string } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
+  type Gesto = { tipo: 'porta'; id: string } | { tipo: 'pino'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'selecao'; antes: string[] } | { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'tamanho'; id: string } | { tipo: 'efeito'; id: string; ponta: boolean } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
   const dedos = new Map<number, { x: number; y: number }>()
   let gesto: Gesto | null = null
   type Ponto = { x: number; y: number }
@@ -356,6 +359,11 @@
       gesto = alca === 'mapa' ? { tipo: 'mapa' } : { tipo: 'tamanho', id: alca }
       return
     }
+    const efeito = (e.target as HTMLElement).closest<HTMLElement>('[data-efeito]')?.dataset
+    if (efeito) {
+      gesto = { tipo: 'efeito', id: efeito.efeito!, ponta: 'ponta' in efeito }
+      return
+    }
     const porta = (e.target as HTMLElement).closest<HTMLElement>('[data-porta]')?.dataset.porta
     if (porta) {
       gesto = { tipo: 'porta', id: porta }
@@ -416,6 +424,11 @@
       const t = sala.cena.tokens.find((x) => x.id === id)
       const m = noMapa(p)
       if (t) aoMudarToken?.(id, tamanhoPuxado(sala.cena, Math.max(Math.abs(m.x - t.x), Math.abs(m.y - t.y)), trocado(e)))
+    } else if (gesto.tipo === 'efeito') {
+      const { id, ponta } = gesto
+      const ef = sala.cena.efeitos.find((x) => x.id === id)
+      const m = noMapa(p)
+      if (ef) aoMudarEfeito?.(id, ponta ? efeitoArrastado(sala.cena, ef.tipo, ef, m, trocado(e)) : efeitoLevado(sala.cena, ef, m, trocado(e)), ponta)
     } else if (gesto.tipo === 'mapa') {
       // Pelo canto a proporção se mantém; os campos do painel mudam cada lado separado.
       const m = noMapa(p)
@@ -576,7 +589,7 @@
         onkeydown={(e) => tecla(e, t)}
       >
         {#if t.imagem && sala.imagens[t.imagem]}
-          <img src={sala.imagens[t.imagem]} alt="" draggable="false" />
+          <img src={sala.imagens[t.imagem]} alt="" draggable="false" style:transform={t.angulo ? `rotate(${t.angulo}deg)` : undefined} />
         {:else}
           <span class="letras" style:font-size="{px * 0.4}px">{iniciais(t.nome)}</span>
         {/if}
@@ -600,6 +613,22 @@
         {/if}
       </button>
     {/each}
+    {#if ferramenta === 'efeito' && aoMudarEfeito}
+      {#each sala.cena.efeitos as e (e.id)}
+        {#each [false, true] as ponta (ponta)}
+          <span
+            class="alca de-efeito"
+            data-efeito={e.id}
+            data-ponta={ponta ? '' : undefined}
+            title={ponta ? 'Puxe para girar ou mudar o alcance' : 'Arraste para mudar de lugar'}
+            style:left="{ponta ? e.x2 : e.x}px"
+            style:top="{ponta ? e.y2 : e.y}px"
+            style:--cor={e.cor}
+            style:transform="translate(-50%, -50%) scale({1 / vista.zoom})"
+          ></span>
+        {/each}
+      {/each}
+    {/if}
     {#if puxavel}
       {@const meio = (puxavel.tamanho * lado) / 2}
       <span
@@ -862,6 +891,11 @@
     stroke-width: 3;
     stroke-linecap: round;
     pointer-events: none;
+  }
+  .alca.de-efeito {
+    border-radius: 50%;
+    cursor: move;
+    background: var(--cor);
   }
   .token.na-mao {
     z-index: 3;
