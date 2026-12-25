@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cenaParaJogador, cenaSchema, cenaVazia, tokenSchema, type Area, type Cena, type Parede, type Token } from './cena'
+import { naVista, vistasDe } from './visao'
 import { AMOSTRAS, celulasVistas, comLuzes, emendar, malhaDe, Observador, paredesVistas, pedacosDe, RasterNevoa, Recebido } from './recorte'
 
 const mapa = { imagem: 'a'.repeat(64), largura: 1280, altura: 640, video: false }
@@ -250,6 +251,43 @@ describe('o que cada jogador recebe', () => {
     expect(vista.tokens.map((t) => t.id)).toEqual(['a'])
     expect(luzes).toEqual([{ x: 900, y: 500, tamanho: 1, luz: 9 }])
     expect(comLuzes(vista, luzes).tokens[1]).toMatchObject({ nome: '', luz: 9 })
+  })
+})
+
+describe('a tela do jogador', () => {
+  it('chega à mesma vista que o mestre, em salas escuras sorteadas', () => {
+    let semente = 11
+    const sorte = (n: number) => ((semente = (semente * 16807) % 2147483647) / 2147483647) * n
+    const casa = (n: number) => Math.floor(sorte(n)) * 80 + 40
+    for (let volta = 0; volta < 60; volta++) {
+      const paredes: Parede[] = []
+      for (let i = 1; i < 4; i++) for (let j = 0; j < 2; j++) if (sorte(1) > 0.2) paredes.push(parede(`v${i}${j}`, i * 320, j * 320, i * 320, j * 320 + (sorte(1) < 0.5 ? 200 : 320), sorte(1) < 0.2 ? 'fechada' : null))
+      for (let i = 0; i < 4; i++) if (sorte(1) > 0.3) paredes.push(parede(`h${i}`, i * 320, 320, i * 320 + (sorte(1) < 0.5 ? 220 : 320), 320))
+      const c = cena({
+        visaoLigada: true,
+        escuro: volta % 4 > 0,
+        nevoa: { ligada: volta % 5 === 0, areas: [revelar(100, 0, 900, 400)] },
+        paredes,
+        tokens: [token('a', casa(16), casa(8), { luz: sorte(1) < 0.5 ? 5 : null }), token('b', casa(16), casa(8), { luz: 8 })],
+        luzes: [0, 1].map((i) => ({ id: `l${i}`, x: casa(16), y: casa(8), metros: 8 })),
+      })
+      const olhar = new Observador().olhar(c, ['a'], mapa)!
+      const { cena: vista, luzes } = new Recebido().recortar(c, cenaParaJogador(c, false), 'c1', olhar, dele(['a']), () => 1)
+      const vistas = vistasDe(comLuzes(vista, luzes), ['a'], (t) => t)
+      const m = olhar.malha
+      let erros = 0
+      for (let y = m.py * 1.5; y < 640; y += m.py * 5) for (let x = m.px * 1.5; x < 1280; x += m.px * 5) if (olhar.semNevoa({ x, y }) && vistas.some((v) => naVista(v, { x, y }, 0)) !== olhar.ve({ x, y })) erros++
+      // Só pode divergir em cima da borda; são mais de cinco mil pontos.
+      expect(erros, `volta ${volta}`).toBeLessThan(80)
+    }
+  })
+
+  it('a parede no escuro só vai se faz sombra onde ele veria', () => {
+    // A luz da sala de cima passa pelo vão da direita; a parede do meio está no escuro para quem olha.
+    const c = cena({ visaoLigada: true, escuro: true, tokens: [token('a', 200, 500)], luzes: [{ id: 'l', x: 700, y: 100, metros: 12 }], paredes: [parede('meio', 0, 320, 900, 320), parede('longe', 0, 100, 60, 100)] })
+    const olhar = new Observador().olhar(c, ['a'], mapa)!
+    const { cena: vista } = new Recebido().recortar(c, cenaParaJogador(c, false), 'c1', olhar, dele(['a']), () => 1)
+    expect(vista.paredes.map((p) => [p.x1, p.y1, p.x2, p.y2])).toEqual([[0, 320, 900, 320]])
   })
 })
 

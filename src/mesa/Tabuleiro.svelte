@@ -10,11 +10,12 @@
   import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Area, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { nomeCondicao } from '../lib/condicoes'
   import { desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
-  import { bloqueios, comMemoria, naVista, vistasDe, type Vista } from '../lib/mesa/visao'
+  import { bloqueios, comMemoria, luzPerto, naVista, vistasDe, type Vista } from '../lib/mesa/visao'
   import type { Camera } from '../lib/mesa/protocolo'
   import { ehMapaPronto } from '../lib/mesa/mapaPronto'
   import Clima from './Clima.svelte'
-  import { conferirTokens } from './nevoa'
+  import { casasDoTraco, partesDoTraco, type Ponta } from '../lib/mesa/pincel'
+  import { conferirTokens, type PontaNevoa } from './nevoa'
   import CamadaNevoa from './CamadaNevoa.svelte'
   import CamadaVisao from './CamadaVisao.svelte'
   import { Lembranca } from './telas'
@@ -34,11 +35,15 @@
     /** Largura do pincel da névoa, em pixels do mapa. */
     larguraPincel?: number
     /** Área da névoa: polígono ou, com `largura`, pincel. */
-    aoNevoa?: (pontos: number[], largura?: number) => void
+    aoNevoa?: (pontos: number[], largura?: number, ponta?: Ponta) => void
+    /** Formato do pincel da névoa. */
+    ponta?: PontaNevoa
     /** Shift + clique ou arrasto também escolhe vários tokens (só o mestre). */
     escolheVarios?: boolean
     /** Desenha as paredes (só o mestre, com o painel aberto). */
     mostrarParedes?: boolean
+    /** Luz aberta no painel. */
+    luzEscolhida?: string | null
     /** Linha feita com a ferramenta de parede; `folga` = 10 px da tela, em pixels do mapa. */
     aoParede?: (de: { x: number; y: number }, ate: { x: number; y: number }, folga: number) => void
     aoPorta?: (id: string) => void
@@ -52,7 +57,7 @@
     tipoEfeito?: Efeito['tipo']
     aoEfeito?: (e: Forma) => void
     cor?: string
-    aoMarcar?: (r: Retangulo) => void
+    aoMarcar?: (r: Retangulo, folga: number) => void
     /** Arquivos arrastados do computador, no lugar do mapa ou no token em que caíram. */
     /** Área de efeito levada pela origem ou puxada pela ponta. */
     aoMudarEfeito?: (id: string, forma: Forma, ponta: boolean) => void
@@ -71,10 +76,12 @@
     escolheVarios = false,
     tipoEfeito = 'circulo',
     larguraPincel = 70,
+    ponta = 'redonda',
     camera = null,
     comeco,
     aoNevoa,
     mostrarParedes = false,
+    luzEscolhida = null,
     aoParede,
     aoPorta,
     comoJogador = false,
@@ -124,6 +131,10 @@
   let soltaDaGrade = $state(false)
   /** Traço livre em andamento ou cantos já marcados do polígono. */
   let traco = $state<number[]>([])
+  /** Pincel de casas: onde o ponteiro estava e a forma da casa. */
+  let ultimo: Ponto = { x: 0, y: 0 }
+  const pontaCasas = $derived<Ponta | null>(ferramenta === 'pincel' && ponta === 'casas' ? (sala.cena.grade.tipo === 'hexagonal' ? 'hexagonos' : 'casas') : null)
+  const pontaDoPincel = $derived<Ponta | undefined>(pontaCasas ?? (ponta === 'redonda' || ponta === 'casas' ? undefined : ponta))
   /** Onde está o ponteiro, para mostrar o próximo lado do polígono. */
   let proximo = $state<Ponto | null>(null)
   /** Tamanho do mapa enquanto o canto é puxado; só vale ao soltar. */
@@ -171,6 +182,17 @@
   const chaveDoMapa = $derived(`${imagemDoMapa} ${sala.cena.mapa?.recortado} ${tamanho.largura} ${tamanho.altura}`)
   /** Contas da visão guardadas até uma parede ou porta mudar. */
   const areaDe = $derived(comMemoria($state.snapshot(bloqueios(sala.cena)), { largura: tamanho.largura, altura: tamanho.altura }))
+  /** Até onde cada luz chega, parando nas paredes; só para o mestre, com o painel das paredes aberto. */
+  const clarao = $derived.by(() => {
+    if (!sala.mestre || comoJogador || !mostrarParedes) return []
+    const raio = (metros: number) => (metros / sala.cena.grade.metros) * lado
+    return [
+      ...sala.cena.luzes.map((l) => ({ id: l.id, x: l.x, y: l.y, raio: raio(l.metros) })),
+      ...sala.cena.tokens.filter((t) => t.luz !== null && !t.oculto).map((t) => ({ id: t.id, x: t.x, y: t.y, raio: raio(t.luz!) + (t.tamanho * lado) / 2 })),
+    ].map((l) => ({ ...l, area: linha(areaDe(l).flatMap((p) => [p.x, p.y])) + 'Z' }))
+  })
+  /** Luz que está sendo arrastada para outro lugar. */
+  const luzLevada = $derived(ferramenta === 'luz' && medida ? luzPerto(sala.cena.luzes, medida.de, 10 / vista.zoom) : undefined)
   let ultimaVista: { mapa: string; vistas: Vista[] } | null = null
   /** O que os olhos enxergam; null = visão por personagem desligada ou o mestre vendo tudo. */
   const visto = $derived.by(() => {
@@ -205,7 +227,8 @@
 
   function comecarFerramenta(p: Ponto) {
     const m = noMapa(p)
-    if (ferramenta === 'desenho' || ferramenta === 'pincel') traco = [Math.round(m.x), Math.round(m.y)]
+    if (pontaCasas) [traco, ultimo] = [casasDoTraco(sala.cena, [], m, m, larguraPincel / lado), m]
+    else if (ferramenta === 'desenho' || ferramenta === 'pincel') traco = [Math.round(m.x), Math.round(m.y)]
     else if (ferramenta === 'poligono') proximo = m
     else medida = { de: m, ate: m }
     gesto = { tipo: 'ferramenta' }
@@ -214,7 +237,15 @@
   function seguirFerramenta(p: Ponto) {
     const m = noMapa(p)
     if (ferramenta === 'poligono') proximo = m
-    else if (ferramenta === 'desenho' || ferramenta === 'pincel') {
+    else if (pontaCasas) {
+      const novas = casasDoTraco(sala.cena, $state.snapshot(traco), ultimo, m, larguraPincel / lado)
+      if (novas.length + 2 > LIMITE_PONTOS) {
+        // Traço cheio: esta parte já vale, e o resto do arrasto começa outra.
+        aoNevoa?.(novas, lado, pontaCasas)
+        traco = casasDoTraco(sala.cena, [], m, m, larguraPincel / lado)
+      } else if (novas.length > traco.length) traco = novas
+      ultimo = m
+    } else if (ferramenta === 'desenho' || ferramenta === 'pincel') {
       const n = traco.length
       const longe = Math.hypot(m.x - traco[n - 2], m.y - traco[n - 1]) * vista.zoom >= Math.max(3, ferramenta === 'pincel' ? larguraPincel * vista.zoom * 0.12 : 0)
       if (longe && n + 2 <= LIMITE_PONTOS) traco.push(Math.round(m.x), Math.round(m.y))
@@ -277,7 +308,7 @@
     }
     else if (ferramenta === 'pincel') {
       // Um clique só também conta: vira um ponto da largura do pincel.
-      aoNevoa?.(traco.length < 4 ? [...traco, ...traco] : $state.snapshot(traco), larguraPincel)
+      aoNevoa?.(traco.length < 4 ? [...traco, ...traco] : $state.snapshot(traco), pontaCasas ? lado : larguraPincel, pontaDoPincel)
       traco = []
     } else if (ferramenta === 'desenho') {
       if (traco.length >= 4) aoDesenhar?.($state.snapshot(traco), larguraTraco)
@@ -286,7 +317,7 @@
       if (medida && novoEfeito && Math.hypot(medida.de.x - medida.ate.x, medida.de.y - medida.ate.y) * vista.zoom > FOLGA) aoEfeito?.(novoEfeito)
       medida = null
     } else if (ferramenta === 'area') {
-      if (retangulo && retangulo.l * vista.zoom > FOLGA && retangulo.a * vista.zoom > FOLGA) aoMarcar?.(retangulo)
+      if (retangulo && retangulo.l * vista.zoom > FOLGA && retangulo.a * vista.zoom > FOLGA) aoMarcar?.(retangulo, 10 / vista.zoom)
       medida = null
     }
   }
@@ -786,11 +817,14 @@
     {#if visto}
       <div class="nevoa"><CamadaVisao vistas={visto} lembranca={sala.cena.lembrarVisto && !comoJogador ? lembranca : null} mapa={chaveDoMapa} {...tamanho} /></div>
     {/if}
-    {#if sala.mestre && !comoJogador && mostrarParedes && sala.cena.luzes.length}
+    {#if sala.mestre && !comoJogador && mostrarParedes && clarao.length}
       <svg class="marcacao luzes" aria-hidden="true" stroke-width={1.5 / vista.zoom}>
+        {#each clarao as l (l.id)}
+          <clipPath id="clarao-{l.id}"><path d={l.area} /></clipPath>
+          <circle cx={l.x} cy={l.y} r={l.raio} clip-path="url(#clarao-{l.id})" />
+        {/each}
         {#each sala.cena.luzes as l (l.id)}
-          <circle cx={l.x} cy={l.y} r={(l.metros / sala.cena.grade.metros) * lado} />
-          <circle class="chama" cx={l.x} cy={l.y} r={6 / vista.zoom} />
+          <circle class="chama" class:escolhida={l.id === luzEscolhida} cx={l.x} cy={l.y} r={(l.id === luzEscolhida ? 9 : 6) / vista.zoom} />
         {/each}
       </svg>
     {/if}
@@ -821,7 +855,11 @@
       {/each}
     {/if}
     {#if traco.length && ferramenta === 'pincel'}
-      <svg class="marcacao pincel" aria-hidden="true"><path d={linha(traco.length < 4 ? [...traco, ...traco] : traco)} stroke-width={larguraPincel} /></svg>
+      <svg class="marcacao pincel" aria-hidden="true">
+        {#if pontaDoPincel}
+          <path class="cheio" d={(partesDoTraco({ pontos: traco.length < 4 ? [...traco, ...traco] : traco, largura: pontaCasas ? lado : larguraPincel, ponta: pontaDoPincel }) ?? []).map((p) => linha(p) + 'Z').join('')} />
+        {:else}<path d={linha(traco.length < 4 ? [...traco, ...traco] : traco)} stroke-width={larguraPincel} />{/if}
+      </svg>
     {:else if traco.length && ferramenta === 'poligono'}
       <svg class="marcacao" aria-hidden="true" stroke-width={2 / vista.zoom}>
         <path d={linha(proximo ? [...traco, proximo.x, proximo.y] : traco)} />
@@ -860,7 +898,9 @@
     {/each}
     {#if medida && retangulo && ferramenta !== 'efeito' && ferramenta !== 'pino'}
       <svg class="marcacao" aria-hidden="true" stroke-width={2 / vista.zoom}>
-        {#if ferramenta === 'circulo' || ferramenta === 'luz'}
+        {#if luzLevada}
+          <circle cx={medida.ate.x} cy={medida.ate.y} r={(luzLevada.metros / sala.cena.grade.metros) * lado} />
+        {:else if ferramenta === 'circulo' || ferramenta === 'luz'}
           <circle cx={medida.de.x} cy={medida.de.y} r={Math.hypot(medida.de.x - medida.ate.x, medida.de.y - medida.ate.y)} />
         {:else if ferramenta === 'regua' || ferramenta === 'parede'}
           {@render caminho(medida)}
@@ -1053,6 +1093,9 @@
   .luzes .chama {
     fill: var(--aviso);
   }
+  .luzes .escolhida {
+    stroke: var(--texto);
+  }
   .token.na-mao {
     z-index: 3;
   }
@@ -1139,6 +1182,10 @@
     stroke-linecap: round;
     stroke-linejoin: round;
     opacity: 0.5;
+  }
+  .pincel .cheio {
+    fill: var(--destaque-forte);
+    stroke: none;
   }
   .efeitos :is(path, circle) {
     fill-opacity: 0.28;

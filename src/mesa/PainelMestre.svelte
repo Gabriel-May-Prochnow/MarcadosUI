@@ -11,13 +11,14 @@
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
   import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
-  import { comPorta, grudar, paredePerto } from '../lib/mesa/visao'
+  import { comPorta, encostar, longeDaParede, luzPerto, paredePerto, salaEncostada, semParede, semRepetir, usarPorta as trocarPorta } from '../lib/mesa/visao'
   import { definirIniciativa, encerrarIniciativa, rodadasRestantes, tirarDaIniciativa } from '../lib/mesa/iniciativa'
   import { ehMapaPronto } from '../lib/mesa/mapaPronto'
   import { contemTexto } from '../lib/agentes'
   import type { ChaveRecurso } from '../lib/esquema'
   import { expressaoValida } from '../lib/dados'
-  import { FORMAS_NEVOA, type FormaNevoa } from './nevoa'
+  import type { Ponta } from '../lib/mesa/pincel'
+  import { FORMAS_NEVOA, PONTAS, type FormaNevoa, type PontaNevoa } from './nevoa'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { gerarCodigo } from '../lib/campanhaMapeamento'
   import Condicoes from '../componentes/Condicoes.svelte'
@@ -38,6 +39,9 @@
     formaNevoa: FormaNevoa
     /** Largura do pincel, em quadrados. */
     pincel: number
+    ponta: PontaNevoa
+    /** Luz parada aberta no painel. */
+    luz: string | null
     modoParede: ModoParede
     /** Pino aberto. */
     pino: string | null
@@ -57,6 +61,8 @@
     tipoEfeito = $bindable(),
     formaNevoa = $bindable(),
     pincel = $bindable(),
+    ponta = $bindable(),
+    luz = $bindable(),
     pino = $bindable(),
     modoParede = $bindable(),
     ver,
@@ -155,19 +161,20 @@
     sala.alterar((c) => c.nevoa.areas.push(area))
   }
 
-  export function marcarNevoa(pontos: number[], largura?: number) {
-    mudarNevoa({ modo: modoNevoa, pontos, largura })
+  export function marcarNevoa(pontos: number[], largura?: number, ponta?: Ponta) {
+    mudarNevoa({ modo: modoNevoa, pontos, largura, ponta })
   }
 
   /** Retângulo marcado no mapa: névoa ou alinhamento da grade. */
-  export function marcar(r: Retangulo) {
+  export function marcar(r: Retangulo, folga: number) {
     if (painel === 'parede') {
-      const [d, b] = [r.x + r.l, r.y + r.a]
+      const { x1, y1, x2, y2 } = salaEncostada(sala.cena.paredes, { x1: r.x, y1: r.y, x2: r.x + r.l, y2: r.y + r.a }, folga)
+      if (x1 === x2 || y1 === y2) return
       novasParedes([
-        { x1: r.x, y1: r.y, x2: d, y2: r.y },
-        { x1: d, y1: r.y, x2: d, y2: b },
-        { x1: d, y1: b, x2: r.x, y2: b },
-        { x1: r.x, y1: b, x2: r.x, y2: r.y },
+        { x1, y1, x2, y2: y1 },
+        { x1: x2, y1, x2, y2 },
+        { x1: x2, y1: y2, x2: x1, y2 },
+        { x1, y1: y2, x2: x1, y2: y1 },
       ])
     } else if (painel === 'nevoa') {
       mudarNevoa({ modo: modoNevoa, ...r })
@@ -202,50 +209,71 @@
     parede: { nome: 'Parede', ajuda: 'Arraste de uma ponta à outra. As pontas grudam nas paredes vizinhas.' },
     sala: { nome: 'Sala', ajuda: 'Arraste em volta de uma sala: faz as quatro paredes.' },
     porta: { nome: 'Porta', ajuda: 'Arraste em cima de uma parede para abrir o vão. Depois, clique na porta para abrir e fechar.' },
-    luz: { nome: 'Luz', ajuda: 'Clique para pôr uma luz, ou arraste do centro até onde ela ilumina.' },
-    apagar: { nome: 'Apagar', ajuda: 'Clique em uma parede, porta ou luz.' },
+    luz: { nome: 'Luz', ajuda: 'Clique para pôr uma luz, ou arraste do centro até onde ela ilumina. Uma luz já posta pode ser arrastada para outro lugar; clique nela para mudar o alcance.' },
+    apagar: { nome: 'Apagar', ajuda: 'Clique em uma parede, porta ou luz. No lugar da porta, a parede volta.' },
   }
 
-  function novasParedes(lista: { x1: number; y1: number; x2: number; y2: number }[]) {
+  /** Dois riscos mais perto que isto são os lados da mesma parede. */
+  const grossura = $derived(sala.cena.grade.tamanho * 0.3)
+  const novoId = () => gerarCodigo(12)
+  const luzAberta = $derived(painel === 'parede' && modoParede === 'luz' ? sala.cena.luzes.find((l) => l.id === luz) : undefined)
+
+  function novasParedes(todas: { x1: number; y1: number; x2: number; y2: number }[]) {
+    const lista = semRepetir(sala.cena.paredes, todas)
+    if (!lista.length) return true
     if (sala.cena.paredes.length + lista.length + 2 > LIMITE_PAREDES) {
       avisar({ tipo: 'erro', titulo: 'Muitas paredes', texto: 'Apague algumas para continuar.' })
       return false
     }
-    sala.alterar((c) => c.paredes.push(...lista.map((s) => ({ id: gerarCodigo(12), ...s, porta: null }))))
+    sala.alterar((c) => c.paredes.push(...lista.map((s) => ({ id: novoId(), ...s, porta: null }))))
     return true
   }
 
   export function marcarParede(de: { x: number; y: number }, ate: { x: number; y: number }, folga: number) {
     if (modoParede === 'luz') {
+      const existente = luzPerto(sala.cena.luzes, de, folga)
+      const livre = (p: { x: number; y: number }) => dentroDoMapa(sala.cena, ...(Object.values(longeDaParede(sala.cena.paredes, p, sala.cena.grade.tamanho * 0.12)) as [number, number]))
+      if (existente) {
+        // Clicar abre a luz no painel; arrastar leva para outro lugar.
+        luz = existente.id
+        if (Math.hypot(de.x - ate.x, de.y - ate.y) >= folga * 0.5) sala.alterar((c) => Object.assign(c.luzes.find((l) => l.id === existente.id)!, livre(ate)))
+        return
+      }
       if (sala.cena.luzes.length >= LIMITE_LUZES) return avisar({ tipo: 'erro', titulo: 'Muitas luzes', texto: 'Apague algumas para continuar.' })
       const { tamanho, metros } = sala.cena.grade
       const raio = Math.hypot(de.x - ate.x, de.y - ate.y)
       // Um clique só: quatro quadrados.
-      sala.alterar((c) => c.luzes.push({ id: gerarCodigo(12), ...dentroDoMapa(c, de.x, de.y), metros: Math.max(0.1, Math.min(100_000, raio < folga ? metros * 4 : (raio / tamanho) * metros)) }))
+      const id = novoId()
+      sala.alterar((c) => c.luzes.push({ id, ...livre(de), metros: Math.max(0.1, Math.min(100_000, raio < folga ? metros * 4 : Math.round((raio / tamanho) * metros * 10) / 10)) }))
+      luz = id
       return
     }
     if (modoParede === 'apagar') {
-      const luz = sala.cena.luzes.find((l) => Math.hypot(l.x - ate.x, l.y - ate.y) <= folga * 1.2)
-      if (luz) return sala.alterar((c) => (c.luzes = c.luzes.filter((l) => l.id !== luz.id)))
+      const apagada = luzPerto(sala.cena.luzes, ate, folga)
+      if (apagada) return sala.alterar((c) => (c.luzes = c.luzes.filter((l) => l.id !== apagada.id)))
       const alvo = paredePerto(sala.cena.paredes, ate, folga)
-      if (alvo) sala.alterar((c) => (c.paredes = c.paredes.filter((p) => p.id !== alvo.id)))
+      if (alvo) sala.alterar((c) => (c.paredes = semParede(c.paredes, alvo.id)))
       return
     }
-    if (Math.hypot(de.x - ate.x, de.y - ate.y) < folga) return
+    if (Math.hypot(de.x - ate.x, de.y - ate.y) < folga) {
+      // Sem arrastar: o clique em uma porta abre ou fecha, também com este painel aberto.
+      const porta = sala.cena.paredes.filter((p) => p.porta).find((p) => Math.hypot((p.x1 + p.x2) / 2 - ate.x, (p.y1 + p.y2) / 2 - ate.y) <= folga * 1.6)
+      if (porta) usarPorta(porta.id)
+      return
+    }
     if (modoParede === 'porta') {
       const s = { x1: de.x, y1: de.y, x2: ate.x, y2: ate.y }
-      if (sala.cena.paredes.length + 2 <= LIMITE_PAREDES) sala.alterar((c) => (c.paredes = comPorta(c.paredes, s, folga * 1.5, () => gerarCodigo(12))))
+      const comEla = comPorta(sala.cena.paredes, s, folga * 1.5, novoId, grossura)
+      if (comEla.length > LIMITE_PAREDES) return avisar({ tipo: 'erro', titulo: 'Muitas paredes', texto: 'Apague algumas para continuar.' })
+      sala.alterar((c) => (c.paredes = comEla))
       return
     }
-    const [a, b] = [grudar(sala.cena.paredes, de, folga), grudar(sala.cena.paredes, ate, folga)]
+    const [a, b] = [encostar(sala.cena.paredes, de, folga), encostar(sala.cena.paredes, ate, folga)]
     novasParedes([{ x1: a.x, y1: a.y, x2: b.x, y2: b.y }])
   }
 
   export function usarPorta(id: string) {
-    sala.alterar((c) => {
-      const p = c.paredes.find((q) => q.id === id)
-      if (p) p.porta = p.porta === 'aberta' ? 'fechada' : 'aberta'
-    })
+    sala.alterar((c) => (c.paredes = trocarPorta(c.paredes, id, novoId, grossura)))
   }
 
   export function criarPino(p: { x: number; y: number }) {
@@ -1108,6 +1136,28 @@
       {/each}
     </div>
     <p class="fraco">{MODOS_PAREDE[modoParede].ajuda}</p>
+    {#if modoParede === 'luz'}
+      {#if luzAberta}
+        {@const aberta = luzAberta}
+        <label>
+          Esta luz ilumina até, em metros
+          <input
+            type="number"
+            min="0.1"
+            step="any"
+            value={aberta.metros}
+            oninput={(e) => {
+              const n = e.currentTarget.valueAsNumber
+              if (n > 0) sala.alterar((c) => (c.luzes.find((l) => l.id === aberta.id)!.metros = Math.max(0.1, Math.min(100_000, n))), `luz-${aberta.id}`)
+            }}
+          />
+        </label>
+      {/if}
+      {#if !sala.cena.visaoLigada || !sala.cena.escuro}
+        <p class="aviso-visao">Com o mapa claro, as luzes não mudam nada para os jogadores.</p>
+        <button onclick={() => sala.alterar((c) => (c.visaoLigada = c.escuro = true))}>Deixar o mapa escuro</button>
+      {/if}
+    {/if}
     {#if sala.cena.mapa && !sala.cena.mapa.video}
       <button onclick={acharParedes} disabled={ocupado}>Achar as paredes do mapa</button>
     {/if}
@@ -1404,9 +1454,14 @@
         <p class="fraco">Um mapa em vídeo vai inteiro para os jogadores: o que está coberto só some na tela.</p>
       {/if}
       {#if formaNevoa === 'pincel'}
+        <div class="linha quebra" role="group" aria-label="Formato do pincel">
+          {#each Object.entries(PONTAS) as [chave, nome] (chave)}
+            <button aria-pressed={ponta === chave} onclick={() => ((ponta = chave as PontaNevoa), chave === 'casas' && (pincel = Math.max(1, Math.round(pincel))))}>{nome}</button>
+          {/each}
+        </div>
         <label>
           Largura do pincel: {pincel.toLocaleString('pt-BR')} {pincel === 1 ? 'quadrado' : 'quadrados'}
-          <input type="range" min="0.5" max="8" step="0.5" bind:value={pincel} />
+          <input type="range" min={ponta === 'casas' ? 1 : 0.5} max="8" step={ponta === 'casas' ? 1 : 0.5} bind:value={pincel} />
         </label>
       {/if}
       <div class="linha">

@@ -14,7 +14,7 @@
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
   import FaixaIniciativa from './FaixaIniciativa.svelte'
-  import type { FormaNevoa } from './nevoa'
+  import type { FormaNevoa, PontaNevoa } from './nevoa'
   import PainelMestre, { type ModoParede, type Painel } from './PainelMestre.svelte'
   import Cores from './Cores.svelte'
   import DanoCura from './DanoCura.svelte'
@@ -46,6 +46,8 @@
   let tipoEfeito = $state<Efeito['tipo']>('circulo')
   let formaNevoa = $state<FormaNevoa>('retangulo')
   let pincel = $state(1)
+  let ponta = $state<PontaNevoa>('redonda')
+  let luz = $state<string | null>(null)
   let pino = $state<string | null>(null)
   let modoParede = $state<ModoParede>('parede')
   let comoJogador = $state(false)
@@ -212,8 +214,8 @@
     pino = id
   }
 
-  function marcar(r: Retangulo) {
-    controles?.marcar(r)
+  function marcar(r: Retangulo, folga: number) {
+    controles?.marcar(r, folga)
   }
 
   async function copiarLink() {
@@ -299,7 +301,9 @@
   aoAbrirPino={abrirPino}
   aoMoverPino={(id, x, y) => controles?.moverPino(id, x, y)}
   larguraPincel={pincel * sala.cena.grade.tamanho}
-  aoNevoa={(pontos, largura) => controles?.marcarNevoa(pontos, largura)}
+  {ponta}
+  luzEscolhida={luz}
+  aoNevoa={(pontos, largura, ponta) => controles?.marcarNevoa(pontos, largura, ponta)}
   aoEfeito={(e) => controles?.criarEfeito(e)}
   {cor}
   aoMarcar={marcar}
@@ -386,6 +390,8 @@
     bind:tipoEfeito
     bind:formaNevoa
     bind:pincel
+    bind:ponta
+    bind:luz
     bind:pino
     bind:modoParede
     ver={(p) => tabuleiro?.irPara(p)}

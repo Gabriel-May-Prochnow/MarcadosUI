@@ -16,9 +16,14 @@ interface Ponto {
 /** Em quantas direções os segmentos são separados. */
 const FATIAS = 360
 
+/** Mais perto que isto, em pixels do mapa, o ponto está em cima da parede. */
+const EM_CIMA = 0.5
+
 /** Área que se vê de um ponto: a luz para em cada segmento. O contorno fecha a conta (a beirada do mapa). */
-export function areaVisivel(de: Ponto, segmentos: Segmento[], contorno: { largura: number; altura: number }): Ponto[] {
+export function areaVisivel(ponto: Ponto, segmentos: Segmento[], contorno: { largura: number; altura: number }): Ponto[] {
   const { largura: l, altura: a } = contorno
+  // Da beirada ou de cima de uma parede todos os raios parariam no começo, e não se veria nada.
+  const de = { x: Math.max(1, Math.min(l - 1, ponto.x)), y: Math.max(1, Math.min(a - 1, ponto.y)) }
   const todos = [
     ...segmentos,
     { x1: 0, y1: 0, x2: l, y2: 0 },
@@ -30,12 +35,14 @@ export function areaVisivel(de: Ponto, segmentos: Segmento[], contorno: { largur
   const fatias: Segmento[][] = Array.from({ length: FATIAS }, () => [])
   const fatia = (ang: number) => Math.floor(((ang + Math.PI) / (2 * Math.PI)) * FATIAS)
   for (const s of todos) {
+    const { distancia } = projetar(de, s)
+    if (distancia <= EM_CIMA) continue
     const a1 = Math.atan2(s.y1 - de.y, s.x1 - de.x)
     let abertura = Math.atan2(s.y2 - de.y, s.x2 - de.x) - a1
     if (abertura > Math.PI) abertura -= 2 * Math.PI
     if (abertura < -Math.PI) abertura += 2 * Math.PI
     // Em cima da parede (ou quase), a direção das pontas não diz nada: vale para todos os lados.
-    const tudo = projetar(de, s).distancia < 1
+    const tudo = distancia < 1
     const [i, f] = tudo ? [0, FATIAS - 1] : [fatia(Math.min(a1, a1 + abertura)) - 1, fatia(Math.max(a1, a1 + abertura)) + 1]
     for (let k = i; k <= f; k++) fatias[((k % FATIAS) + FATIAS) % FATIAS].push(s)
   }
@@ -158,9 +165,17 @@ export function vistasDe(cena: Cena, olhos: string[], de: (t: Token) => Ponto, a
   })
 }
 
+/** Onde olhar num token, em partes de meio lado. A borda fica de fora: ela encosta na parede sem passar dela. */
+const PARTES = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7], [0.5, 0.5], [0.5, -0.5], [-0.5, 0.5], [-0.5, -0.5]]
+
+function pontoNaVista(v: Vista, p: Ponto): boolean {
+  return (v.raio === null || Math.hypot(p.x - v.de.x, p.y - v.de.y) <= v.raio) && enxerga(v.area, p) && (!v.luz || pontoNaVista(v.luz, p))
+}
+
 /** Alguma parte de um token (centro e meio lado) aparece nesta vista? */
 export function naVista(v: Vista, p: Ponto, meioLado: number): boolean {
-  return (v.raio === null || Math.hypot(p.x - v.de.x, p.y - v.de.y) <= v.raio + meioLado) && enxerga(v.area, p) && (!v.luz || naVista(v.luz, p, meioLado))
+  if (v.raio !== null && Math.hypot(p.x - v.de.x, p.y - v.de.y) > v.raio + meioLado) return false
+  return (meioLado ? PARTES : PARTES.slice(0, 1)).some(([x, y]) => pontoNaVista(v, { x: p.x + x * meioLado, y: p.y + y * meioLado }))
 }
 
 /** Distância do ponto ao segmento e a posição (0 a 1) do lugar mais perto nele. */
@@ -185,21 +200,146 @@ export function grudar(paredes: Segmento[], p: Ponto, folga: number): Ponto {
   return melhor
 }
 
-/** Põe uma porta. Marcada em cima de uma parede, abre o vão nela; fora de parede, fica solta. */
-export function comPorta(paredes: Parede[], porta: Segmento, folga: number, novoId: () => string): Parede[] {
-  const a = { x: porta.x1, y: porta.y1 }
-  const b = { x: porta.x2, y: porta.y2 }
-  const i = paredes.findIndex((s) => !s.porta && projetar(a, s).distancia <= folga && projetar(b, s).distancia <= folga)
-  if (i < 0) return [...paredes, { id: novoId(), ...porta, porta: 'fechada' }]
-  const s = paredes[i]
-  const [u1, u2] = [projetar(a, s).u, projetar(b, s).u].sort((x, y) => x - y)
-  const em = (u: number) => ({ x: s.x1 + (s.x2 - s.x1) * u, y: s.y1 + (s.y2 - s.y1) * u })
-  const [p1, p2] = [em(u1), em(u2)]
-  const partes: Parede[] = []
-  if (u1 > 0) partes.push({ id: novoId(), x1: s.x1, y1: s.y1, x2: p1.x, y2: p1.y, porta: null })
-  partes.push({ id: novoId(), x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, porta: 'fechada' })
-  if (u2 < 1) partes.push({ id: novoId(), x1: p2.x, y1: p2.y, x2: s.x2, y2: s.y2, porta: null })
-  return [...paredes.slice(0, i), ...partes, ...paredes.slice(i + 1)]
+/** Onde a ponta de uma parede nova fica: na ponta de outra ou, sem nenhuma perto, encostada no meio dela. */
+export function encostar(paredes: Segmento[], p: Ponto, folga: number): Ponto {
+  const ponta = grudar(paredes, p, folga)
+  if (ponta !== p) return ponta
+  const perto = paredes.map((s) => ({ s, ...projetar(p, s) })).sort((a, b) => a.distancia - b.distancia)[0]
+  return perto && perto.distancia <= folga ? noSegmento(perto.s, perto.u) : p
+}
+
+const noSegmento = (s: Segmento, u: number): Ponto => ({ x: s.x1 + (s.x2 - s.x1) * u, y: s.y1 + (s.y2 - s.y1) * u })
+const comprimento = (s: Segmento) => Math.hypot(s.x2 - s.x1, s.y2 - s.y1)
+
+/** Trecho de `parede` (0 a 1) que corre junto de `s`, a no máximo `folga` dele; null = nenhum. */
+function trechoJunto(parede: Segmento, s: Segmento, folga: number): [number, number] | null {
+  const [cp, cs] = [comprimento(parede), comprimento(s)]
+  if (!cp || !cs) return null
+  const [dx, dy] = [(s.x2 - s.x1) / cs, (s.y2 - s.y1) / cs]
+  // Quase paralelas: até uns 10 graus.
+  if (Math.abs(dx * (parede.y2 - parede.y1) - dy * (parede.x2 - parede.x1)) > 0.17 * cp) return null
+  const ao = (x: number, y: number) => (x - s.x1) * dx + (y - s.y1) * dy
+  const [t1, t2] = [ao(parede.x1, parede.y1), ao(parede.x2, parede.y2)]
+  const us = [(0 - t1) / (t2 - t1), (cs - t1) / (t2 - t1)].map((u) => Math.max(0, Math.min(1, u))).sort((a, b) => a - b)
+  if ((us[1] - us[0]) * cp < 0.5) return null
+  const longe = us.some((u) => {
+    const q = noSegmento(parede, u)
+    return Math.abs(dx * (q.y - s.y1) - dy * (q.x - s.x1)) > folga
+  })
+  return longe ? null : [us[0], us[1]]
+}
+
+/** Tira das paredes o trecho que corre junto de `s`; o que sobra dos lados continua. */
+function semTrecho<T extends Segmento>(paredes: T[], s: Segmento, folga: number, copiar: (p: T, novo: Segmento) => T): T[] {
+  return paredes.flatMap((p) => {
+    const junto = trechoJunto(p, s, folga)
+    if (!junto) return [p]
+    return [[0, junto[0]], [junto[1], 1]]
+      .filter(([de, ate]) => (ate - de) * comprimento(p) >= 0.5)
+      .map(([de, ate]) => {
+        const [a, b] = [noSegmento(p, de), noSegmento(p, ate)]
+        return copiar(p, { x1: a.x, y1: a.y, x2: b.x, y2: b.y })
+      })
+  })
+}
+
+/** Só o que ainda não tem parede nem porta: salas vizinhas dividem a mesma parede, sem uma por cima da outra. */
+export function semRepetir(paredes: Segmento[], novas: Segmento[]): Segmento[] {
+  return paredes.reduce((restam, p) => semTrecho(restam, p, 1, (_, s) => s), novas)
+}
+
+/**
+ * Põe uma porta. Marcada em cima de paredes, abre o vão em todas que passam ali, a até `grossura` uma da
+ * outra (os dois lados de uma parede grossa); fora de parede, fica solta.
+ */
+export function comPorta(paredes: Parede[], porta: Segmento, folga: number, novoId: () => string, grossura = 1): Parede[] {
+  const guia = paredes
+    .filter((s) => !s.porta && trechoJunto(s, porta, folga * 2))
+    .map((s) => ({ s, d: projetar(noSegmento(porta, 0.5), s).distancia }))
+    .sort((x, y) => x.d - y.d)[0]?.s
+  let vao = porta
+  if (guia) {
+    // Na reta da parede; perto de uma ponta (de um canto ou de um vão já aberto), nela.
+    const c2 = comprimento(guia) ** 2
+    const naReta = [[porta.x1, porta.y1], [porta.x2, porta.y2]].map(([x, y]) =>
+      noSegmento(guia, ((x - guia.x1) * (guia.x2 - guia.x1) + (y - guia.y1) * (guia.y2 - guia.y1)) / c2),
+    )
+    const pontas = naReta.map((q) => grudar(paredes, q, folga))
+    // Porta pequena, com as duas pontas no mesmo canto: fica do tamanho marcado.
+    const [p1, p2] = Math.hypot(pontas[0].x - pontas[1].x, pontas[0].y - pontas[1].y) >= 1 ? pontas : naReta
+    vao = { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y }
+  }
+  return [...semTrecho(paredes, vao, grossura, (p, s) => ({ ...p, ...s, id: novoId() })), { id: novoId(), ...vao, porta: 'fechada' }]
+}
+
+/** Abre ou fecha uma porta. Ao abrir, sai o que estiver por cima do vão: outra parede ali seguraria a visão. */
+export function usarPorta(paredes: Parede[], id: string, novoId: () => string, grossura = 1): Parede[] {
+  const porta = paredes.find((p) => p.id === id && p.porta)
+  if (!porta) return paredes
+  if (porta.porta === 'aberta') return paredes.map((p) => (p === porta ? { ...p, porta: 'fechada' } : p))
+  return paredes.flatMap((p) => (p === porta ? [{ ...p, porta: 'aberta' as const }] : semTrecho([p], porta, grossura, (q, s) => ({ ...q, ...s, id: novoId() }))))
+}
+
+/** Apaga uma parede. A porta que estava no meio de uma parede vira parede de novo, sem deixar um buraco. */
+export function semParede(paredes: Parede[], id: string): Parede[] {
+  const alvo = paredes.find((p) => p.id === id)
+  const resto = paredes.filter((p) => p !== alvo)
+  if (!alvo?.porta) return resto
+  let fechada: Parede = { ...alvo, porta: null }
+  let emendou = false
+  for (const p of [...resto]) {
+    if (p.porta) continue
+    const junta = emendadas(fechada, p)
+    if (!junta) continue
+    fechada = { ...p, ...junta }
+    resto.splice(resto.indexOf(p), 1)
+    emendou = true
+  }
+  return emendou ? [...resto, fechada] : resto
+}
+
+/** Duas paredes que seguem na mesma reta, uma do fim da outra, numa só; null = não seguem. */
+function emendadas(a: Segmento, b: Segmento): Segmento | null {
+  const pontas = (s: Segmento): Ponto[] => [{ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 }]
+  for (const [i, p] of pontas(a).entries()) {
+    for (const [k, q] of pontas(b).entries()) {
+      if (Math.hypot(p.x - q.x, p.y - q.y) > 0.5) continue
+      const [de, ate] = [pontas(a)[1 - i], pontas(b)[1 - k]]
+      const inteira = { x1: de.x, y1: de.y, x2: ate.x, y2: ate.y }
+      const { distancia, u } = projetar(p, inteira)
+      if (distancia <= 0.5 && u > 0 && u < 1) return inteira
+    }
+  }
+  return null
+}
+
+/** Lados de uma sala nova levados até as paredes retas que já passam ali, para não sobrar fresta entre as duas. */
+export function salaEncostada(paredes: Segmento[], sala: Segmento, folga: number): Segmento {
+  const eixo = (v: number, valores: number[]) => valores.reduce((m, n) => (Math.abs(n - v) < Math.abs(m - v) ? n : m), valores.length ? valores[0] : v)
+  const perto = (v: number, valores: number[]) => eixo(v, valores.filter((n) => Math.abs(n - v) <= folga))
+  const xs = paredes.filter((p) => Math.abs(p.x1 - p.x2) < 0.5).map((p) => p.x1)
+  const ys = paredes.filter((p) => Math.abs(p.y1 - p.y2) < 0.5).map((p) => p.y1)
+  return { x1: perto(sala.x1, xs), y1: perto(sala.y1, ys), x2: perto(sala.x2, xs), y2: perto(sala.y2, ys) }
+}
+
+/** Luz parada que está neste ponto. */
+export const luzPerto = (luzes: Cena['luzes'], p: Ponto, folga: number) => luzes.find((l) => Math.hypot(l.x - p.x, l.y - p.y) <= folga * 1.2)
+
+/** Uma luz em cima da parede clarearia os dois lados: sai um pouco dela, para o lado em que foi posta. */
+export function longeDaParede(paredes: Segmento[], p: Ponto, minimo: number): Ponto {
+  let q = p
+  // A segunda volta é para os cantos, onde sair de uma encosta na outra.
+  for (let volta = 0; volta < 2; volta++) {
+    for (const s of paredes) {
+      const { distancia, u } = projetar(q, s)
+      if (distancia >= minimo) continue
+      const pe = noSegmento(s, u)
+      const c = comprimento(s)
+      const [dx, dy] = distancia > 0.01 ? [(q.x - pe.x) / distancia, (q.y - pe.y) / distancia] : c ? [-(s.y2 - s.y1) / c, (s.x2 - s.x1) / c] : [1, 0]
+      q = { x: pe.x + dx * minimo, y: pe.y + dy * minimo }
+    }
+  }
+  return q
 }
 
 /** Parede ou porta mais perto do ponto. */

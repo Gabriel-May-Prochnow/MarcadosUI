@@ -104,6 +104,8 @@ const areaSchema = z.union([
     modo: modoArea,
     pontos: z.array(posicao).min(4).max(LIMITE_PONTOS),
     largura: z.number().min(0.5).max(20_000).optional(),
+    /** Forma do pincel (`pincel.ts`); sem ela, redondo. */
+    ponta: z.enum(['quadrada', 'losango', 'casas', 'hexagonos']).optional(),
   }),
   z.object({
     modo: modoArea,

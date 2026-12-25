@@ -5,7 +5,8 @@
 // se alguma amostra dela estiver à vista: é o tamanho do que pode sobrar além da névoa.
 
 import { iniciativaVista } from './iniciativa'
-import { bloqueios, fontesDeLuz, naVista, vistasDe, type Segmento, type Vista } from './visao'
+import { partesDoTraco } from './pincel'
+import { bloqueios, comMemoria, fontesDeLuz, naVista, vistasDe, type Segmento, type Vista } from './visao'
 import { dimensoes, imagensDaCena, tokenSchema, type Area, type Cena, type Parede, type Token } from './cena'
 
 export const AMOSTRAS = 4
@@ -60,15 +61,19 @@ function pintarRetangulo(m: Malha, a: Amostras, r: { x: number; y: number; l: nu
 
 /** Preenche como o SVG da tela (`fill-rule: nonzero`). `n` pontos dados por `x(i)` e `y(i)`. */
 function pintarPoligono(m: Malha, a: Amostras, n: number, x: (i: number) => number, y: (i: number) => number, valor: number) {
-  const cruza: { x: number; sentido: number }[][] = Array.from({ length: alto(m) }, () => [])
+  let [topo, base] = [Infinity, -Infinity]
+  for (let i = 0; i < n; i++) [topo, base] = [Math.min(topo, y(i)), Math.max(base, y(i))]
+  const j0 = primeira(topo, m.py, alto(m))
+  const cruza: { x: number; sentido: number }[][] = Array.from({ length: Math.max(0, primeira(base, m.py, alto(m)) - j0) }, () => [])
   for (let i = 0; i < n; i++) {
     const k = (i + 1) % n
     const [xa, ya, xb, yb] = [x(i), y(i), x(k), y(k)]
     if (ya === yb) continue
     const [de, ate] = [primeira(Math.min(ya, yb), m.py, alto(m)), primeira(Math.max(ya, yb), m.py, alto(m))]
-    for (let j = de; j < ate; j++) cruza[j].push({ x: xa + (((j + 0.5) * m.py - ya) * (xb - xa)) / (yb - ya), sentido: ya < yb ? 1 : -1 })
+    for (let j = de; j < ate; j++) cruza[j - j0].push({ x: xa + (((j + 0.5) * m.py - ya) * (xb - xa)) / (yb - ya), sentido: ya < yb ? 1 : -1 })
   }
-  cruza.forEach((linha, j) => {
+  cruza.forEach((linha, k) => {
+    const j = j0 + k
     linha.sort((p, q) => p.x - q.x)
     let voltas = 0
     linha.forEach((c, i) => {
@@ -101,6 +106,7 @@ function pintarTraco(m: Malha, a: Amostras, pontos: number[], largura: number, v
 function pintarArea(m: Malha, a: Amostras, area: Area) {
   const valor = area.modo === 'revelar' ? 1 : 0
   if (!('pontos' in area)) pintarRetangulo(m, a, area, valor)
+  else if (area.ponta) for (const p of partesDoTraco(area) ?? []) pintarPoligono(m, a, p.length >> 1, (i) => p[i * 2], (i) => p[i * 2 + 1], valor)
   else if (area.largura) pintarTraco(m, a, area.pontos, area.largura, valor)
   else pintarPoligono(m, a, area.pontos.length >> 1, (i) => area.pontos[i * 2], (i) => area.pontos[i * 2 + 1], valor)
 }
@@ -187,6 +193,10 @@ export class Olhar {
   foraDaNevoa(t: Token, lado: number): boolean {
     const meio = (t.tamanho * lado) / 2
     return !this.nevoa || this.algum(this.nevoa, t.x - meio, t.y - meio, meio * 2, meio * 2)
+  }
+
+  get temNevoa(): boolean {
+    return !!this.nevoa
   }
 
   semNevoa(p: Ponto): boolean {
@@ -278,6 +288,68 @@ export function paredesVistas(cena: Cena, olhar: Olhar): Parede[] {
     }
     return false
   })
+}
+
+/**
+ * Paredes que o jogador não vê (estão no escuro ou debaixo da névoa), mas que fazem sombra onde ele veria.
+ * Sem elas, na tela dele a luz da sala ao lado passaria pela parede. `luzes` = as que vão para ele;
+ * `jaTem` = paredes que já estão com ele.
+ */
+export function paredesDaSombra(cena: Cena, olhar: Olhar, luzes: { x: number; y: number; tamanho: number; luz: number | null }[], jaTem: Set<string> = new Set()): Parede[] {
+  const { malha: m, vistas } = olhar
+  // No claro e sem névoa, toda parede que segura a vista está à mostra.
+  if (!vistas?.length || (!olhar.temNevoa && vistas.every((v) => v.raio === null && !v.luz))) return []
+  const faltam = bloqueios(cena).filter((p) => !jaTem.has(p.id))
+  if (!faltam.length) return []
+  const metro = cena.grade.tamanho / cena.grade.metros
+  const claros = luzes.map((l) => ({ x: l.x, y: l.y, raio: l.luz! * metro + (l.tamanho * cena.grade.tamanho) / 2 }))
+  const pintada = (area: Ponto[]) => {
+    const a = new Uint8Array(largo(m) * alto(m))
+    pintarPoligono(m, a, area.length, (i) => area[i].x, (i) => area[i].y, 1)
+    return a
+  }
+  const em = (p: Ponto) => {
+    const [k, j] = [Math.floor(p.x / m.px), Math.floor(p.y / m.py)]
+    return k < 0 || j < 0 || k >= largo(m) || j >= alto(m) ? -1 : j * largo(m) + k
+  }
+  const passo = Math.min(m.px, m.py)
+  /** Paredes em que os raios que saem de `de` param primeiro e que, sem elas, chegariam a um lugar que `conta`. */
+  const que = (de: Ponto, area: Ponto[], ate: number, conta: (p: Ponto, i: number) => boolean): Parede[] => {
+    const vista = pintada(area)
+    return faltam.filter((p) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(p.x2 - p.x1, p.y2 - p.y1) / (passo * 2)))
+      for (let k = 0; k <= n; k++) {
+        const q = { x: p.x1 + ((p.x2 - p.x1) * k) / n, y: p.y1 + ((p.y2 - p.y1) * k) / n }
+        const d = Math.hypot(q.x - de.x, q.y - de.y)
+        if (!d || d > ate) continue
+        const [dx, dy] = [(q.x - de.x) / d, (q.y - de.y) / d]
+        const antes = em({ x: q.x - dx * passo * 1.2, y: q.y - dy * passo * 1.2 })
+        if (antes < 0 || !vista[antes]) continue
+        for (let t = d + passo * 1.5; t <= ate; t += passo * 2) {
+          const r = { x: de.x + dx * t, y: de.y + dy * t }
+          const i = em(r)
+          if (i < 0) break
+          if (olhar.semNevoa(r) && conta(r, i)) return true
+        }
+      }
+      return false
+    })
+  }
+  const proprias = vistas.filter((v) => !v.luz)
+  const achadas = new Set<Parede>()
+  const juntar = (lista: Parede[]) => lista.forEach((p) => achadas.add(p))
+  for (const v of proprias) {
+    const raio = v.raio ?? Infinity
+    const ate = Math.max(raio, ...(claros.length && vistas.some((w) => w.luz && w.de.x === v.de.x && w.de.y === v.de.y) ? claros.map((c) => Math.hypot(c.x - v.de.x, c.y - v.de.y) + c.raio) : []))
+    juntar(que(v.de, v.area, ate, (p) => Math.hypot(p.x - v.de.x, p.y - v.de.y) <= raio || claros.some((c) => Math.hypot(p.x - c.x, p.y - c.y) <= c.raio)))
+  }
+  if (claros.length && vistas.some((v) => v.luz)) {
+    const alcance = new Uint8Array(largo(m) * alto(m))
+    for (const v of proprias) pintada(v.area).forEach((sim, i) => sim && (alcance[i] = 1))
+    const areaDe = comMemoria(bloqueios(cena), dimensoes(cena))
+    for (const c of claros) juntar(que(c, areaDe(c), c.raio, (_, i) => !!alcance[i]))
+  }
+  return [...achadas]
 }
 
 /** Emenda paredes seguidas na mesma reta: sem isto, uma porta secreta seria um pedaço à parte. */
@@ -397,7 +469,11 @@ export class Recebido {
       const lado = cena.grade.tamanho
       const tokens = enviada.tokens.filter((t) => dele.seus.includes(t.id) || (dele.move.includes(t.id) && olhar.foraDaNevoa(t, lado)) || this.veToken(t, lado, olhar))
       const ficam = new Set(tokens.map((t) => t.id))
-      if (cena.visaoLigada) for (const p of paredesVistas(cena, olhar)) this.paredes.add(p.id)
+      luzes = olhar.luzes.filter((l) => !ficam.has(l.id)).map(({ x, y, tamanho, luz }) => ({ x, y, tamanho, luz: luz! }))
+      if (cena.visaoLigada) {
+        for (const p of paredesVistas(cena, olhar)) this.paredes.add(p.id)
+        for (const p of paredesDaSombra(cena, olhar, [...luzes, ...tokens.filter((t) => t.luz !== null)], this.paredes)) this.paredes.add(p.id)
+      }
       const ini = enviada.iniciativa
       const veArea = (xs: number[], ys: number[]) => olhar.toca(Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))
       enviada = {
@@ -411,7 +487,6 @@ export class Recebido {
           return e.tipo === 'circulo' ? veArea([e.x - r, e.x + r], [e.y - r, e.y + r]) : veArea([e.x, e.x2], [e.y, e.y2])
         }),
       }
-      luzes = olhar.luzes.filter((l) => !ficam.has(l.id)).map(({ x, y, tamanho, luz }) => ({ x, y, tamanho, luz: luz! }))
     } else enviada = { ...enviada, paredes: cena.paredesSeguram ? emendar(bloqueios(cena)) : [] }
     this.tokens = new Set(enviada.tokens.map((t) => t.id))
     this.imagens = new Set(imagensDaCena(this.serie ? { ...enviada, mapa: null } : enviada))
