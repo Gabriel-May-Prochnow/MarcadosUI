@@ -42,7 +42,7 @@
   {/each}
   {#if editavel}
     <form onsubmit={adicionar}>
-      <input class="nome" list={id} bind:value={nova} maxlength="40" placeholder="Nova condição" aria-label="Nova condição, da lista ou escrita por você" autocomplete="off" />
+      <input class="nome" list={id} bind:value={nova} maxlength="40" placeholder="Condição" aria-label="Nova condição, da lista ou escrita por você" autocomplete="off" />
       <datalist {id}>{#each outras as c (c.chave)}<option value={c.nome}></option>{/each}</datalist>
       {#if rodadas}<input class="rodadas" type="number" min="1" max="999" bind:value={duracao} placeholder="Rodadas" aria-label="Quantas rodadas dura" title="Em branco, fica até alguém tirar" />{/if}
       <button disabled={!nova.trim()} aria-label="Adicionar condição" title="Adicionar condição"><Icone nome="mais" tamanho={14} /></button>

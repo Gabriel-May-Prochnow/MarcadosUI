@@ -15,6 +15,7 @@
   import { definirIniciativa, encerrarIniciativa, rodadasRestantes, tirarDaIniciativa } from '../lib/mesa/iniciativa'
   import { ehMapaPronto } from '../lib/mesa/mapaPronto'
   import { contemTexto } from '../lib/agentes'
+  import type { ChaveRecurso } from '../lib/esquema'
   import { expressaoValida } from '../lib/dados'
   import { FORMAS_NEVOA, type FormaNevoa } from './nevoa'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
@@ -106,6 +107,11 @@
   const donos = $derived([...new Set([...sala.pessoas, ...sala.cena.tokens.flatMap((t) => t.dono ?? [])])].sort((a, b) => a.localeCompare(b, 'pt-BR')))
   const token = $derived(painel ? undefined : selecionados.length === 1 ? sala.cena.tokens.find((t) => t.id === selecionados[0]) : undefined)
   const grupo = $derived(sala.cena.tokens.filter((t) => selecionados.includes(t.id)))
+  /** SAN, PE ou PD que alguma ficha da seleção tem. */
+  const recursosDoGrupo = $derived(
+    [...new Map(grupo.filter((t) => sala.podeMudarFicha(t)).flatMap((t) => sala.recursosDe(t)).map((r) => [r.chave, { chave: r.chave, rotulo: r.rotulo }])).values()],
+  )
+  const mudarRecurso = (ids: string[], soma: number, chave: ChaveRecurso) => (chave === 'pv' ? sala.somarPv(ids, soma) : sala.somarRecurso(ids, chave, soma))
   const mapas = $derived(sala.biblioteca.filter((b) => b.tipo === 'mapa' || b.tambem?.includes('mapa')))
   const figuras = $derived(sala.biblioteca.filter((b) => b.tipo === 'token' || b.tambem?.includes('token')))
   const pistas = $derived(sala.biblioteca.filter((b) => b.tipo === 'imagem' || b.tambem?.includes('imagem')))
@@ -573,7 +579,10 @@
           />
         </label>
       </div>
-      {#if sala.podeMudarFicha(token)}<DanoCura aplicar={(n) => sala.somarPv([token.id], n)} />{/if}
+      {#if sala.podeMudarFicha(token)}{#key token.id}<DanoCura
+          recursos={sala.recursosDe(token).map((r) => ({ ...r, valores: `${r.atual}/${r.max}` }))}
+          aplicar={(n, chave) => mudarRecurso([token.id], n, chave)}
+        />{/key}{/if}
       {#if sala.mostrarPv || sala.mostrarMachucado}
         <label class="opcao">
           <input
@@ -630,9 +639,10 @@
       mudar={(chave, ligar, rodadas) => sala.mudarCondicao([token.id], chave, ligar, rodadas)}
     />
     {#if token.fichaId}
+      {#if !sala.podeMudarFicha(token)}<p>{sala.recursosDe(token).map((r) => `${r.rotulo} ${r.atual}/${r.max}`).join(' · ')}</p>{/if}
       {#if sala.resumoDaFicha(token)}<p>{sala.resumoDaFicha(token)}</p>{/if}
       <p class="fraco">
-        {sala.podeMudarFicha(token) ? 'PV e condições mudam também na ficha.' : 'PV e condições vêm da ficha. O dono não liberou edição pelo mestre.'}
+        {sala.podeMudarFicha(token) ? 'O que você muda aqui muda também na ficha.' : 'PV e condições vêm da ficha. O dono não liberou edição pelo mestre.'}
         </p>
       {@const id = token.fichaId}
       <button onclick={() => abrirFicha(id)}>Abrir a ficha ao lado</button>
@@ -862,7 +872,7 @@
       <button onclick={() => sala.alterar(() => grupo.forEach((t) => (t.oculto = false)))} disabled={!grupo.some((t) => t.oculto)}>Mostrar</button>
     </div>
     {#if grupo.some((t) => t.pv && sala.podeMudarFicha(t))}
-      <DanoCura rotulo="PV para todos" aplicar={(n) => sala.somarPv(selecionados, n)} />
+      {#key selecionados.join()}<DanoCura rotulo="PV para todos" recursos={recursosDoGrupo} aplicar={(n, chave) => mudarRecurso(selecionados, n, chave)} />{/key}
     {/if}
     {#if grupo.some((t) => sala.podeMudarFicha(t))}
       <Condicoes

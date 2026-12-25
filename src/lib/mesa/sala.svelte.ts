@@ -7,8 +7,8 @@ import { gerarCodigo } from '../campanhaMapeamento'
 import { calcular } from '../calculos'
 import { alterarFicha, observarFichasDaCampanha, observarLog } from '../campanhas'
 import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
-import type { Agente } from '../esquema'
-import { resumoEscudo } from '../escudo'
+import type { Agente, ChaveRecurso } from '../esquema'
+import { ajustarAtual, resumoEscudo, type RecursoEscudo } from '../escudo'
 import { rolarTeste } from '../dados'
 import { nomePericia } from '../regras'
 import { documentoParaAgente, type DocumentoFicha } from '../nuvemMapeamento'
@@ -363,6 +363,8 @@ export interface FichaMesa {
   nome: string
   foto: string
   pv: { atual: number; max: number }
+  /** SAN e PE, ou PD: só para o mestre. */
+  recursos: RecursoEscudo[]
   condicoes: string[]
   iniciativa: { valorAtributo: number; bonus: number }
   /** O dono deixa o mestre mudar a ficha. */
@@ -375,10 +377,9 @@ export interface FichaMesa {
   nomeDono: string
 }
 
-function resumir(agente: Agente): string {
+function resumir(agente: Agente): Pick<FichaMesa, 'recursos' | 'resumo'> {
   const { recursos, defesa, bloqueio, esquiva } = resumoEscudo(agente)
-  const outros = recursos.filter((r) => r.chave !== 'pv').map((r) => `${r.rotulo} ${r.atual}/${r.max}`)
-  return [...outros, `Defesa ${defesa}`, `Bloqueio ${bloqueio}`, `Esquiva ${esquiva}`].join(' · ')
+  return { recursos: recursos.filter((r) => r.chave !== 'pv'), resumo: `Defesa ${defesa} · Bloqueio ${bloqueio} · Esquiva ${esquiva}` }
 }
 
 export interface CenaDaLista {
@@ -1412,6 +1413,11 @@ export class SalaMestre extends Sala {
     return this.fichaDo(token)?.defesa ?? token.defesa
   }
 
+  /** SAN e PE (ou PD) da ficha do token. */
+  recursosDe(token: Token): RecursoEscudo[] {
+    return this.fichaDo(token)?.recursos ?? []
+  }
+
   resumoDaFicha(token: Token): string | undefined {
     return this.fichaDo(token)?.resumo
   }
@@ -1474,6 +1480,24 @@ export class SalaMestre extends Sala {
         }
       })
     for (const t of alvos) if (t.fichaId && t.pv!.atual !== novos.get(t.id)!.atual) await this.mudarPv(t.id, novos.get(t.id)!.atual)
+  }
+
+  /** Soma à SAN, aos PE ou aos PD das fichas destes tokens (negativo = gasto), entre 0 e o máximo. */
+  async somarRecurso(ids: string[], chave: ChaveRecurso, soma: number) {
+    const daMesa = this.cena.tokens.filter((t) => ids.includes(t.id)).map((t) => t.fichaId)
+    // Cada ficha é um documento: gravam todas ao mesmo tempo.
+    await Promise.all(
+      this.fichas.flatMap((ficha) => {
+        const recurso = ficha.recursos.find((r) => r.chave === chave)
+        if (!recurso || !ficha.editavel || !daMesa.includes(ficha.id)) return []
+        const recursos = ficha.recursos.map((r) => (r === recurso ? { ...r, atual: ajustarAtual(r.atual, soma, r.max) } : r))
+        return this.mudarFicha(ficha, { recursos }, (bruto) => {
+          bruto.resources ??= {}
+          bruto.resources[chave] ??= { current: 0, maxOverride: null }
+          bruto.resources[chave].current = ajustarAtual(Number(bruto.resources[chave].current) || 0, soma, recurso.max)
+        })
+      }),
+    )
   }
 
   /** Liga ou desliga uma condição: na ficha, se o token for de uma. */
@@ -1575,7 +1599,7 @@ export class SalaMestre extends Sala {
           condicoes: condicoesDaFicha(agente.conditions).filter((c) => c && c.length <= 40).slice(0, 60),
           iniciativa: { valorAtributo, bonus },
           editavel: doc.gmCanEdit,
-          resumo: resumir(agente),
+          ...resumir(agente),
           defesa: calc.defesa,
           dono: doc.ownerId,
           nomeDono: doc.ownerName,

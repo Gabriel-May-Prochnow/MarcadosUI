@@ -1,7 +1,7 @@
 // Cada ferramenta da mesa pela tela, como uma pessoa usaria: mestre e jogadora no computador e no
 // celular. Depois de cada parte, a cena precisa continuar valendo no esquema.
 import { readFileSync } from 'node:fs'
-import { abrirJogador, abrirMestre, esperar, gravar, mapaDeTeste, playwright } from './apoio.mjs'
+import { abrirJogador, abrirMestre, esperar, gravar, ler, mapaDeTeste, playwright } from './apoio.mjs'
 
 const pw = playwright()
 const navegador = await pw.chromium.launch()
@@ -309,6 +309,15 @@ await parte('Ficha ligada', async () => {
   await botao('Cura').click()
   await pausa(500)
   conferir((await cena()).tokens.find((x) => x.fichaId).pv.atual === t.pv.atual + 1, 'cura vai para a ficha')
+  const san = P.getByRole('group', { name: 'O que muda' }).getByRole('button', { name: /^SAN/ })
+  const antes = (await san.innerText()).match(/(\d+)\/(\d+)/)
+  await san.click()
+  await P.getByLabel('Quanto de SAN').fill('2')
+  await botao('Devolver').click()
+  await pausa(700)
+  const gravada = JSON.parse((await ler(`agentes/ficha-${m.campanha}`)).json.stringValue)
+  conferir((await san.innerText()).includes(`${2 + Number(antes[1])}/`) && gravada.resources.san.current === 2 + Number(antes[1]), 'SAN devolvida na mesa vai para a ficha')
+  if (process.argv[2]) await P.screenshot({ path: `${process.argv[2]}/san.png` })
   await botao('Remover').click()
 })
 

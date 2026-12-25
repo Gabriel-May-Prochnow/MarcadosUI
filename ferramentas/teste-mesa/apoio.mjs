@@ -21,6 +21,13 @@ export async function gravar(caminho, dados) {
   if (!r.ok) throw new Error(`${caminho}: ${await r.text()}`)
 }
 
+/** Os campos do documento, como o REST do emulador devolve. */
+export async function ler(caminho) {
+  const r = await fetch(`${BANCO}/${caminho}`, { headers: { Authorization: 'Bearer owner' } })
+  if (!r.ok) throw new Error(`${caminho}: ${await r.text()}`)
+  return (await r.json()).fields
+}
+
 /** Anota erros da página; `erros` deve terminar vazio. */
 export function vigiar(pagina, nome, erros) {
   pagina.on('pageerror', (e) => erros.push(`${nome}: ${e.message}`))
