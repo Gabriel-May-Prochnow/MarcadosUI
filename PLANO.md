@@ -187,8 +187,10 @@ Feito:
    - combate: PV com Enter, PV temporários, dano rolado com Tirar/Metade/Curar, condições com rodadas, iniciativa que não denuncia escondidos, PV na lista da iniciativa, jogador mira num alvo;
    - preparo: cenas com miniatura, busca, pastas e ordem, trazer os personagens para a cena nova, pinos com tópicos, ligações, parte só do mestre e aviso de quem chega perto, diário por sessão, lembrete de cópia;
    - mapa: arquivo pronto do Dungeondraft com paredes, portas e luzes, luzes paradas, paredes que seguram os jogadores, mover só na vez, telhados, ver a mesa como um jogador, régua com curvas;
-   - ficha ao lado do mapa e lista de atalhos (?).
-   - Ficou de fora: loja de extensões, grade isométrica, dados 3D, sons, andares no mesmo mapa.
+   - ficha ao lado do mapa e lista de atalhos (?);
+   - telas: ferramentas com nome e em grupos, menu do celular sem rolagem, "Comece por aqui" na cena vazia, jogador acha o próprio personagem;
+   - para a história: sons e música para todos, pistas para rever no Diário, bilhete que só uma pessoa lê, escada que leva o grupo a outra cena, SAN e PE das fichas no painel do token.
+   - Ficou de fora: loja de extensões, grade isométrica, dados 3D, grupo dividido em cenas diferentes ao mesmo tempo.
 
 Falta:
 
