@@ -74,6 +74,8 @@ export interface ArmazenamentoAgentes {
    * ou aba (mestre ajustando PV, por exemplo). Devolve a função que para de acompanhar.
    */
   observar?(id: string, aoMudar: (agente: Agente) => void): () => void
+  /** Só id e data das minhas fichas, sem baixar fotos (só na conta online). */
+  versoes?(): Promise<Pick<Agente, 'id' | 'updatedAt'>[]>
   /** Quantas fichas a pessoa tem e o máximo permitido (só na conta online). */
   cota?(): Promise<{ usadas: number; maximo: number }>
 }

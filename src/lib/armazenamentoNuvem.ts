@@ -257,6 +257,11 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
       imagensGravadas.delete(id)
     },
 
+    async versoes() {
+      const s = await getDocs(query(colecao, where('ownerId', '==', usuario.uid)))
+      return s.docs.map((d) => ({ id: d.id, updatedAt: (d.data() as DocumentoFicha).updatedAt }))
+    },
+
     async cota() {
       return { usadas: (await fichasMinhas()).length, maximo: LIMITE_FICHAS }
     },

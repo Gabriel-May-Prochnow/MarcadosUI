@@ -10,7 +10,7 @@
     salvarAgente,
   } from '../lib/armazenamento'
   import { armazenamentoNuvemDaConta, conta, usuarioAcesso } from '../lib/conta.svelte'
-  import { limitarNovas, planejarSincronizacao, type PlanoSincronizacao } from '../lib/sincronizacao'
+  import { limitarNovas, ondeMaisNova, planejarSincronizacao, type PlanoSincronizacao } from '../lib/sincronizacao'
   import { mensagemAmigavel } from '../lib/mensagens'
   import { LIMITE_FICHAS, podeAdministrar, podeEditar } from '../lib/acesso'
   import { metaDoAgente } from '../lib/nuvemMapeamento'
@@ -28,6 +28,7 @@
   import Simbolo from '../componentes/Simbolo.svelte'
   import { tema } from '../lib/tema.svelte'
   import Icone from '../componentes/Icone.svelte'
+  import MenuMais from '../componentes/MenuMais.svelte'
   import Modal from '../componentes/Modal.svelte'
 
   let agentes = $state<Agente[]>([])
@@ -50,6 +51,22 @@
   let minhasNaConta = $state<number | null>(null)
   const contaCheia = $derived(minhasNaConta !== null && minhasNaConta >= LIMITE_FICHAS)
 
+  /** Fichas guardadas nos dois lugares com versões diferentes: onde está a mais atualizada. */
+  let maisNova = $state<ReturnType<typeof ondeMaisNova>>(new Map())
+
+  /** O aviso é um extra: se a comparação falhar (sem internet), a lista segue sem ele. */
+  async function compararVersoes() {
+    if (!logadoNoGrupo) return void (maisNova = new Map())
+    try {
+      maisNova = naNuvem
+        ? ondeMaisNova(agentes, await armazenamentoLocal.listar())
+        : ondeMaisNova((await (await armazenamentoNuvemDaConta()).versoes?.()) ?? [], agentes)
+    } catch (e) {
+      console.warn('Não deu para comparar as fichas com a conta', e)
+      maisNova = new Map()
+    }
+  }
+
   async function recarregar() {
     try {
       agentes = await listarAgentes()
@@ -59,6 +76,7 @@
       avisar({ tipo: 'erro', titulo: 'Não foi possível carregar as fichas', texto: mensagemAmigavel(e) })
     }
     carregando = false
+    await compararVersoes()
   }
 
   /** Na nuvem, a lista vem sem as imagens (só a foto): exportar e duplicar buscam a ficha completa. */
@@ -100,7 +118,7 @@
   async function apagar(agente: Agente) {
     const nome = agente.info.name || 'Agente sem nome'
     const onde = naNuvem ? 'da sua conta online' : 'deste aparelho'
-    const ok = await confirmar(`Apagar "${nome}" ${onde}? Isso não pode ser desfeito.\nDica: antes, use "Baixar arquivo" para guardar uma cópia.`, {
+    const ok = await confirmar(`Apagar "${nome}" ${onde}? Isso não pode ser desfeito.\nDica: antes, use "Baixar arquivo", nos três pontos da ficha, para guardar uma cópia.`, {
       titulo: 'Apagar ficha',
       botao: 'Apagar',
       perigo: true,
@@ -187,7 +205,7 @@
 
   /**
    * Monta o plano e abre a tela "Você tem certeza?"; nada é gravado até confirmar.
-   * `apenas`: enviar só estas fichas deste aparelho (botão em cada ficha).
+   * `apenas`: copiar só estas fichas (botão e aviso em cada ficha).
    */
   async function prepararCopia(direcao: Direcao, apenas?: Agente[]) {
     copia = {
@@ -201,9 +219,10 @@
     }
     await tentar('Não foi possível comparar as fichas', async () => {
       const nuvem = await armazenamentoNuvemDaConta()
-      const naNuvemResumo = await nuvem.listar()
+      const todasNaConta = await nuvem.listar()
       const todosLocais = await armazenamentoLocal.listar()
       const ids = apenas && new Set(apenas.map((a) => a.id))
+      const naNuvemResumo = ids ? todasNaConta.filter((a) => ids.has(a.id)) : todasNaConta
       const locais = ids ? todosLocais.filter((a) => ids.has(a.id)) : todosLocais
       if (direcao === 'baixar') {
         copia.plano = planejarSincronizacao(naNuvemResumo, locais)
@@ -326,45 +345,41 @@
   </div>
   <div class="acoes">
     <button
-      class="botao-primario"
+      class="botao-primario novo"
       onclick={novo}
       disabled={naNuvem && contaCheia}
       title={naNuvem && contaCheia ? `Limite de ${LIMITE_FICHAS} fichas por pessoa atingido` : 'Criar uma ficha em branco'}
     >
       <Icone nome="mais" tamanho={16} /> Novo agente
     </button>
-    <button onclick={() => entradaArquivo?.click()} title="Abrir uma ficha salva em arquivo (.json), inclusive as do C.R.I.S.">
-      <Icone nome="subir" tamanho={16} /> Abrir arquivo
-    </button>
-    <button onclick={() => exportar(agentes)} disabled={!agentes.length} title="Baixar um arquivo com todas as fichas desta lista">
-      <Icone nome="baixar" tamanho={16} /> Baixar cópia de todas
-    </button>
-  </div>
-</section>
-
-{#if logadoNoGrupo}
-  <details class="copias">
-    <summary><Icone nome="refazer" tamanho={16} /> Passar fichas entre este aparelho e sua conta online</summary>
-    <p>Antes de copiar, aparece um resumo do que vai acontecer para você confirmar.</p>
-    <div class="acoes">
+    {#if logadoNoGrupo}
       <button
         onclick={() => prepararCopia('enviar')}
         disabled={copia.preparando}
-        title="Copia as fichas guardadas só neste aparelho para a sua conta online"
+        title="Copia as fichas deste aparelho para a sua conta online. Antes, mostra um resumo para você confirmar"
       >
-        <Icone nome="subir" tamanho={16} /> Enviar deste aparelho para a conta
+        <Icone nome="subir" tamanho={16} /> Enviar para a conta
       </button>
       <button
         onclick={() => prepararCopia('baixar')}
         disabled={copia.preparando}
-        title="Guarda neste aparelho uma cópia das fichas da sua conta online (útil para usar sem internet)"
+        title="Guarda neste aparelho uma cópia das fichas da sua conta online. Antes, mostra um resumo para você confirmar"
       >
-        <Icone nome="baixar" tamanho={16} /> Trazer da conta para este aparelho
+        <Icone nome="baixar" tamanho={16} /> Trazer para o aparelho
       </button>
-      {#if copia.preparando}<span class="fraco">Comparando…</span>{/if}
-    </div>
-  </details>
-{/if}
+    {/if}
+    <span class="mais">
+      <MenuMais
+        rotulo="Arquivos e cópias"
+        opcoes={[
+          { nome: 'Abrir arquivo', icone: 'subir', detalhe: 'Ficha salva em arquivo, inclusive do C.R.I.S.', acao: () => entradaArquivo?.click() },
+          { nome: 'Baixar cópia de todas', icone: 'baixar', detalhe: 'Um arquivo com todas as fichas desta lista', desligada: !agentes.length, acao: () => exportar(agentes) },
+        ]}
+      />
+    </span>
+  </div>
+</section>
+
 <input
   bind:this={entradaArquivo}
   class="sr-only"
@@ -385,6 +400,7 @@
     <span class="simbolo-vazio"><Simbolo elemento={tema.atual} tamanho={140} selo /></span>
     <p>Nenhum agente ainda.</p>
     <p>Crie uma ficha nova ou abra uma ficha salva em arquivo.</p>
+    <button onclick={() => entradaArquivo?.click()}>Abrir arquivo</button>
   </div>
 {:else}
   <ul class="grade">
@@ -404,6 +420,15 @@
           <p class="data">Registrado em {formatoData.format(new Date(agente.createdAt))}</p>
           {#if naNuvem && !ehMinha(agente)}<p class="dono">Ficha de outra pessoa do grupo</p>{/if}
         </div>
+        {#if maisNova.has(agente.id)}
+          {@const naConta = maisNova.get(agente.id) === 'conta'}
+          <p class="versao">
+            <span>{naConta ? 'Mais atualizada na conta' : 'Mais atualizada neste aparelho'}</span>
+            <button disabled={copia.preparando} onclick={() => prepararCopia(naConta ? 'baixar' : 'enviar', [agente])}>
+              {naConta ? 'Trazer para o aparelho' : 'Enviar para a conta'}
+            </button>
+          </p>
+        {/if}
         <div class="botoes">
           <a class="botao-primario acessar" href="#/agente/{encodeURIComponent(agente.id)}">Abrir ficha</a>
           {#if !naNuvem && logadoNoGrupo}
@@ -416,23 +441,24 @@
               <Icone nome="subir" />
             </button>
           {/if}
-          <button class="botao-icone" title="Baixar arquivo desta ficha" aria-label="Baixar arquivo desta ficha" onclick={() => exportar([agente])}>
-            <Icone nome="baixar" />
-          </button>
-          <button
-            class="botao-icone"
-            title="Fazer uma cópia desta ficha"
-            aria-label="Fazer uma cópia desta ficha"
-            disabled={naNuvem && contaCheia}
-            onclick={() => duplicar(agente)}
-          >
-            <Icone nome="copiar" />
-          </button>
           {#if ehMinha(agente)}
             <button class="botao-icone botao-perigo" title="Apagar esta ficha" aria-label="Apagar esta ficha" onclick={() => apagar(agente)}>
               <Icone nome="lixeira" />
             </button>
           {/if}
+          <MenuMais
+            rotulo={`Arquivo e cópia de ${agente.info.name || 'Agente sem nome'}`}
+            opcoes={[
+              { nome: 'Baixar arquivo', icone: 'baixar', acao: () => exportar([agente]) },
+              {
+                nome: 'Fazer uma cópia',
+                icone: 'copiar',
+                desligada: naNuvem && contaCheia,
+                detalhe: naNuvem && contaCheia ? `Limite de ${LIMITE_FICHAS} fichas atingido` : undefined,
+                acao: () => duplicar(agente),
+              },
+            ]}
+          />
         </div>
       </li>
     {:else}
@@ -577,25 +603,44 @@
     flex-wrap: wrap;
     gap: var(--space-2);
   }
-  .acoes button {
+  .acoes > button {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
     padding: var(--space-2) var(--space-3);
   }
+  .mais {
+    display: grid;
+    align-items: center;
+  }
   @media (max-width: 600px) {
     .cabecalho .acoes {
       width: 100%;
     }
-    .cabecalho .acoes button {
-      flex: 1 1 auto;
+    .cabecalho .acoes > button {
+      flex: 1 1 calc(50% - var(--space-2));
+      min-width: 0;
       justify-content: center;
+      padding-inline: var(--space-1);
     }
-    .botoes :is(a, button) {
+    /* "Novo agente" e os três pontos na primeira linha; conta e aparelho na segunda. */
+    .cabecalho .acoes > .novo {
+      flex-basis: calc(100% - 60px);
+    }
+    .mais {
+      order: -1;
+    }
+    .novo {
+      order: -2;
+    }
+    .botoes > a,
+    .botoes > :global(button) {
       min-height: 42px;
     }
-    .botoes .botao-icone {
+    .botoes > :global(.botao-icone),
+    .mais > :global(.botao-icone) {
       min-width: 42px;
+      min-height: 42px;
     }
   }
   .busca {
@@ -680,26 +725,29 @@
   .info .dono {
     color: var(--destaque-forte);
   }
+  .versao {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-2);
+    margin: var(--space-2) var(--space-3) 0;
+    padding-left: var(--space-2);
+    border-left: 2px solid var(--aviso);
+    color: var(--texto-suave);
+    font-size: var(--texto-p);
+  }
+  .versao button {
+    padding: var(--space-1) 0;
+    border-color: transparent;
+    background: none;
+    color: var(--destaque-forte);
+    font-size: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .simbolo-vazio {
     color: var(--destaque-forte);
-  }
-  .copias {
-    margin-bottom: var(--space-4);
-  }
-  .copias summary {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1) 0;
-    color: var(--texto-suave);
-    cursor: pointer;
-  }
-  .copias summary:hover {
-    color: var(--texto);
-  }
-  .copias p {
-    margin: var(--space-1) 0 var(--space-2);
-    color: var(--texto-suave);
   }
 
   .limite {

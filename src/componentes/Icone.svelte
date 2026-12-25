@@ -58,6 +58,7 @@
     | 'sanidade'
     | 'esforco'
     | 'determinacao'
+    | 'reticencias'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -104,6 +105,8 @@
     <path d="M10 6h10 M10 12h10 M10 18h10 M3.5 6h3 M3.5 12h3 M3.5 18h3" />
   {:else if nome === 'menu'}
     <path d="M4 7h16 M4 12h16 M4 17h16" />
+  {:else if nome === 'reticencias'}
+    <path d="M12 4 13.5 5.5 12 7 10.5 5.5z M12 10.5 13.5 12 12 13.5 10.5 12z M12 17 13.5 18.5 12 20 10.5 18.5z" fill="currentColor" stroke-width="1" />
   {:else if nome === 'd20'}
     <path d="M12 2.5 20.5 7.5v9L12 21.5 3.5 16.5v-9z" />
     <path d="M12 2.5 7.5 15h9z M3.5 7.5 7.5 15 M20.5 7.5 16.5 15 M7.5 15 12 21.5 16.5 15" />
