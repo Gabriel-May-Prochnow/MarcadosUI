@@ -205,6 +205,26 @@
     if (grupo.length) tentar('Não foi possível duplicar', async () => (selecionados = sala.duplicarTokens(selecionados)))
   }
 
+  export function copiarSelecionado() {
+    if (!grupo.length) return
+    sala.copiarTokens(selecionados)
+    avisar({ tipo: 'info', titulo: grupo.length === 1 ? 'Token copiado' : `${grupo.length} tokens copiados`, texto: 'Para colar, aqui ou em outra cena, use Ctrl+V ou o botão Token.' })
+  }
+
+  export function colar() {
+    if (!sala.copiados.length) return
+    fechar()
+    const c = centro()
+    tentar('Não foi possível colar', async () => (selecionados = await sala.colarTokens(c.x, c.y)))
+  }
+
+  let valorPv = $state<number | null>(null)
+  function pvDoGrupo(sentido: 1 | -1) {
+    if (!valorPv || valorPv < 1) return
+    sala.somarPv(selecionados, sentido * Math.min(9999, Math.floor(valorPv)))
+    valorPv = null
+  }
+
   /** Lado do mapa digitado em quadrados; com a proporção mantida, o outro lado acompanha. */
   function ladoDoMapa(e: Event, lado: 'largura' | 'altura') {
     const mapa = sala.cena.mapa
@@ -280,6 +300,12 @@
   async function novaCena() {
     const nome = (await perguntar('Nome da cena', `Cena ${sala.cenas.length + 1}`, { botao: 'Criar' }))?.trim()
     if (nome) tentar('Não foi possível criar a cena', () => sala.criarCena(nome))
+  }
+
+  async function duplicarCena() {
+    const atual = sala.cenas.find((c) => c.id === sala.cenaId)
+    const nome = (await perguntar('Nome da cópia', `${atual?.nome ?? 'Cena'} (cópia)`, { botao: 'Duplicar' }))?.trim()
+    if (nome) tentar('Não foi possível duplicar a cena', () => sala.duplicarCena(nome))
   }
 
   async function renomearCena() {
@@ -557,6 +583,7 @@
           </label>
           <Cores cor={aura.cor} usar={(c) => sala.alterar(() => (aura.cor = c))} />
         {/if}
+        <button onclick={copiarSelecionado}>Copiar para outra cena</button>
       </div>
     </details>
     <div class="linha">
@@ -571,7 +598,15 @@
       <button onclick={() => sala.alterar(() => grupo.forEach((t) => (t.oculto = true)))} disabled={grupo.every((t) => t.oculto)}>Esconder</button>
       <button onclick={() => sala.alterar(() => grupo.forEach((t) => (t.oculto = false)))} disabled={!grupo.some((t) => t.oculto)}>Mostrar</button>
     </div>
+    {#if grupo.some((t) => t.pv && sala.podeMudarFicha(t))}
+      <label>PV para todos <input type="number" min="1" max="9999" bind:value={valorPv} placeholder="Quanto" /></label>
+      <div class="linha">
+        <button onclick={() => pvDoGrupo(-1)} disabled={!valorPv}>Tirar</button>
+        <button onclick={() => pvDoGrupo(1)} disabled={!valorPv}>Devolver</button>
+      </div>
+    {/if}
     <button onclick={() => sala.alterar((c) => porNaIniciativa(c, selecionados))}>Pôr na iniciativa</button>
+    <button onclick={copiarSelecionado}>Copiar para outra cena</button>
     <div class="linha">
       <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
       <button class="botao-perigo" onclick={removerSelecionado}><Icone nome="lixeira" tamanho={14} /> Remover</button>
@@ -596,6 +631,7 @@
     <p class="fraco">Ao trocar de cena, só você vê. Os jogadores mudam quando você mostrar a cena a eles.</p>
     <div class="linha">
       <button onclick={novaCena} disabled={ocupado}>Nova</button>
+      <button onclick={duplicarCena} disabled={ocupado}>Duplicar</button>
       <button onclick={renomearCena} disabled={ocupado}>Renomear</button>
       <button class="botao-perigo" onclick={apagarCena} disabled={ocupado || sala.cenas.length < 2}>Apagar</button>
     </div>
@@ -668,6 +704,9 @@
       <input class="sr-only" type="file" accept="image/*" multiple onchange={novasFiguras} disabled={ocupado} aria-label="Escolher imagens de tokens" />
     </label>
     <button onclick={tokenSemImagem}>Só com nome</button>
+    {#if sala.copiados.length}
+      <button onclick={colar} disabled={ocupado}>Colar {sala.copiados.length === 1 ? sala.copiados[0].nome || 'token copiado' : `${sala.copiados.length} tokens copiados`}</button>
+    {/if}
     <label class="opcao">
       <input
         type="checkbox"

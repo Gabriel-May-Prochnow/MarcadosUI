@@ -135,8 +135,9 @@
     const alvo = e.target as HTMLElement
     if (alvo.closest('dialog')) return
     const digitando = alvo.closest('input:not([type=checkbox], [type=range]), select, textarea')
-    if (mestre && !digitando && (e.ctrlKey || e.metaKey)) {
-      const letra = e.key.toLowerCase()
+    const letra = e.key.toLowerCase()
+    const comCtrl = e.ctrlKey || e.metaKey
+    if (mestre && !digitando && comCtrl) {
       if (letra === 'z' || letra === 'y') {
         e.preventDefault()
         if (letra === 'y' || e.shiftKey) mestre.refazer()
@@ -144,9 +145,14 @@
         return
       }
     }
+    if (mestre && letra === 'v' && comCtrl && !digitando && mestre.copiados.length) {
+      e.preventDefault()
+      return controles?.colar()
+    }
     if (mestre && selecionados.length && !painelMestre && !digitando) {
+      if (letra === 'c' && comCtrl && !getSelection()?.toString()) return controles?.copiarSelecionado()
       if (e.key === 'Delete') return controles?.removerSelecionado()
-      if (e.key.toLowerCase() === 'd' && (e.ctrlKey || e.metaKey)) {
+      if (letra === 'd' && comCtrl) {
         e.preventDefault()
         return controles?.duplicarSelecionado()
       }
@@ -270,6 +276,9 @@
       <span>Só você vê esta cena.</span>
       <button class="botao-primario" onclick={() => tentar('Não foi possível mostrar a cena', () => mestre.mostrarAosJogadores())} disabled={ocupado}>Mostrar aos jogadores</button>
     </div>
+  {/if}
+  {#if jogador?.suaVez}
+    <div class="preparo sua-vez" role="status">É a sua vez!</div>
   {/if}
   {#if mestre?.mostrada}
     <div class="preparo" role="status">
@@ -417,6 +426,10 @@
     flex-direction: column;
     gap: var(--space-1);
     overflow-wrap: anywhere;
+  }
+  .sua-vez {
+    border-color: var(--aviso);
+    font-weight: 700;
   }
   .texto-pino {
     white-space: pre-wrap;

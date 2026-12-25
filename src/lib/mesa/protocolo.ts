@@ -35,7 +35,7 @@ const doJogador = z.discriminatedUnion('t', [
 
 const doMestre = z.discriminatedUnion('t', [
   /** `meus`: tokens que quem recebe pode mover; `olhos`: tokens pelos quais ele enxerga. */
-  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false) }),
+  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false) }),
   /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
   z.object({ t: z.literal('mostrar'), imagem: hash.nullable() }),
   z.object({ t: z.literal('diario'), texto: z.string().max(LETRAS_DIARIO) }),

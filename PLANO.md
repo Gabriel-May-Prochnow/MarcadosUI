@@ -172,7 +172,8 @@ Feito:
    - token com 0 PV aparece caído, aura em volta do token, pôr todas as fichas de uma vez, objetos do cenário, token preso no lugar, névoa em círculo e desenho pelos jogadores (se o mestre deixar);
    - grade hexagonal, clima por cima do mapa (chuva, neve, neblina, cinzas) e diário do grupo, com anotações só do mestre (tudo no aparelho do mestre e na cópia de segurança);
    - achar sozinho a grade desenhada no mapa, lembrar (apagado) o que cada jogador já viu e token que acompanha outro;
-   - pino que o mestre mostra aos jogadores, e SAN, PE, defesa, bloqueio e esquiva da ficha no cartão do token (só o mestre).
+   - pino que o mestre mostra aos jogadores, e SAN, PE, defesa, bloqueio e esquiva da ficha no cartão do token (só o mestre);
+   - copiar tokens e colar em outra cena, duplicar a cena, tirar ou devolver PV de vários tokens de uma vez e aviso "É a sua vez!" para o jogador.
 
 Falta:
 

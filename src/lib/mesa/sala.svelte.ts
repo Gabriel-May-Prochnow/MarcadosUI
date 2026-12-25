@@ -318,6 +318,9 @@ export class SalaMestre extends Sala {
   private salvas = new Map<string, guarda.CenaSalva>()
   private historico = new Historico<Cena>()
 
+  /** Tokens copiados, prontos para colar. */
+  copiados = $state.raw<Token[]>([])
+
   podeMover(token: Token) {
     return !token.fixo
   }
@@ -558,6 +561,15 @@ export class SalaMestre extends Sala {
     await this.trocarCena(nova.id)
   }
 
+  /** Cópia da cena aberta, com outro nome. As fichas continuam ligadas aos tokens. */
+  async duplicarCena(nome: string) {
+    const nova = this.cenaNova(nome, $state.snapshot(this.cena) as Cena)
+    await guarda.salvarCena(nova)
+    this.salvas.set(nova.id, nova)
+    this.listarNomes()
+    await this.trocarCena(nova.id)
+  }
+
   async renomearCena(id: string, nome: string) {
     const c = this.salvas.get(id)
     if (!c || !nome.trim()) return
@@ -635,11 +647,16 @@ export class SalaMestre extends Sala {
     for (const j of this.jogadores.values()) if (j.nome) this.enviarCenaPara(j)
   }
 
+  private vezDe(jogador: Jogador): boolean {
+    const token = this.noAr().tokens.find((t) => t.id === this.noAr().iniciativa?.vez)
+    return !this.pausada && !!token && !token.oculto && !!jogador.nome && ehDono(token, { nome: jogador.nome, uid: jogador.uid }, this.fichaDo(token)?.dono ?? undefined)
+  }
+
   private enviarCenaPara(jogador: Jogador) {
     // Quem entra com a mesa pausada recebe um mapa vazio, para nada da surpresa vazar.
     const cena = this.pausada ? cenaVazia() : ($state.snapshot(this.noAr()) as Cena)
     const meus = cena.tokens.filter((t) => this.jogadorMove(jogador, t)).map((t) => t.id)
-    jogador.ligacao.enviar({ t: 'cena', cena: cenaParaJogador(cena, this.mostrarPv, this.mostrarMachucado), meus, olhos: this.olhosEm(cena, jogador), desenhar: this.jogadoresDesenham } satisfies MensagemMestre)
+    jogador.ligacao.enviar({ t: 'cena', cena: cenaParaJogador(cena, this.mostrarPv, this.mostrarMachucado), meus, olhos: this.olhosEm(cena, jogador), suaVez: this.vezDe(jogador), desenhar: this.jogadoresDesenham } satisfies MensagemMestre)
   }
 
   private jogadorMove(jogador: Jogador, token: Token): boolean {
@@ -791,12 +808,40 @@ export class SalaMestre extends Sala {
 
   /** Cópias ao lado, com o mesmo jeito. A ligação com a ficha não se repete: a cópia vira um token comum. */
   duplicarTokens(ids: string[]): string[] {
-    const originais = $state.snapshot(this.cena.tokens).filter((t) => ids.includes(t.id))
-    if (this.cena.tokens.length + originais.length > LIMITE_TOKENS) throw new Error(`A mesa aceita até ${LIMITE_TOKENS} tokens.`)
-    const copias = originais.map((t): Token => ({ ...t, id: gerarCodigo(12), fichaId: null, presoA: null }))
+    const copias = this.copias($state.snapshot(this.cena.tokens).filter((t) => ids.includes(t.id)))
     this.alterar((c) => {
       for (const t of copias) c.tokens.push({ ...t, ...lugarLivre(c, t, t.x + c.grade.tamanho * Math.max(1, t.tamanho), t.y) })
     })
+    return copias.map((t) => t.id)
+  }
+
+  /** Tokens novos iguais aos dados; quem acompanhava outro do mesmo grupo continua acompanhando. */
+  private copias(originais: Token[]): Token[] {
+    if (this.cena.tokens.length + originais.length > LIMITE_TOKENS) throw new Error(`A mesa aceita até ${LIMITE_TOKENS} tokens.`)
+    const novos = new Map(originais.map((t) => [t.id, gerarCodigo(12)]))
+    return originais.map((t) => ({ ...t, id: novos.get(t.id)!, fichaId: null, presoA: novos.get(t.presoA ?? '') ?? null }))
+  }
+
+  /** Guarda os tokens para colar depois, nesta cena ou em outra. */
+  copiarTokens(ids: string[]) {
+    this.copiados = $state.snapshot(this.cena.tokens).filter((t) => ids.includes(t.id))
+  }
+
+  /** Cola em volta do ponto, com as mesmas distâncias entre eles. O de uma ficha continua dela, se ela não estiver na cena. */
+  async colarTokens(x: number, y: number): Promise<string[]> {
+    const originais = this.copiados
+    if (!originais.length) return []
+    await this.carregarImagens(originais.flatMap((t) => t.imagem ?? []))
+    const copias = this.copias(originais)
+    originais.forEach((t, i) => {
+      if (t.fichaId && this.fichaDo(t) && !this.cena.tokens.some((o) => o.fichaId === t.fichaId)) copias[i].fichaId = t.fichaId
+    })
+    const meio = (eixo: 'x' | 'y') => (Math.min(...originais.map((t) => t[eixo])) + Math.max(...originais.map((t) => t[eixo]))) / 2
+    const [dx, dy] = [x - meio('x'), y - meio('y')]
+    this.alterar((c) => {
+      for (const t of copias) c.tokens.push({ ...t, ...lugarLivre(c, t, t.x + dx, t.y + dy) })
+    })
+    this.atualizarFichas()
     return copias.map((t) => t.id)
   }
 
@@ -854,6 +899,15 @@ export class SalaMestre extends Sala {
       bruto.resources.pv ??= { current: 0, maxOverride: null }
       bruto.resources.pv.current = atual
     })
+  }
+
+  /** Soma aos PV de vários tokens de uma vez (negativo = dano), entre 0 e o máximo. */
+  async somarPv(ids: string[], soma: number) {
+    const novo = (pv: { atual: number; max: number }) => (soma < 0 ? Math.min(pv.atual, Math.max(0, pv.atual + soma)) : Math.max(pv.atual, Math.min(pv.max, pv.atual + soma)))
+    const alvos = this.cena.tokens.filter((t) => ids.includes(t.id) && t.pv && this.podeMudarFicha(t))
+    const comuns = alvos.filter((t) => !t.fichaId)
+    if (comuns.length) this.alterar(() => comuns.forEach((t) => (t.pv!.atual = novo(t.pv!))))
+    for (const t of alvos) if (t.fichaId) await this.mudarPv(t.id, novo(t.pv!))
   }
 
   /** Liga ou desliga uma condição: na ficha, se o token for de uma. */
@@ -1170,6 +1224,8 @@ export class SalaJogador extends Sala {
   camera = $state.raw<Camera | null>(null)
   private meus = $state.raw<string[]>([])
   olhos = $state.raw<string[]>([])
+  /** Na iniciativa, é a vez de um token deste jogador. */
+  suaVez = $state(false)
 
   private ligacao: Ligacao | null = null
   private sessao: string | null = null
@@ -1300,6 +1356,7 @@ export class SalaJogador extends Sala {
       this.cena = m.cena
       this.meus = m.meus
       this.olhos = m.olhos
+      this.suaVez = m.suaVez
       this.jogadoresDesenham = m.desenhar
       this.situacao = 'conectado'
       this.falhas = 0
