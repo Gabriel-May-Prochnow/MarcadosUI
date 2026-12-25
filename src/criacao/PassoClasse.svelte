@@ -56,7 +56,7 @@
     </dl>
     <div class="habilidades">
       {#each regra.habilidades.filter(([, nex]) => e.nex >= nex) as [id] (id)}
-        <TextoPoder poder={poderPorId(id)!} />
+        <TextoPoder poder={poderPorId(id)!} inteiro />
       {/each}
     </div>
   </section>

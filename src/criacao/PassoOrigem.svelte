@@ -85,7 +85,7 @@
             </div>
             {#if periciasDaCriacao(e).origem.length === 2}<p class="pronto"><Icone nome="check" tamanho={14} /> Perícias marcadas</p>{/if}
           {/if}
-          <TextoPoder poder={o.poder} />
+          <TextoPoder poder={o.poder} inteiro />
         </div>
       {/if}
     </li>
