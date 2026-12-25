@@ -112,6 +112,8 @@ export const log = $state({
 export interface DestinoLog {
   /** Nome usado quando se rola sem ficha aberta (rolagem livre do mestre na página da campanha). */
   nomeSemFicha: string
+  /** Quem recebe já mostra o resultado na tela. */
+  semAviso?: boolean
   registrar(r: Rolagem): Promise<void>
 }
 
@@ -135,7 +137,7 @@ export async function registrarRolagem(rolagem: Omit<Rolagem, 'createdAt' | 'she
     characterName: agente ? agente.info.name || 'Agente sem nome' : (destino?.nomeSemFicha ?? 'Rolagem livre'),
     createdAt: new Date().toISOString(),
   }
-  avisar({ tipo: 'rolagem', titulo: completa.label, rolagem: completa })
+  if (!destino?.semAviso) avisar({ tipo: 'rolagem', titulo: completa.label, rolagem: completa })
   if (destino) {
     try {
       await destino.registrar(completa)

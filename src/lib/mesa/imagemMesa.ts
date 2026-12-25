@@ -1,6 +1,6 @@
 // Prepara as imagens da mesa: confere, reduz as grandes demais (celulares não abrem) e calcula o hash.
 
-import { LIMITE_IMAGEM, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_VIDEO } from './protocolo'
+import { LIMITE_IMAGEM, LIMITE_SOM, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_SOM, TIPOS_VIDEO } from './protocolo'
 
 export interface ImagemPronta {
   hash: string
@@ -8,6 +8,7 @@ export interface ImagemPronta {
   largura: number
   altura: number
   video?: boolean
+  duracao?: number
 }
 
 export const LADO_MAPA = 4096
@@ -33,14 +34,28 @@ export async function prepararImagem(arquivo: Blob, lado: number): Promise<Image
     canvas.width = largura
     canvas.height = altura
     canvas.getContext('2d')!.drawImage(bitmap, 0, 0, largura, altura)
-    // Navegador sem WebP devolve PNG, que também serve.
-    const novo = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/webp', 0.88))
+    const gravar = (tipo: string) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, tipo, 0.88))
+    let novo = await gravar('image/webp')
+    // O Safari não faz WebP e devolve PNG: uma foto passaria do limite, então vai como JPEG se não tiver transparência.
+    if (novo && novo.type !== 'image/webp' && (arquivo.type === 'image/jpeg' || opaca(canvas))) novo = await gravar('image/jpeg')
     if (!novo) throw new Error('Não foi possível preparar a imagem.')
     blob = novo
   }
   bitmap.close()
   if (blob.size > LIMITE_IMAGEM) throw new Error('A imagem é grande demais. Use uma de até 25 MB.')
   return { hash: await resumir(blob), blob, largura, altura }
+}
+
+/** Nenhum ponto transparente, olhando uma versão reduzida. */
+function opaca(imagem: HTMLCanvasElement): boolean {
+  const lado = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = lado
+  const g = canvas.getContext('2d', { willReadFrequently: true })!
+  g.drawImage(imagem, 0, 0, lado, lado)
+  const { data } = g.getImageData(0, 0, lado, lado)
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 250) return false
+  return true
 }
 
 async function resumir(blob: Blob): Promise<string> {
@@ -57,15 +72,44 @@ export async function prepararVideo(arquivo: Blob): Promise<ImagemPronta> {
   const url = URL.createObjectURL(blob)
   try {
     const video = document.createElement('video')
-    video.muted = true
+    video.muted = video.playsInline = true
     video.preload = 'metadata'
     await new Promise<void>((ok, erro) => {
+      // O iPhone pode não avisar nada quando não abre o vídeo.
+      setTimeout(() => erro(new Error('O vídeo demorou demais para abrir. Tente outro arquivo.')), 20_000)
       video.onloadedmetadata = () => ok()
       video.onerror = () => erro(new Error('Este navegador não consegue abrir o vídeo. Use MP4 (H.264) ou WebM.'))
       video.src = url
+      video.load()
     })
     if (!video.videoWidth) throw new Error('Este arquivo não tem imagem, só som.')
     return { hash: await resumir(blob), blob, largura: video.videoWidth, altura: video.videoHeight, video: true }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** Cada sistema chama o mesmo formato de um jeito. */
+const NOMES_SOM: Record<string, (typeof TIPOS_SOM)[number]> = { mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', oga: 'audio/ogg', wav: 'audio/wav' }
+
+/** Música, ambiente ou efeito: vai como está; só confere se o navegador toca. */
+export async function prepararSom(arquivo: Blob): Promise<ImagemPronta> {
+  const final = arquivo instanceof File ? (arquivo.name.split('.').pop() ?? '').toLowerCase() : ''
+  const tipo = NOMES_SOM[final] ?? TIPOS_SOM.find((t) => t === arquivo.type.split(';')[0])
+  if (!tipo) throw new Error('Use um som MP3, M4A, OGG ou WAV.')
+  if (arquivo.size > LIMITE_SOM) throw new Error('O som é grande demais. Use um de até 25 MB.')
+  const blob = arquivo.slice(0, arquivo.size, tipo)
+  const url = URL.createObjectURL(blob)
+  try {
+    const som = new Audio()
+    som.preload = 'metadata'
+    await new Promise<void>((ok, erro) => {
+      setTimeout(() => erro(new Error('O som demorou demais para abrir. Tente outro arquivo.')), 20_000)
+      som.onloadedmetadata = () => ok()
+      som.onerror = () => erro(new Error('Este navegador não consegue tocar este som. Tente em MP3.'))
+      som.src = url
+    })
+    return { hash: await resumir(blob), blob, largura: 1, altura: 1, duracao: Number.isFinite(som.duration) ? som.duration : undefined }
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -85,4 +129,18 @@ export async function temTransparencia(blob: Blob): Promise<boolean> {
   let vazios = 0
   for (let i = 3; i < data.length; i += 4) if (data[i] < 128) vazios++
   return vazios > lado * lado * 0.03
+}
+
+/** Versão pequena, para as listas: com muitos mapas, abrir cada um inteiro travaria a tela. */
+export async function fazerMiniatura(blob: Blob, lado = 160): Promise<Blob | null> {
+  const bitmap = await createImageBitmap(blob)
+  const escala = Math.min(1, lado / Math.min(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * escala))
+  canvas.height = Math.max(1, Math.round(bitmap.height * escala))
+  const g = canvas.getContext('2d')!
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  return new Promise((ok) => canvas.toBlob(ok, 'image/webp', 0.8))
 }

@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lugarLivre, medir, modeloDe, nomeNumerado, posicaoFinal, proximaCor, redimensionarMapa, tamanhoPuxado, tamanhoGradeInicial, type Token } from './cena'
-import { condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
+import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, consertar, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lerCena, LIMITE_PONTOS, lugarLivre, medir, modeloDe, nomeNumerado, posicaoFinal, proximaCor, redimensionarMapa, segurarEfeitos, somarVida, tamanhoPuxado, tamanhoGradeInicial, tokenSchema, type Token } from './cena'
+import { chaveDaCondicao, condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
 import { comMetros, desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito } from './efeitos'
 import { Historico } from './historico'
-import { definirIniciativa, passarVez, porNaIniciativa, tirarDaIniciativa } from './iniciativa'
+import { definirIniciativa, encerrarIniciativa, fimDoPrazo, iniciativaVista, passarVez, porNaIniciativa, prazosVencidos, rodadasRestantes, tirarDaIniciativa } from './iniciativa'
 import { areaVisivel, bloqueios, comPorta, grudar, naVista, paredePerto, vistasDe } from './visao'
 import { lerCopia, montarCopia } from './copia'
-import { Juntador, lerDoJogador, lerDoMestre, LIMITE_VIDEO, partir, rolarNaMesa, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
+import { Juntador, lerDoJogador, lerDoMestre, LETRAS_DO_JOGADOR, LIMITE_VIDEO, partir, rolarNaMesa, ReceptorImagens, resultadoCurto, type Cabecalho } from './protocolo'
 
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, angulo: 0, luz: null, defesa: null, acoes: [], oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, aura: null, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, angulo: 0, luz: null, defesa: null, acoes: [], oculto: false, fichaId: null, pv: null, pvVisivel: true, temporarios: 0, prazos: [], formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, porCima: false, aura: null, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -106,10 +106,10 @@ describe('paredes e visão', () => {
 describe('pinos do mestre', () => {
   it('só vão para os jogadores se ele mostrar, e acompanham o mapa', () => {
     const c = { ...cenaVazia(), mapa: { imagem: H1, largura: 1000, altura: 1000, video: false } }
-    c.pinos = [{ id: 'p', x: 100, y: 200, titulo: 'Sala', texto: 'armadilha', visivel: false, imagem: null, cena: 'porao' }]
+    c.pinos = [{ id: 'p', x: 100, y: 200, titulo: 'Sala', texto: 'armadilha', segredo: '', visivel: false, imagem: null, cena: 'porao', avisar: 3 }]
     expect(cenaParaJogador(c, true).pinos).toEqual([])
     c.pinos.push({ ...c.pinos[0], id: 'q', visivel: true })
-    expect(cenaParaJogador(c, true).pinos.map((p) => [p.id, p.cena])).toEqual([['q', null]])
+    expect(cenaParaJogador(c, true).pinos.map((p) => [p.id, p.cena, p.avisar])).toEqual([['q', null, null]])
     redimensionarMapa(c, 2000, 500)
     expect(c.pinos[0]).toMatchObject({ x: 200, y: 100 })
   })
@@ -143,7 +143,7 @@ describe('mensagens da mesa', () => {
   it('o jogador não consegue mandar uma cena', () => {
     const cena = JSON.stringify({ t: 'cena', cena: cenaVazia() })
     expect(lerDoJogador(cena)).toBeNull()
-    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), meus: [], olhos: [], pvs: [], figuras: [], suaVez: false, desenhar: false })
+    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), luzes: [], meus: [], olhos: [], seus: [], pvs: [], figuras: [], suaVez: false, desenhar: false, parados: false, alvos: [] })
   })
 })
 
@@ -229,6 +229,25 @@ describe('imagens em pedaços', () => {
     r.receber(new ArrayBuffer(31))
     r.receber(new ArrayBuffer(30))
     expect(prontas).toHaveLength(0)
+  })
+})
+
+describe('sons', () => {
+  const som = { imagem: 'a'.repeat(64), n: 1, repetir: true, volume: 0.7, ha: 1200 }
+  it('aceita a lista do mestre e recusa volume e quantidade fora do limite', () => {
+    const ler = (sons: unknown[]) => lerDoMestre(JSON.stringify({ t: 'sons', sons }))
+    expect(ler([som])).toEqual({ t: 'sons', sons: [som] })
+    expect(ler([])).toEqual({ t: 'sons', sons: [] })
+    expect(ler([{ ...som, volume: 3 }])).toBeNull()
+    expect(ler(Array(7).fill(som))).toBeNull()
+  })
+
+  it('vão na cópia de segurança com a duração', async () => {
+    const item = { hash: 'b'.repeat(64), nome: 'Chuva', tipo: 'som' as const, largura: 1, altura: 1, duracao: 61.5, blob: new Blob(['abc'], { type: 'audio/mpeg' }) }
+    const { imagens, pistas } = await lerCopia(montarCopia({ cenas: [], imagens: [item], pistas: [item.hash] }))
+    expect(imagens[0]).toMatchObject({ nome: 'Chuva', tipo: 'som', duracao: 61.5 })
+    expect(imagens[0].blob.type).toBe('audio/mpeg')
+    expect(pistas).toEqual([item.hash])
   })
 })
 
@@ -361,6 +380,68 @@ describe('desfazer', () => {
     let conta = 0
     while (h.desfazer(n) !== undefined) conta++
     expect(conta).toBe(50)
+  })
+})
+
+describe('PV e condições na mesa', () => {
+  it('o dano gasta os temporários primeiro e não passa de 0; a cura não passa do máximo', () => {
+    const t = { pv: { atual: 10, max: 12 }, temporarios: 5 }
+    expect(somarVida(t, -3)).toEqual({ atual: 10, temporarios: 2 })
+    expect(somarVida(t, -8)).toEqual({ atual: 7, temporarios: 0 })
+    expect(somarVida(t, -99)).toEqual({ atual: 0, temporarios: 0 })
+    expect(somarVida(t, 9)).toEqual({ atual: 12, temporarios: 5 })
+    expect(somarVida({ pv: { atual: -4, max: 12 }, temporarios: 0 }, -2)).toEqual({ atual: -4, temporarios: 0 })
+    expect(somarVida({ pv: { atual: 20, max: 12 }, temporarios: 0 }, 2)).toEqual({ atual: 20, temporarios: 0 })
+  })
+
+  it('condição digitada: da lista, mesmo sem acento, ou texto livre', () => {
+    expect(chaveDaCondicao(' imovel ')).toBe('imovel')
+    expect(chaveDaCondicao('Em Chamas')).toBe('em-chamas')
+    expect(chaveDaCondicao('Marcado  pelo culto')).toBe('Marcado pelo culto')
+  })
+
+  it('a condição acaba no fim da vez do token, na última rodada dela', () => {
+    const c = cenaVazia()
+    c.tokens = ['a', 'b', 'c'].map((id) => token({ id, condicoes: ['lento'] }))
+    c.iniciativa = { rodada: 1, vez: 'b', ordem: ['a', 'b'].map((id) => ({ id, valor: 1 })) }
+    for (const t of c.tokens) t.prazos = [{ chave: 'lento', fim: fimDoPrazo(c.iniciativa, t.id, 1) }]
+    const restam = () => c.tokens.map((t) => rodadasRestantes(c.iniciativa, t, 'lento'))
+    expect(restam()).toEqual([1, 1, 1])
+    const passos: string[] = []
+    for (let i = 0; i < 4; i++) {
+      passarVez(c.iniciativa, 1)
+      const acabaram = prazosVencidos(c).map((p) => p.id)
+      for (const t of c.tokens) if (acabaram.includes(t.id)) t.prazos = []
+      passos.push(`${c.iniciativa.rodada}${c.iniciativa.vez}:${acabaram}`)
+    }
+    expect(passos).toEqual(['2a:c', '2b:a', '3a:b', '3b:'])
+  })
+
+  it('voltar a vez não gasta o prazo, e encerrar guarda o que faltava', () => {
+    const c = cenaVazia()
+    c.tokens = [token({ id: 'a', prazos: [{ chave: 'lento', fim: 7 }] })]
+    c.iniciativa = { rodada: 5, vez: 'a', ordem: [{ id: 'a', valor: 1 }] }
+    passarVez(c.iniciativa, -1)
+    passarVez(c.iniciativa, 1)
+    expect(rodadasRestantes(c.iniciativa, c.tokens[0], 'lento')).toBe(2)
+    encerrarIniciativa(c)
+    expect(c.iniciativa).toBeNull()
+    expect(rodadasRestantes(null, c.tokens[0], 'lento')).toBe(2)
+  })
+
+  it('na vez de um escondido, a ordem dos jogadores segue marcando o anterior', () => {
+    const ordem = ['x', 'a', 'y', 'b', 'z'].map((id) => ({ id, valor: 3 }))
+    const ve = (rodada: number, vez: string | null) => {
+      const r = iniciativaVista({ rodada, vez, ordem }, (id) => 'ab'.includes(id))
+      expect(r.ordem).toEqual([{ id: 'a', valor: null }, { id: 'b', valor: null }])
+      return `${r.rodada}${r.vez}`
+    }
+    expect(ve(1, 'x')).toBe('1null')
+    expect(ve(1, 'y')).toBe('1a')
+    expect(ve(1, 'z')).toBe('1b')
+    expect(ve(2, 'x')).toBe('1b')
+    expect(ve(2, 'a')).toBe('2a')
+    expect(iniciativaVista({ rodada: 3, vez: 'x', ordem }, () => false)).toEqual({ rodada: 2, vez: null, ordem: [] })
   })
 })
 
@@ -508,10 +589,122 @@ describe('cópia de segurança', () => {
     expect(lida.imagens[0].blob.type).toBe('image/png')
   })
 
-  it('recusa outro arquivo, cópia cortada e cena sem a imagem', async () => {
-    const cena = { ...cenaVazia(), mapa: { imagem: H1, largura: 5, altura: 5, video: false } }
+  it('recusa outro arquivo e cópia cortada', async () => {
     const boa = montarCopia({ cenas: [], imagens: [imagem(H1, 'abc')] })
-    for (const ruim of [new Blob(['oi']), new Blob(['x'.repeat(100)]), boa.slice(0, boa.size - 1), montarCopia({ cenas: [{ nome: 'a', cena }], imagens: [] })])
+    for (const ruim of [new Blob(['oi']), new Blob(['x'.repeat(100)]), boa.slice(0, boa.size - 1)])
       await expect(lerCopia(ruim)).rejects.toThrow('não é uma cópia')
+  })
+
+  it('imagem que faltava, cena com defeito e muitas cenas não impedem de abrir o resto', async () => {
+    const mapa = { imagem: H1, largura: 5, altura: 5, video: false }
+    const ruim = { ...cenaVazia(), mapa, tokens: [token(), token({ id: 't2', cor: 'azul' })] }
+    const muitas = Array.from({ length: 300 }, (_, i) => ({ nome: `Cena ${i}`, cena: cenaVazia() }))
+    const lida = await lerCopia(montarCopia({ cenas: [{ nome: 'a', cena: ruim }, ...muitas], imagens: [], modelos: [token(), token({ cor: 'azul' })] }))
+    expect(lida.cenas).toHaveLength(301)
+    expect(lida.cenas[0].cena.mapa).toEqual(mapa)
+    expect(lida.cenas[0].cena.tokens.map((t) => t.id)).toEqual(['t1'])
+    expect(lida.modelos).toHaveLength(1)
+  })
+})
+
+describe('cena com defeito', () => {
+  const cheia = () => ({
+    ...cenaVazia(),
+    tokens: [token({ condicoes: ['caido'] }), token({ id: 't2' })],
+    nevoa: { ligada: true, areas: [{ modo: 'revelar' as const, pontos: [0, 0, 10, 0, 10, 10] }] },
+    desenhos: [{ id: 'd', cor: '#ffffff', largura: 2, pontos: [0, 0, 5, 5], autor: null }],
+    efeitos: [{ id: 'e', tipo: 'cone' as const, cor: '#ffffff', x: 0, y: 0, x2: 10, y2: 10 }],
+  })
+
+  it('inteira, volta igual e sem aviso', () => {
+    expect(lerCena(cheia())).toEqual({ cena: cheia(), inteira: true })
+  })
+
+  it('número fora do limite vai para o limite; item estragado sai sozinho', () => {
+    const c = cheia() as any
+    c.tokens[0].tamanho = 9999
+    c.tokens[0].pv = { atual: 3.7, max: 10 }
+    c.tokens[0].nome = 'x'.repeat(90)
+    c.tokens[1].cor = 'azul'
+    c.tokens[0].condicoes = ['caido', '']
+    c.efeitos[0].x2 = 9e9
+    c.desenhos[0].pontos[1] = 'oi'
+    c.nevoa.areas.push({ modo: 'apagar' })
+    c.grade.metros = null
+    c.clima = 'granizo'
+    const { cena, inteira } = lerCena(c)
+    expect(inteira).toBe(false)
+    expect(cena.tokens).toHaveLength(1)
+    expect(cena.tokens[0]).toMatchObject({ tamanho: 50, pv: { atual: 4, max: 10 }, condicoes: ['caido'] })
+    expect(cena.tokens[0].nome).toHaveLength(60)
+    expect(cena.efeitos[0].x2).toBe(100_000)
+    expect(cena.desenhos).toEqual([])
+    expect(cena.nevoa.areas).toHaveLength(1)
+    expect(cena.grade.metros).toBe(1.5)
+    expect(cena.clima).toBeNull()
+  })
+
+  it('parte ilegível não leva o resto, e névoa perdida cobre tudo', () => {
+    const { cena } = lerCena({ ...cheia(), nevoa: 'x', paredes: 7, mapa: { imagem: 'z' } })
+    expect(cena.nevoa).toEqual({ ligada: true, areas: [] })
+    expect(cena.tokens).toHaveLength(2)
+    expect(cena.mapa).toBeNull()
+    for (const nada of [null, 3, 'oi', {}, []]) expect(cenaSchema.safeParse(lerCena(nada).cena).success).toBe(true)
+  })
+
+  it('estrago ao acaso sempre dá uma cena válida', () => {
+    let semente = 7
+    const acaso = (n: number) => (semente = (semente * 48271) % 2147483647) % n
+    const lixo = [null, undefined, -1e12, 1e12, 0.5, '', 'x'.repeat(200), [], {}, true, [null], NaN]
+    for (let i = 0; i < 300; i++) {
+      const c = cheia()
+      for (let k = 0; k < 3; k++) {
+        let alvo: any = c
+        for (;;) {
+          const chaves = Object.keys(alvo)
+          const chave = chaves[acaso(chaves.length)]
+          if (chave === undefined) break
+          if (typeof alvo[chave] === 'object' && alvo[chave] && acaso(4)) alvo = alvo[chave]
+          else {
+            alvo[chave] = lixo[acaso(lixo.length)]
+            break
+          }
+        }
+      }
+      expect(cenaSchema.safeParse(lerCena(c).cena).success).toBe(true)
+    }
+  })
+
+  it('o jogador recebe o resto da cena, e modelo sem conserto é recusado', () => {
+    const c = cheia() as any
+    c.tokens[1].cor = 'azul'
+    const lida = lerDoMestre(JSON.stringify({ t: 'cena', cena: c }))
+    expect(lida?.t === 'cena' && lida.cena.tokens.map((t) => t.id)).toEqual(['t1'])
+    expect(lerDoMestre(JSON.stringify({ t: 'mover', id: 't1', x: 'a', y: 1 }))).toBeNull()
+    expect(consertar(tokenSchema, { ...token(), cor: 'azul' })).toBeNull()
+    expect(consertar(tokenSchema, 'oi')).toBeNull()
+  })
+
+  it('área de efeito enorme fica na mesma direção, dentro do limite', () => {
+    const c = cheia()
+    c.efeitos[0] = { ...c.efeitos[0], x: 100, y: 100, x2: 200_100, y2: 100_100 }
+    segurarEfeitos(c)
+    const e = c.efeitos[0]
+    expect(e.x2).toBeCloseTo(100_000)
+    expect((e.x2 - e.x) / (e.y2 - e.y)).toBeCloseTo(2)
+    expect(cenaSchema.safeParse(c).success).toBe(true)
+  })
+})
+
+describe('mensagens do jogador', () => {
+  it('o maior desenho cabe no limite', () => {
+    const texto = JSON.stringify({ t: 'desenho', cor: '#ffffff', largura: 199.123456789, pontos: Array(LIMITE_PONTOS).fill(-99_999) })
+    expect(lerDoJogador(texto)).not.toBeNull()
+    expect(texto.length).toBeLessThan(LETRAS_DO_JOGADOR)
+  })
+
+  it('aceita as de uma página antiga, sem os campos novos', () => {
+    expect(lerDoJogador(JSON.stringify({ t: 'ola', nome: 'Ana' }))).toEqual({ t: 'ola', nome: 'Ana' })
+    expect(lerDoJogador(JSON.stringify({ t: 'mover', id: 't1', x: 1, y: 2 }))).toEqual({ t: 'mover', id: 't1', x: 1, y: 2 })
   })
 })

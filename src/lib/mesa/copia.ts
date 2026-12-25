@@ -3,26 +3,29 @@
 
 import { z } from 'zod'
 import type { ImagemSalva } from './armazenamentoMesa'
-import { cenaSchema, imagensDaCena, LIMITE_MODELOS, tokenSchema, type Cena, type Token } from './cena'
-import { LETRAS_DIARIO, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_VIDEO } from './protocolo'
+import { consertar, lerCena, tokenSchema, type Cena, type Token } from './cena'
+import { LETRAS_DIARIO, LIMITE_PISTAS, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_SOM, TIPOS_VIDEO } from './protocolo'
 
 const MARCA = 'MARCADOS-MESA-1\n'
 
 const indice = z.object({
   diario: z.string().max(LETRAS_DIARIO).default(''),
   notas: z.string().max(LETRAS_DIARIO).default(''),
-  modelos: z.array(tokenSchema).max(LIMITE_MODELOS).default([]),
-  cenas: z.array(z.object({ /** Para os pinos que levam a outra cena. */ id: z.string().max(40).optional(), nome: z.string().max(80), cena: cenaSchema })).max(200),
+  pistas: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(LIMITE_PISTAS).default([]),
+  modelos: z.array(z.unknown()).default([]),
+  cenas: z.array(z.object({ /** Para os pinos que levam a outra cena. */ id: z.string().max(40).optional(), nome: z.string().max(80), pasta: z.string().max(60).optional(), cena: z.unknown() })).max(5000),
   imagens: z
     .array(
       z.object({
         hash: z.string().regex(/^[0-9a-f]{64}$/),
         nome: z.string().max(80),
-        tipo: z.enum(['mapa', 'token', 'imagem']),
+        tipo: z.enum(['mapa', 'token', 'imagem', 'som']),
+        tambem: z.array(z.enum(['mapa', 'token', 'imagem', 'som'])).max(3).optional(),
         video: z.boolean().optional(),
+        duracao: z.number().min(0).optional(),
         largura: z.number().int().min(1),
         altura: z.number().int().min(1),
-        formato: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO]),
+        formato: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO, ...TIPOS_SOM]),
         tamanho: z.number().int().min(1).max(LIMITE_VIDEO),
       }),
     )
@@ -32,15 +35,18 @@ const indice = z.object({
 export interface ConteudoCopia {
   diario?: string
   notas?: string
+  /** Imagens que os jogadores podem rever. */
+  pistas?: string[]
   modelos?: Token[]
-  cenas: { id?: string; nome: string; cena: Cena }[]
+  cenas: { id?: string; nome: string; pasta?: string; cena: Cena }[]
   imagens: ImagemSalva[]
 }
 
-export function montarCopia({ cenas, imagens, diario = '', notas = '', modelos = [] }: ConteudoCopia): Blob {
+export function montarCopia({ cenas, imagens, diario = '', notas = '', pistas = [], modelos = [] }: ConteudoCopia): Blob {
   const dados = {
     diario,
     notas,
+    pistas,
     modelos,
     cenas,
     imagens: imagens.map(({ blob, ...i }) => ({ ...i, formato: blob.type, tamanho: blob.size })),
@@ -68,7 +74,17 @@ export async function lerCopia(arquivo: Blob): Promise<ConteudoCopia> {
     posicao += tamanho
     return { ...i, blob }
   })
-  const tem = new Set(imagens.map((i) => i.hash))
-  if (posicao !== arquivo.size || [...lido.cenas.flatMap((c) => imagensDaCena(c.cena)), ...lido.modelos.flatMap((t) => t.imagem ?? [])].some((h) => !tem.has(h))) throw invalido()
-  return { cenas: lido.cenas, imagens, diario: lido.diario, notas: lido.notas, modelos: lido.modelos }
+  // Imagem que já faltava quando a cópia foi feita não impede de abrir o resto.
+  if (posicao !== arquivo.size) throw invalido()
+  const cenas = lido.cenas.map((c) => ({ ...c, cena: lerCena(c.cena).cena }))
+  return { cenas, imagens, diario: lido.diario, notas: lido.notas, pistas: lido.pistas, modelos: lido.modelos.flatMap((t) => consertar(tokenSchema, t) ?? []) }
+}
+
+const DIA = 86_400_000
+
+/** Hora de lembrar o mestre de guardar uma cópia? `desde` = quando a mesa ganhou a primeira cena. */
+export function precisaDeCopia({ desde, copiaEm, adiadaEm }: { desde: string; copiaEm?: string; adiadaEm?: string }, agora = new Date()): boolean {
+  const dias = (quando: string) => (agora.getTime() - Date.parse(quando)) / DIA
+  if (adiadaEm && dias(adiadaEm) < 2) return false
+  return copiaEm ? dias(copiaEm) >= 5 : dias(desde) >= 1
 }

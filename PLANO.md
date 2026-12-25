@@ -181,6 +181,16 @@ Feito:
    - ações no token (ataque com teste e dano) que o mestre rola com um clique e que vão junto no modelo;
    - busca pelo nome na biblioteca, quando há muitos mapas ou figuras;
    - achar sozinho as paredes do mapa, quando são escuras e grossas (`acharParedes.ts`; testado só com mapas inventados).
+9. **Revisão a fundo e novas funções (pedido do usuário, 25/12/2026; publicar só com aprovação dele):**
+   - conexão, gravação e telas revistas com mestre e jogadores simulados no navegador (`ferramentas/teste-mesa/`), também no Firefox;
+   - com névoa ou visão, o jogador recebe só a parte do mapa e os tokens que pode ver (mapa em vídeo vai inteiro);
+   - combate: PV com Enter, PV temporários, dano rolado com Tirar/Metade/Curar, condições com rodadas, iniciativa que não denuncia escondidos, PV na lista da iniciativa, jogador mira num alvo;
+   - preparo: cenas com miniatura, busca, pastas e ordem, trazer os personagens para a cena nova, pinos com tópicos, ligações, parte só do mestre e aviso de quem chega perto, diário por sessão, lembrete de cópia;
+   - mapa: arquivo pronto do Dungeondraft com paredes, portas e luzes, luzes paradas, paredes que seguram os jogadores, mover só na vez, telhados, ver a mesa como um jogador, régua com curvas;
+   - ficha ao lado do mapa e lista de atalhos (?);
+   - telas: ferramentas com nome e em grupos, menu do celular sem rolagem, "Comece por aqui" na cena vazia, jogador acha o próprio personagem;
+   - para a história: sons e música para todos, pistas para rever no Diário, bilhete que só uma pessoa lê, escada que leva o grupo a outra cena, SAN e PE das fichas no painel do token.
+   - Ficou de fora: loja de extensões, grade isométrica, dados 3D, grupo dividido em cenas diferentes ao mesmo tempo.
 
 Falta:
 
@@ -188,5 +198,6 @@ Falta:
 - [x] Publicar as melhorias do item 4 (25/12/2026).
 - [x] Publicar as melhorias do item 5 (25/12/2026).
 - [x] Publicar as melhorias do item 6 (25/12/2026).
-- [ ] Publicar as melhorias dos itens 7 e 8 (só o site; as regras não mudaram). Só com aprovação do usuário.
-- [ ] Testar no Safari/iPhone.
+- [x] Publicar as melhorias dos itens 7 e 8 (25/12/2026).
+- [ ] Publicar as melhorias do item 9 (só o site; as regras não mudaram). Só com aprovação do usuário.
+- [ ] Testar no Safari/iPhone e num Android de verdade.

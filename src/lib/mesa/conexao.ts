@@ -2,6 +2,7 @@
 // textos passam pelo Firestore uma vez (`sinal.ts`) e depois tudo vai direto. Dois canais: um para as
 // mensagens e outro para as imagens, para um mapa grande não atrasar o movimento dos tokens.
 
+import type { CabecalhoPedaco } from './pedacos'
 import { Juntador, partir, TAMANHO_PEDACO, type Cabecalho } from './protocolo'
 
 const CONFIGURACAO: RTCConfiguration = {
@@ -10,6 +11,10 @@ const CONFIGURACAO: RTCConfiguration = {
 }
 const ESPERA_ENDERECOS = 3000
 const FILA_MAXIMA = 1024 * 1024
+/** Quanto da imagem fica na memória de cada vez. */
+const FATIA = 1024 * 1024
+/** Sem sinal do outro lado por este tempo, a ligação conta como perdida. */
+const ESPERA_VOLTAR = 8000
 
 interface Eventos {
   /** Maior mensagem aceita do outro lado, em letras. */
@@ -24,13 +29,19 @@ export class Ligacao {
   private pc = new RTCPeerConnection(CONFIGURACAO)
   private dados: RTCDataChannel | null = null
   private imagens: RTCDataChannel | null = null
-  private filaImagens: Promise<void> = Promise.resolve()
+  private avisarPronta!: () => void
+  /** O canal de imagens pode abrir depois do de mensagens: a fila espera por ele. */
+  private filaImagens = new Promise<void>((ok) => (this.avisarPronta = ok))
   private aberta = false
   private fechada = false
+  private semSinal: ReturnType<typeof setTimeout> | undefined
 
   constructor(private eventos: Eventos) {
     this.pc.addEventListener('connectionstatechange', () => {
-      if (this.pc.connectionState === 'failed' || this.pc.connectionState === 'closed') this.fechar()
+      const estado = this.pc.connectionState
+      clearTimeout(this.semSinal)
+      if (estado === 'failed' || estado === 'closed') this.fechar()
+      else if (estado === 'disconnected') this.semSinal = setTimeout(() => this.fechar(), ESPERA_VOLTAR)
     })
     this.pc.addEventListener('datachannel', (e) => this.usarCanal(e.channel))
   }
@@ -56,22 +67,37 @@ export class Ligacao {
 
   enviar(mensagem: unknown) {
     if (this.dados?.readyState !== 'open') return
-    for (const parte of partir(JSON.stringify(mensagem))) this.dados.send(parte)
+    try {
+      for (const parte of partir(JSON.stringify(mensagem))) this.dados.send(parte)
+    } catch (e) {
+      // Fila cheia: este lado parou de receber. Fecha só esta ligação, sem atrapalhar as outras.
+      console.warn('Ligação da mesa sem resposta', e)
+      this.fechar()
+    }
   }
 
   /** Põe a imagem na fila (uma por vez), respeitando o ritmo da conexão. */
   enviarImagem(imagem: string, blob: Blob) {
+    this.enfileirar(async () => [{ imagem, tipo: blob.type as Cabecalho['tipo'], tamanho: blob.size }, blob])
+  }
+
+  /** O mesmo com o que ainda vai ser preparado, só na vez dele; null = não precisa mais. */
+  enfileirar(preparar: () => Promise<[Cabecalho | CabecalhoPedaco, Blob] | null>) {
     this.filaImagens = this.filaImagens
       .then(async () => {
         const canal = this.imagens
         if (canal?.readyState !== 'open') return
-        const bytes = await blob.arrayBuffer()
-        const cabecalho: Cabecalho = { imagem, tipo: blob.type as Cabecalho['tipo'], tamanho: bytes.byteLength }
+        const pronto = await preparar()
+        if (!pronto || canal.readyState !== 'open') return
+        const [cabecalho, blob] = pronto
         canal.send(JSON.stringify(cabecalho))
-        for (let i = 0; i < bytes.byteLength; i += TAMANHO_PEDACO) {
-          if (canal.bufferedAmount > FILA_MAXIMA) await this.esperarFila(canal)
-          if (canal.readyState !== 'open') return
-          canal.send(bytes.slice(i, i + TAMANHO_PEDACO))
+        for (let inicio = 0; inicio < blob.size; inicio += FATIA) {
+          const bytes = await blob.slice(inicio, inicio + FATIA).arrayBuffer()
+          for (let i = 0; i < bytes.byteLength; i += TAMANHO_PEDACO) {
+            if (canal.bufferedAmount > FILA_MAXIMA) await this.esperarFila(canal)
+            if (canal.readyState !== 'open') return
+            canal.send(bytes.slice(i, i + TAMANHO_PEDACO))
+          }
         }
       })
       .catch((e) => console.error('Falha ao enviar imagem da mesa', e))
@@ -80,6 +106,7 @@ export class Ligacao {
   fechar() {
     if (this.fechada) return
     this.fechada = true
+    clearTimeout(this.semSinal)
     this.pc.close()
     this.eventos.aoFechar()
   }
@@ -106,6 +133,7 @@ export class Ligacao {
     if (this.aberta || this.fechada) return
     if (this.dados?.readyState !== 'open' || this.imagens?.readyState !== 'open') return
     this.aberta = true
+    this.avisarPronta()
     this.eventos.aoAbrir()
   }
 

@@ -3,23 +3,34 @@
   // zoom; arrastar um token move o token. Com uma ferramenta ligada, arrastar usa a ferramenta (dois
   // dedos e o botão do meio continuam movendo a vista). As alças mudam o tamanho do token e do mapa.
   // Segurar o clique parado aponta o lugar para todos.
+  import { comCurva, pontosDaMedida, type Medida } from '../lib/mesa/protocolo'
+  import { rodadasRestantes } from '../lib/mesa/iniciativa'
   import { onMount, untrack } from 'svelte'
   import Icone from '../componentes/Icone.svelte'
-  import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
+  import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Area, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { nomeCondicao } from '../lib/condicoes'
   import { desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
-  import { naVista, vistasDe, type Vista } from '../lib/mesa/visao'
+  import { bloqueios, comMemoria, naVista, vistasDe, type Vista } from '../lib/mesa/visao'
   import type { Camera } from '../lib/mesa/protocolo'
+  import { ehMapaPronto } from '../lib/mesa/mapaPronto'
   import Clima from './Clima.svelte'
+  import { conferirTokens } from './nevoa'
+  import CamadaNevoa from './CamadaNevoa.svelte'
+  import CamadaVisao from './CamadaVisao.svelte'
+  import { Lembranca } from './telas'
+  import MapaRecortado from './MapaRecortado.svelte'
+  import { comLuzes } from '../lib/mesa/recorte'
   import { SalaMestre, type Sala } from '../lib/mesa/sala.svelte'
 
   interface Props {
     sala: Sala
     selecionados?: string[]
     /** `area` marca um retângulo; `desenho` faz um traço livre; `selecao` escolhe vários tokens. */
-    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao' | 'poligono' | 'pincel' | 'pino' | 'parede' | 'circulo'
+    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao' | 'poligono' | 'pincel' | 'pino' | 'parede' | 'luz' | 'circulo'
     /** Para onde o mestre levou a vista de todos. */
     camera?: Camera | null
+    /** Personagem de quem joga. */
+    comeco?: Token
     /** Largura do pincel da névoa, em pixels do mapa. */
     larguraPincel?: number
     /** Área da névoa: polígono ou, com `largura`, pincel. */
@@ -61,6 +72,7 @@
     tipoEfeito = 'circulo',
     larguraPincel = 70,
     camera = null,
+    comeco,
     aoNevoa,
     mostrarParedes = false,
     aoParede,
@@ -79,6 +91,11 @@
     aoMudarMapa,
   }: Props = $props()
 
+  /** Lado do quadrado na tela, em pixels: menor que isso não dá para tocar; o outro é bom para jogar. */
+  const LADO_MIUDO = 26
+  const LADO_BOM = 40
+  /** Quadrado menor que isso: os nomes cobririam os tokens vizinhos. */
+  const LADO_NOMES = 18
   const ZOOM_MIN = 0.05
   const ZOOM_MAX = 6
   /** Menos que isso é clique, não arrasto. */
@@ -102,7 +119,7 @@
   let gesto: Gesto | null = null
   type Ponto = { x: number; y: number }
   /** Régua ou retângulo em andamento; a régua fica na tela até a próxima medida. */
-  let medida = $state<{ de: Ponto; ate: Ponto } | null>(null)
+  let medida = $state<Medida | null>(null)
   /** Shift apertado durante a área de efeito: troca o encaixe. */
   let soltaDaGrade = $state(false)
   /** Traço livre em andamento ou cantos já marcados do polígono. */
@@ -127,39 +144,56 @@
   /** Durante a iniciativa, o mestre vê a defesa de quem está nela. */
   const defesa = (t: Token) => (!comoJogador && sala instanceof SalaMestre && sala.cena.iniciativa?.ordem.some((o) => o.id === t.id) ? sala.defesaDe(t) : null)
   const nomesNoToken = (t: Token) => (sala.machucado(t) && !sala.semPv(t) && !t.condicoes.includes('machucado') ? [...t.condicoes, 'machucado'] : t.condicoes)
+  const comPrazo = (t: Token, chave: string) => {
+    const n = rodadasRestantes(sala.cena.iniciativa, t, chave)
+    return n ? `${nomeCondicao(chave)} ${n}` : nomeCondicao(chave)
+  }
+  /** Ao parar o mouse em cima: o que não cabe no token. */
+  const aoPassar = (t: Token) => {
+    const nomes = nomesNoToken(t).map((c) => {
+      const n = rodadasRestantes(sala.cena.iniciativa, t, c)
+      return n ? `${nomeCondicao(c)} (${n} rodada${n === 1 ? '' : 's'})` : nomeCondicao(c)
+    })
+    const miram = sala.alvos.filter((a) => a.id === t.id).map((a) => a.quem)
+    if (miram.length) nomes.push(`Na mira de ${miram.join(', ')}`)
+    return nomes.length ? [t.nome, ...nomes].filter(Boolean).join('\n') : undefined
+  }
   /** Objetos do cenário primeiro, para ficarem embaixo. */
   const tokensNaTela = $derived([true, false].flatMap((objeto) => sala.cena.tokens.filter((t) => t.objeto === objeto && !(comoJogador && t.oculto))))
+  /** Alguém embaixo deste telhado? Para quem joga, contam os próprios tokens; para o mestre, qualquer um. */
+  const aberto = (telhado: Token) => {
+    const meio = (telhado.tamanho * lado) / 2
+    const contam = sala.mestre && !comoJogador ? sala.cena.tokens.filter((t) => !t.objeto) : sala.cena.tokens.filter((t) => sala.olhos.includes(t.id))
+    return contam.some((t) => t !== telhado && !t.porCima && Math.abs(t.x - telhado.x) < meio && Math.abs(t.y - telhado.y) < meio)
+  }
+  // Texto em vez da cena: ela chega inteira a cada mudança do mestre, e só mapa ou tamanho novo recomeça.
+  const imagemDoMapa = $derived(sala.cena.mapa?.imagem)
+  const chaveDoMapa = $derived(`${imagemDoMapa} ${sala.cena.mapa?.recortado} ${tamanho.largura} ${tamanho.altura}`)
+  /** Contas da visão guardadas até uma parede ou porta mudar. */
+  const areaDe = $derived(comMemoria($state.snapshot(bloqueios(sala.cena)), { largura: tamanho.largura, altura: tamanho.altura }))
+  let ultimaVista: { mapa: string; vistas: Vista[] } | null = null
   /** O que os olhos enxergam; null = visão por personagem desligada ou o mestre vendo tudo. */
   const visto = $derived.by(() => {
-    if (!sala.cena.visaoLigada || (sala.mestre && !comoJogador)) return null
-    // Enquanto o token é arrastado, a vista continua de onde ele saiu: não dá para espiar atrás da parede.
-    return vistasDe(sala.cena, sala.olhos, (t) => (sala.arrasto && sala.arrastando[0] === t.id ? sala.arrasto.de : t))
+    if (!sala.cena.visaoLigada || (sala.mestre && !comoJogador)) {
+      ultimaVista = null
+      return null
+    }
+    // Durante o arrasto a vista não muda, nem a de quem vai junto: não dá para espiar atrás da parede.
+    if (sala.arrasto && ultimaVista?.mapa === chaveDoMapa && sala.cena.tokens.some((t) => t.id === sala.arrastando[0])) return ultimaVista.vistas
+    const vistas = vistasDe(comLuzes(sala.cena, sala.luzes), sala.olhos, (t) => t, areaDe)
+    ultimaVista = { mapa: chaveDoMapa, vistas }
+    return vistas
   })
-  /** Lugares de onde já se viu alguma coisa, enquanto a mesa está aberta. */
-  let vistos = $state.raw<Vista[]>([])
-  const mesmaVista = (a: Vista, b: Vista): boolean =>
-    a.d === b.d && a.raio === b.raio && a.de.x === b.de.x && a.de.y === b.de.y && (a.luz && b.luz ? mesmaVista(a.luz, b.luz) : a.luz === b.luz)
-  $effect(() => {
-    void [sala.cena.mapa?.imagem, tamanho.largura, tamanho.altura]
-    vistos = []
-  })
-  $effect(() => {
-    const agora = visto
-    if (!agora || !sala.cena.lembrarVisto || comoJogador) return
-    // Só quando os tokens param: guardar cada passo do arrasto pesaria à toa.
-    const espera = setTimeout(() => {
-      const novos = agora.filter((v) => !vistos.some((u) => mesmaVista(u, v)))
-      if (novos.length) vistos = [...vistos, ...novos].slice(-200)
-    }, 250)
-    return () => clearTimeout(espera)
-  })
-  /** O token aparece na tela? No escuro, só os próprios e os que estão à vista. */
+  const lembranca = new Lembranca()
+  /** Para quem joga, se a névoa cobre um token; null = sem névoa ou o mestre vendo tudo. */
+  const coberto = $derived(sala.cena.nevoa.ligada && (!sala.mestre || comoJogador) ? conferirTokens($state.snapshot(sala.cena.nevoa.areas) as Area[]) : null)
+  /** O token aparece na tela? Os próprios, sempre; os outros, fora da névoa e à vista. */
   const aVista = (t: Token) =>
-    !visto ||
-    t.objeto ||
     sala.olhos.includes(t.id) ||
-    sala.podeMover(t) ||
-    visto.some((v) => naVista(v, t, (t.tamanho * lado) / 2))
+    (comoJogador ? t.jogadorMove && !t.soDono : sala.podeMover(t)) ||
+    (!coberto?.(t, (t.tamanho * lado) / 2) && (!visto || t.objeto || visto.some((v) => naVista(v, t, (t.tamanho * lado) / 2))))
+  /** Quem joga pode saber onde este token está? */
+  export const mostra = (t: Token) => tokensNaTela.includes(t) && aVista(t)
   const linha = (pontos: number[]) => pontos.reduce((d, n, i) => d + (i % 2 ? ' ' : i ? ' L' : 'M') + n, '')
 
   $effect(() => {
@@ -186,8 +220,32 @@
       if (longe && n + 2 <= LIMITE_PONTOS) traco.push(Math.round(m.x), Math.round(m.y))
     } else if (medida) {
       medida.ate = m
-      if (ferramenta === 'regua') sala.medir({ de: { ...medida.de }, ate: m })
+      if (ferramenta === 'regua') {
+        sala.medir($state.snapshot(medida))
+        esperarCurva(p)
+      }
     }
+  }
+
+  // Curvas no caminho da régua ou do token: barra de espaço, botão direito ou, na régua, o dedo parado.
+  let esperaCurva: ReturnType<typeof setTimeout> | undefined
+  let paradoEm: Ponto = { x: 0, y: 0 }
+  let noToque = false
+
+  function marcarCurva(): boolean {
+    if (gesto?.tipo === 'token' && gesto.moveu) sala.marcarCurva()
+    else if (gesto?.tipo === 'ferramenta' && ferramenta === 'regua' && medida) {
+      medida = comCurva($state.snapshot(medida))
+      sala.medir($state.snapshot(medida))
+    } else return false
+    return true
+  }
+
+  function esperarCurva(p: Ponto) {
+    if (!noToque || Math.hypot(p.x - paradoEm.x, p.y - paradoEm.y) < FOLGA) return
+    paradoEm = p
+    clearTimeout(esperaCurva)
+    esperaCurva = setTimeout(() => marcarCurva() && navigator.vibrate?.(20), 600)
   }
 
   /** Um canto a mais; clicar no primeiro (ou no último, de novo) fecha a forma. */
@@ -210,7 +268,7 @@
       const r = medida ? Math.hypot(medida.de.x - medida.ate.x, medida.de.y - medida.ate.y) : 0
       if (medida && r * vista.zoom > FOLGA) aoNevoa?.([medida.de.x, medida.de.y, medida.de.x, medida.de.y], Math.max(0.5, Math.min(20_000, r * 2)))
       medida = null
-    } else if (ferramenta === 'parede') {
+    } else if (ferramenta === 'parede' || ferramenta === 'luz') {
       if (medida) aoParede?.({ ...medida.de }, { ...medida.ate }, 10 / vista.zoom)
       medida = null
     } else if (ferramenta === 'pino') {
@@ -262,8 +320,18 @@
   export function enquadrar() {
     const { width, height } = area.getBoundingClientRect()
     if (!width || !height) return
-    const zoom = limitarZoom(Math.min(width / tamanho.largura, height / tamanho.altura) * 0.96)
-    vista = { zoom, x: (width - tamanho.largura * zoom) / 2, y: (height - tamanho.altura * zoom) / 2 }
+    // Os botões ocupam a faixa de cima.
+    const topo = Math.min(70, height / 6)
+    const zoom = limitarZoom(Math.min(width / tamanho.largura, (height - topo) / tamanho.altura) * 0.97)
+    // Se sobra espaço, fica no meio da tela.
+    vista = { zoom, x: (width - tamanho.largura * zoom) / 2, y: Math.max(topo, (height - tamanho.altura * zoom) / 2) }
+  }
+
+  /** Leva a vista até um personagem, em tamanho bom de ver e de tocar. */
+  export function acharToken(t: Token) {
+    const zoom = limitarZoom(Math.max(vista.zoom, LADO_BOM / sala.cena.grade.tamanho))
+    vista = { ...vista, zoom }
+    irPara(t)
   }
 
   /** Ponto do mapa que está no meio da tela (onde nasce um token novo). */
@@ -305,15 +373,19 @@
   const noMapa = (p: { x: number; y: number }) => ({ x: (p.x - vista.x) / vista.zoom, y: (p.y - vista.y) / vista.zoom })
 
   function soltarArquivos(e: DragEvent) {
-    const arquivos = [...(e.dataTransfer?.files ?? [])].filter((f) => /^(image|video)\//.test(f.type))
+    const arquivos = [...(e.dataTransfer?.files ?? [])].filter((f) => /^(image|video)\//.test(f.type) || ehMapaPronto(f.name))
     if (!arquivos.length || !aoSoltarArquivos) return
     aoSoltarArquivos(arquivos, noMapa(naArea(e)), (e.target as HTMLElement).closest<HTMLElement>('[data-token]')?.dataset.token)
   }
 
-  // Mapa novo (ou o primeiro que chega): mostra inteiro.
+  // Mapa novo (ou o primeiro que chega): mostra inteiro. Se os quadrados ficam pequenos demais para o dedo,
+  // o jogador já começa no personagem dele.
   $effect(() => {
-    void sala.cena.mapa?.imagem
-    untrack(enquadrar)
+    void imagemDoMapa
+    untrack(() => {
+      enquadrar()
+      if (comeco && vista.zoom * sala.cena.grade.tamanho < LADO_MIUDO) acharToken(comeco)
+    })
   })
 
   onMount(() => {
@@ -325,7 +397,21 @@
       aproximar(Math.exp(-Math.max(-200, Math.min(200, passo)) * 0.0015), p.x, p.y)
     }
     area.addEventListener('wheel', roda, { passive: false })
-    return () => area.removeEventListener('wheel', roda)
+    // Pinça no trackpad do Mac: o Safari não manda a roda com Ctrl como os outros, e daria zoom na página.
+    let escala = 1
+    const pinca = (e: Event) => {
+      e.preventDefault()
+      const g = e as MouseEvent & { scale: number }
+      if (dedos.size) return
+      if (g.type === 'gesturechange') aproximar(g.scale / escala, naArea(g).x, naArea(g).y)
+      escala = g.type === 'gesturechange' ? g.scale : 1
+    }
+    const GESTOS = ['gesturestart', 'gesturechange', 'gestureend']
+    for (const g of GESTOS) area.addEventListener(g, pinca, { passive: false })
+    return () => {
+      area.removeEventListener('wheel', roda)
+      for (const g of GESTOS) area.removeEventListener(g, pinca)
+    }
   })
 
   /** Shift troca o encaixe na grade só para este movimento. */
@@ -333,6 +419,9 @@
 
   function apertar(e: PointerEvent) {
     if (e.button > 1) return
+    // O número que estava sendo digitado vale: o cartão dele pode sumir com este clique, antes de o campo avisar.
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+    noToque = e.pointerType === 'touch'
     const p = naArea(e)
     dedos.set(e.pointerId, p)
     area.setPointerCapture(e.pointerId)
@@ -340,11 +429,7 @@
     if (dedos.size > 1) {
       // Segundo dedo: vira zoom, e o token que estava sendo arrastado é solto.
       if (gesto?.tipo === 'token' && gesto.moveu) sala.soltar(gesto.id)
-      if (gesto?.tipo === 'ferramenta' || gesto?.tipo === 'selecao') {
-        medida = null
-        if (ferramenta === 'regua') sala.medir(null)
-        if (ferramenta !== 'poligono') traco = []
-      }
+      if (gesto?.tipo === 'ferramenta' || gesto?.tipo === 'selecao') limparMarcacao()
       mapaNovo = null
       gesto = { tipo: 'vista' }
       return
@@ -402,6 +487,7 @@
     const antes = dedos.get(e.pointerId)
     if (ferramenta === 'poligono' && !dedos.size) proximo = noMapa(naArea(e))
     if (!antes || !gesto) return
+    if (e.button === 2 && e.buttons & 2) marcarCurva()
     const p = naArea(e)
     if (Math.hypot(p.x - inicioApontar.x, p.y - inicioApontar.y) > FOLGA) clearTimeout(esperaApontar)
     if (gesto.tipo === 'token') {
@@ -448,14 +534,29 @@
     dedos.set(e.pointerId, p)
   }
 
+  /** No celular o cartão do token cobre a parte de baixo da tela: o mapa sobe se o token ficaria atrás dele. */
+  function livrarDoCartao(id: string) {
+    const { width, height } = area.getBoundingClientRect()
+    const t = sala.cena.tokens.find((t) => t.id === id)
+    if (width > 700 || !t) return
+    const base = vista.y + (t.y + (t.tamanho * lado) / 2) * vista.zoom
+    if (base > height / 2) vista.y -= base - height * 0.4
+  }
+
   function soltar(e: PointerEvent) {
     if (!dedos.delete(e.pointerId)) return
     clearTimeout(esperaApontar)
+    clearTimeout(esperaCurva)
     if (gesto?.tipo === 'token') {
       // Só o clique seleciona: arrastar não abre o cartão do token por cima do mapa.
       if (gesto.moveu) sala.soltar(gesto.id, trocado(e))
       else if (ferramenta === 'selecao' || (escolheVarios && e.shiftKey)) alternar(gesto.id)
-      else selecionados = [gesto.id]
+      else {
+        selecionados = [gesto.id]
+        livrarDoCartao(gesto.id)
+      }
+      // O Safari não põe o foco em botões clicados, e as setas do teclado movem o token com foco.
+      area.querySelector<HTMLElement>(`[data-token="${gesto.id}"]`)?.focus({ preventScroll: true })
     }
     if (gesto?.tipo === 'porta' && document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-porta]')) aoPorta?.(gesto.id)
     if (gesto?.tipo === 'pino' && !gesto.moveu) aoAbrirPino?.(gesto.id)
@@ -469,6 +570,21 @@
     if (gesto?.tipo === 'mapa' && mapaNovo) aoMudarMapa?.(mapaNovo.largura, mapaNovo.altura)
     mapaNovo = null
     gesto = dedos.size ? { tipo: 'vista' } : null
+  }
+
+  /** O sistema tomou o toque (gesto da borda, chamada): o que estava pela metade não vale. */
+  function cancelar(e: PointerEvent) {
+    if (gesto?.tipo === 'ferramenta' || gesto?.tipo === 'mapa' || gesto?.tipo === 'porta' || gesto?.tipo === 'selecao' || (gesto && 'moveu' in gesto && !gesto.moveu)) {
+      if (gesto.tipo !== 'porta') limparMarcacao()
+      gesto = { tipo: 'vista' }
+    }
+    soltar(e)
+  }
+
+  function limparMarcacao() {
+    medida = null
+    if (ferramenta === 'regua') sala.medir(null)
+    if (ferramenta !== 'poligono') traco = []
   }
 
   const SETAS: Record<string, [number, number]> = {
@@ -486,26 +602,27 @@
   }
 </script>
 
-{#snippet luzNaMascara(v: Vista, id: string, cor: string)}
-  {#if v.luz}
-    <clipPath id="{id}-raio"><circle cx={v.luz.de.x} cy={v.luz.de.y} r={v.luz.raio} /></clipPath>
-    <clipPath {id} clip-path="url(#{id}-raio)"><path d={v.luz.d} /></clipPath>
-  {:else if v.raio !== null}
-    <clipPath {id}><circle cx={v.de.x} cy={v.de.y} r={v.raio} /></clipPath>
-  {/if}
-  <path d={v.d} fill={cor} clip-path={v.luz || v.raio !== null ? `url(#${id})` : undefined} />
+{#snippet caminho(m: Medida)}
+  <polyline points={pontosDaMedida(m).map((p) => `${p.x},${p.y}`).join(' ')} fill="none" />
+  {#each m.cantos ?? [] as c, i (i)}<circle class="curva" cx={c.x} cy={c.y} r={4 / vista.zoom} />{/each}
 {/snippet}
 
 {#snippet condicoes(t: Token)}
   {@const chaves = nomesNoToken(t)}
   {#if chaves.length}
-    {@const nomes = chaves.map(nomeCondicao)}
-    <span class="condicoes" class:grave={t.condicoes.includes('morrendo')} title={nomes.join(', ')}>
+    {@const nomes = chaves.map((c) => comPrazo(t, c))}
+    <span class="condicoes" class:grave={t.condicoes.includes('morrendo')}>
       <span class="por-extenso">{nomes.slice(0, 2).join(' · ')}{nomes.length > 2 ? ` +${nomes.length - 2}` : ''}</span>
       <span class="resumo">{nomes.length === 1 ? '1 condição' : `${nomes.length} condições`}</span>
     </span>
   {/if}
 {/snippet}
+
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key === ' ' && marcarCurva()) e.preventDefault()
+  }}
+/>
 
 <div
   class="area"
@@ -516,18 +633,21 @@
   onpointerdown={apertar}
   onpointermove={mover}
   onpointerup={soltar}
-  onpointercancel={soltar}
+  onpointercancel={cancelar}
   oncontextmenu={(e) => e.preventDefault()}
   ondrop={soltarArquivos}
 >
   <div
     class="mapa"
     class:sem-mapa={!sala.cena.mapa}
+    class:de-longe={lado * vista.zoom < LADO_NOMES}
     style:width="{tamanho.largura}px"
     style:height="{tamanho.altura}px"
     style:transform="translate({vista.x}px, {vista.y}px) scale({vista.zoom})"
   >
-    {#if fundo && sala.cena.mapa?.video}
+    {#if sala.cena.mapa?.recortado && sala.pedacos}
+      <MapaRecortado pedacos={sala.pedacos} />
+    {:else if fundo && sala.cena.mapa?.video}
       <!-- svelte-ignore a11y_media_has_caption -->
       <video class="fundo" src={fundo} autoplay loop muted playsinline disablepictureinpicture></video>
     {:else if fundo}
@@ -536,7 +656,7 @@
       <p class="recebendo" style:font-size="{16 / vista.zoom}px">Recebendo o mapa…</p>
     {/if}
     {#if sala.cena.desenhos.length || traco.length}
-      <svg class="grade" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <svg class="grade parado" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
         {#each sala.cena.desenhos as d (d.id)}<path d={linha(d.pontos)} stroke={d.cor} stroke-width={d.largura} />{/each}
         {#if traco.length && ferramenta === 'desenho'}<path d={linha(traco)} stroke={cor} stroke-width={larguraTraco} />{/if}
       </svg>
@@ -573,11 +693,14 @@
         class:da-vez={sala.cena.iniciativa?.vez === t.id}
         class:preso={!sala.podeMover(t)}
         class:oculto={t.oculto}
+        class:por-cima={t.porCima}
+        class:aberto={t.porCima && aberto(t)}
         class:sem-pv={sala.semPv(t)}
         class:na-mao={sala.arrasto && sala.arrastando.includes(t.id)}
         class:livre={t.formato === 'livre' && t.imagem}
         data-token={t.id}
         aria-label={t.nome || 'Token sem nome'}
+        title={aoPassar(t)}
         style:left="{t.x - px / 2}px"
         style:top="{t.y - px / 2}px"
         style:width="{px}px"
@@ -598,10 +721,14 @@
         {:else if nomesNoToken(t).includes('machucado')}
           <svg class="machucado" viewBox="0 0 24 24" role="img" aria-label="Machucado"><circle cx="12" cy="12" r="11" /><path d="M12 5c3 4 4.5 6.3 4.5 8.5a4.5 4.5 0 0 1-9 0C7.5 11.3 9 9 12 5z" /></svg>
         {/if}
+        {#if sala.alvos.some((a) => a.id === t.id)}
+          <svg class="mira" viewBox="0 0 100 100" role="img" aria-label="Na mira de {sala.alvos.filter((a) => a.id === t.id).map((a) => a.quem).join(', ')}">{#each ['borda', ''] as classe (classe)}<path class={classe} d="M50 0v20 M50 80v20 M0 50h20 M80 50h20 M50 8a42 42 0 1 0 .1 0" />{/each}</svg>
+        {/if}
         {#if defesa(t) !== null}<span class="defesa" style:font-size="{px * 0.22}px" title="Defesa">{defesa(t)}</span>{/if}
-        {#if t.pv && (t.pvVisivel || (sala.mestre && !comoJogador))}
-          <span class="pv" title="{t.pv.atual} de {t.pv.max} PV">
-            <span style:width="{Math.max(0, Math.min(100, (t.pv.atual / t.pv.max) * 100))}%"></span>
+        {#if t.pv && (comoJogador ? t.pvVisivel && sala instanceof SalaMestre && (sala.mostrarPv || (sala.vendoComo !== null && sala.olhos.includes(t.id))) : t.pvVisivel || sala.mestre)}
+          <span class="pv" title="{t.pv.atual} de {t.pv.max} PV{t.temporarios ? ` e ${t.temporarios} temporários` : ''}">
+            <span style:width="{Math.max(0, Math.min(100, (t.pv.atual / Math.max(t.pv.max, t.pv.atual + t.temporarios)) * 100))}%"></span>
+            {#if t.temporarios}<span class="extras" style:width="{Math.min(100, (t.temporarios / Math.max(t.pv.max, t.pv.atual + t.temporarios)) * 100)}%"></span>{/if}
           </span>
         {/if}
         {#if t.nome}
@@ -654,35 +781,17 @@
     {/if}
     {#if sala.cena.clima}<Clima tipo={sala.cena.clima} largura={tamanho.largura} altura={tamanho.altura} {lado} />{/if}
     {#if sala.cena.nevoa.ligada}
-      <svg class="nevoa" class:do-mestre={sala.mestre && !comoJogador} width={tamanho.largura} height={tamanho.altura} aria-hidden="true">
-        <mask id="nevoa-mesa" maskUnits="userSpaceOnUse" x="0" y="0" width={tamanho.largura} height={tamanho.altura}>
-          <rect width="100%" height="100%" fill="white" />
-          {#each sala.cena.nevoa.areas as r, i (i)}
-            {@const tom = r.modo === 'revelar' ? 'black' : 'white'}
-            {#if !('pontos' in r)}
-              <rect x={r.x} y={r.y} width={r.l} height={r.a} fill={tom} />
-            {:else if r.largura}
-              <path d={linha(r.pontos)} fill="none" stroke={tom} stroke-width={r.largura} stroke-linecap="round" stroke-linejoin="round" />
-            {:else}
-              <path d="{linha(r.pontos)}Z" fill={tom} />
-            {/if}
-          {/each}
-        </mask>
-        <rect width="100%" height="100%" mask="url(#nevoa-mesa)" />
-      </svg>
+      <div class="nevoa" class:do-mestre={sala.mestre && !comoJogador}><CamadaNevoa areas={sala.cena.nevoa.areas} {...tamanho} /></div>
     {/if}
     {#if visto}
-      <svg class="nevoa" class:sombra={true} width={tamanho.largura} height={tamanho.altura} aria-hidden="true">
-        <mask id="visao-mesa" maskUnits="userSpaceOnUse" x="0" y="0" width={tamanho.largura} height={tamanho.altura}>
-          <rect width="100%" height="100%" fill="white" />
-          {#each sala.cena.lembrarVisto ? vistos : [] as v, i (i)}
-            {@render luzNaMascara(v, `visto-${i}`, '#a0a0a0')}
-          {/each}
-          {#each visto as v (v.id)}
-            {@render luzNaMascara(v, `alcance-${v.id}`, 'black')}
-          {/each}
-        </mask>
-        <rect width="100%" height="100%" mask="url(#visao-mesa)" />
+      <div class="nevoa"><CamadaVisao vistas={visto} lembranca={sala.cena.lembrarVisto && !comoJogador ? lembranca : null} mapa={chaveDoMapa} {...tamanho} /></div>
+    {/if}
+    {#if sala.mestre && !comoJogador && mostrarParedes && sala.cena.luzes.length}
+      <svg class="marcacao luzes" aria-hidden="true" stroke-width={1.5 / vista.zoom}>
+        {#each sala.cena.luzes as l (l.id)}
+          <circle cx={l.x} cy={l.y} r={(l.metros / sala.cena.grade.metros) * lado} />
+          <circle class="chama" cx={l.x} cy={l.y} r={6 / vista.zoom} />
+        {/each}
       </svg>
     {/if}
     {#if sala.mestre && !comoJogador && sala.cena.paredes.length}
@@ -696,7 +805,7 @@
         <button
           class="porta-mesa"
           class:aberta={p.porta === 'aberta'}
-          class:inerte={ferramenta === 'parede'}
+          class:inerte={ferramenta === 'parede' || ferramenta === 'luz'}
           data-porta={p.id}
           aria-label={nome}
           title={nome}
@@ -720,11 +829,17 @@
       </svg>
     {/if}
     {#each [...(sala.arrasto ? [{ quem: '', nome: '', medida: sala.arrasto }] : []), ...sala.reguas] as { quem, nome, medida: r } (quem)}
-      <svg class="marcacao" class:de-outro={quem} aria-hidden="true" stroke-width={2 / vista.zoom}><line x1={r.de.x} y1={r.de.y} x2={r.ate.x} y2={r.ate.y} /></svg>
+      <svg class="marcacao" class:de-outro={quem} aria-hidden="true" stroke-width={2 / vista.zoom}>{@render caminho(r)}</svg>
       <output class="distancia" class:de-outro={quem} style:left="{r.ate.x}px" style:top="{r.ate.y}px" style:font-size="{14 / vista.zoom}px"
-        >{nome && `${nome}: `}{medir(sala.cena, r.de, r.ate)}</output
+        >{nome && `${nome}: `}{medir(sala.cena, ...pontosDaMedida(r))}</output
       >
     {/each}
+    {#if sala.mestre && !comoJogador}
+      {@const p = sala.cena.pinos.find((q) => q.id === pinoAberto)}
+      {#if p && p.avisar !== null}
+        <svg class="marcacao luzes" aria-hidden="true" stroke-width={1.5 / vista.zoom}><circle cx={p.x} cy={p.y} r={(p.avisar / sala.cena.grade.metros) * lado} /></svg>
+      {/if}
+    {/if}
     {#each comoJogador ? sala.cena.pinos.filter((p) => p.visivel) : sala.cena.pinos as p, i (p.id)}
       <button
         class="pino"
@@ -745,17 +860,17 @@
     {/each}
     {#if medida && retangulo && ferramenta !== 'efeito' && ferramenta !== 'pino'}
       <svg class="marcacao" aria-hidden="true" stroke-width={2 / vista.zoom}>
-        {#if ferramenta === 'circulo'}
+        {#if ferramenta === 'circulo' || ferramenta === 'luz'}
           <circle cx={medida.de.x} cy={medida.de.y} r={Math.hypot(medida.de.x - medida.ate.x, medida.de.y - medida.ate.y)} />
         {:else if ferramenta === 'regua' || ferramenta === 'parede'}
-          <line x1={medida.de.x} y1={medida.de.y} x2={medida.ate.x} y2={medida.ate.y} />
+          {@render caminho(medida)}
         {:else}
           <rect x={retangulo.x} y={retangulo.y} width={retangulo.l} height={retangulo.a} />
         {/if}
       </svg>
       {#if ferramenta === 'regua'}
         <output class="distancia" style:left="{medida.ate.x}px" style:top="{medida.ate.y}px" style:font-size="{14 / vista.zoom}px"
-          >{medir(sala.cena, medida.de, medida.ate)}</output
+          >{medir(sala.cena, ...pontosDaMedida(medida))}</output
         >
       {/if}
     {/if}
@@ -883,6 +998,18 @@
   .token.sem-pv::before {
     filter: grayscale(1) brightness(0.6);
   }
+  .mira {
+    position: absolute;
+    inset: -26%;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 4;
+    pointer-events: none;
+  }
+  .mira .borda {
+    stroke: rgb(0 0 0 / 70%);
+    stroke-width: 9;
+  }
   .x-sem-pv {
     position: absolute;
     inset: 12%;
@@ -896,6 +1023,22 @@
     border-radius: 50%;
     cursor: move;
     background: var(--cor);
+  }
+  /* Telhado: abaixo do token escolhido, acima dos outros; quem está embaixo dele vê através. */
+  .token.por-cima {
+    z-index: 1;
+    transition: opacity 0.25s;
+  }
+  .token.por-cima.aberto {
+    opacity: 0.15;
+    pointer-events: none;
+  }
+  .luzes circle {
+    stroke: var(--aviso);
+    fill: rgb(245 165 36 / 8%);
+  }
+  .luzes .chama {
+    fill: var(--aviso);
   }
   .token.na-mao {
     z-index: 3;
@@ -948,6 +1091,9 @@
     font-weight: 700;
     cursor: pointer;
   }
+  .pino:hover {
+    background: var(--aviso);
+  }
   .pino.so-mestre {
     border-style: dashed;
     opacity: 0.85;
@@ -957,6 +1103,9 @@
   }
   /* Abaixo da névoa: o arrasto de um token coberto não pode mostrar onde ele está. */
   .marcacao.de-outro,
+  .marcacao .curva {
+    fill: currentColor;
+  }
   .distancia.de-outro {
     z-index: 1;
   }
@@ -1073,15 +1222,18 @@
     bottom: 0;
     width: 90%;
     height: 12%;
+    display: flex;
     border-radius: 1em;
     overflow: hidden;
     background: rgb(14 16 19 / 85%);
     pointer-events: none;
   }
   .pv span {
-    display: block;
     height: 100%;
     background: var(--pv);
+  }
+  .pv .extras {
+    background: var(--destaque);
   }
   .nevoa,
   .marcacao {
@@ -1092,6 +1244,23 @@
     z-index: 2;
     pointer-events: none;
     fill: var(--bg);
+  }
+  /* Camada própria: arrastar um token não redesenha centenas de traços. `transform` borraria no zoom. */
+  .parado {
+    will-change: opacity;
+  }
+  .nevoa > :global(.camada) {
+    position: absolute;
+    color: var(--bg);
+  }
+  .nevoa > :global(.camada:empty) {
+    background: currentcolor;
+  }
+  .nevoa > :global(.camada > *) {
+    display: block;
+    width: 100%;
+    max-width: none;
+    height: 100%;
   }
   .nevoa.do-mestre {
     opacity: 0.55;
@@ -1156,6 +1325,9 @@
     font-weight: 700;
     color: var(--bg);
     line-height: 1;
+  }
+  .de-longe .token:not(.selecionado, .da-vez, :hover, :focus-visible) > .nome {
+    display: none;
   }
   .nome {
     position: absolute;

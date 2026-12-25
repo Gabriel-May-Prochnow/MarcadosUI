@@ -3,19 +3,26 @@
 
 import { z } from 'zod'
 import { rolarExpressao, rolarTeste, type Aleatorio } from '../dados'
-import { cenaSchema, LIMITE_PONTOS, LIMITE_TOKENS } from './cena'
+import { cenaSchema, consertar, LIMITE_PONTOS, LIMITE_LUZES, LIMITE_TOKENS } from './cena'
 
 /** Tamanho do diário do grupo e das anotações do mestre. */
 export const LETRAS_DIARIO = 50_000
 /** O que um jogador escreve no diário de cada vez. */
 export const LETRAS_TRECHO = 2000
+export const LETRAS_BILHETE = 1000
+/** Maior mensagem de um jogador, em letras: cabe um desenho com todos os pontos. */
+export const LETRAS_DO_JOGADOR = 20_000
+/** Sons ao mesmo tempo: uma música, um ambiente e alguns efeitos. */
+export const LIMITE_SONS = 6
+/** Imagens que os jogadores podem rever. */
+export const LIMITE_PISTAS = 40
 const id = z.string().min(1).max(40)
 const posicao = z.number().min(-100_000).max(100_000)
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
 const mover = z.object({ t: z.literal('mover'), id, x: posicao, y: posicao })
 /** Régua em uso ou arrasto de um token; null = terminou. */
 const ponto = z.object({ x: posicao, y: posicao })
-const medida = z.object({ de: ponto, ate: ponto }).nullable()
+const medida = z.object({ de: ponto, ate: ponto, /** Curvas do caminho, na ordem. */ cantos: z.array(ponto).max(30).optional() }).nullable()
 
 const pedidoRolagem = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('soma'), expressao: z.string().min(1).max(60) }),
@@ -24,8 +31,12 @@ const pedidoRolagem = z.discriminatedUnion('tipo', [
 ])
 
 const doJogador = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40), /** Conta, se tiver. */ uid: z.string().max(128).optional() }),
-  mover,
+  z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40), /** Conta, se tiver. */ uid: z.string().max(128).optional(), /** Esta janela: ao reconectar, a ligação antiga dela sai. */ janela: id.optional() }),
+  /** `junto`: tokens levados no mesmo arrasto, que mandam a própria posição. `n`: número deste movimento. */
+  mover.extend({ junto: z.array(id).max(LIMITE_TOKENS).optional(), n: z.number().int().min(0).optional() }),
+  z.object({ t: z.literal('tchau') }),
+  /** Quem este jogador está mirando; null = ninguém. */
+  z.object({ t: z.literal('alvo'), id: id.nullable() }),
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao }),
   z.object({ t: z.literal('regua'), medida }),
   z.object({ t: z.literal('desenho'), cor: z.string().regex(/^#[0-9a-f]{6}$/i), largura: z.number().min(0.5).max(200), pontos: z.array(posicao).min(4).max(LIMITE_PONTOS) }),
@@ -33,19 +44,30 @@ const doJogador = z.discriminatedUnion('t', [
   z.object({ t: z.literal('apagarDesenhos') }),
   z.object({ t: z.literal('rolar'), pedido: pedidoRolagem }),
   /** PV atuais de um token de quem pede. */
-  z.object({ t: z.literal('pv'), id, atual: z.number().int().min(-9999).max(9999) }),
+  z.object({ t: z.literal('pv'), id, atual: z.number().int().min(-9999).max(9999), temporarios: z.number().int().min(0).max(9999).optional() }),
   /** Trocar a figura de um token de quem pede; a imagem vai no outro canal. */
   z.object({ t: z.literal('figura'), id, imagem: hash }),
   /** Acrescenta um trecho ao diário do grupo. */
   z.object({ t: z.literal('escrever'), texto: z.string().trim().min(1).max(LETRAS_TRECHO) }),
+  /** Recado só para o mestre. */
+  z.object({ t: z.literal('bilhete'), texto: z.string().trim().min(1).max(LETRAS_BILHETE) }),
   z.object({ t: z.literal('pedir'), imagem: hash }),
 ])
 
+const alvo = z.object({ quem: z.string().max(40), id })
+export type Alvo = z.infer<typeof alvo>
+
 const doMestre = z.discriminatedUnion('t', [
   /** `meus`: tokens que quem recebe pode mover; `olhos`: tokens pelos quais ele enxerga. */
-  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cuja figura quem recebe pode trocar. */ figuras: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false) }),
+  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Personagens de quem recebe, mesmo quando não pode mover. */ seus: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cuja figura quem recebe pode trocar. */ figuras: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false), /** Último movimento de quem recebe que já está nesta cena. */ movido: z.number().int().min(0).optional(), /** Luzes de tokens que quem recebe não vê. */ luzes: z.array(z.object({ x: posicao, y: posicao, tamanho: z.number().min(0).max(1000), luz: z.number().min(0.1).max(100_000) })).max(LIMITE_TOKENS + LIMITE_LUZES).default([]), /** O mestre segurou os tokens dos jogadores. */ parados: z.boolean().default(false), /** Quem cada jogador está mirando. */ alvos: z.array(alvo).max(50).default([]) }),
   /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
   z.object({ t: z.literal('mostrar'), imagem: hash.nullable(), video: z.boolean().default(false) }),
+  /** Recado do mestre só para quem recebe. */
+  z.object({ t: z.literal('bilhete'), texto: z.string().max(LETRAS_BILHETE) }),
+  /** Imagens já mostradas que os jogadores podem rever, da mais antiga à mais nova. */
+  z.object({ t: z.literal('pistas'), pistas: z.array(hash).max(LIMITE_PISTAS) }),
+  /** Sons que o mestre está tocando. `ha`: milissegundos desde que começou; `n` muda quando recomeça. */
+  z.object({ t: z.literal('sons'), sons: z.array(z.object({ imagem: hash, n: z.number().int().min(0), repetir: z.boolean(), volume: z.number().min(0).max(1), ha: z.number().min(0) })).max(LIMITE_SONS) }),
   z.object({ t: z.literal('diario'), texto: z.string().max(LETRAS_DIARIO) }),
   /** Com a mesa pausada, os jogadores não veem o mapa nem recebem o que muda nele. */
   z.object({ t: z.literal('pausa'), ligada: z.boolean() }),
@@ -72,6 +94,12 @@ export type MensagemJogador = z.infer<typeof doJogador>
 export type MensagemMestre = z.infer<typeof doMestre>
 export type Camera = Omit<Extract<MensagemMestre, { t: 'camera' }>, 't'>
 export type Medida = NonNullable<z.infer<typeof medida>>
+export const pontosDaMedida = (m: Medida) => [m.de, ...(m.cantos ?? []), m.ate]
+/** A medida com uma curva onde ela está agora. */
+export function comCurva(m: Medida): Medida {
+  const antes = m.cantos?.at(-1) ?? m.de
+  return (m.cantos?.length ?? 0) >= 30 || (antes.x === m.ate.x && antes.y === m.ate.y) ? m : { ...m, cantos: [...(m.cantos ?? []), { ...m.ate }] }
+}
 export type RolagemMesa = Extract<MensagemMestre, { t: 'rolagem' }>['rolagem']
 
 export type PedidoRolagem = z.infer<typeof pedidoRolagem>
@@ -148,8 +176,18 @@ function ler<T>(esquema: z.ZodType<T>, texto: unknown): T | null {
 
 /** Mensagem vinda de um jogador, ou null se não for válida. */
 export const lerDoJogador = (texto: unknown): MensagemJogador | null => ler(doJogador, texto)
-/** Mensagem vinda do mestre, ou null se não for válida. */
-export const lerDoMestre = (texto: unknown): MensagemMestre | null => ler(doMestre, texto)
+/** Mensagem vinda do mestre, ou null se não for válida. Numa cena, só o que estiver estragado fica de fora. */
+export function lerDoMestre(texto: unknown): MensagemMestre | null {
+  if (typeof texto !== 'string') return null
+  try {
+    const bruto: unknown = JSON.parse(texto)
+    const r = doMestre.safeParse(bruto)
+    if (r.success) return r.data
+    return (bruto as { t?: unknown } | null)?.t === 'cena' ? consertar(doMestre, bruto) : null
+  } catch {
+    return null
+  }
+}
 
 // ---------- Imagens em pedaços ----------
 
@@ -160,13 +198,15 @@ export const LIMITE_IMAGEM = 25 * 1024 * 1024
 export const LIMITE_VIDEO = 50 * 1024 * 1024
 /** Figura de token mandada por um jogador ao mestre. */
 export const LIMITE_FIGURA = 2 * 1024 * 1024
+export const LIMITE_SOM = 25 * 1024 * 1024
+export const TIPOS_SOM = ['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav'] as const
 export const TIPOS_VIDEO = ['video/mp4', 'video/webm'] as const
 /** Só formatos de foto e vídeo: nada que possa levar código (SVG, HTML). */
 export const TIPOS_IMAGEM = ['image/webp', 'image/png', 'image/jpeg'] as const
 
 const cabecalho = z.object({
   imagem: hash,
-  tipo: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO]),
+  tipo: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO, ...TIPOS_SOM]),
   tamanho: z.number().int().min(1).max(LIMITE_VIDEO),
 })
 export type Cabecalho = z.infer<typeof cabecalho>

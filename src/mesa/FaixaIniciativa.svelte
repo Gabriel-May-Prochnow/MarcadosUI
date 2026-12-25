@@ -1,11 +1,12 @@
 <script lang="ts">
   // A ordem de iniciativa embaixo do mapa, com quem é a vez em destaque. O mestre passa a vez por aqui.
-  import { iniciais } from '../lib/mesa/cena'
-  import { passarVez } from '../lib/mesa/iniciativa'
+  import { iniciais, type Token } from '../lib/mesa/cena'
+  import { nomeCondicao } from '../lib/condicoes'
+  import { avisar } from '../lib/estado.svelte'
   import type { Sala, SalaMestre } from '../lib/mesa/sala.svelte'
   import Icone from '../componentes/Icone.svelte'
 
-  let { sala, mestre, ver }: { sala: Sala; mestre: SalaMestre | null; ver: (p: { x: number; y: number }) => void } = $props()
+  let { sala, mestre, ver, abrirLista }: { sala: Sala; mestre: SalaMestre | null; ver: (t: Token) => void; abrirLista?: () => void } = $props()
 
   const ini = $derived(sala.cena.iniciativa!)
   const fila = $derived(ini.ordem.flatMap((o) => sala.cena.tokens.find((t) => t.id === o.id) ?? []))
@@ -15,7 +16,12 @@
     void ini.vez
     lista.querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
   })
-  const passar = (sentido: 1 | -1) => mestre?.alterar((c) => passarVez(c.iniciativa!, sentido))
+  const fora = $derived(mestre ? sala.cena.tokens.filter((t) => !t.objeto && !ini.ordem.some((o) => o.id === t.id)).length : 0)
+
+  function passar(sentido: 1 | -1) {
+    const acabaram = mestre?.passarVez(sentido) ?? []
+    if (acabaram.length) avisar({ tipo: 'info', titulo: 'Condição acabou', texto: acabaram.map((a) => `${a.nome}: ${nomeCondicao(a.chave)}`).join('; ') })
+  }
 </script>
 
 <div class="faixa" role="group" aria-label="Ordem de iniciativa">
@@ -28,6 +34,7 @@
       <li>
         <button
           class:oculto={t.oculto}
+          class:caido={mestre ? !!t.pv && t.pv.atual <= 0 : sala.semPv(t)}
           aria-current={ini.vez === t.id || undefined}
           style:--cor={t.cor}
           onclick={() => ver(t)}
@@ -40,6 +47,9 @@
       </li>
     {/each}
   </ol>
+  {#if fora}
+    <button class="botao-icone" onclick={abrirLista} aria-label="{fora} fora da ordem" title="{fora} fora da ordem: tocar para pôr">+{fora}</button>
+  {/if}
   {#if mestre}
     <button class="botao-primario" onclick={() => passar(1)}>{ini.vez ? 'Próximo' : 'Começar'}</button>
   {/if}
@@ -60,6 +70,10 @@
     border-radius: var(--raio-g);
     background: var(--bg-elevado);
     box-shadow: var(--sombra);
+  }
+  /* Os avisos do site ficam no mesmo canto. */
+  :global(body:has(.faixa) .avisos) {
+    bottom: 92px;
   }
   .rodada {
     color: var(--texto-suave);
@@ -91,6 +105,9 @@
   .oculto {
     opacity: 0.5;
   }
+  .caido :is(img, .letras) {
+    filter: grayscale(1) brightness(0.6);
+  }
   img,
   .letras {
     display: grid;
@@ -110,6 +127,8 @@
     font-weight: 600;
   }
   .faixa > button {
+    flex: none;
+    min-width: 40px;
     min-height: 40px;
   }
   @media (max-width: 700px) {

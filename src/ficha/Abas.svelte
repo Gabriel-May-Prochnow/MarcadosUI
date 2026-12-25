@@ -5,16 +5,26 @@
   import AbaInventario from './AbaInventario.svelte'
   import AbaDescricao from './AbaDescricao.svelte'
 
-  const ABAS = [
+  import Atributos from './Atributos.svelte'
+  import Defesa from './Defesa.svelte'
+  import Pericias from './Pericias.svelte'
+
+  /** `compacta`: com as perícias e a defesa numa aba, para caber ao lado do mapa. */
+  let { compacta = false }: { compacta?: boolean } = $props()
+
+  const PERICIAS = { chave: 'pericias', nome: 'Perícias' } as const
+  const TODAS = [
     { chave: 'combate', nome: 'Combate' },
     { chave: 'habilidades', nome: 'Habilidades' },
     { chave: 'rituais', nome: 'Rituais' },
     { chave: 'inventario', nome: 'Inventário' },
     { chave: 'descricao', nome: 'Descrição' },
   ] as const
-  type ChaveAba = (typeof ABAS)[number]['chave']
+  type ChaveAba = (typeof TODAS)[number]['chave'] | 'pericias'
+  const ABAS = $derived(compacta ? [PERICIAS, ...TODAS] : TODAS)
 
-  let atual = $state<ChaveAba>('combate')
+  let escolhida = $state<ChaveAba>()
+  const atual = $derived(escolhida ?? ABAS[0].chave)
 </script>
 
 <section class="painel">
@@ -24,14 +34,16 @@
         role="tab"
         aria-selected={atual === aba.chave}
         class:ativa={atual === aba.chave}
-        onclick={() => (atual = aba.chave)}
+        onclick={() => (escolhida = aba.chave)}
       >
         {aba.nome}
       </button>
     {/each}
   </div>
   <div class="conteudo" role="tabpanel">
-    {#if atual === 'combate'}
+    {#if atual === 'pericias'}
+      <div class="juntas"><Atributos /><Defesa /><Pericias /></div>
+    {:else if atual === 'combate'}
       <AbaCombate />
     {:else if atual === 'habilidades'}
       <AbaHabilidades />
@@ -46,6 +58,12 @@
 </section>
 
 <style>
+  .juntas {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin: 0 calc(var(--space-4) * -1);
+  }
   .abas {
     display: flex;
     gap: var(--space-1);
