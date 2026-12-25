@@ -3,6 +3,7 @@
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { imagensDaCena, lerCena, type Cena, type Token } from './cena'
+import type { Lugar } from './divisao'
 
 export interface CenaSalva {
   id: string
@@ -50,6 +51,8 @@ export interface OpcoesMesa {
   campanhaId: string
   /** Cena que os jogadores veem. */
   cenaId: string
+  /** Com o grupo dividido, quem está em outra cena. */
+  lugares?: Lugar[]
   /** Os jogadores veem os PV dos tokens. */
   mostrarPv: boolean
   /** Os jogadores veem quem está com metade dos PV ou menos. */

@@ -457,10 +457,11 @@ export function gradePelaMarcacao(r: Retangulo, quadrados: number, tipo: Cena['g
   return { tamanho, x: resto(r.x, tamanho), y: resto(r.y, hexagonal ? tamanho * Math.sqrt(3) : tamanho) }
 }
 
+export const mesmoNome = (a: string, b: string) => a.trim().localeCompare(b.trim(), 'pt-BR', { sensitivity: 'base' }) === 0
+
 /** O token é deste jogador? `donoDaFicha` = conta do dono da ficha ligada a ele. */
 export function ehDono(token: Pick<Token, 'dono'>, jogador: { nome: string; uid?: string }, donoDaFicha?: string): boolean {
-  const igual = (a: string, b: string) => a.trim().localeCompare(b.trim(), 'pt-BR', { sensitivity: 'base' }) === 0
-  return (!!donoDaFicha && donoDaFicha === jogador.uid) || (!!token.dono && igual(token.dono, jogador.nome))
+  return (!!donoDaFicha && donoDaFicha === jogador.uid) || (!!token.dono && mesmoNome(token.dono, jogador.nome))
 }
 
 /** Este jogador pode mover o token? */

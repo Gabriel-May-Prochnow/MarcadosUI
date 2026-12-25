@@ -18,6 +18,7 @@
   import Cores from './Cores.svelte'
   import DanoCura from './DanoCura.svelte'
   import DanoRolado from './DanoRolado.svelte'
+  import GrupoDividido from './GrupoDividido.svelte'
   import PainelDiario from './PainelDiario.svelte'
   import PainelDados from './PainelDados.svelte'
   import FichaAoLado from './FichaAoLado.svelte'
@@ -156,7 +157,7 @@
   }
 
   /** Quem está na mesa e quem já é dono de algum token. */
-  const jogadores = $derived([...new Set([...sala.pessoas, ...sala.cena.tokens.flatMap((t) => t.dono ?? [])])].sort((a, b) => a.localeCompare(b, 'pt-BR')))
+  const jogadores = $derived([...new Set([...sala.pessoas, ...sala.cena.tokens.flatMap((t) => t.dono ?? [])])].filter((n) => !mestre?.dividido || mestre.cenaDe(n) === mestre.cenaId).sort((a, b) => a.localeCompare(b, 'pt-BR')))
 
   function verComoJogador(ligar: boolean) {
     comoJogador = ligar
@@ -173,10 +174,31 @@
     })
   }
 
+  function abrirCena(id: string) {
+    selecionados = []
+    pino = null
+    // A vista era de um jogador que pode não estar nesta cena.
+    mestre!.vendoComo = null
+    tentar('Não foi possível trocar de cena', () => mestre!.trocarCena(id))
+  }
+
+  function juntarGrupo() {
+    tentar('Não foi possível juntar o grupo', async () => {
+      const { x, y } = tabuleiro!.centro()
+      await mestre!.juntarGrupo(x, y)
+      avisar({ tipo: 'info', titulo: 'O grupo está junto de novo', texto: 'Todos estão vendo esta cena.' })
+    })
+  }
+
+  function mandarPara(nome: string, cena: string) {
+    selecionados = []
+    tentar(`Não foi possível levar ${nome}`, () => mestre!.mandarPara([nome], cena))
+  }
+
   function levarCamera() {
     mestre!.levarCamera(tabuleiro!.visivel())
     menu = false
-    avisar({ tipo: 'info', titulo: 'Todos estão vendo esta parte do mapa' })
+    avisar({ tipo: 'info', titulo: mestre!.dividido ? 'Quem está nesta cena vê esta parte do mapa' : 'Todos estão vendo esta parte do mapa' })
   }
 
   function abrirPino(id: string) {
@@ -327,7 +349,7 @@
           <div class="grupo" role="group" aria-label="Mais ferramentas">{#each deLugar('mais') as f (f.painel)}{@render botaoFerramenta(f)}{/each}</div>
         {/if}
         <div class="lista" role="group" aria-label="Para os jogadores">
-          <button class="botao" onclick={levarCamera} disabled={mestre.preparando || mestre.pausada || !sala.pessoas.length}><Icone nome="trazer" /> Trazer todos para cá</button>
+          <button class="botao" onclick={levarCamera} disabled={mestre.preparando || mestre.pausada || !sala.pessoas.length}><Icone nome="trazer" /> {mestre.dividido ? 'Trazer quem está nesta cena' : 'Trazer todos para cá'}</button>
           <button class="botao" onclick={() => (mestre.pausar(!mestre.pausada), (menu = false))} aria-pressed={mestre.pausada}><Icone nome="pausa" /> Pausar para os jogadores</button>
           <button class="botao" onclick={() => (verComoJogador(!comoJogador), abrir(null))} aria-pressed={comoJogador}><Icone nome="olho" /> Ver como os jogadores</button>
         </div>
@@ -409,11 +431,12 @@
       <button class="botao-primario" onclick={() => mestre.pausar(false)}>Continuar</button>
     </div>
   {/if}
+  {#if mestre?.dividido}<GrupoDividido {mestre} {ocupado} abrir={abrirCena} juntar={juntarGrupo} />{/if}
   {#if mestre?.preparando}
     <div class="preparo" role="status">
       <span>Só você vê esta cena.</span>
       {#if temGrupo}<button onclick={trazerGrupo} disabled={ocupado}>Trazer os personagens</button>{/if}
-      <button class="botao-primario" onclick={() => tentar('Não foi possível mostrar a cena', () => mestre.mostrarAosJogadores())} disabled={ocupado}>Mostrar aos jogadores</button>
+      <button class="botao-primario" onclick={() => tentar('Não foi possível mostrar a cena', () => mestre.mostrarAosJogadores())} disabled={ocupado}>{mestre.dividido ? 'Mostrar a todos' : 'Mostrar aos jogadores'}</button>
     </div>
   {/if}
   {#if jogador?.reconectando}
@@ -588,6 +611,20 @@
         </li>
       {/each}
     </ul>
+    {#if mestre && mestre.cenas.length > 1 && mestre.jogadoresConhecidos.length}
+      <fieldset class="onde">
+        <legend>Em que cena cada um está</legend>
+        {#each mestre.jogadoresConhecidos as nome (nome)}
+          <label>
+            <span>{nome}{#if !sala.pessoas.includes(nome)}<small> (saiu)</small>{/if}</span>
+            <select value={mestre.cenaDe(nome)} disabled={ocupado} onchange={(e) => mandarPara(nome, e.currentTarget.value)}>
+              {#each mestre.cenas as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}
+            </select>
+          </label>
+        {/each}
+        <p class="fraco">O personagem vai junto, com os PV de agora.</p>
+      </fieldset>
+    {/if}
     {#if bilhetePara}
       {@const para = bilhetePara}
       {#key para}
@@ -742,6 +779,30 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
+  }
+  .onde {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .onde legend {
+    margin-bottom: var(--space-2);
+    padding: 0;
+    color: var(--texto-suave);
+  }
+  .onde label {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    align-items: center;
+    gap: var(--space-2);
+    overflow-wrap: anywhere;
+  }
+  .onde select {
+    width: 100%;
+    min-width: 0;
   }
   .escrever {
     display: inline-flex;
