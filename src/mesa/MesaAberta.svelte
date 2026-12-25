@@ -166,11 +166,13 @@
   }
 </script>
 
-<svelte:window onkeydown={tecla} />
+<!-- Sem isto, soltar um arquivo na página faria o navegador sair da mesa para abri-lo. -->
+<svelte:window onkeydown={tecla} ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} />
 
 <Tabuleiro
   {sala}
   bind:this={tabuleiro}
+  aoSoltarArquivos={mestre ? (arquivos, p, id) => controles?.soltarArquivos(arquivos, p, id) : undefined}
   bind:selecionados
   {ferramenta}
   camera={jogador?.camera}
@@ -282,8 +284,8 @@
   {/if}
   {#if mestre?.mostrada}
     <div class="preparo" role="status">
-      {#if sala.imagens[mestre.mostrada]}<img src={sala.imagens[mestre.mostrada]} alt="" />{/if}
-      <span>Todos estão vendo esta imagem.</span>
+      {#if sala.imagens[mestre.mostrada] && !sala.mostradaVideo}<img src={sala.imagens[mestre.mostrada]} alt="" />{/if}
+      <span>Todos estão vendo {sala.mostradaVideo ? 'este vídeo' : 'esta imagem'}.</span>
       <button onclick={() => mestre.mostrarATodos(null)}>Parar de mostrar</button>
     </div>
   {/if}
@@ -294,10 +296,14 @@
 
 {#if jogador?.mostrada && jogador.vendoImagem}
   <div class="mostrada" role="dialog" aria-label="Imagem mostrada pelo mestre">
-    {#if sala.imagens[jogador.mostrada]}
+    {#if sala.imagens[jogador.mostrada] && sala.mostradaVideo}
+      <!-- Sem som: o navegador só deixa tocar sozinho assim; o jogador liga nos controles. -->
+      <!-- svelte-ignore a11y_media_has_caption -->
+      <video src={sala.imagens[jogador.mostrada]} autoplay loop muted controls playsinline></video>
+    {:else if sala.imagens[jogador.mostrada]}
       <img src={sala.imagens[jogador.mostrada]} alt="Mostrada pelo mestre" />
     {:else}
-      <p>Recebendo a imagem…</p>
+      <p>Recebendo {sala.mostradaVideo ? 'o vídeo' : 'a imagem'}…</p>
     {/if}
     <button onclick={() => (jogador.vendoImagem = false)}><Icone nome="fechar" /> Fechar</button>
   </div>
@@ -306,6 +312,7 @@
 {#if jogador && !painel && pinoDoJogador}
   <section class="painel cartao-mesa" aria-label="Anotação">
     <strong>{pinoDoJogador.titulo || 'Sem título'}</strong>
+    {#if pinoDoJogador.imagem && sala.imagens[pinoDoJogador.imagem]}<img class="foto-pino" src={sala.imagens[pinoDoJogador.imagem]} alt="" />{/if}
     {#if pinoDoJogador.texto}<p class="texto-pino">{pinoDoJogador.texto}</p>{/if}
     <button onclick={() => (pino = null)}>Fechar</button>
   </section>
@@ -318,7 +325,7 @@
   </section>
 {/if}
 
-{#if painel === 'diario'}<PainelDiario {sala} {mestre} />{/if}
+{#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} />{/if}
 {#if painel === 'dados'}<PainelDados {sala} />{/if}
 
 {#if !mestre && sala.pausada}
@@ -328,7 +335,20 @@
 {#if !painel && !pinoDoJogador && doJogador && (doJogador.condicoes.length || doJogador.pv || minhas.includes(doJogador.fichaId ?? ''))}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
     <strong>{doJogador.nome || 'Token sem nome'}</strong>
-    {#if doJogador.pv}<span>PV {doJogador.pv.atual} de {doJogador.pv.max}</span>{/if}
+    {#if doJogador.pv && jogador?.pvs.includes(doJogador.id)}
+      <label>
+        PV, de {doJogador.pv.max}
+        <input
+          type="number"
+          value={doJogador.pv.atual}
+          onchange={(e) => {
+            const n = e.currentTarget.valueAsNumber
+            if (Number.isInteger(n) && Math.abs(n) <= 9999) jogador.mudarPv(doJogador, n)
+            else e.currentTarget.value = String(doJogador.pv!.atual)
+          }}
+        />
+      </label>
+    {:else if doJogador.pv}<span>PV {doJogador.pv.atual} de {doJogador.pv.max}</span>{/if}
     {#if doJogador.condicoes.length}<Condicoes ativas={doJogador.condicoes} editavel={false} />{/if}
     {#if doJogador.fichaId && minhas.includes(doJogador.fichaId)}
       <a href={enderecoDa({ pagina: 'ficha', id: doJogador.fichaId })} target="_blank">Abrir a minha ficha</a>
@@ -427,9 +447,18 @@
     gap: var(--space-1);
     overflow-wrap: anywhere;
   }
+  .cartao-mesa input {
+    width: 100%;
+  }
   .sua-vez {
     border-color: var(--aviso);
     font-weight: 700;
+  }
+  .foto-pino {
+    max-width: 100%;
+    max-height: 40vh;
+    object-fit: contain;
+    border-radius: var(--raio);
   }
   .texto-pino {
     white-space: pre-wrap;
@@ -477,7 +506,7 @@
     padding: max(var(--space-3), env(safe-area-inset-top)) var(--space-3) max(var(--space-3), env(safe-area-inset-bottom));
     background: rgb(0 0 0 / 80%);
   }
-  .mostrada img {
+  .mostrada :is(img, video) {
     flex: 0 1 auto;
     min-height: 0;
     max-width: 100%;

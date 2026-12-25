@@ -173,7 +173,7 @@
       return
     }
     const id = gerarCodigo(12)
-    sala.alterar((c) => c.pinos.push({ id, ...dentroDoMapa(c, p.x, p.y), titulo: '', texto: '', visivel: false }))
+    sala.alterar((c) => c.pinos.push({ id, ...dentroDoMapa(c, p.x, p.y), titulo: '', texto: '', visivel: false, imagem: null, cena: null }))
     pino = id
   }
 
@@ -275,6 +275,40 @@
         await sala.adicionarToken({ nome: nomeDoArquivo(f), imagem: item.hash }, c.x + i * sala.cena.grade.tamanho, c.y)
       }
     })
+  }
+
+  /** Arquivos arrastados do computador: em cima de um token, trocam a figura dele; no mapa, viram tokens. Vídeo vira o mapa. */
+  export function soltarArquivos(lista: File[], p: { x: number; y: number }, tokenId?: string) {
+    tentar('Não foi possível usar o arquivo', async () => {
+      let n = 0
+      for (const f of lista) {
+        if (f.type.startsWith('video/')) await sala.usarMapa(await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'mapa'))
+        else {
+          const { hash } = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'token')
+          if (tokenId && lista.length === 1) await sala.trocarFigura(tokenId, hash)
+          else await sala.adicionarToken({ nome: nomeDoArquivo(f), imagem: hash }, p.x + n++ * sala.cena.grade.tamanho, p.y)
+        }
+      }
+    })
+  }
+
+  function novaFigura(e: Event) {
+    const [f] = arquivos(e)
+    const id = token?.id
+    if (f && id) tentar('Não foi possível trocar a imagem', async () => sala.trocarFigura(id, (await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'token')).hash))
+  }
+
+  function imagemDoPino(e: Event) {
+    const [f] = arquivos(e)
+    const id = pino
+    if (f)
+      tentar('Não foi possível abrir a imagem', async () => {
+        const { hash } = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'imagem')
+        sala.alterar((c) => {
+          const p = c.pinos.find((q) => q.id === id)
+          if (p) p.imagem = hash
+        })
+      })
   }
 
   /** Põe o token no meio da tela e fecha o painel, para já poder arrastar. */
@@ -405,6 +439,10 @@
       Opacidade: {Math.round(token.opacidade * 100)}%
       <input type="range" min="0.1" max="1" step="0.05" value={token.opacidade} oninput={(e) => numero(e, 0.1, 1, (n) => sala.alterar(() => (token.opacidade = n), 'opacidade'))} />
     </label>
+    <label class="arquivo">
+      <Icone nome="imagem" tamanho={16} /> {token.imagem ? 'Trocar imagem' : 'Pôr imagem'}
+      <input class="sr-only" type="file" accept="image/*" onchange={novaFigura} disabled={ocupado} aria-label="Escolher a imagem do token" />
+    </label>
     {#if token.imagem}
       <label class="opcao">
         <input
@@ -456,6 +494,22 @@
       {/if}
     {:else}
       <button onclick={() => sala.alterar(() => (token.pv = { atual: 10, max: 10 }))}>Adicionar PV</button>
+    {/if}
+    {#if !token.fichaId}
+      <label>
+        Defesa, só para você
+        <input
+          type="number"
+          min="0"
+          max="999"
+          placeholder="Aparece no token durante a iniciativa"
+          value={token.defesa}
+          oninput={(e) => {
+            const n = e.currentTarget.valueAsNumber
+            sala.alterar(() => (token.defesa = n >= 0 ? Math.min(999, Math.floor(n)) : null), 'defesa')
+          }}
+        />
+      </label>
     {/if}
     <Condicoes
       ativas={token.condicoes}
@@ -812,7 +866,7 @@
       <label>
         Anotações
         <textarea
-          rows="10"
+          rows="6"
           maxlength={LETRAS_PINO}
           value={aberto.texto}
           oninput={(e) => {
@@ -829,8 +883,45 @@
             const v = e.currentTarget.checked
             sala.alterar(() => (aberto.visivel = v))
           }}
-        /> Mostrar aos jogadores, com o texto
+        /> Mostrar aos jogadores, com o texto e a imagem
       </label>
+      {#if aberto.imagem}
+        {#if sala.imagens[aberto.imagem]}<img class="foto-pino" src={sala.imagens[aberto.imagem]} alt="" />{/if}
+        <div class="linha">
+          <button onclick={() => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(aberto.imagem))}>Abrir para todos</button>
+          <button onclick={() => sala.alterar(() => (aberto.imagem = null))}>Tirar imagem</button>
+        </div>
+      {:else}
+        <label class="arquivo">
+          <Icone nome="imagem" tamanho={16} /> Pôr imagem
+          <input class="sr-only" type="file" accept="image/*" onchange={imagemDoPino} disabled={ocupado} aria-label="Escolher a imagem do pino" />
+        </label>
+      {/if}
+      {#if sala.cenas.length > 1}
+        <label>
+          Leva a outra cena
+          <select
+            value={sala.cenas.some((c) => c.id === aberto.cena) ? aberto.cena : ''}
+            onchange={(e) => {
+              const v = e.currentTarget.value || null
+              sala.alterar(() => (aberto.cena = v))
+            }}
+          >
+            <option value="">Nenhuma</option>
+            {#each sala.cenas.filter((c) => c.id !== sala.cenaId) as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}
+          </select>
+        </label>
+        {#if sala.cenas.some((c) => c.id === aberto.cena)}
+          <button
+            disabled={ocupado}
+            onclick={() => {
+              const destino = aberto.cena!
+              pino = null
+              tentar('Não foi possível trocar de cena', () => sala.trocarCena(destino))
+            }}>Abrir esta cena</button
+          >
+        {/if}
+      {/if}
       <div class="linha">
         <button onclick={() => (pino = null)}>Ver todos</button>
         <button
@@ -859,9 +950,9 @@
   <section class="painel cartao-mesa largo" aria-label="Mostrar imagem">
     <label class="arquivo botao-primario">
       <Icone nome="subir" tamanho={16} /> Abrir e mostrar
-      <input class="sr-only" type="file" accept="image/*" multiple onchange={novasPistas} disabled={ocupado} aria-label="Escolher a imagem para mostrar" />
+      <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm" multiple onchange={novasPistas} disabled={ocupado} aria-label="Escolher a imagem para mostrar" />
     </label>
-    <p class="fraco">Pista, foto ou documento: aparece por cima do mapa de todos. Várias de uma vez só ficam guardadas aqui, para mostrar depois.</p>
+    <p class="fraco">Pista, foto, documento ou vídeo curto: aparece por cima do mapa de todos. Várias de uma vez só ficam guardadas aqui, para mostrar depois.</p>
     {#if pistas.length}{@render biblioteca(pistas, (i) => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(i.hash)))}{/if}
   </section>
 {:else if painel === 'grade'}
@@ -1124,6 +1215,12 @@
   .quebra {
     display: grid;
     grid-template-columns: 1fr 1fr;
+  }
+  .foto-pino {
+    max-width: 100%;
+    max-height: 200px;
+    object-fit: contain;
+    border-radius: var(--raio);
   }
   .aviso-visao {
     color: var(--aviso);

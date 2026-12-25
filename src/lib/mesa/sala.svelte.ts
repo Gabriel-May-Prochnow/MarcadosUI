@@ -94,6 +94,8 @@ export abstract class Sala {
   arrasto = $state.raw<Medida | null>(null)
   /** Imagem que o mestre está mostrando a todos por cima do mapa. */
   mostrada = $state<string | null>(null)
+  /** O que está sendo mostrado é um vídeo. */
+  mostradaVideo = $state(false)
   private medidaPendente: { medida: Medida | null } | undefined
   private envioMedida: ReturnType<typeof setTimeout> | undefined
   private ultimoId = 0
@@ -258,6 +260,7 @@ interface Jogador {
   uid?: string
   ultimoSinal: number
   ultimaRolagem: number
+  ultimoTrecho: number
 }
 
 /** Ficha da campanha, no que interessa à mesa. */
@@ -270,6 +273,7 @@ export interface FichaMesa {
   iniciativa: { valorAtributo: number; bonus: number }
   /** O dono deixa o mestre mudar a ficha. */
   editavel: boolean
+  defesa: number
   /** Outros números da ficha, só para o mestre. */
   resumo: string
   /** Conta e nome do dono. */
@@ -652,11 +656,23 @@ export class SalaMestre extends Sala {
     return !this.pausada && !!token && !token.oculto && !!jogador.nome && ehDono(token, { nome: jogador.nome, uid: jogador.uid }, this.fichaDo(token)?.dono ?? undefined)
   }
 
+  /** Os PV deste token são do jogador? Os de uma ficha, só pela conta de quem é dono dela: o nome qualquer um digita. */
+  private pvDoJogador(jogador: Jogador, token: Token): boolean {
+    if (!jogador.nome || !token.pv || token.oculto || !token.pvVisivel) return false
+    const { uid } = jogador
+    return token.fichaId ? !!uid && this.fichaDo(token)?.dono === uid : ehDono(token, { nome: jogador.nome })
+  }
+
   private enviarCenaPara(jogador: Jogador) {
     // Quem entra com a mesa pausada recebe um mapa vazio, para nada da surpresa vazar.
     const cena = this.pausada ? cenaVazia() : ($state.snapshot(this.noAr()) as Cena)
     const meus = cena.tokens.filter((t) => this.jogadorMove(jogador, t)).map((t) => t.id)
-    jogador.ligacao.enviar({ t: 'cena', cena: cenaParaJogador(cena, this.mostrarPv, this.mostrarMachucado), meus, olhos: this.olhosEm(cena, jogador), suaVez: this.vezDe(jogador), desenhar: this.jogadoresDesenham } satisfies MensagemMestre)
+    const enviada = cenaParaJogador(cena, this.mostrarPv, this.mostrarMachucado)
+    // Os próprios PV cada um sempre vê.
+    const seus = cena.tokens.filter((t) => this.pvDoJogador(jogador, t))
+    for (const t of seus) enviada.tokens.find((x) => x.id === t.id)!.pv = t.pv
+    const pvs = seus.filter((t) => this.podeMudarFicha(t)).map((t) => t.id)
+    jogador.ligacao.enviar({ t: 'cena', cena: enviada, meus, pvs, olhos: this.olhosEm(cena, jogador), suaVez: this.vezDe(jogador), desenhar: this.jogadoresDesenham } satisfies MensagemMestre)
   }
 
   private jogadorMove(jogador: Jogador, token: Token): boolean {
@@ -687,7 +703,8 @@ export class SalaMestre extends Sala {
   async mostrarATodos(hash: string | null) {
     if (hash) await this.carregarImagens([hash])
     this.mostrada = hash
-    this.repassar({ t: 'mostrar', imagem: hash })
+    this.mostradaVideo = !!this.biblioteca.find((b) => b.hash === hash)?.video
+    this.repassar({ t: 'mostrar', imagem: hash, video: this.mostradaVideo })
   }
 
   /** Leva a vista de todos para esta parte do mapa. */
@@ -699,7 +716,7 @@ export class SalaMestre extends Sala {
 
   async guardarNaBiblioteca(arquivo: Blob, nome: string, tipo: guarda.ItemBiblioteca['tipo']): Promise<guarda.ItemBiblioteca> {
     const animado = arquivo.type.startsWith('video/')
-    if (animado && tipo !== 'mapa') throw new Error('Vídeo só serve como mapa.')
+    if (animado && tipo === 'token') throw new Error('Vídeo não serve como token.')
     const { hash, blob, largura, altura, video } = animado ? await prepararVideo(arquivo) : await prepararImagem(arquivo, { mapa: LADO_MAPA, token: LADO_TOKEN, imagem: LADO_IMAGEM }[tipo])
     const jaTem = this.biblioteca.find((b) => b.hash === hash)
     if (jaTem) {
@@ -776,6 +793,7 @@ export class SalaMestre extends Sala {
         dono: null,
         alcance: null,
         luz: null,
+        defesa: null,
         oculto: false,
         fichaId: dados.ficha?.id ?? null,
         pv: dados.ficha ? { ...dados.ficha.pv } : null,
@@ -791,6 +809,16 @@ export class SalaMestre extends Sala {
       c.tokens.push({ ...base, ...lugarLivre(c, base, x, y) })
     })
     return id
+  }
+
+  /** Troca a figura do token; o formato acompanha o fundo dela, a não ser que o mestre já o tenha escolhido. */
+  async trocarFigura(id: string, imagem: string) {
+    await this.carregarImagens([imagem])
+    const livre = await this.transparente(imagem)
+    this.alterar((c) => {
+      const t = c.tokens.find((x) => x.id === id)
+      if (t) Object.assign(t, { imagem }, t.formatoEscolhido ? {} : { formato: livre ? 'livre' : 'circulo' })
+    })
   }
 
   /** Token de uma ficha da campanha, com a foto dela (se der para ler), os PV e as condições ao vivo. */
@@ -860,6 +888,10 @@ export class SalaMestre extends Sala {
     return token.fichaId ? this.fichas.find((f) => f.id === token.fichaId) : undefined
   }
 
+  defesaDe(token: Token): number | null {
+    return this.fichaDo(token)?.defesa ?? token.defesa
+  }
+
   resumoDaFicha(token: Token): string | undefined {
     return this.fichaDo(token)?.resumo
   }
@@ -892,9 +924,13 @@ export class SalaMestre extends Sala {
   /** Muda os PV atuais: na ficha, se o token for de uma. */
   async mudarPv(id: string, atual: number) {
     const token = this.cena.tokens.find((t) => t.id === id)
-    if (!token?.pv || !this.podeMudarFicha(token)) return
+    if (token) await this.gravarPv(token, atual, (mudar) => this.alterar(mudar, `pv-${id}`))
+  }
+
+  private async gravarPv(token: Token, atual: number, noToken: (mudar: () => void) => void) {
+    if (!token.pv || !this.podeMudarFicha(token)) return
     const ficha = this.fichaDo(token)
-    if (!ficha) return this.alterar(() => (token.pv!.atual = atual), `pv-${id}`)
+    if (!ficha) return noToken(() => (token.pv!.atual = atual))
     await this.mudarFicha(ficha, { pv: { ...ficha.pv, atual } }, (bruto) => {
       bruto.resources ??= {}
       bruto.resources.pv ??= { current: 0, maxOverride: null }
@@ -955,6 +991,7 @@ export class SalaMestre extends Sala {
           iniciativa: { valorAtributo, bonus },
           editavel: doc.gmCanEdit,
           resumo: resumir(agente),
+          defesa: calcular(agente).defesa,
           dono: doc.ownerId,
           nomeDono: doc.ownerName,
         })
@@ -1097,6 +1134,7 @@ export class SalaMestre extends Sala {
       nome: null,
       ultimoSinal: 0,
       ultimaRolagem: 0,
+      ultimoTrecho: 0,
       ligacao: new Ligacao({
         limiteMensagem: 5_000,
         aoAbrir: () => clearTimeout(desistir),
@@ -1132,7 +1170,7 @@ export class SalaMestre extends Sala {
       this.enviarCenaPara(jogador)
       if (this.diario) jogador.ligacao.enviar({ t: 'diario', texto: this.diario } satisfies MensagemMestre)
       if (this.pausada) jogador.ligacao.enviar({ t: 'pausa', ligada: true } satisfies MensagemMestre)
-      if (this.mostrada) jogador.ligacao.enviar({ t: 'mostrar', imagem: this.mostrada } satisfies MensagemMestre)
+      if (this.mostrada) jogador.ligacao.enviar({ t: 'mostrar', imagem: this.mostrada, video: this.mostradaVideo } satisfies MensagemMestre)
       this.atualizarPessoas()
     } else if (m.t === 'pedir') {
       if (m.imagem !== this.mostrada && !imagensDaCena(cenaParaJogador(this.noAr(), this.mostrarPv)).includes(m.imagem)) return
@@ -1142,6 +1180,10 @@ export class SalaMestre extends Sala {
       if (!jogador.nome || Date.now() - jogador.ultimaRolagem < INTERVALO_SINAL) return
       jogador.ultimaRolagem = Date.now()
       this.rolarPor(jogador.nome, m.pedido)
+    } else if (m.t === 'escrever') {
+      if (!jogador.nome || Date.now() - jogador.ultimoTrecho < INTERVALO_SINAL) return
+      jogador.ultimoTrecho = Date.now()
+      this.mudarDiario(`${this.diario.trimEnd()}\n\n${jogador.nome}: ${m.texto}`.trimStart())
     } else if (this.pausada) {
       // Nada do mapa anda com a mesa pausada; ao voltar, a cena vai inteira para todos.
     } else if (m.t === 'desenho' || m.t === 'apagarDesenhos') {
@@ -1151,6 +1193,9 @@ export class SalaMestre extends Sala {
       else if (this.noAr().desenhos.length < LIMITE_DESENHOS) {
         this.mudarNoAr((c) => c.desenhos.push({ id: gerarCodigo(12), cor: m.cor, largura: m.largura, pontos: m.pontos, autor: nome }))
       }
+    } else if (m.t === 'pv') {
+      const token = this.noAr().tokens.find((t) => t.id === m.id)
+      if (token && this.pvDoJogador(jogador, token)) await this.gravarPv(token, m.atual, (mudar) => this.mudarNoAr(mudar))
     } else if (m.t === 'apontar') {
       if (!jogador.nome || Date.now() - jogador.ultimoSinal < INTERVALO_SINAL) return
       jogador.ultimoSinal = Date.now()
@@ -1225,6 +1270,8 @@ export class SalaJogador extends Sala {
   camera = $state.raw<Camera | null>(null)
   private meus = $state.raw<string[]>([])
   olhos = $state.raw<string[]>([])
+  /** Tokens cujos PV este jogador pode mudar. */
+  pvs = $state.raw<string[]>([])
   /** Na iniciativa, é a vez de um token deste jogador. */
   suaVez = $state(false)
 
@@ -1358,12 +1405,14 @@ export class SalaJogador extends Sala {
       this.meus = m.meus
       this.olhos = m.olhos
       this.suaVez = m.suaVez
+      this.pvs = m.pvs
       this.jogadoresDesenham = m.desenhar
       this.situacao = 'conectado'
       this.falhas = 0
       this.buscarImagens()
     } else if (m.t === 'mostrar') {
       this.mostrada = m.imagem
+      this.mostradaVideo = m.video
       this.vendoImagem = !!m.imagem
       this.buscarImagens()
     } else if (m.t === 'camera') {
@@ -1409,6 +1458,16 @@ export class SalaJogador extends Sala {
 
   apagarMeusDesenhos() {
     this.ligacao?.enviar({ t: 'apagarDesenhos' } satisfies MensagemJogador)
+  }
+
+  mudarPv(token: Token, atual: number) {
+    if (!token.pv) return
+    token.pv.atual = atual
+    this.ligacao?.enviar({ t: 'pv', id: token.id, atual } satisfies MensagemJogador)
+  }
+
+  escreverNoDiario(texto: string) {
+    this.ligacao?.enviar({ t: 'escrever', texto } satisfies MensagemJogador)
   }
 
   rolar(pedido: PedidoRolagem) {

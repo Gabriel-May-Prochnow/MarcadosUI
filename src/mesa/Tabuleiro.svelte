@@ -11,7 +11,7 @@
   import { naVista, vistasDe, type Vista } from '../lib/mesa/visao'
   import type { Camera } from '../lib/mesa/protocolo'
   import Clima from './Clima.svelte'
-  import type { Sala } from '../lib/mesa/sala.svelte'
+  import { SalaMestre, type Sala } from '../lib/mesa/sala.svelte'
 
   interface Props {
     sala: Sala
@@ -42,6 +42,8 @@
     aoEfeito?: (e: Forma) => void
     cor?: string
     aoMarcar?: (r: Retangulo) => void
+    /** Arquivos arrastados do computador, no lugar do mapa ou no token em que caíram. */
+    aoSoltarArquivos?: (arquivos: File[], p: Ponto, token?: string) => void
     aoDesenhar?: (pontos: number[], largura: number) => void
     /** Só o mestre muda tamanhos. */
     aoMudarToken?: (id: string, tamanho: number) => void
@@ -68,6 +70,7 @@
     aoMoverPino,
     aoEfeito,
     aoMarcar,
+    aoSoltarArquivos,
     aoDesenhar,
     aoMudarToken,
     aoMudarMapa,
@@ -118,6 +121,8 @@
   const novoEfeito = $derived(
     ferramenta === 'efeito' && medida ? efeitoArrastado(sala.cena, tipoEfeito, medida.de, medida.ate, sala.cena.grade.encaixar !== soltaDaGrade) : null,
   )
+  /** Durante a iniciativa, o mestre vê a defesa de quem está nela. */
+  const defesa = (t: Token) => (!comoJogador && sala instanceof SalaMestre && sala.cena.iniciativa?.ordem.some((o) => o.id === t.id) ? sala.defesaDe(t) : null)
   const nomesNoToken = (t: Token) => (sala.machucado(t) && !sala.semPv(t) && !t.condicoes.includes('machucado') ? [...t.condicoes, 'machucado'] : t.condicoes)
   /** Objetos do cenário primeiro, para ficarem embaixo. */
   const tokensNaTela = $derived([true, false].flatMap((objeto) => sala.cena.tokens.filter((t) => t.objeto === objeto && !(comoJogador && t.oculto))))
@@ -295,6 +300,12 @@
     return { x: e.clientX - r.left, y: e.clientY - r.top }
   }
   const noMapa = (p: { x: number; y: number }) => ({ x: (p.x - vista.x) / vista.zoom, y: (p.y - vista.y) / vista.zoom })
+
+  function soltarArquivos(e: DragEvent) {
+    const arquivos = [...(e.dataTransfer?.files ?? [])].filter((f) => /^(image|video)\//.test(f.type))
+    if (!arquivos.length || !aoSoltarArquivos) return
+    aoSoltarArquivos(arquivos, noMapa(naArea(e)), (e.target as HTMLElement).closest<HTMLElement>('[data-token]')?.dataset.token)
+  }
 
   // Mapa novo (ou o primeiro que chega): mostra inteiro.
   $effect(() => {
@@ -494,6 +505,7 @@
   onpointerup={soltar}
   onpointercancel={soltar}
   oncontextmenu={(e) => e.preventDefault()}
+  ondrop={soltarArquivos}
 >
   <div
     class="mapa"
@@ -573,6 +585,7 @@
         {:else if nomesNoToken(t).includes('machucado')}
           <svg class="machucado" viewBox="0 0 24 24" role="img" aria-label="Machucado"><circle cx="12" cy="12" r="11" /><path d="M12 5c3 4 4.5 6.3 4.5 8.5a4.5 4.5 0 0 1-9 0C7.5 11.3 9 9 12 5z" /></svg>
         {/if}
+        {#if defesa(t) !== null}<span class="defesa" style:font-size="{px * 0.22}px" title="Defesa">{defesa(t)}</span>{/if}
         {#if t.pv && (t.pvVisivel || (sala.mestre && !comoJogador))}
           <span class="pv" title="{t.pv.atual} de {t.pv.max} PV">
             <span style:width="{Math.max(0, Math.min(100, (t.pv.atual / t.pv.max) * 100))}%"></span>
@@ -1006,6 +1019,19 @@
   }
   .token.oculto {
     opacity: 0.45;
+  }
+  .defesa {
+    position: absolute;
+    top: -6%;
+    left: -6%;
+    min-width: 1.6em;
+    padding: 0.1em 0.3em;
+    border: 1px solid var(--borda);
+    border-radius: 0.3em 0.3em 0.8em 0.8em;
+    background: var(--bg-elevado);
+    color: var(--texto);
+    font-weight: 700;
+    pointer-events: none;
   }
   .pv {
     position: absolute;

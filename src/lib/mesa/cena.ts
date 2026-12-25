@@ -66,6 +66,8 @@ export const tokenSchema = z.object({
   alcance: z.number().min(0).max(100_000).nullable().default(null),
   /** Até onde ilumina, em metros (tocha, lanterna); null = não é luz. */
   luz: z.number().min(0.1).max(100_000).nullable().default(null),
+  /** Só o mestre vê. Em token de ficha, vale a da ficha. */
+  defesa: z.number().int().min(-99).max(999).nullable().default(null),
   /** Só no que vai para os jogadores: está com metade dos PV ou menos. */
   machucado: z.boolean().default(false),
   /** Só no que vai para os jogadores: está com 0 PV ou menos. */
@@ -128,6 +130,9 @@ const pinoSchema = z.object({
   titulo: z.string().max(80),
   texto: z.string().max(LETRAS_PINO),
   visivel: z.boolean().default(false),
+  imagem: hash.nullable().default(null),
+  /** Outra cena a que este lugar leva; só o mestre vê. */
+  cena: z.string().max(40).nullable().default(null),
 })
 
 const iniciativaSchema = z.object({
@@ -206,7 +211,7 @@ export function dimensoes(cena: Cena): { largura: number; altura: number } {
 
 /** Hashes de todas as imagens usadas na cena, sem repetir; o mapa vem primeiro. */
 export function imagensDaCena(cena: Cena): string[] {
-  const lista = [cena.mapa?.imagem, ...cena.tokens.map((t) => t.imagem)]
+  const lista = [cena.mapa?.imagem, ...cena.tokens.map((t) => t.imagem), ...cena.pinos.map((p) => p.imagem)]
   return [...new Set(lista.filter((h): h is string => !!h))]
 }
 
@@ -357,6 +362,7 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
     ...t,
     dono: null,
     presoA: null,
+    defesa: null,
     pv: mostrarPv && t.pvVisivel ? t.pv : null,
     machucado: mostrarMachucado && t.pvVisivel && metadeDosPv(t),
     semPv: mostrarMachucado && t.pvVisivel && !!t.pv && t.pv.atual <= 0,
@@ -367,7 +373,7 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
     vez: visivel(cena.iniciativa.vez) ? cena.iniciativa.vez : null,
     ordem: cena.iniciativa.ordem.filter((o) => visivel(o.id)).map((o) => ({ ...o, valor: null })),
   }
-  return { ...cena, tokens, iniciativa, pinos: cena.pinos.filter((p) => p.visivel) }
+  return { ...cena, tokens, iniciativa, pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, cena: null })) }
 }
 
 /** Distância em linha reta para a régua. */

@@ -11,7 +11,7 @@ import { Juntador, lerDoJogador, lerDoMestre, LIMITE_VIDEO, partir, rolarNaMesa,
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, luz: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, aura: null, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, luz: null, defesa: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, aura: null, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -106,10 +106,10 @@ describe('paredes e visão', () => {
 describe('pinos do mestre', () => {
   it('só vão para os jogadores se ele mostrar, e acompanham o mapa', () => {
     const c = { ...cenaVazia(), mapa: { imagem: H1, largura: 1000, altura: 1000, video: false } }
-    c.pinos = [{ id: 'p', x: 100, y: 200, titulo: 'Sala', texto: 'armadilha', visivel: false }]
+    c.pinos = [{ id: 'p', x: 100, y: 200, titulo: 'Sala', texto: 'armadilha', visivel: false, imagem: null, cena: 'porao' }]
     expect(cenaParaJogador(c, true).pinos).toEqual([])
     c.pinos.push({ ...c.pinos[0], id: 'q', visivel: true })
-    expect(cenaParaJogador(c, true).pinos.map((p) => p.id)).toEqual(['q'])
+    expect(cenaParaJogador(c, true).pinos.map((p) => [p.id, p.cena])).toEqual([['q', null]])
     redimensionarMapa(c, 2000, 500)
     expect(c.pinos[0]).toMatchObject({ x: 200, y: 100 })
   })
@@ -143,7 +143,7 @@ describe('mensagens da mesa', () => {
   it('o jogador não consegue mandar uma cena', () => {
     const cena = JSON.stringify({ t: 'cena', cena: cenaVazia() })
     expect(lerDoJogador(cena)).toBeNull()
-    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), meus: [], olhos: [], suaVez: false, desenhar: false })
+    expect(lerDoMestre(cena)).toEqual({ t: 'cena', cena: cenaVazia(), meus: [], olhos: [], pvs: [], suaVez: false, desenhar: false })
   })
 })
 

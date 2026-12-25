@@ -7,6 +7,8 @@ import { cenaSchema, LIMITE_PONTOS, LIMITE_TOKENS } from './cena'
 
 /** Tamanho do diário do grupo e das anotações do mestre. */
 export const LETRAS_DIARIO = 50_000
+/** O que um jogador escreve no diário de cada vez. */
+export const LETRAS_TRECHO = 2000
 const id = z.string().min(1).max(40)
 const posicao = z.number().min(-100_000).max(100_000)
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
@@ -30,14 +32,18 @@ const doJogador = z.discriminatedUnion('t', [
   /** Apaga os desenhos de quem pede. */
   z.object({ t: z.literal('apagarDesenhos') }),
   z.object({ t: z.literal('rolar'), pedido: pedidoRolagem }),
+  /** PV atuais de um token de quem pede. */
+  z.object({ t: z.literal('pv'), id, atual: z.number().int().min(-9999).max(9999) }),
+  /** Acrescenta um trecho ao diário do grupo. */
+  z.object({ t: z.literal('escrever'), texto: z.string().trim().min(1).max(LETRAS_TRECHO) }),
   z.object({ t: z.literal('pedir'), imagem: hash }),
 ])
 
 const doMestre = z.discriminatedUnion('t', [
   /** `meus`: tokens que quem recebe pode mover; `olhos`: tokens pelos quais ele enxerga. */
-  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false) }),
+  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false) }),
   /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
-  z.object({ t: z.literal('mostrar'), imagem: hash.nullable() }),
+  z.object({ t: z.literal('mostrar'), imagem: hash.nullable(), video: z.boolean().default(false) }),
   z.object({ t: z.literal('diario'), texto: z.string().max(LETRAS_DIARIO) }),
   /** Com a mesa pausada, os jogadores não veem o mapa nem recebem o que muda nele. */
   z.object({ t: z.literal('pausa'), ligada: z.boolean() }),
