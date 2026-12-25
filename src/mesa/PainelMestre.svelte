@@ -8,10 +8,11 @@
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar, enderecoDa } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, dentroDoMapa, LETRAS_PINO, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, grudar, paredePerto } from '../lib/mesa/visao'
   import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from '../lib/mesa/iniciativa'
+  import { expressaoValida } from '../lib/dados'
   import { FORMAS_NEVOA, type FormaNevoa } from './nevoa'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { gerarCodigo } from '../lib/campanhaMapeamento'
@@ -224,6 +225,8 @@
     tentar('Não foi possível colar', async () => (selecionados = await sala.colarTokens(c.x, c.y)))
   }
 
+  /** Rolar as ações dos tokens sem os jogadores verem. */
+  let acaoSecreta = $state(false)
   let valorPv = $state<number | null>(null)
   function pvDoGrupo(sentido: 1 | -1) {
     if (!valorPv || valorPv < 1) return
@@ -492,6 +495,21 @@
     {:else}
       <button onclick={() => sala.alterar(() => (token.pv = { atual: 10, max: 10 }))}>Adicionar PV</button>
     {/if}
+    {#if token.acoes.length}
+      <div class="acoes">
+        {#each token.acoes as a (a.id)}
+          <div class="linha">
+            {#if a.teste}
+              <button onclick={() => sala.rolarAcao(token, a, 'teste', acaoSecreta)} title="{a.teste.dados}d20 {a.teste.bonus < 0 ? '' : '+'}{a.teste.bonus}">{a.nome || 'Ação'}</button>
+            {/if}
+            {#if expressaoValida(a.dano)}
+              <button onclick={() => sala.rolarAcao(token, a, 'dano', acaoSecreta)}>{a.teste ? a.dano : `${a.nome || 'Ação'} ${a.dano}`}</button>
+            {/if}
+          </div>
+        {/each}
+        <label class="opcao"><input type="checkbox" bind:checked={acaoSecreta} /> Só eu vejo o resultado</label>
+      </div>
+    {/if}
     {#if !token.fichaId}
       <label>
         Defesa, só para você
@@ -689,6 +707,33 @@
           <span class="fraco">Cor do token</span>
           <Cores cor={token.cor} usar={(c) => sala.alterar(() => (token.cor = c))} />
         {/if}
+        <strong>Ações</strong>
+        {#each token.acoes as a (a.id)}
+          <div class="acao">
+            <div class="linha">
+              <input value={a.nome} maxlength="60" placeholder="Mordida" aria-label="Nome da ação" oninput={(e) => { const v = e.currentTarget.value; sala.alterar(() => (a.nome = v), `acao-${a.id}`) }} />
+              <button class="botao-icone" onclick={() => sala.alterar(() => (token.acoes = token.acoes.filter((x) => x.id !== a.id)))} aria-label="Apagar a ação {a.nome}" title="Apagar a ação"><Icone nome="lixeira" tamanho={14} /></button>
+            </div>
+            <label class="opcao">
+              <input type="checkbox" checked={!!a.teste} onchange={(e) => { const v = e.currentTarget.checked; sala.alterar(() => (a.teste = v ? { dados: 1, bonus: 0 } : null)) }} /> Tem teste
+            </label>
+            {#if a.teste}
+              {@const t = a.teste}
+              <div class="linha">
+                <label>Dados <input type="number" min="0" max="20" value={t.dados} oninput={(e) => inteiro(e, 0, 20, (n) => sala.alterar(() => (t.dados = n), `acao-${a.id}`))} /></label>
+                <label>Bônus <input type="number" min="-99" max="99" value={t.bonus} oninput={(e) => inteiro(e, -99, 99, (n) => sala.alterar(() => (t.bonus = n), `acao-${a.id}`))} /></label>
+              </div>
+            {/if}
+            <label>
+              Dano
+              <input value={a.dano} maxlength="60" placeholder="1d8+3" aria-invalid={!!a.dano && !expressaoValida(a.dano)} oninput={(e) => { const v = e.currentTarget.value; sala.alterar(() => (a.dano = v), `acao-${a.id}`) }} />
+            </label>
+          </div>
+        {/each}
+        <button
+          disabled={token.acoes.length >= LIMITE_ACOES}
+          onclick={() => sala.alterar(() => token.acoes.push({ id: gerarCodigo(12), nome: '', teste: { dados: 1, bonus: 0 }, dano: '' }))}>Adicionar ação</button
+        >
         <button onclick={() => guardarModelo(token.id)} disabled={ocupado}>Guardar como modelo</button>
         <button onclick={copiarSelecionado}>Copiar para outra cena</button>
       </div>
@@ -1271,6 +1316,19 @@
   .quebra {
     display: grid;
     grid-template-columns: 1fr 1fr;
+  }
+  .acoes,
+  .acao {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .acao {
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--borda);
+  }
+  .acao .botao-icone {
+    flex: none;
   }
   .foto-pino {
     max-width: 100%;

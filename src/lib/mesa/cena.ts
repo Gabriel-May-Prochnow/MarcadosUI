@@ -9,6 +9,7 @@ export const LIMITE_AREAS = 500
 export const LIMITE_DESENHOS = 200
 export const LIMITE_EFEITOS = 50
 export const LIMITE_PAREDES = 1000
+export const LIMITE_ACOES = 20
 export const LIMITE_MODELOS = 200
 export const LIMITE_PINOS = 100
 export const LETRAS_PINO = 5000
@@ -24,6 +25,15 @@ export const TABULEIRO_VAZIO = { largura: 2100, altura: 1400 }
 
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
 const posicao = z.number().min(-100_000).max(100_000)
+
+/** O que o mestre rola pelo token com um clique: um ataque, por exemplo. */
+const acaoSchema = z.object({
+  id: z.string().min(1).max(40),
+  nome: z.string().max(60),
+  /** Teste: d20s (fica o maior) mais o bônus; null = só dano. */
+  teste: z.object({ dados: z.number().int().min(0).max(20), bonus: z.number().int().min(-99).max(99) }).nullable(),
+  dano: z.string().max(60),
+})
 
 export const tokenSchema = z.object({
   id: z.string().min(1).max(40),
@@ -71,6 +81,8 @@ export const tokenSchema = z.object({
   luz: z.number().min(0.1).max(100_000).nullable().default(null),
   /** Só o mestre vê. Em token de ficha, vale a da ficha. */
   defesa: z.number().int().min(-99).max(999).nullable().default(null),
+  /** Só o mestre vê. */
+  acoes: z.array(acaoSchema).max(LIMITE_ACOES).default([]),
   /** Só no que vai para os jogadores: está com metade dos PV ou menos. */
   machucado: z.boolean().default(false),
   /** Só no que vai para os jogadores: está com 0 PV ou menos. */
@@ -190,6 +202,7 @@ export const cenaSchema = z.object({
 })
 
 export type Token = z.infer<typeof tokenSchema>
+export type Acao = z.infer<typeof acaoSchema>
 export type Cena = z.infer<typeof cenaSchema>
 export type Efeito = z.infer<typeof efeitoSchema>
 export type Iniciativa = z.infer<typeof iniciativaSchema>
@@ -380,6 +393,7 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
     dono: null,
     presoA: null,
     defesa: null,
+    acoes: [],
     pv: mostrarPv && t.pvVisivel ? t.pv : null,
     machucado: mostrarMachucado && t.pvVisivel && metadeDosPv(t),
     semPv: mostrarMachucado && t.pvVisivel && !!t.pv && t.pv.atual <= 0,

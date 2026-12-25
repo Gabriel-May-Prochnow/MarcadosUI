@@ -33,6 +33,7 @@ import {
   proximaCor,
   tamanhoGradeInicial,
   ehDono,
+  type Acao,
   type Cena,
   type Token,
 } from './cena'
@@ -731,10 +732,17 @@ export class SalaMestre extends Sala {
     this.rolarPor('Mestre', pedido, secreta)
   }
 
-  private rolarPor(nome: string, pedido: PedidoRolagem, secreta = false) {
+  /** Rola o teste ou o dano de uma ação. De quem os jogadores não veem, o resultado fica só com o mestre. */
+  rolarAcao(token: Token, acao: Acao, parte: 'teste' | 'dano', secreta: boolean) {
+    const pedido: PedidoRolagem = parte === 'teste' ? { tipo: 'teste', ...acao.teste! } : { tipo: 'soma', expressao: acao.dano }
+    const rotulo = parte === 'dano' && acao.teste ? `${acao.nome || 'Ação'} (dano)` : acao.nome || 'Ação'
+    this.rolarPor(token.nome || 'Token', pedido, secreta || token.oculto || this.preparando, rotulo, [token.id])
+  }
+
+  private rolarPor(nome: string, pedido: PedidoRolagem, secreta = false, rotulo = '', tokens: string[] = []) {
     const r = rolarNaMesa(pedido)
     if (!r) return
-    const rolagem: RolagemMesa = { nome, ...r, tokens: [] }
+    const rolagem: RolagemMesa = { nome, ...r, titulo: (rotulo ? `${rotulo}: ${r.titulo}` : r.titulo).slice(0, 200), tokens }
     this.mostrarRolagem(secreta ? { ...rolagem, nome: `${nome} (só você vê)` } : rolagem)
     if (!secreta) this.repassar({ t: 'rolagem', rolagem })
   }
@@ -835,6 +843,7 @@ export class SalaMestre extends Sala {
         angulo: 0,
         luz: null,
         defesa: null,
+        acoes: [],
         oculto: false,
         fichaId: dados.ficha?.id ?? null,
         pv: dados.ficha ? { ...dados.ficha.pv } : null,

@@ -574,6 +574,12 @@
     align-items: flex-start;
     pointer-events: none;
   }
+  /* Com um cartão aberto à esquerda, as rolagens saem de baixo dele. */
+  @media (min-width: 701px) {
+    :global(body:has(.cartao-mesa:not(.a-direita))) .rolagens {
+      left: 310px;
+    }
+  }
   .rolagens.acima {
     bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + 72px);
   }
