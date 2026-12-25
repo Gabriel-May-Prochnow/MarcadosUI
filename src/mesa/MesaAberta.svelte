@@ -29,6 +29,7 @@
   let tipoEfeito = $state<Efeito['tipo']>('circulo')
   let formaNevoa = $state<FormaNevoa>('retangulo')
   let pincel = $state(1)
+  let pino = $state<string | null>(null)
   /** Fichas do próprio jogador, quando ele está com a conta aberta. */
   let minhas = $state.raw<string[]>([])
   let menu = $state(false)
@@ -38,7 +39,7 @@
   let cor = $state('#e5484d')
 
   const ferramenta = $derived(
-    painel === 'regua' ? 'regua' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
+    painel === 'regua' ? 'regua' : painel === 'pino' ? 'pino' : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
   )
 
   const FERRAMENTAS = [
@@ -52,6 +53,7 @@
     { painel: 'selecao', icone: 'selecao', nome: 'Selecionar' },
     { painel: 'iniciativa', icone: 'iniciativa', nome: 'Iniciativa' },
     { painel: 'imagem', icone: 'imagem', nome: 'Imagem' },
+    { painel: 'pino', icone: 'pino', nome: 'Pinos' },
   ] as const
   const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua'))
 
@@ -68,6 +70,7 @@
 
   function abrir(p: typeof painel) {
     selecionados = []
+    pino = null
     alinhando = false
     menu = false
     painel = painel === p ? null : p
@@ -89,6 +92,11 @@
     mestre!.levarCamera(tabuleiro!.visivel())
     menu = false
     avisar({ tipo: 'info', titulo: 'Todos estão vendo esta parte do mapa' })
+  }
+
+  function abrirPino(id: string) {
+    if (painel !== 'pino') abrir('pino')
+    pino = id
   }
 
   function marcar(r: Retangulo) {
@@ -147,6 +155,10 @@
   camera={jogador?.camera}
   {tipoEfeito}
   escolheVarios={!!mestre}
+  pinoAberto={pino}
+  aoCriarPino={(p) => controles?.criarPino(p)}
+  aoAbrirPino={abrirPino}
+  aoMoverPino={(id, x, y) => controles?.moverPino(id, x, y)}
   larguraPincel={pincel * sala.cena.grade.tamanho}
   aoNevoa={(pontos, largura) => controles?.marcarNevoa(pontos, largura)}
   aoEfeito={(e) => controles?.criarEfeito(e)}
@@ -203,6 +215,8 @@
     bind:tipoEfeito
     bind:formaNevoa
     bind:pincel
+    bind:pino
+    ver={(p) => tabuleiro?.irPara(p)}
     bind:alinhando
     bind:cor
     centro={() => tabuleiro!.centro()}

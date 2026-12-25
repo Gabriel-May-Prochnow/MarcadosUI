@@ -55,6 +55,16 @@ describe('cena da mesa', () => {
   })
 })
 
+describe('pinos do mestre', () => {
+  it('nunca vão para os jogadores e acompanham o mapa', () => {
+    const c = { ...cenaVazia(), mapa: { imagem: H1, largura: 1000, altura: 1000 } }
+    c.pinos = [{ id: 'p', x: 100, y: 200, titulo: 'Sala', texto: 'armadilha' }]
+    expect(cenaParaJogador(c, true).pinos).toEqual([])
+    redimensionarMapa(c, 2000, 500)
+    expect(c.pinos[0]).toMatchObject({ x: 200, y: 100 })
+  })
+})
+
 describe('quem move o token', () => {
   const ana = { nome: 'Ana', uid: 'u1' }
   it('só o dono, pelo nome ou pela ficha', () => {

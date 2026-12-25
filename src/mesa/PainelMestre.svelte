@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type Painel = 'mapa' | 'token' | 'grade' | 'nevoa' | 'desenho' | 'efeito' | 'iniciativa' | 'imagem'
+  export type Painel = 'mapa' | 'token' | 'grade' | 'nevoa' | 'desenho' | 'efeito' | 'iniciativa' | 'imagem' | 'pino'
 </script>
 
 <script lang="ts">
@@ -7,7 +7,7 @@
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar, enderecoDa } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Efeito, type Retangulo } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, dentroDoMapa, LETRAS_PINO, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Efeito, type Retangulo } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { definirIniciativa, porNaIniciativa, tirarDaIniciativa } from '../lib/mesa/iniciativa'
   import { FORMAS_NEVOA, type FormaNevoa } from './nevoa'
@@ -26,6 +26,9 @@
     formaNevoa: FormaNevoa
     /** Largura do pincel, em quadrados. */
     pincel: number
+    /** Pino aberto. */
+    pino: string | null
+    ver: (p: { x: number; y: number }) => void
     centro: () => { x: number; y: number }
     fechar: () => void
     ocupado: boolean
@@ -40,6 +43,8 @@
     tipoEfeito = $bindable(),
     formaNevoa = $bindable(),
     pincel = $bindable(),
+    pino = $bindable(),
+    ver,
     centro,
     fechar,
     ocupado,
@@ -108,6 +113,23 @@
       return
     }
     sala.alterar((c) => c.efeitos.push({ id: gerarCodigo(12), cor, ...forma }))
+  }
+
+  export function criarPino(p: { x: number; y: number }) {
+    if (sala.cena.pinos.length >= LIMITE_PINOS) {
+      avisar({ tipo: 'erro', titulo: 'Muitos pinos', texto: 'Apague alguns para continuar.' })
+      return
+    }
+    const id = gerarCodigo(12)
+    sala.alterar((c) => c.pinos.push({ id, ...dentroDoMapa(c, p.x, p.y), titulo: '', texto: '' }))
+    pino = id
+  }
+
+  export function moverPino(id: string, x: number, y: number) {
+    sala.alterar((c) => {
+      const p = c.pinos.find((q) => q.id === id)
+      if (p) Object.assign(p, dentroDoMapa(c, x, y))
+    }, `pino-${id}`)
   }
 
   export function mudarToken(id: string, tamanho: number) {
@@ -516,6 +538,58 @@
     {#if figuras.length}
       <h3>Já usados</h3>
       {@render biblioteca(figuras, (i) => por((x, y) => sala.adicionarToken({ nome: i.nome, imagem: i.hash }, x, y)))}
+    {/if}
+  </section>
+{:else if painel === 'pino'}
+  {@const aberto = sala.cena.pinos.find((p) => p.id === pino)}
+  <section class="painel cartao-mesa largo" aria-label="Pinos">
+    {#if aberto}
+      <label>
+        Título
+        <input
+          value={aberto.titulo}
+          maxlength="80"
+          oninput={(e) => {
+            const v = e.currentTarget.value
+            sala.alterar(() => (aberto.titulo = v), `pino-titulo-${aberto.id}`)
+          }}
+        />
+      </label>
+      <label>
+        Anotações
+        <textarea
+          rows="10"
+          maxlength={LETRAS_PINO}
+          value={aberto.texto}
+          oninput={(e) => {
+            const v = e.currentTarget.value
+            sala.alterar(() => (aberto.texto = v), `pino-texto-${aberto.id}`)
+          }}
+        ></textarea>
+      </label>
+      <p class="fraco">Só você vê os pinos.</p>
+      <div class="linha">
+        <button onclick={() => (pino = null)}>Ver todos</button>
+        <button
+          class="botao-perigo"
+          onclick={() => {
+            sala.alterar((c) => (c.pinos = c.pinos.filter((p) => p.id !== aberto.id)))
+            pino = null
+            avisar({ tipo: 'info', titulo: 'Pino apagado', texto: 'Use Desfazer para voltar.' })
+          }}><Icone nome="lixeira" tamanho={14} /> Apagar</button
+        >
+      </div>
+    {:else}
+      <p class="fraco">Clique no mapa para pôr um pino com anotações. Só você vê.</p>
+      {#each sala.cena.pinos as p, i (p.id)}
+        <button
+          class="ficha"
+          onclick={() => {
+            pino = p.id
+            ver(p)
+          }}><span>{i + 1}. {p.titulo || 'Sem título'}</span></button
+        >
+      {/each}
     {/if}
   </section>
 {:else if painel === 'imagem'}

@@ -14,7 +14,7 @@
     sala: Sala
     selecionados?: string[]
     /** `area` marca um retângulo; `desenho` faz um traço livre; `selecao` escolhe vários tokens. */
-    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao' | 'poligono' | 'pincel'
+    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao' | 'poligono' | 'pincel' | 'pino'
     /** Para onde o mestre levou a vista de todos. */
     camera?: Camera | null
     /** Largura do pincel da névoa, em pixels do mapa. */
@@ -23,6 +23,11 @@
     aoNevoa?: (pontos: number[], largura?: number) => void
     /** Shift + clique ou arrasto também escolhe vários tokens (só o mestre). */
     escolheVarios?: boolean
+    /** Pino aberto no painel. */
+    pinoAberto?: string | null
+    aoCriarPino?: (p: { x: number; y: number }) => void
+    aoAbrirPino?: (id: string) => void
+    aoMoverPino?: (id: string, x: number, y: number) => void
     tipoEfeito?: Efeito['tipo']
     aoEfeito?: (e: Forma) => void
     cor?: string
@@ -43,6 +48,10 @@
     larguraPincel = 70,
     camera = null,
     aoNevoa,
+    pinoAberto = null,
+    aoCriarPino,
+    aoAbrirPino,
+    aoMoverPino,
     aoEfeito,
     aoMarcar,
     aoDesenhar,
@@ -62,7 +71,7 @@
   const lado = $derived(sala.cena.grade.tamanho)
   const fundo = $derived(sala.cena.mapa ? sala.imagens[sala.cena.mapa.imagem] : undefined)
 
-  type Gesto = { tipo: 'selecao'; antes: string[] } | { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'tamanho'; id: string } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
+  type Gesto = { tipo: 'pino'; id: string; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'selecao'; antes: string[] } | { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'tamanho'; id: string } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
   const dedos = new Map<number, { x: number; y: number }>()
   let gesto: Gesto | null = null
   type Ponto = { x: number; y: number }
@@ -135,6 +144,10 @@
 
   function terminarFerramenta() {
     if (ferramenta === 'poligono') marcarCanto()
+    else if (ferramenta === 'pino') {
+      if (medida) aoCriarPino?.(medida.ate)
+      medida = null
+    }
     else if (ferramenta === 'pincel') {
       // Um clique só também conta: vira um ponto da largura do pincel.
       aoNevoa?.(traco.length < 4 ? [...traco, ...traco] : $state.snapshot(traco), larguraPincel)
@@ -271,6 +284,11 @@
       gesto = alca === 'mapa' ? { tipo: 'mapa' } : { tipo: 'tamanho', id: alca }
       return
     }
+    const pino = (e.target as HTMLElement).closest<HTMLElement>('[data-pino]')?.dataset.pino
+    if (pino) {
+      gesto = { tipo: 'pino', id: pino, inicio: p, moveu: false }
+      return
+    }
     if (ferramenta !== 'mover' && ferramenta !== 'selecao') {
       soltaDaGrade = e.shiftKey
       comecarFerramenta(p)
@@ -304,6 +322,11 @@
       gesto.moveu = true
       const m = noMapa(p)
       sala.arrastar(gesto.id, m.x + gesto.dx, m.y + gesto.dy, selecionados.includes(gesto.id) ? selecionados : [gesto.id])
+    } else if (gesto.tipo === 'pino') {
+      if (!gesto.moveu && Math.hypot(p.x - gesto.inicio.x, p.y - gesto.inicio.y) < FOLGA) return
+      gesto.moveu = true
+      const m = noMapa(p)
+      aoMoverPino?.(gesto.id, m.x, m.y)
     } else if (gesto.tipo === 'selecao') {
       if (medida) medida.ate = noMapa(p)
     } else if (gesto.tipo === 'ferramenta') {
@@ -342,6 +365,7 @@
       else if (ferramenta === 'selecao' || (escolheVarios && e.shiftKey)) alternar(gesto.id)
       else selecionados = [gesto.id]
     }
+    if (gesto?.tipo === 'pino' && !gesto.moveu) aoAbrirPino?.(gesto.id)
     if (gesto?.tipo === 'selecao') {
       const r = retangulo
       const dentro = r ? sala.cena.tokens.filter((t) => t.x >= r.x && t.x <= r.x + r.l && t.y >= r.y && t.y <= r.y + r.a).map((t) => t.id) : []
@@ -525,7 +549,24 @@
         >{nome && `${nome}: `}{medir(sala.cena, r.de, r.ate)}</output
       >
     {/each}
-    {#if medida && retangulo && ferramenta !== 'efeito'}
+    {#each sala.cena.pinos as p, i (p.id)}
+      <button
+        class="pino"
+        class:aberto={pinoAberto === p.id}
+        data-pino={p.id}
+        title={p.titulo}
+        aria-label="Pino {i + 1}: {p.titulo || 'sem título'}"
+        style:left="{p.x}px"
+        style:top="{p.y}px"
+        style:transform="translate(0, -100%) scale({1 / vista.zoom})"
+        onkeydown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          aoAbrirPino?.(p.id)
+        }}>{i + 1}</button
+      >
+    {/each}
+    {#if medida && retangulo && ferramenta !== 'efeito' && ferramenta !== 'pino'}
       <svg class="marcacao" aria-hidden="true" stroke-width={2 / vista.zoom}>
         {#if ferramenta === 'regua'}
           <line x1={medida.de.x} y1={medida.de.y} x2={medida.ate.x} y2={medida.ate.y} />
@@ -655,6 +696,26 @@
     border: calc(var(--traco) * 1.5) solid var(--aviso);
     border-radius: 50%;
     pointer-events: none;
+  }
+  .pino {
+    position: absolute;
+    z-index: 3;
+    transform-origin: 0 100%;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    min-height: 0;
+    padding: 0;
+    border: 2px solid var(--bg);
+    border-radius: 50% 50% 50% 4px;
+    background: var(--aviso);
+    color: var(--bg);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .pino.aberto {
+    border-color: var(--texto);
   }
   /* Abaixo da névoa: o arrasto de um token coberto não pode mostrar onde ele está. */
   .marcacao.de-outro,

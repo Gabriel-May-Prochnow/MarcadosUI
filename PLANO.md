@@ -163,6 +163,8 @@ Feito:
 5. **Segunda rodada (pedido do usuário, 25/12/2026):** token da ficha com PV e condições iguais nos dois lados (a ligação parte da ficha, como no D&D Beyond), condições também na ficha e no Escudo, desfazer/refazer, iniciativa, seleção de vários tokens, apontar no mapa e áreas de efeito.
 6. **Terceira rodada (pedido do usuário, 25/12/2026):** imagem transparente sem a bolinha colorida (opção em cada token), preparar uma cena sem os jogadores verem, névoa com polígono e pincel, marca de machucado com metade dos PV e régua/arrasto com a distância para todos.
 7. **Quarta rodada (pedido do usuário, 25/12/2026):** mostrar uma imagem para todos, cada jogador move só o próprio token (com opção de tirar a trava em cada token) e levar a câmera de todos, só quando o mestre aciona.
+8. **Diferenças para o Owlbear e o Maps (pedido do usuário, 25/12/2026; publicar só com aprovação dele):**
+   - pinos com anotações que só o mestre vê.
 
 Falta:
 
@@ -171,5 +173,4 @@ Falta:
 - [x] Publicar as melhorias do item 5 (25/12/2026).
 - [x] Publicar as melhorias do item 6 (25/12/2026).
 - [ ] Publicar as melhorias do item 7 (só o site; as regras não mudaram).
-- [ ] **Pinos com anotações que só o mestre vê** (importante para o usuário, como no Maps do D&D Beyond; adiado por ele em 25/12/2026, não esquecer).
 - [ ] Testar no Safari/iPhone.

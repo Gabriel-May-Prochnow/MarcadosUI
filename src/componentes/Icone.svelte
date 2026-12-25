@@ -36,6 +36,7 @@
     | 'iniciativa'
     | 'imagem'
     | 'camera'
+    | 'pino'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -120,6 +121,9 @@
     <rect x="3" y="4" width="18" height="16" rx="2" />
     <circle cx="8.5" cy="9.5" r="1.5" />
     <path d="M4 18l5.5-5 3.5 3 3-2.5 4.5 4" />
+  {:else if nome === 'pino'}
+    <path d="M12 21s6.5-6.3 6.5-11.5a6.5 6.5 0 0 0-13 0C5.5 14.7 12 21 12 21z" />
+    <circle cx="12" cy="9.5" r="2.2" />
   {:else if nome === 'camera'}
     <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
     <circle cx="12" cy="12" r="3" />

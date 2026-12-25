@@ -608,6 +608,7 @@ export class SalaMestre extends Sala {
       c.desenhos = []
       c.efeitos = []
       for (const t of c.tokens) Object.assign(t, posicaoFinal(c, t, t.x, t.y))
+      for (const p of c.pinos) Object.assign(p, dentroDoMapa(c, p.x, p.y))
     })
   }
 
