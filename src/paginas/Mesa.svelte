@@ -80,6 +80,9 @@
 
   const gravar = () => mestre?.gravar()
 
+  // Só com os emuladores: os testes do navegador (`ferramentas/teste-mesa`) olham a sala por aqui.
+  if (import.meta.env.MODE === 'emulador') $effect(() => void Object.assign(window, { mesaTeste: mestre ?? jogador }))
+
   onDestroy(() => {
     saiu = true
     mestre?.encerrar()
