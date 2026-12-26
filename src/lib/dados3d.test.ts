@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { lerDoJogador, lerDoMestre } from './mesa/protocolo'
 import { jogar, lerPeca, type Mesa } from './dados3d/fisica'
-import { lerPreferencias, PELES, peleDoTema, peleEscolhida, peleSchema } from './dados3d/peles'
+import { ACABAMENTOS, lerPreferencias, PELES, peleDoTema, peleEscolhida, peleSchema } from './dados3d/peles'
+import { batidasSimples, onda } from './dados3d/som'
 import { aplicar, escalar, MAX_PECAS, NUMERACOES, pecasDe, solido, tamanho, menos, type Forma, type Numeracao, type Peca } from './dados3d/solidos'
 
 /** Sorteio que se repete, para uma falha poder ser vista de novo. */
@@ -106,14 +107,58 @@ describe('aparência', () => {
   it('todas as prontas são válidas', () => PELES.forEach((p) => expect(peleSchema.safeParse(p.pele).success).toBe(true)))
   it('o que está estragado no aparelho volta ao padrão', () => {
     for (const texto of [null, '{', '3', '{"escolha":"x","minha":{"corpo":"red"},"ligado":1}']) {
-      expect(lerPreferencias(texto, true)).toEqual({ ligado: true, escolha: 'tema', minha: peleDoTema('sangue') })
+      expect(lerPreferencias(texto, true)).toEqual({ ligado: true, som: true, volume: 0.7, escolha: 'tema', minha: peleDoTema('sangue') })
     }
-    expect(lerPreferencias('{"ligado":false}', true).ligado).toBe(false)
+    expect(lerPreferencias('{"ligado":false,"volume":7}', true)).toMatchObject({ ligado: false, som: true, volume: 0.7 })
+    expect(lerPreferencias('{"som":false,"volume":0.2}', true)).toMatchObject({ som: false, volume: 0.2 })
   })
   it('igual ao tema acompanha a tela', () => {
     const p = lerPreferencias(null, true)
     expect(peleEscolhida(p, 'medo')).toEqual(peleDoTema('medo'))
     expect(peleEscolhida({ ...p, escolha: 'osso' }, 'medo')).not.toEqual(peleDoTema('medo'))
+  })
+})
+
+describe('som', () => {
+  /** Força média do som entre dois instantes, em segundos. */
+  const forca = (o: Float32Array, de: number, ate: number) => {
+    const parte = o.subarray(de * 48000, ate * 48000)
+    return Math.sqrt(parte.reduce((s, v) => s + v * v, 0) / parte.length)
+  }
+  it('cada material tem a sua batida, sem estourar nem começar ou acabar num degrau', () => {
+    for (const { chave } of ACABAMENTOS) {
+      const o = onda(chave, 48000, semente(1))
+      expect(Math.max(...o.map(Math.abs))).toBeCloseTo(1, 5)
+      expect(Math.abs(o[0])).toBeLessThan(0.01)
+      expect(Math.abs(o.at(-1)!)).toBeLessThan(0.01)
+    }
+  })
+  it('só o metal continua soando depois da batida', () => {
+    const resto = (chave: (typeof ACABAMENTOS)[number]['chave']) => forca(onda(chave, 48000, semente(1)), 0.09, 0.11)
+    for (const { chave } of ACABAMENTOS) if (chave !== 'metal') expect(resto('metal')).toBeGreaterThan(resto(chave) * 4)
+  })
+  it('a jogada diz quando cada dado bateu, e a mais forte não é no fim', () => {
+    const ao = semente(11)
+    for (let vez = 0; vez < 20; vez++) {
+      const pecas = Array.from({ length: 1 + vez }, (): Peca => ({ numeracao: 'd20', face: 0, mantido: true }))
+      const { batidas, duracao } = jogar(pecas, vez % 2 ? celular : computador, [], ao)
+      expect(batidas.length).toBeGreaterThan(1)
+      expect(batidas.length).toBeLessThanOrEqual(60)
+      expect(batidas.map((b) => b.quando)).toEqual(batidas.map((b) => b.quando).sort((a, b) => a - b))
+      for (const b of batidas) {
+        expect(b.quando).toBeLessThanOrEqual(duracao)
+        expect(b.forca).toBeGreaterThan(0)
+        expect(b.forca).toBeLessThanOrEqual(1)
+      }
+      expect(Math.max(...batidas.map((b) => b.forca))).toBeGreaterThan(batidas.at(-1)!.forca)
+    }
+  })
+  it('sem os dados na tela, o som é curto', () => {
+    for (const n of [0, 1, 3, 40]) {
+      const b = batidasSimples(n, semente(n + 1))
+      expect(b.length).toBeGreaterThan(1)
+      expect(b.at(-1)!.quando).toBeLessThan(0.6)
+    }
   })
 })
 

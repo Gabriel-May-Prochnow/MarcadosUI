@@ -2182,13 +2182,22 @@ export class SalaMestre extends Sala {
 
   /** Rola para quem está sem valor (ou só para estes): pela perícia da ficha, pelo teste do token ou, sem os dois, 1d20. */
   rolarIniciativas(so?: string[]) {
-    this.alterar((c) => {
-      for (const { id, valor } of [...(c.iniciativa?.ordem ?? [])]) {
-        const token = c.tokens.find((t) => t.id === id)
-        if (valor !== null || !token || (so && !so.includes(id))) continue
-        const { valorAtributo, bonus } = this.fichaDo(token)?.iniciativa ?? { valorAtributo: token.iniciativa?.dados ?? 1, bonus: token.iniciativa?.bonus ?? 0 }
-        definirIniciativa(c.iniciativa!, id, rolarTeste(valorAtributo, bonus).total)
-      }
+    const { cena, cenaId } = this
+    const testes = (cena.iniciativa?.ordem ?? []).flatMap(({ id, valor }) => {
+      const token = cena.tokens.find((t) => t.id === id)
+      if (valor !== null || !token || (so && !so.includes(id))) return []
+      const { valorAtributo, bonus } = this.fichaDo(token)?.iniciativa ?? { valorAtributo: token.iniciativa?.dados ?? 1, bonus: token.iniciativa?.bonus ?? 0 }
+      return { id, ...rolarTeste(valorAtributo, bonus) }
+    })
+    if (!testes.length) return
+    // Os dados só aparecem para o mestre: a ordem dos escondidos não pode vazar. Enquanto rolam, ele pode
+    // ter trocado de cena, acabado a contagem ou digitado um valor.
+    const dados = testes.flatMap((t) => t.dados.map((d) => ({ value: d.valor, sides: d.lados, kept: d.mantido })))
+    dados3d.jogar(dados, $state.snapshot(dados3d.pele), () => {
+      if (cenaId !== this.cenaId && !this.salvas.has(cenaId)) return
+      this.mudarEm(cenaId, ({ iniciativa }) => {
+        for (const { id, total } of testes) if (iniciativa?.ordem.some((o) => o.id === id && o.valor === null)) definirIniciativa(iniciativa, id, total)
+      })
     })
   }
 

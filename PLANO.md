@@ -328,7 +328,7 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Ligar e desligar por aparelho. Ligados, baixam uns 8 KB uma vez só; desligados, nada.
 - As regras do Firestore não mudaram.
 - [ ] Conferir num celular de verdade.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 26/12/2026.
 
 ## Etapa 20: telas mais fáceis no celular (26/12/2026, pedido do usuário)
 
@@ -346,3 +346,14 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Fluxo "Publicar o site" no GitHub: testa, monta, publica e confere no ar, só quando mandado. Ver `ferramentas/publicar/LEIA-ME.md`.
 - [ ] Ligar o GitHub ao Google (o usuário, uma vez só).
 - [ ] Rodar o ensaio e a primeira publicação por ele.
+
+## Etapa 22: dados no mapa, sons e metais (26/12/2026, pedido do usuário)
+
+- [x] Dados 3D mais fáceis de achar no mapa: no celular do mestre, o botão Dados fica na barra, fora do menu; "Dados 3D", som e "Meus dados" vêm no alto do painel.
+- [x] A iniciativa rolada pelo mestre também joga os dados, só na tela dele.
+- [x] Som dos dados com o 3D ligado ou não, com botão de ligar e volume por aparelho. Nenhum arquivo é baixado.
+- [x] Cinco dados de metal novos (Ouro, Cobre, Aço negro, Titânio e Carmesim), reflexo melhor nos metais e som de metal.
+- [x] Virar o celular com os dados na tela não os estica mais.
+- As regras do Firestore não mudaram.
+- [ ] Conferir o som num celular de verdade.
+- [ ] Publicar (só hosting).

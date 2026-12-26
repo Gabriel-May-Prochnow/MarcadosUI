@@ -64,8 +64,8 @@
   /** Fichas do próprio jogador, quando ele está com a conta aberta. */
   let minhas = $state.raw<string[]>([])
   let menu = $state(false)
-  /** Sem lugar para as ferramentas do mestre: ficam todas no menu. */
   const celular = new MediaQuery('max-width: 700px')
+  /** Sem lugar para as ferramentas do mestre: ficam no menu, menos os dados, que se usa a toda hora. */
   const estreita = new MediaQuery('max-width: 999px')
   const toque = matchMedia('(pointer: coarse)').matches
   let atalhos = $state(false)
@@ -124,7 +124,7 @@
   const deLugar = (lugar: Ferramenta['lugar']) => visiveis.filter((f) => f.lugar === lugar)
 
   /** Ferramenta em uso que está guardada no menu: o botão dele mostra qual é. */
-  const atual = $derived(mestre ? visiveis.find((f) => f.painel === painel && (estreita.current || f.lugar === 'mais')) : undefined)
+  const atual = $derived(mestre ? visiveis.find((f) => f.painel === painel && (estreita.current ? f.painel !== 'dados' : f.lugar === 'mais')) : undefined)
 
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
   const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'apontar' || painel === 'selecao' || painel === 'som' ? null : painel)
@@ -465,6 +465,8 @@
       <span class="risco"></span>
       {#each deLugar('jogo') as f (f.painel)}{@render botaoFerramenta(f)}{/each}
       <span class="risco"></span>
+    {:else}
+      {@render botaoFerramenta(FERRAMENTAS.find((f) => f.painel === 'dados')!)}
     {/if}
     <button
       class="botao rotulado"
@@ -481,7 +483,7 @@
       <div class="menu">
         {#if estreita.current}
           <div class="grupo" role="group" aria-label="Preparar">{#each visiveis.filter((f) => f.lugar === 'preparo' || f.painel === 'grade') as f (f.painel)}{@render botaoFerramenta(f)}{/each}</div>
-          <div class="grupo" role="group" aria-label="Jogar">{#each visiveis.filter((f) => f.lugar !== 'preparo' && f.painel !== 'grade') as f (f.painel)}{@render botaoFerramenta(f)}{/each}</div>
+          <div class="grupo" role="group" aria-label="Jogar">{#each visiveis.filter((f) => f.lugar !== 'preparo' && f.painel !== 'grade' && f.painel !== 'dados') as f (f.painel)}{@render botaoFerramenta(f)}{/each}</div>
         {:else}
           <div class="grupo" role="group" aria-label="Mais ferramentas">{#each deLugar('mais') as f (f.painel)}{@render botaoFerramenta(f)}{/each}</div>
         {/if}
@@ -1257,13 +1259,14 @@
     }
   }
   @media (max-width: 430px) {
-    .de-jogador > .botao {
+    .barra > .botao {
       min-width: 36px;
       padding: 0 2px;
     }
   }
   @media (max-width: 385px) {
-    .cheia.de-jogador > .botao {
+    .cheia.de-jogador > .botao,
+    .barra:not(.de-jogador) > .botao {
       min-width: 32px;
     }
   }

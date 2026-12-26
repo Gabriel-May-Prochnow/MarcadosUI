@@ -44,6 +44,7 @@
     | 'achar'
     | 'pino'
     | 'som'
+    | 'mudo'
     | 'tocar'
     | 'parar'
     | 'agente'
@@ -82,6 +83,8 @@
     <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z M9 4v13.5 M15 6.5V20" />
   {:else if nome === 'som'}
     <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z M15.5 9a4.2 4.2 0 0 1 0 6 M18 6.5a7.8 7.8 0 0 1 0 11" />
+  {:else if nome === 'mudo'}
+    <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z M16 9.5l5 5 M21 9.5l-5 5" />
   {:else if nome === 'tocar'}
     <path d="M7 4.5v15l12-7.5z" />
   {:else if nome === 'parar'}

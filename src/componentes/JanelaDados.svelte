@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Escolha dos dados 3D: ligar ou não, aparência pronta ou cores próprias, e uma jogada de teste.
+  // Escolha dos dados 3D: ligar ou não, som, aparência pronta ou cores próprias, e uma jogada de teste.
   import type { Retratista } from '../lib/dados3d/palco3d'
   import { ACABAMENTOS, PELES, peleDoTema, type Escolha, type Pele } from '../lib/dados3d/peles'
   import { rolarDado } from '../lib/dados'
@@ -9,11 +9,17 @@
   import Icone from './Icone.svelte'
   import Modal from './Modal.svelte'
 
-  const opcoes = $derived<{ chave: Escolha; nome: string; pele: Pele }[]>([
-    { chave: 'tema', nome: 'Igual ao tema', pele: peleDoTema(tema.atual) },
-    ...PELES,
-    { chave: 'minha', nome: 'Personalizado', pele: dados3d.minha },
+  interface Opcao {
+    chave: Escolha
+    nome: string
+    pele: Pele
+  }
+  const ehMetal = (o: Opcao) => o.pele.acabamento === 'metal'
+  const grupos = $derived<{ nome: string; opcoes: Opcao[] }[]>([
+    { nome: '', opcoes: [{ chave: 'tema', nome: 'Igual ao tema', pele: peleDoTema(tema.atual) }, { chave: 'minha', nome: 'Personalizado', pele: dados3d.minha }, ...PELES.filter((o) => !ehMetal(o))] },
+    { nome: 'De metal', opcoes: PELES.filter(ehMetal) },
   ])
+  const opcoes = $derived(grupos.flatMap((g) => g.opcoes))
   const nome = $derived(dados3d.escolha === 'tema' ? `Igual ao tema (${nomeTema(tema.atual)})` : opcoes.find((o) => o.chave === dados3d.escolha)!.nome)
   const CORES = [
     { campo: 'corpo', nome: 'Dado' },
@@ -83,6 +89,14 @@
     <span><strong>Jogar dados 3D</strong><small>Desligado, o resultado aparece na hora e nada dos dados é baixado. Vale só para este aparelho.</small></span>
   </label>
 
+  <div class="ligar som">
+    <label>
+      <input type="checkbox" checked={dados3d.som} onchange={(e) => dados3d.ligarSom(e.currentTarget.checked)} />
+      <span><strong>Som dos dados</strong><small>Toca com os dados 3D ligados ou não. Cada material tem o seu.</small></span>
+    </label>
+    {#if dados3d.som}<input type="range" min="0.05" max="1" step="0.05" value={dados3d.volume} oninput={(e) => dados3d.mudarVolume(e.currentTarget.valueAsNumber)} onchange={() => dados3d.ouvir()} aria-label="Volume dos dados" title="Volume dos dados" />{/if}
+  </div>
+
   {#if dados3d.ligado}
     {#if falhou}
       <p class="falhou">Não foi possível mostrar os dados 3D aqui. Confira a internet ou atualize o navegador; as rolagens continuam funcionando sem eles.</p>
@@ -109,18 +123,21 @@
         </div>
         <div class="acabamentos" role="radiogroup" aria-label="Material">
           {#each ACABAMENTOS as a (a.chave)}
-            <button role="radio" aria-checked={dados3d.minha.acabamento === a.chave} onclick={() => dados3d.personalizar({ acabamento: a.chave })}>{a.nome}</button>
+            <button role="radio" aria-checked={dados3d.minha.acabamento === a.chave} onclick={() => (dados3d.personalizar({ acabamento: a.chave }), dados3d.ouvir())}>{a.nome}</button>
           {/each}
         </div>
       </fieldset>
     {/if}
 
     <div class="opcoes" role="radiogroup" aria-label="Aparência dos dados">
-      {#each opcoes as o (o.chave)}
-        <button role="radio" aria-checked={dados3d.escolha === o.chave} onclick={() => dados3d.escolher(o.chave)}>
-          <canvas use:retrato={() => o.pele} aria-hidden="true"></canvas>
-          <span>{o.nome}</span>
-        </button>
+      {#each grupos as g (g.nome)}
+        {#if g.nome}<strong class="grupo">{g.nome}</strong>{/if}
+        {#each g.opcoes as o (o.chave)}
+          <button role="radio" aria-checked={dados3d.escolha === o.chave} onclick={() => (dados3d.escolher(o.chave), dados3d.ouvir())}>
+            <canvas use:retrato={() => o.pele} aria-hidden="true"></canvas>
+            <span>{o.nome}</span>
+          </button>
+        {/each}
       {/each}
     </div>
   {/if}
@@ -133,8 +150,26 @@
     align-items: center;
     gap: var(--space-3);
   }
-  .ligar input {
+  .ligar input[type='checkbox'] {
     flex: none;
+  }
+  .som {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-top: var(--space-3);
+  }
+  .som label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .som input[type='range'] {
+    flex: 1 1 140px;
+    max-width: 220px;
+  }
+  .grupo {
+    grid-column: 1 / -1;
+    margin-top: var(--space-2);
   }
   .ligar span,
   .amostra > div {

@@ -1,8 +1,10 @@
 // Dados 3D: preferências deste aparelho e a porta de entrada para jogá-los. O resultado já vem sorteado;
-// os dados só o mostram. Desligados, nada deles é baixado e o resultado aparece na hora.
+// os dados só o mostram. Desligados, nada deles é baixado e o resultado aparece na hora. O som (som.ts)
+// toca nos dois casos, com o material dos dados de quem rolou.
 
 import { lerPreferencias, peleEscolhida, type Escolha, type Pele } from './dados3d/peles'
 import { pecasDe, type DadoJogado } from './dados3d/solidos'
+import { acordar, batidasSimples, tocar, type Batida } from './dados3d/som'
 import { avisar, usarMostrador } from './estado.svelte'
 import { tema } from './tema.svelte'
 
@@ -38,6 +40,12 @@ class EstadoDados3D {
   get ligado() {
     return this.#p.ligado
   }
+  get som() {
+    return this.#p.som
+  }
+  get volume() {
+    return this.#p.volume
+  }
   get escolha() {
     return this.#p.escolha
   }
@@ -49,6 +57,27 @@ class EstadoDados3D {
     this.#p.ligado = sim
     this.#guardar()
     if (sim) this.adiantar()
+  }
+
+  ligarSom(sim: boolean) {
+    this.#p.som = sim
+    this.#guardar()
+    if (sim) this.ouvir()
+  }
+
+  mudarVolume(v: number) {
+    this.#p.volume = Math.max(0.05, Math.min(1, v))
+    this.#guardar()
+  }
+
+  /** Um dado só, para conhecer o som. */
+  ouvir(pele: Pele = this.pele) {
+    this.#tocar(batidasSimples(1), pele)
+  }
+
+  #tocar(batidas: Batida[], pele: Pele) {
+    if (!this.som || document.hidden) return
+    tocar(batidas, pele.acabamento, this.volume).catch((e) => console.warn('Som dos dados indisponível', e))
   }
 
   escolher(e: Escolha) {
@@ -84,12 +113,20 @@ class EstadoDados3D {
    */
   jogar(dados: DadoJogado[] | undefined, pele: Pele, mostrar: () => void) {
     const pecas = this.ligado && dados && !document.hidden ? pecasDe(dados) : null
-    if (!pecas) return mostrar()
+    const semVer = () => this.#tocar(batidasSimples(dados?.length ?? 3), pele)
+    if (!pecas) {
+      semVer()
+      return mostrar()
+    }
+    let ouvido = false
     const desistir = new Promise<null>((ok) => setTimeout(() => ok(null), ESPERA))
     Promise.race([baixar(), desistir])
-      .then((palco) => palco?.jogarPecas(pecas, $state.snapshot(pele)))
+      .then((palco) => palco?.jogarPecas(pecas, $state.snapshot(pele), (batidas) => ((ouvido = true), this.#tocar(batidas, pele))))
       .catch((e) => console.warn('Dados 3D indisponíveis', e))
-      .then(mostrar)
+      .then(() => {
+        if (!ouvido) semVer()
+        mostrar()
+      })
   }
 }
 
@@ -103,6 +140,9 @@ usarMostrador((r) => {
     avisar({ tipo: 'rolagem', titulo: r.label, rolagem: r })
   })
 })
+
+// Só um toque na página libera o som; rolagens dos outros também precisam dele.
+for (const tipo of ['pointerdown', 'keydown']) window.addEventListener(tipo, () => dados3d.som && acordar(), { passive: true, capture: true })
 
 // Outra aba do site mudou os dados.
 window.addEventListener('storage', (e) => {

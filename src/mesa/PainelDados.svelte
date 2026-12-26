@@ -27,6 +27,7 @@
 
 <section class="painel cartao-mesa dados" aria-label="Dados">
   <TopoCartao titulo="Dados" {fechar} />
+  <AtalhoDados />
   <div class="lados">
     {#each LADOS as n (n)}<button onclick={() => sala.rolar({ tipo: 'soma', expressao: `1d${n}` }, secreta)}>d{n}</button>{/each}
   </div>
@@ -41,7 +42,6 @@
   </div>
   <p class="fraco">No teste vale o maior d20. Com 0 dados, rola dois e vale o menor.</p>
   {#if sala.mestre}<label class="opcao"><input type="checkbox" bind:checked={secreta} /> Só eu vejo</label>{/if}
-  <AtalhoDados />
   {#if sala.ultimasRolagens.length}
     <ul>
       {#each sala.ultimasRolagens as r (r.id)}
