@@ -232,7 +232,7 @@
 
   {#if celular.current}
     <div class="coluna partes">
-      {#if secao !== SEM_RECURSOS}<FaixaRecursos />{/if}
+      {#if !SEM_RECURSOS.includes(secao)}<FaixaRecursos />{/if}
       {#if secao === 'agente'}
         <Identificacao />
         <Status />
