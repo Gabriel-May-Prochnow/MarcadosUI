@@ -31,7 +31,7 @@
     parede: { nome: 'Parede', ajuda: 'Arraste de uma ponta à outra. As pontas grudam nas paredes vizinhas.' },
     sala: { nome: 'Sala', ajuda: 'Arraste em volta de uma sala: faz as quatro paredes.' },
     porta: { nome: 'Porta', ajuda: 'Arraste em cima de uma parede para abrir o vão. Depois, clique na porta para abrir e fechar.' },
-    luz: { nome: 'Luz', ajuda: 'Clique para pôr uma luz, ou arraste do centro até onde ela ilumina. Clique numa luz para mudar o alcance, ou arraste para outro lugar.' },
+    luz: { nome: 'Luz', ajuda: 'Clique para adicionar uma luz, ou arraste do centro até onde ela ilumina. Clique numa luz para mudar o alcance, ou arraste para outro lugar.' },
     apagar: { nome: 'Apagar', ajuda: 'Clique em uma parede, porta ou luz. No lugar da porta, a parede volta.' },
     mover: { nome: 'Mover token', ajuda: 'Arraste um token e veja as sombras mudarem. Clique numa porta para abrir e fechar.' },
   }

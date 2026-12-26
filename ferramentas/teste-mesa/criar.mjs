@@ -112,7 +112,7 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   await p.getByRole('button', { name: /^Ocultista/ }).click()
   await seguir('atributos')
   await p.getByRole('button', { name: /^Usar sugestão/ }).click()
-  await botao('Pôr aumento em Presença').click()
+  await botao('Adicionar aumento em Presença').click()
   await foto('atributos-nex')
   await seguir('pericias')
   await p.getByRole('button', { name: 'Completar com sugestões' }).click()

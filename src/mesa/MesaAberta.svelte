@@ -536,7 +536,7 @@
     {#if mestre}
       <strong>Comece por aqui</strong>
       <button class="botao-primario" onclick={() => abrir('mapa')}><Icone nome="mapa" /> Escolher o mapa</button>
-      <button onclick={() => abrir('token')}><Icone nome="token" /> Pôr os tokens</button>
+      <button onclick={() => abrir('token')}><Icone nome="token" /> Adicionar os tokens</button>
       {#if !sala.pessoas.length}<button onclick={copiarLink}><Icone nome="link" /> Copiar o link para os jogadores</button>{/if}
       {#if !toque}<p class="apagado">Também dá para soltar uma imagem aqui.</p>{/if}
     {:else}

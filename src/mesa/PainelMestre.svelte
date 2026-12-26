@@ -811,7 +811,7 @@
           <input type="range" min="0.1" max="1" step="0.05" value={token.opacidade} oninput={(e) => numero(e, 0.1, 1, (n) => sala.alterar(() => (token.opacidade = n), 'opacidade'))} />
         </label>
         <label class="arquivo">
-          <Icone nome="imagem" tamanho={16} /> {token.imagem ? 'Trocar imagem' : 'Pôr imagem'}
+          <Icone nome="imagem" tamanho={16} /> {token.imagem ? 'Trocar imagem' : 'Adicionar imagem'}
           <input class="sr-only" type="file" accept="image/*" onchange={novaFigura} disabled={ocupado} aria-label="Escolher a imagem do token" />
         </label>
         {#if token.imagem}
@@ -959,7 +959,7 @@
         mudar={(chave, ligar, rodadas) => sala.mudarCondicao(selecionados, chave, ligar, rodadas)}
       />
     {/if}
-    <button onclick={() => sala.porNaOrdem(grupo.map((t) => t.id))}>Pôr na iniciativa</button>
+    <button onclick={() => sala.porNaOrdem(grupo.map((t) => t.id))}>Adicionar à iniciativa</button>
     <button onclick={copiarSelecionado}>Copiar para outra cena</button>
     <div class="linha">
       <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
@@ -1055,7 +1055,7 @@
         </button>
       {/each}
       {#if fichasFora.length > 1}
-        <button onclick={todasAsFichas} disabled={ocupado}>Pôr todas ({fichasFora.length})</button>
+        <button onclick={todasAsFichas} disabled={ocupado}>Adicionar todas ({fichasFora.length})</button>
       {/if}
       <h3>Outros tokens</h3>
     {/if}
@@ -1219,7 +1219,7 @@
         </div>
       {:else}
         <label class="arquivo">
-          <Icone nome="imagem" tamanho={16} /> Pôr imagem
+          <Icone nome="imagem" tamanho={16} /> Adicionar imagem
           <input class="sr-only" type="file" accept="image/*" onchange={imagemDoPino} disabled={ocupado} aria-label="Escolher a imagem do pino" />
         </label>
       {/if}
@@ -1254,7 +1254,7 @@
           </select>
         </label>
         {#if sala.cenas.some((c) => c.id === aberto.cena)}
-          <p class="fraco">Ponha lá um pino que leve de volta a esta cena: é nele que o grupo chega.</p>
+          <p class="fraco">Adicione lá um pino que leve de volta a esta cena: é nele que o grupo chega.</p>
           <button disabled={ocupado} onclick={() => irParaCena(aberto.cena!, false)}>Abrir esta cena</button>
         {/if}
       {/if}
@@ -1270,7 +1270,7 @@
         >
       </div>
     {:else}
-      <p class="fraco">Clique no mapa para pôr um pino com anotações. Só você vê, até mostrar aos jogadores.</p>
+      <p class="fraco">Clique no mapa para adicionar um pino com anotações. Só você vê, até mostrar aos jogadores.</p>
       {#each sala.cena.pinos as p, i (p.id)}
         <button
           class="ficha"
@@ -1483,7 +1483,7 @@
       <button class="botao-primario" onclick={() => sala.porNaOrdem(foraDaIniciativa.map((t) => t.id))} disabled={!sala.cena.tokens.length}>
         Começar com todos os tokens
       </button>
-      <p class="fraco">Para usar só alguns, selecione os tokens e use "Pôr na iniciativa".</p>
+      <p class="fraco">Para usar só alguns, selecione os tokens e use "Adicionar à iniciativa".</p>
     {:else}
       {#each ini.ordem as o (o.id)}
         {@const t = sala.cena.tokens.find((x) => x.id === o.id)}

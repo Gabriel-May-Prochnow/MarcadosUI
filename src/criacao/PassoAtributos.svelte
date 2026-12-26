@@ -71,7 +71,7 @@
             <div class="passador nex">
               <button type="button" disabled={!e.aumentos[a]} onclick={() => mudar('aumentos', a, -1)} aria-label="Tirar aumento de {NOMES_ATRIBUTOS[a]}">−</button>
               <output aria-label="Aumentos de {NOMES_ATRIBUTOS[a]}">+{e.aumentos[a]}</output>
-              <button type="button" disabled={!podeAumentar(e, a)} onclick={() => mudar('aumentos', a, 1)} aria-label="Pôr aumento em {NOMES_ATRIBUTOS[a]}">+</button>
+              <button type="button" disabled={!podeAumentar(e, a)} onclick={() => mudar('aumentos', a, 1)} aria-label="Adicionar aumento em {NOMES_ATRIBUTOS[a]}">+</button>
             </div>
             <span class="total letra-tema" aria-label="Total de {NOMES_ATRIBUTOS[a]}">{finais[a]}</span>
           {/if}
