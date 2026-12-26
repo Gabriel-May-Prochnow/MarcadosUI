@@ -1,6 +1,6 @@
 // Ordem de iniciativa da cena. Puro, testado no Vitest.
 
-import type { Cena, Iniciativa, Token } from './cena'
+import type { Cena, Iniciativa, TesteMesa, Token } from './cena'
 
 /** Do maior para o menor; quem ainda não tem valor fica no fim. Empates mantêm a ordem de entrada. */
 function ordenar(ini: Iniciativa) {
@@ -29,10 +29,19 @@ export function tirarDaIniciativa(ini: Iniciativa, ids: string[]) {
     ini.vez = seguinte?.id ?? null
   }
   ini.ordem = ini.ordem.filter((o) => !ids.includes(o.id))
+  ini.surpresos = ini.surpresos?.filter((id) => !ids.includes(id))
 }
 
-/** Passa a vez (1) ou volta (-1). Ao dar a volta na lista, a rodada muda. */
+/** Está sem agir por surpresa? Só na primeira rodada. */
+export const surpreso = (ini: Iniciativa | null, id: string): boolean => ini?.rodada === 1 && !!ini.surpresos?.includes(id)
+
+/** Passa a vez (1) ou volta (-1), pulando os surpreendidos. Ao dar a volta na lista, a rodada muda. */
 export function passarVez(ini: Iniciativa, sentido: 1 | -1) {
+  do umPasso(ini, sentido)
+  while (ini.vez && surpreso(ini, ini.vez))
+}
+
+function umPasso(ini: Iniciativa, sentido: 1 | -1) {
   const n = ini.ordem.length
   if (!n) return
   const atual = ini.ordem.findIndex((o) => o.id === ini.vez)
@@ -56,14 +65,47 @@ export function passarVez(ini: Iniciativa, sentido: 1 | -1) {
  */
 export function iniciativaVista(ini: Iniciativa, visivel: (id: string) => boolean): Iniciativa {
   const ordem = ini.ordem.filter((o) => visivel(o.id)).map((o) => ({ ...o, valor: null }))
+  const resto = { ordem, pedida: ini.pedida, surpresos: ini.surpresos?.filter(visivel) }
   const i = ini.ordem.findIndex((o) => o.id === ini.vez)
-  if (i < 0 || visivel(ini.vez!)) return { ...ini, ordem }
+  if (i < 0 || visivel(ini.vez!)) return { ...ini, ...resto }
   const antes = ini.ordem.slice(0, i).findLast((o) => visivel(o.id))
-  if (antes) return { ...ini, vez: antes.id, ordem }
+  if (antes) return { ...ini, vez: antes.id, ...resto }
   // A rodada só virou para quem não aparece.
   const rodada = Math.max(1, ini.rodada - 1)
-  return { rodada, vez: ini.rodada > 1 ? (ordem.at(-1)?.id ?? null) : null, ordem }
+  return { rodada, vez: ini.rodada > 1 ? (ordem.at(-1)?.id ?? null) : null, ...resto }
 }
+
+// ---------- Rolar por todos ----------
+
+/** Como os inimigos rolam: cada um o seu, um teste para os iguais ou um só para todos, como no livro. */
+export const MODOS_INIMIGOS = ['iguais', 'todos', 'cada'] as const
+export type ModoInimigos = (typeof MODOS_INIMIGOS)[number]
+
+/** Personagem de jogador, mesmo que ele não esteja na mesa. */
+export const deJogador = (t: Pick<Token, 'fichaId' | 'dono'>): boolean => !!t.fichaId || !!t.dono
+
+/** "Zumbi 2" → "Zumbi" */
+const semNumero = (nome: string) => nome.replace(/ \d{1,3}$/, '')
+
+/** Quem rola junto, com o teste de cada grupo. Num grupo de testes diferentes vale o menor. */
+export function gruposDaIniciativa(quem: { token: Pick<Token, 'id' | 'nome' | 'fichaId' | 'dono' | 'ameaca'>; teste: TesteMesa }[], modo: ModoInimigos): { ids: string[]; teste: TesteMesa }[] {
+  const grupos = new Map<string, { ids: string[]; teste: TesteMesa }>()
+  for (const { token: t, teste } of quem) {
+    const nome = semNumero(t.nome)
+    const chave = modo === 'cada' || deJogador(t) || (modo === 'iguais' && !nome) ? `id ${t.id}` : modo === 'todos' ? 'todos' : `${t.ameaca ?? ''} ${nome}`
+    const grupo = grupos.get(chave)
+    if (!grupo) grupos.set(chave, { ids: [t.id], teste })
+    else {
+      grupo.ids.push(t.id)
+      if (teste.bonus < grupo.teste.bonus || (teste.bonus === grupo.teste.bonus && teste.dados < grupo.teste.dados)) grupo.teste = teste
+    }
+  }
+  return [...grupos.values()]
+}
+
+/** Personagens que o mestre pediu e ainda não rolaram. */
+export const faltamRolar = (cena: Cena): Token[] =>
+  cena.iniciativa ? cena.tokens.filter((t) => deJogador(t) && cena.iniciativa!.ordem.some((o) => o.id === t.id && o.valor === null)) : []
 
 // ---------- Condições com prazo ----------
 

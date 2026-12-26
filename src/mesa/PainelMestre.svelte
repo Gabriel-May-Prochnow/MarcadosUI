@@ -12,7 +12,7 @@
   import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, vaiInteiro, virarImagem, type Eixo, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, encostar, longeDaParede, luzPerto, paredePerto, salaEncostada, semParede, semRepetir, usarPorta as trocarPorta } from '../lib/mesa/visao'
-  import { definirIniciativa, encerrarIniciativa, rodadasRestantes, tirarDaIniciativa } from '../lib/mesa/iniciativa'
+  import { definirIniciativa, deJogador, encerrarIniciativa, faltamRolar, rodadasRestantes, tirarDaIniciativa, type ModoInimigos } from '../lib/mesa/iniciativa'
   import { ehMapaPronto } from '../lib/mesa/mapaPronto'
   import type { ChaveRecurso } from '../lib/esquema'
   import { expressaoValida } from '../lib/dados'
@@ -177,6 +177,8 @@
   const fichasFora = $derived(sala.fichas.filter((f) => !sala.cena.tokens.some((t) => t.fichaId === f.id)))
   /** Sem PV e sem ficha: um personagem caído continua na ordem. */
   const caidos = $derived(sala.cena.tokens.filter((t) => t.pv && t.pv.atual <= 0 && !t.fichaId && sala.cena.iniciativa?.ordem.some((o) => o.id === t.id)).map((t) => t.id))
+  const naOrdem = $derived(sala.cena.iniciativa?.ordem.flatMap((o) => sala.cena.tokens.find((t) => t.id === o.id) ?? []) ?? [])
+  const surpreender = (quem: Token[]) => sala.alterar((c) => (c.iniciativa!.surpresos = quem.map((t) => t.id)))
   const foraDaIniciativa = $derived(sala.cena.tokens.filter((t) => !t.objeto && !sala.cena.iniciativa?.ordem.some((o) => o.id === t.id)))
 
   function mudarNevoa(area: Area) {
@@ -1488,9 +1490,10 @@
   <section class="painel cartao-mesa largo" aria-label="Iniciativa">
     <TopoCartao titulo="Iniciativa" fechar={sair} />
     {#if !ini}
-      <button class="botao-primario" onclick={() => sala.porNaOrdem(foraDaIniciativa.map((t) => t.id))} disabled={!sala.cena.tokens.length}>
-        Começar com todos os tokens
-      </button>
+      <button class="botao-primario" onclick={() => sala.pedirIniciativa(foraDaIniciativa.map((t) => t.id))} disabled={!sala.cena.tokens.length}>Pedir iniciativa a todos</button>
+      <p class="fraco">Cada jogador recebe um botão para rolar. Os inimigos rolam sozinhos.</p>
+      {@render inimigosRolam()}
+      <button onclick={() => sala.porNaOrdem(foraDaIniciativa.map((t) => t.id))} disabled={!sala.cena.tokens.length}>Começar com todos os tokens</button>
       <p class="fraco">Para usar só alguns, selecione os tokens e use "Adicionar à iniciativa".</p>
     {:else}
       {#each ini.ordem as o (o.id)}
@@ -1533,6 +1536,23 @@
           {#each foraDaIniciativa as t (t.id)}<option value={t.id}>{t.nome || 'Token sem nome'}</option>{/each}
         </select>
       {/if}
+      {#if ini.rodada === 1}
+        {@const surpresos = ini.surpresos ?? []}
+        <details>
+          <summary>Surpreendidos: {surpresos.length || 'ninguém'}</summary>
+          <p class="fraco">Não agem na primeira rodada, e a Defesa deles cai 5 nela.</p>
+          <div class="linha">
+            <button onclick={() => surpreender(naOrdem.filter(deJogador))}>Jogadores</button>
+            <button onclick={() => surpreender(naOrdem.filter((t) => !deJogador(t)))}>Inimigos</button>
+            <button onclick={() => surpreender([])}>Ninguém</button>
+          </div>
+          {#each naOrdem as t (t.id)}
+            <label class="opcao"><input type="checkbox" checked={surpresos.includes(t.id)} onchange={(e) => surpreender(naOrdem.filter((x) => (x.id === t.id ? e.currentTarget.checked : surpresos.includes(x.id))))} /> {t.nome || 'Token sem nome'}</label>
+          {/each}
+        </details>
+      {/if}
+      {#if !ini.pedida && faltamRolar(sala.cena).length}<button onclick={() => sala.pedirIniciativa([])}>Pedir a quem falta</button>{/if}
+      {@render inimigosRolam()}
       <button onclick={() => sala.rolarIniciativas()} disabled={!ini.ordem.some((o) => o.valor === null)}>Rolar os que faltam</button>
       <p class="fraco">Iniciativa rolada na ficha entra sozinha aqui, até a de pouco antes do combate.</p>
       {#if caidos.length}
@@ -1581,6 +1601,17 @@
     }}
   />
 {/if}
+
+{#snippet inimigosRolam()}
+  <label>
+    Os inimigos rolam
+    <select value={sala.inimigosRolam} onchange={(e) => sala.mudarInimigosRolam(e.currentTarget.value as ModoInimigos)}>
+      <option value="iguais">Iguais juntos</option>
+      <option value="todos">Todos juntos, como no livro</option>
+      <option value="cada">Cada um o seu</option>
+    </select>
+  </label>
+{/snippet}
 
 <style>
   :global(.cartao-mesa) {

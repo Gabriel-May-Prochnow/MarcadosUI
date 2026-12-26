@@ -443,6 +443,8 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 
 - [x] Leva 1: barra "Sua vez" para o jogador (alvo com um toque, ataques da ficha, "Terminar a minha vez").
 - [x] Leva 1: acertou ou errou contra a Defesa, com as resistências das ameaças do catálogo; o mestre confirma.
-- [ ] Publicar a leva 1 (só hosting; as regras do Firestore não mudaram).
-- [ ] Leva 2: pedir iniciativa a todos (inimigos iguais juntos, surpreendidos) e cartão curto na vez do inimigo.
+- [x] Publicar a leva 1 (só hosting; as regras do Firestore não mudaram): no ar em 26/12/2026.
+- [x] Leva 2: pedir iniciativa a todos (inimigos iguais juntos, surpreendidos) e cartão curto na vez do inimigo, com o alvo mais perto.
+- [x] Leva 2: a Defesa conta as condições (desprevenido, caído, indefeso...).
+- [ ] Publicar a leva 2 (só hosting).
 - [ ] Leva 3: dano em área com teste de resistência; atrasar, preparar, desempate, bloqueio e esquiva.

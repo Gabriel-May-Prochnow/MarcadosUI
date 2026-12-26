@@ -2,7 +2,7 @@
   // O dano que acabou de ser rolado: compara o ataque com a Defesa de quem levou, desconta as resistências e
   // espera o mestre confirmar. Só ele vê.
   import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
-  import { acertou, danoQuePassa, faltaTipo } from '../lib/mesa/acerto'
+  import { acertou, danoQuePassa, defesaCom, faltaTipo } from '../lib/mesa/acerto'
   import type { Token } from '../lib/mesa/cena'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { nomeDoAlcance } from '../lib/mesa/alcance'
@@ -40,8 +40,13 @@
   const passa = (t: Token, metade = false) => danoQuePassa(dano.valor, golpe?.partes ?? [], defesas(t), metade)
   const nome = (t: Token) => t.nome || 'Token sem nome'
 
+  function defesa(t: Token) {
+    const normal = mestre.defesaDe(t)
+    return normal === null ? null : defesaCom(normal, mestre.condicoesDe(t), dano.alcance ? dano.alcance.chave === 'toque' : null)
+  }
+
   /** "Usar como dano", no histórico: o mestre já decidiu que vale. */
-  const veredito = (t: Token) => (golpe && !dano.escolhido ? acertou(golpe, mestre.defesaDe(t)) : null)
+  const veredito = (t: Token) => (golpe && !dano.escolhido ? acertou(golpe, defesa(t)?.valor ?? null) : null)
   const errados = $derived(alvos.filter((t) => veredito(t) === false))
   const errou = $derived(alvos.length > 0 && errados.length === alvos.length)
   const levam = $derived(errou ? alvos : alvos.filter((t) => veredito(t) !== false))
@@ -82,7 +87,8 @@
     {#if sozinho}
       {@const v = veredito(sozinho)}
       <span class="quem">{nome(sozinho)}</span>
-      {#if v !== null}<span class="veredito" class:acertou={v}><strong>{v ? 'Acertou' : 'Errou'}</strong> {golpe!.ataque} contra Defesa {mestre.defesaDe(sozinho)}</span>{/if}
+      {#if v !== null}<span class="veredito" class:acertou={v}><strong>{v ? 'Acertou' : 'Errou'}</strong> {golpe!.ataque} contra Defesa {defesa(sozinho)!.valor}</span>
+        {#if defesa(sozinho)!.motivos.length}<span class="quem">Defesa {mestre.defesaDe(sozinho)} ({defesa(sozinho)!.motivos.join('; ')})</span>{/if}{/if}
     {:else if errou}
       <span class="veredito"><strong>Errou</strong> os {alvos.length} tokens, com {golpe!.ataque}</span>
     {:else}

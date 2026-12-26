@@ -6,7 +6,7 @@
   import { avisar } from '../lib/estado.svelte'
   import { somarVida, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { noAlcance, nomeDoAlcance, raioDoAlcance, type AlcanceVisto } from '../lib/mesa/alcance'
-  import { rodadasRestantes } from '../lib/mesa/iniciativa'
+  import { deJogador, rodadasRestantes } from '../lib/mesa/iniciativa'
   import { dados3d } from '../lib/dados3d.svelte'
   import type { Sala, SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
   import type { ChaveAba, PedidoAba } from '../ficha/secoes'
@@ -25,6 +25,8 @@
   import Cores from './Cores.svelte'
   import DanoCura from './DanoCura.svelte'
   import BarraDaVez from './BarraDaVez.svelte'
+  import PedidoIniciativa from './PedidoIniciativa.svelte'
+  import VezDoInimigo from './VezDoInimigo.svelte'
   import DanoRolado from './DanoRolado.svelte'
   import GrupoDividido from './GrupoDividido.svelte'
   import PainelDiario from './PainelDiario.svelte'
@@ -54,6 +56,7 @@
 
   let tabuleiro = $state<Tabuleiro>()
   let controles = $state<PainelMestre>()
+  let faixa = $state<FaixaIniciativa>()
   let selecionados = $state<string[]>([])
   let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'apontar' | 'selecao' | 'som' | null>(null)
   let tipoEfeito = $state<Efeito['tipo']>('circulo')
@@ -167,6 +170,13 @@
   }
 
   /** Mirar mostra a todos quem vai ser atacado; o dano rolado já vem com ele escolhido para o mestre. */
+  /** Tocou numa figura da ordem. Na de quem é a vez, o cartão dela volta. */
+  function ver(t: Token) {
+    if (!mestre && !tabuleiro?.mostra(t)) return
+    if (t.id === inimigoDaVez?.id) vezFechada = ''
+    tabuleiro?.irPara(t)
+  }
+
   const miravel = (t: Token) => !!jogador && !t.objeto && !jogador.podeMover(t) && !jogador.olhos.includes(t.id)
   const podeMirar = $derived(!!doJogador && miravel(doJogador))
 
@@ -179,6 +189,18 @@
   const naMinhaVez = $derived(!!daVez && !!jogador && !jogador.semSinal && !jogador.reconectando && !sala.pausada && estaVez !== vezFechada)
   /** No celular a barra dá lugar ao que se abre por cima do mapa. */
   const barraDaVez = $derived(naMinhaVez && !painel && !pinoDoJogador && !(celular.current && (fichaAberta || doJogador)))
+  /** O mestre pediu e este jogador ainda não rolou. */
+  let pedidoFechado = $state('')
+  const pedido = $derived(jogador && !jogador.semSinal && !jogador.reconectando && !sala.pausada ? jogador.rolarIniciativa.join() : '')
+  const nadaPorCima = $derived(!painel && !pinoDoJogador && !(celular.current && (fichaAberta || selecionados.length)))
+  /** O token do mestre que está agindo. */
+  const inimigoDaVez = $derived.by(() => {
+    const t = mestre && !mestre.pausada && !comoJogador ? mestre.cena.tokens.find((t) => t.id === mestre.cena.iniciativa?.vez) : undefined
+    return t && !deJogador(t) ? t : undefined
+  })
+  const vezDoInimigo = $derived(`${sala.cena.iniciativa?.rodada} ${inimigoDaVez?.id}`)
+  const cartaoDoInimigo = $derived(!!inimigoDaVez && vezFechada !== vezDoInimigo && nadaPorCima)
+
   const meuAlvo = $derived(sala.cena.tokens.find((t) => sala.alvos.some((a) => a.quem === jogador?.nome && a.id === t.id) && tabuleiro?.mostra(t)))
   const fichaDaVez = $derived(daVez?.fichaId && minhas.includes(daVez.fichaId) ? daVez.fichaId : null)
 
@@ -240,7 +262,11 @@
     if (jogador?.vendoImagem) return void (jogador.vendoImagem = false)
     if (pista) return void (pista = null)
     if (toque && fichaAberta) return void (fichaAberta = null)
-    if (barraDaVez && !selecionados.length && !alcance) vezFechada = estaVez
+    if (!selecionados.length && !alcance) {
+      if (barraDaVez) vezFechada = estaVez
+      else if (cartaoDoInimigo) vezFechada = vezDoInimigo
+      else if (pedido && nadaPorCima) pedidoFechado = pedido
+    }
     sairDoPainel()
     alcance = null
   }
@@ -257,7 +283,7 @@
     if (mestre) dados3d.lerMeus().then(() => mestre.avisarPelesDosDados())
   })
 
-  const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || barraDaVez || !!(jogador?.mostrada && jogador.vendoImagem))
+  const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || barraDaVez || cartaoDoInimigo || (!!pedido && pedido !== pedidoFechado) || !!(jogador?.mostrada && jogador.vendoImagem))
   $effect(() => {
     void fechados
     const { CloseWatcher } = window as { CloseWatcher?: new () => EventTarget & { destroy(): void } }
@@ -685,6 +711,9 @@
   {/if}
   {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
+  {#if pedido && (pedido === pedidoFechado || !nadaPorCima)}
+    <button class="preparo sua-vez" onclick={() => ((pedidoFechado = ''), sairDoPainel(), (fichaAberta = null))}>Rolar iniciativa</button>
+  {/if}
   {#if jogador?.suaVez && !barraDaVez}
     <div role="status">
       <button class="preparo sua-vez" onclick={() => {
@@ -816,8 +845,19 @@
   {/key}
 {/if}
 
+{#if mestre && inimigoDaVez && cartaoDoInimigo}
+  {@const token = inimigoDaVez}
+  {#key vezDoInimigo}
+    <VezDoInimigo {mestre} {token} ver={(t) => tabuleiro?.irPara(t)} abrir={() => (selecionados = [token.id])} terminar={() => faixa?.passar(1)} fechar={() => (vezFechada = vezDoInimigo)} />
+  {/key}
+{/if}
+
+{#if jogador && pedido && pedido !== pedidoFechado && nadaPorCima && !barraDaVez}
+  <PedidoIniciativa {jogador} fechar={() => (pedidoFechado = pedido)} />
+{/if}
+
 {#if sala.cena.iniciativa?.ordem.length}
-  <FaixaIniciativa {sala} {mestre} abrirLista={() => abrir('iniciativa')} ver={(t) => (mestre || tabuleiro?.mostra(t)) && tabuleiro?.irPara(t)} />
+  <FaixaIniciativa bind:this={faixa} {sala} {mestre} abrirLista={() => abrir('iniciativa')} {ver} />
 {/if}
 
 {#snippet escrever(nome: string)}

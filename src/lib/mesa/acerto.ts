@@ -1,6 +1,7 @@
 // O ataque acertou? Quanto do dano passa pelas resistências? Puro, testado no Vitest.
 
 import type { AmeacaCatalogo } from '../catalogo/tipos'
+import { nomeCondicao } from '../condicoes'
 import type { ParteDano } from '../dados'
 
 /** O que se sabe de um ataque: o total do teste e o dano por tipo (vazio = sem tipo conhecido). */
@@ -11,6 +12,26 @@ export interface Golpe {
 
 /** Acerta com valor igual ou maior que a Defesa. Null = Defesa desconhecida. */
 export const acertou = (golpe: Pick<Golpe, 'ataque'>, defesa: number | null): boolean | null => (defesa === null ? null : golpe.ataque >= defesa)
+
+/** O que cada condição tira da Defesa; as iguais não somam, vale a pior. */
+const PENALIDADES: Record<string, number> = {
+  indefeso: 10, inconsciente: 10, paralisado: 10, petrificado: 10, morrendo: 10,
+  desprevenido: 5, surpreendido: 5, agarrado: 5, atordoado: 5, cego: 5,
+  vulneravel: 2, enredado: 2, exausto: 2, fatigado: 2,
+}
+
+/** A Defesa com as condições de agora e por que mudou. Caído depende do ataque; `corpoACorpo` null = não se sabe. */
+export function defesaCom(defesa: number, condicoes: string[], corpoACorpo: boolean | null): { valor: number; motivos: string[] } {
+  const pior = condicoes.reduce<string | null>((a, c) => ((PENALIDADES[c] ?? 0) > (a ? PENALIDADES[a] : 0) ? c : a), null)
+  const tira = pior ? PENALIDADES[pior] : 0
+  const caido = condicoes.includes('caido') && corpoACorpo !== null
+  const motivos: string[] = []
+  if (pior && !(caido && corpoACorpo && tira < 5)) motivos.push(`−${tira}, ${nomeCondicao(pior).toLowerCase()}`)
+  if (!caido) return { valor: defesa - tira, motivos }
+  if (!corpoACorpo) return { valor: defesa - tira + 5, motivos: [...motivos, '+5, caído'] }
+  if (tira < 5) motivos.push('−5, caído')
+  return { valor: defesa - Math.max(5, tira), motivos }
+}
 
 const MARCA = ' · Tipos de dano: '
 

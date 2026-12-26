@@ -186,6 +186,10 @@ const iniciativaSchema = z.object({
   /** Token da vez; null = ainda não começou. */
   vez: z.string().max(40).nullable(),
   ordem: z.array(z.object({ id: z.string().min(1).max(40), valor: z.number().min(-9999).max(9999).nullable() })).max(LIMITE_TOKENS),
+  /** O mestre pediu: cada jogador sem valor tem um botão para rolar. */
+  pedida: z.boolean().optional(),
+  /** Não agem na primeira rodada. */
+  surpresos: z.array(z.string().max(40)).max(LIMITE_TOKENS).optional(),
 })
 
 export const cenaSchema = z.object({

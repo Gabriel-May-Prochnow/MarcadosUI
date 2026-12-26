@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rolarAtaque } from '../dados'
-import { acertou, danoQuePassa, escreverTipos, faltaTipo, lerTipos } from './acerto'
+import { acertou, danoQuePassa, defesaCom, escreverTipos, faltaTipo, lerTipos } from './acerto'
 
 const alvo = (mais: Partial<Parameters<typeof danoQuePassa>[2]> = {}) => ({ resistencias: [], vulnerabilidades: [], imunidades: [], ...mais })
 const p = (valor: number, tipo = '') => ({ valor, tipo })
@@ -22,6 +22,18 @@ describe('acertou ou errou', () => {
     const r = rolarAtaque({ valorAtributoPericia: 2, bonusPericia: 5, ataqueBonus: 0, dano: '2d6', danoExtra: '1d4', valorAtributoDano: 3, margemCritico: 1, multiplicadorCritico: 2, tipoDano: 'Corte', danosAdicionais: [{ expressao: '1d8', tipo: 'Morte' }, { expressao: ' ', tipo: 'Fogo' }] })
     expect(r.partes.map((x) => x.tipo)).toEqual(['Corte', 'Morte'])
     expect(r.partes[0].valor + r.partes[1].valor).toBe(r.dano.total)
+  })
+})
+
+describe('Defesa com condições', () => {
+  const valor = (condicoes: string[], perto: boolean | null = null) => defesaCom(20, condicoes, perto).valor
+  it('as iguais não somam: vale a pior', () => {
+    expect([valor([]), valor(['vulneravel']), valor(['desprevenido', 'vulneravel']), valor(['indefeso', 'cego']), valor(['sangrando'])]).toEqual([20, 18, 15, 10, 20])
+  })
+  it('caído: pior de perto, melhor de longe, e sem saber a distância não muda', () => {
+    expect([valor(['caido'], true), valor(['caido'], false), valor(['caido']), valor(['caido', 'desprevenido'], true), valor(['caido', 'desprevenido'], false)]).toEqual([15, 25, 20, 15, 20])
+    expect(defesaCom(20, ['caido', 'vulneravel'], true)).toEqual({ valor: 15, motivos: ['−5, caído'] })
+    expect(defesaCom(20, ['surpreendido'], null).motivos).toEqual(['−5, surpreendido'])
   })
 })
 
