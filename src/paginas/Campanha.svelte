@@ -26,6 +26,8 @@
   import EscolherFicha from '../campanha/EscolherFicha.svelte'
   import EditorFoto from '../componentes/EditorFoto.svelte'
   import Icone from '../componentes/Icone.svelte'
+  import MenuMais from '../componentes/MenuMais.svelte'
+  import Modal from '../componentes/Modal.svelte'
   import LogLista from '../componentes/LogLista.svelte'
   import SeletorTema from '../componentes/SeletorTema.svelte'
 
@@ -42,6 +44,7 @@
   let ocupado = $state(false)
   let imagemAberta = $state(false)
   let temaAberto = $state(false)
+  let conviteAberto = $state(false)
 
   const pode = $derived(!!conta.usuario && conta.permitido)
   const uid = $derived(conta.usuario?.uid ?? '')
@@ -326,39 +329,23 @@
     </div>
     {#if souMestre}
       <div class="mudar">
-        <button onclick={() => (imagemAberta = true)} disabled={ocupado}><Icone nome="imagem" tamanho={14} /> {campanha.photo ? 'Mudar imagem' : 'Adicionar imagem'}</button>
-        <button
-          onclick={() => (temaAberto = true)}
-          disabled={ocupado}
-          aria-label="Tema da campanha: {campanha.theme ? nomeTema(campanha.theme) : 'igual ao site'}"><Icone nome="paleta" tamanho={14} /> Tema</button
-        >
-        <button onclick={renomear} disabled={ocupado}><Icone nome="lapis" tamanho={14} /> Renomear</button>
+        <button class="botao-primario" onclick={abrirMesa} disabled={ocupado}><Icone nome="mapa" tamanho={16} /> Abrir a mesa</button>
+        <button onclick={() => (conviteAberto = true)}><Icone nome="link" tamanho={16} /> Convidar</button>
+        <MenuMais
+          rotulo="Mudar a campanha"
+          opcoes={[
+            { nome: campanha.photo ? 'Mudar imagem' : 'Adicionar imagem', icone: 'imagem', acao: () => (imagemAberta = true), desligada: ocupado },
+            { nome: 'Tema da campanha', detalhe: campanha.theme ? nomeTema(campanha.theme) : 'Igual ao site', icone: 'paleta', acao: () => (temaAberto = true), desligada: ocupado },
+            { nome: 'Renomear', icone: 'lapis', acao: renomear, desligada: ocupado },
+          ]}
+        />
       </div>
     {/if}
   </header>
 
   <div class="layout">
     <div class="principal">
-      <section class="painel mesa">
-        <div>
-          <h2 class="titulo-secao"><Icone nome="mapa" tamanho={20} /> Mesa</h2>
-          <p class="fraco">
-            {souMestre ? 'Abra um mapa, coloque tokens e chame todos com um link.' : 'O mapa e os tokens da sessão, ao vivo.'} Abre em outra aba.
-          </p>
-        </div>
-        <button class="botao-primario abrir-mesa" onclick={abrirMesa} disabled={ocupado}>{souMestre ? 'Abrir a mesa' : 'Entrar na mesa'}</button>
-      </section>
       {#if souMestre}
-        <section class="painel">
-          <h2 class="titulo-secao"><Icone nome="link" tamanho={20} /> Convidar jogadores</h2>
-          <p class="fraco">Mande este link para cada jogador. Quem abrir escolhe a ficha e entra na campanha.</p>
-          <div class="convite">
-            <input readonly value={link || 'Carregando link…'} aria-label="Link de convite" onfocus={(e) => e.currentTarget.select()} />
-            <button class="botao-primario" onclick={copiarLink} disabled={!link}><Icone nome="copiar" tamanho={14} /> Copiar link</button>
-            <button onclick={trocarLink} disabled={ocupado || !link} title="O link antigo para de funcionar">Gerar link novo</button>
-          </div>
-        </section>
-
         <section>
           <h2 class="titulo-secao"><Icone nome="escudo" tamanho={20} /> Escudo do Mestre</h2>
           {#if escudo.length}
@@ -373,7 +360,7 @@
             </div>
           {:else}
             <p class="painel vazio">
-              Nenhuma ficha nesta campanha ainda. Quando os jogadores entrarem e escolherem a ficha, ela aparece aqui.
+              Nenhuma ficha nesta campanha ainda. Toque em "Convidar" e mande o link aos jogadores. Quando os jogadores entrarem e escolherem a ficha, ela aparece aqui.
             </p>
           {/if}
           <p class="fraco pequeno">
@@ -381,6 +368,13 @@
           </p>
         </section>
       {:else}
+        <section class="painel mesa">
+          <div>
+            <h2 class="titulo-secao"><Icone nome="mapa" tamanho={20} /> Mesa</h2>
+            <p class="fraco">O mapa e os tokens da sessão, ao vivo. Abre em outra aba.</p>
+          </div>
+          <button class="botao-primario abrir-mesa" onclick={abrirMesa} disabled={ocupado}>Entrar na mesa</button>
+        </section>
         <section class="painel">
           <h2 class="titulo-secao">Sua ficha nesta campanha</h2>
           {#if vinculadas.length}
@@ -463,6 +457,14 @@
   </div>
 
   {#if souMestre}
+    <Modal aberto={conviteAberto} titulo="Convidar jogadores" onfechar={() => (conviteAberto = false)}>
+      <p class="fraco">Mande este link para cada jogador. Quem abrir escolhe a ficha e entra na campanha.</p>
+      <div class="convite">
+        <input readonly value={link || 'Carregando link…'} aria-label="Link de convite" onfocus={(e) => e.currentTarget.select()} />
+        <button class="botao-primario" onclick={copiarLink} disabled={!link}><Icone nome="copiar" tamanho={14} /> Copiar link</button>
+        <button onclick={trocarLink} disabled={ocupado || !link} title="O link antigo para de funcionar">Gerar link novo</button>
+      </div>
+    </Modal>
     {#if imagemAberta}
       <EditorFoto
         foto={{ photoUrl: campanha.photo, photoFocus: campanha.photoFocus }}
@@ -529,7 +531,14 @@
     justify-content: flex-end;
     gap: var(--space-2);
   }
-  .cabecalho button {
+  .mudar > button {
+    min-height: 44px;
+  }
+  .mudar > :global(.abrir) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .mudar > :global(button) {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
@@ -594,7 +603,7 @@
   }
   .grade-escudo {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
     gap: var(--space-3);
   }
   details summary {
@@ -689,12 +698,11 @@
     }
     .mudar {
       display: grid;
-      grid-template-columns: repeat(3, auto);
+      grid-template-columns: 2fr 1fr auto;
       justify-content: stretch;
     }
-    .mudar button {
+    .mudar > button {
       justify-content: center;
-      min-height: 42px;
       padding-inline: var(--space-1);
       white-space: nowrap;
     }

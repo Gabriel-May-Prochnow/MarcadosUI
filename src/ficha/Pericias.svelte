@@ -1,4 +1,10 @@
 <script lang="ts">
+  // Lista para jogar: treinadas primeiro, tocar no nome abre a descrição e tocar no resto da linha rola.
+  // O lápis troca pela tabela, onde se mudam atributo, treino e bônus.
+  import { contemTexto } from '../lib/agentes'
+  import { conta } from '../lib/conta.svelte'
+  import { carregarDescricoes, descricaoDe, descricoes } from '../lib/descricoes.svelte'
+  import { idPericia, paragrafos, separarTitulo } from '../lib/descricoesTexto'
   import { ficha } from '../lib/estado.svelte'
   import { rolarPericia } from '../lib/rolagens'
   import { ATRIBUTOS, GRAUS_TREINO, PERICIAS } from '../lib/regras'
@@ -8,14 +14,39 @@
   const agente = $derived(ficha.agente!)
   const calc = $derived(ficha.calc!)
 
+  let editando = $state(false)
+  let busca = $state('')
+  let aberta = $state('')
+
+  const achadas = $derived(PERICIAS.filter((p) => contemTexto(p.nome, busca)))
+  const grupos = $derived(
+    [
+      { nome: 'Treinadas', lista: achadas.filter((p) => agente.skills[p.chave].training > 0) },
+      { nome: 'Outras', lista: achadas.filter((p) => agente.skills[p.chave].training <= 0) },
+    ].filter((g) => g.lista.length),
+  )
+
   const sinal = (n: number) => (n > 0 ? `+${n}` : `${n}`)
+  /** Com atributo 0, rola dois dados e fica com o pior. */
+  const dados = (valor: number) => (valor > 0 ? `${valor}d20` : '2d20, o pior')
+
+  function abrir(chave: string) {
+    aberta = aberta === chave ? '' : chave
+    if (aberta) carregarDescricoes()
+  }
 </script>
 
 <section class="painel">
-  <h2 class="titulo-secao">Perícias</h2>
+  <div class="topo">
+    <h2 class="titulo-secao">Perícias</h2>
+    <button class="botao-icone lapis" class:ativo={editando} aria-pressed={editando} onclick={() => (editando = !editando)} aria-label={editando ? 'Concluir edição das perícias' : 'Editar perícias'} title={editando ? 'Concluir edição' : 'Editar treino e bônus'}>
+      <Icone nome={editando ? 'check' : 'lapis'} />
+    </button>
+  </div>
   {#if calc.sobrecarregado}
     <p class="aviso-carga">Sobrecarregado: perícias marcadas com + sofrem penalidade de carga.</p>
   {/if}
+  {#if editando}
   <table>
     <thead>
       <tr>
@@ -60,6 +91,52 @@
       {/each}
     </tbody>
   </table>
+  {:else}
+    <input class="filtro" type="search" placeholder="Buscar perícia" bind:value={busca} aria-label="Buscar perícia" />
+    {#each grupos as g (g.nome)}
+      <h3 class="grupo">{g.nome}</h3>
+      <ul class="lista">
+        {#each g.lista as def (def.chave)}
+          {@const p = agente.skills[def.chave]}
+          {@const c = calc.pericias[def.chave]}
+          <li class="treino-{p.training}">
+            <div class="linha">
+              <button class="nome-pericia" aria-expanded={aberta === def.chave} onclick={() => abrir(def.chave)} title="Ver a descrição">
+                <span>{def.nome}{#if def.carga}<sup title="Penalidade de carga">+</sup>{/if}{#if def.somenteTreinada}<sup title="Somente treinada">*</sup>{/if}</span>
+                <span class="seta"><Icone nome="chevron" tamanho={14} /></span>
+              </button>
+              <button class="rolar-pericia" onclick={() => rolarPericia(def.chave)} title="Rolar {def.nome}" aria-label="Rolar {def.nome}: {dados(c.valorAtributo)}, bônus {c.bonus}">
+                <small>{dados(c.valorAtributo)} · {p.attr}</small>
+                <strong>{c.bonus >= 0 ? '+' : ''}{c.bonus}</strong>
+                <Icone nome="d20" tamanho={20} />
+              </button>
+            </div>
+            {#if aberta === def.chave}
+              {@const texto = descricaoDe(idPericia(def.chave))}
+              <div class="descricao">
+                {#if texto}
+                  {#each paragrafos(texto) as par, i (i)}
+                    {@const { titulo, resto } = separarTitulo(par, i)}
+                    <p>{#if titulo}<strong>{titulo}</strong>{' '}{/if}{resto}</p>
+                  {/each}
+                {:else if descricoes.carregando}
+                  <p>Carregando a descrição…</p>
+                {:else if descricoes.erro}
+                  <p>Não deu para carregar a descrição: {descricoes.erro}</p>
+                {:else if !conta.permitido}
+                  <p>Entre com a sua conta para ver a descrição.</p>
+                {:else}
+                  <p>Esta perícia ainda está sem descrição na conta do grupo.</p>
+                {/if}
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <p class="vazio">Nenhuma perícia encontrada.</p>
+    {/each}
+  {/if}
   <p class="legenda">
     <span>+ Penalidade de carga.</span>
     <span>* Somente treinada.</span>
@@ -70,6 +147,94 @@
 </section>
 
 <style>
+  .topo {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+  }
+  .lapis {
+    min-width: 44px;
+    min-height: 44px;
+    margin: -10px -10px 0 0;
+  }
+  .lapis.ativo {
+    color: var(--destaque-forte);
+  }
+  .filtro {
+    min-height: 40px;
+  }
+  .grupo {
+    margin: var(--space-3) 0 0;
+    color: var(--texto-suave);
+    font-size: var(--texto-p);
+  }
+  .lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .lista li {
+    border-bottom: 1px solid var(--borda);
+  }
+  .linha {
+    display: flex;
+    align-items: stretch;
+  }
+  .linha button {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    border: none;
+    background: none;
+  }
+  .linha button:hover {
+    background: var(--bg-hover);
+  }
+  .nome-pericia {
+    flex: 1;
+    min-width: 0;
+    gap: var(--space-1);
+    padding: 0 var(--space-1);
+    color: var(--cor-treino);
+    font-size: 15.5px;
+    font-weight: 600;
+    text-align: left;
+  }
+  .seta {
+    display: inline-grid;
+    color: var(--texto-fraco);
+    transform: rotate(-90deg);
+    transition: transform 0.15s;
+  }
+  [aria-expanded='true'] .seta {
+    transform: none;
+  }
+  .rolar-pericia {
+    gap: var(--space-2);
+    padding: 0 var(--space-1) 0 var(--space-3);
+  }
+  .rolar-pericia small {
+    color: var(--texto-suave);
+    white-space: nowrap;
+  }
+  .rolar-pericia strong {
+    min-width: 34px;
+    color: var(--cor-treino);
+    font-size: 17px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .rolar-pericia :global(svg) {
+    color: var(--destaque-forte);
+  }
+  .descricao {
+    padding: var(--space-1) var(--space-1) var(--space-2);
+    color: var(--texto-suave);
+    line-height: 1.5;
+  }
+  .descricao strong {
+    color: var(--texto);
+  }
   table {
     width: 100%;
     border-collapse: collapse;
@@ -127,6 +292,7 @@
     background: var(--destaque);
   }
   tr,
+  .lista li,
   .cores {
     --cor-treino: var(--treino-0);
   }

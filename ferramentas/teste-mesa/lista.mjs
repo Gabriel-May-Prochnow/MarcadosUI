@@ -1,5 +1,5 @@
 // Tela Agentes: criar e passar fichas à vista; arquivos e cópias nos três pontos. No computador e no celular.
-import { entrarNaConta, playwright, SITE, vigiar } from './apoio.mjs'
+import { entrarNaConta, playwright, SITE, trocarModo, vigiar } from './apoio.mjs'
 
 const { chromium, devices } = playwright()
 const navegador = await chromium.launch()
@@ -25,7 +25,7 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   await p.getByRole('button', { name: 'Enviar para a conta' }).click()
   await p.getByRole('button', { name: 'Sim, enviar para a conta' }).click()
   await p.getByText('2 ficha(s) gravada(s).').waitFor()
-  await p.getByRole('button', { name: 'Na conta' }).click()
+  await trocarModo(p, 'Na conta')
   await p.getByText('2 de 5 fichas suas').waitFor()
   await p.getByRole('heading', { name: 'Celeste' }).waitFor()
   confere(`${aparelho}: enviar para a conta num toque`, true)
@@ -42,7 +42,7 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
     new MutationObserver(ver).observe(document.body, { subtree: true, childList: true, characterData: true })
   })
   for (const lado of ['Neste aparelho', 'Na conta', 'Neste aparelho', 'Na conta']) {
-    await p.getByRole('button', { name: lado, exact: true }).click()
+    await trocarModo(p, lado)
     await p.getByRole('heading', { name: 'Celeste' }).waitFor()
     await p.waitForTimeout(700)
   }
@@ -105,7 +105,7 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   await p.reload()
   await aviso.getByText('Mais atualizada na conta').waitFor()
   if (process.env.FOTO) await cartao.screenshot({ path: `${process.env.FOTO}-${aparelho}-aviso.png` })
-  await p.getByRole('button', { name: 'Neste aparelho' }).click()
+  await trocarModo(p, 'Neste aparelho')
   await aviso.getByText('Mais atualizada na conta').waitFor()
   confere(`${aparelho}: aviso só na ficha diferente, nos dois modos`, (await p.locator('.versao').count()) === 1)
   await aviso.getByRole('button', { name: 'Trazer para o aparelho' }).click()

@@ -12,6 +12,15 @@ export function trecho(texto: string, max = 160): { texto: string; cortado: bool
   return { texto: inicio + '…', cortado: true }
 }
 
+/** Id da descrição de uma perícia, guardada em `descricoes/pericias`. */
+export const idPericia = (chave: string) => `pericia-${chave}`
+
+/** Nome do uso no começo do parágrafo ("Furto (DT 20). ..."), para destacar. O primeiro parágrafo é a apresentação. */
+export function separarTitulo(paragrafo: string, indice: number): { titulo: string; resto: string } {
+  const m = indice > 0 && /^((?:• )?(?!(?:Você|Est[ae]|Os|As|Um|Uma|Se|Num|Numa) )\p{Lu}[^.:!?()]{1,40}(?: ?\([^)]{1,40}\))?\.) (.+)$/su.exec(paragrafo)
+  return m ? { titulo: m[1], resto: m[2] } : { titulo: '', resto: paragrafo }
+}
+
 /** Parágrafos do texto completo (separados por linha em branco). */
 export function paragrafos(texto: string): string[] {
   return texto

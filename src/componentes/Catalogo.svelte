@@ -89,6 +89,7 @@
   const naoOficiais: Set<string> = new Set(LIVROS.filter((l) => !l.oficial).map((l) => l.chave))
   /** Só os livros que têm alguma entrada neste catálogo. */
   const livrosDisponiveis = $derived(LIVROS.filter((l) => entradas.some((e) => e.fonte[0] === l.chave)))
+  const ligados = $derived(livrosDisponiveis.filter((l) => livros[l.chave]).length)
   const dosLivros = $derived(entradas.filter((e) => livros[e.fonte[0]]))
   /** Abas sem nenhuma entrada nos livros ligados ficam escondidas (ex.: classes do homebrew). */
   const abasVisiveis = $derived(abas.filter((a) => dosLivros.some(a.filtro)))
@@ -139,33 +140,41 @@
 
 <Modal {aberto} {titulo} {onfechar} largura="760px">
   <div class="catalogo">
-    <div class="livros" role="group" aria-label="Livros">
-      {#each livrosDisponiveis as l (l.chave)}
-        <button
-          type="button"
-          class="livro"
-          class:ativo={livros[l.chave]}
-          class:nao-oficial={!l.oficial}
-          aria-pressed={livros[l.chave]}
-          onclick={() => (livros[l.chave] = !livros[l.chave])}
-        >
-          <Icone nome="livro" tamanho={20} />
-          <span>{l.nome}</span>
-          <small>{l.oficial ? l.sigla : `${l.sigla} · não oficial`}</small>
-        </button>
-      {/each}
-    </div>
-    <p class="aviso-direitos">
-      {#if comDescricoes}
-        Descrições tiradas dos livros do grupo: só aparecem para quem entra com uma conta liberada.
-      {:else if conta.permitido && descricoes.carregando}
-        Carregando as descrições…
-      {:else if conta.permitido && descricoes.erro}
-        Não deu para carregar as descrições: {descricoes.erro}
-      {:else}
-        Só os dados de regra e a página do livro. Entre com a sua conta para ver as descrições.
-      {/if}
-    </p>
+    <label class="busca">
+      <Icone nome="lupa" />
+      <input type="search" placeholder="Buscar em todas as abas" bind:value={busca} aria-label="Buscar no catálogo" />
+    </label>
+
+    <details class="escolha-livros">
+      <summary>Livros <small>{ligados} de {livrosDisponiveis.length} ligados</small></summary>
+      <div class="livros" role="group" aria-label="Livros">
+        {#each livrosDisponiveis as l (l.chave)}
+          <button
+            type="button"
+            class="livro"
+            class:ativo={livros[l.chave]}
+            class:nao-oficial={!l.oficial}
+            aria-pressed={livros[l.chave]}
+            onclick={() => (livros[l.chave] = !livros[l.chave])}
+          >
+            <Icone nome="livro" tamanho={20} />
+            <span>{l.nome}</span>
+            <small>{l.oficial ? l.sigla : `${l.sigla} · não oficial`}</small>
+          </button>
+        {/each}
+      </div>
+    </details>
+    {#if !comDescricoes}
+      <p class="aviso-direitos">
+        {#if conta.permitido && descricoes.carregando}
+          Carregando as descrições…
+        {:else if conta.permitido && descricoes.erro}
+          Não deu para carregar as descrições: {descricoes.erro}
+        {:else}
+          Só os dados de regra e a página do livro. Entre com a sua conta para ver as descrições.
+        {/if}
+      </p>
+    {/if}
 
     {#if abasVisiveis.length > 1}
       <nav class="abas" aria-label="Categorias">
@@ -196,11 +205,6 @@
         {/each}
       </div>
     {/if}
-
-    <label class="busca">
-      <Icone nome="lupa" />
-      <input type="search" placeholder="Buscar em todas as abas" bind:value={busca} aria-label="Buscar no catálogo" />
-    </label>
 
     <ul class="lista">
       {#each visiveis as e (e.id)}
@@ -293,7 +297,24 @@
     flex-direction: column;
     gap: var(--space-3);
   }
+  .escolha-livros {
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    padding: 0 var(--space-3);
+  }
+  .escolha-livros summary {
+    padding: 11px 0;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .escolha-livros summary small {
+    margin-left: var(--space-1);
+    color: var(--texto-suave);
+    font-size: var(--texto-p);
+    font-weight: 400;
+  }
   .livros {
+    padding-bottom: var(--space-3);
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
@@ -566,6 +587,40 @@
   .acoes-edicao small {
     flex: 1;
     color: var(--texto-fraco);
+  }
+  /* No celular, abas e filtros numa linha que corre para o lado: a lista fica com a tela. */
+  @media (max-width: 600px) {
+    .abas,
+    .chips {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin-right: calc(var(--space-4) * -1);
+      padding-right: var(--space-4);
+    }
+    .abas button,
+    .chips button {
+      flex: none;
+      min-height: 40px;
+      white-space: nowrap;
+    }
+    .livro {
+      flex: 1 1 45%;
+      min-width: 0;
+      grid-template-columns: 1fr;
+    }
+    .livro :global(svg) {
+      display: none;
+    }
+    .adicionar {
+      width: 44px;
+      height: 44px;
+    }
+    .lista {
+      height: auto;
+      min-height: 45dvh;
+      overflow: visible;
+    }
   }
   .vazio {
     padding: var(--space-4);

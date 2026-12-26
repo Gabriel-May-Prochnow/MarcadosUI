@@ -8,6 +8,7 @@
   let {
     titulo,
     elemento = '',
+    resumo = '',
     cabecalho,
     detalhes,
     acoes,
@@ -15,6 +16,8 @@
     titulo: string
     /** Elemento (ou texto que o cita): põe o símbolo e a cor dele no cartão. */
     elemento?: string
+    /** Linha menor embaixo do título. */
+    resumo?: string
     /** Conteúdo extra ao lado do título (ex.: dano, botões de rolar). */
     cabecalho?: Snippet
     detalhes?: Snippet
@@ -37,7 +40,7 @@
     >
       <span class="seta"><Icone nome="chevron" tamanho={16} /></span>
       {#if simbolo}<span class="simbolo"><Simbolo elemento={simbolo} tamanho={24} /></span>{/if}
-      <span class="titulo">{titulo || 'Sem nome'}</span>
+      <span class="titulo">{titulo || 'Sem nome'}{#if resumo}<small>{resumo}</small>{/if}</span>
     </button>
     {#if cabecalho}
       <div class="extra">{@render cabecalho()}</div>
@@ -97,6 +100,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .titulo small {
+    display: block;
+    color: var(--texto-suave);
+    font-size: var(--texto-p);
+    font-weight: 400;
+    white-space: normal;
   }
   .seta {
     display: inline-grid;

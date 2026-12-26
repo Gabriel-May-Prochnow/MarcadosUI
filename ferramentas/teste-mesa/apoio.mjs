@@ -44,6 +44,15 @@ export async function entrarNaConta(pagina, email, nome) {
   return uid
 }
 
+/** Troca entre "Na conta" e "Neste aparelho". No celular, os botões ficam no menu do topo. */
+export async function trocarModo(pagina, nome) {
+  const menu = pagina.getByRole('button', { name: 'Conta e tema' })
+  const botao = pagina.getByRole('button', { name: nome, exact: true })
+  await botao.or(menu).first().waitFor()
+  if (await menu.count()) await menu.click()
+  await botao.click()
+}
+
 /** Campanha e mesa prontas, com o mestre dentro dela. `opcoes` = opções do contexto (celular etc.). */
 export async function abrirMestre(navegador, { erros = [], opcoes = {} } = {}) {
   const n = Math.random().toString(36).slice(2, 10)

@@ -7,7 +7,9 @@
   import Avisos from './componentes/Avisos.svelte'
   import Dialogos from './componentes/Dialogos.svelte'
   import LogRolagens from './componentes/LogRolagens.svelte'
+  import { MediaQuery } from 'svelte/reactivity'
   import Conta from './componentes/Conta.svelte'
+  import MenuConta from './componentes/MenuConta.svelte'
   import Campanhas from './paginas/Campanhas.svelte'
   import Campanha from './paginas/Campanha.svelte'
   import Convite from './paginas/Convite.svelte'
@@ -18,6 +20,8 @@
   import { conta } from './lib/conta.svelte'
   import { tema } from './lib/tema.svelte'
   import { nomeTema } from './lib/temas'
+
+  const estreito = new MediaQuery('max-width: 600px')
 
   // Antes de pintar a tela, para a ficha com tema próprio não piscar nas cores do site.
   $effect.pre(() => {
@@ -42,10 +46,14 @@
       >
     {/if}
   </nav>
-  <button class="tema" onclick={() => (tema.escolhendo = true)} title="Mudar o tema do site" aria-label="Tema do site: {nomeTema(tema.site)}">
-    <Icone nome="paleta" /> <span>Tema</span>
-  </button>
-  <Conta />
+  {#if estreito.current}
+    <MenuConta />
+  {:else}
+    <button class="tema" onclick={() => (tema.escolhendo = true)} title="Mudar o tema do site" aria-label="Tema do site: {nomeTema(tema.site)}">
+      <Icone nome="paleta" /> <span>Tema</span>
+    </button>
+    <Conta />
+  {/if}
 </header>
 
 <main>
@@ -169,26 +177,12 @@
   @media (max-width: 600px) {
     .topo {
       padding: 0 var(--space-2);
-      flex-wrap: wrap;
       gap: 0 var(--space-2);
       min-height: 52px;
-    }
-    .topo > :global(.conta) {
-      margin-left: auto;
-      padding-bottom: var(--space-2);
     }
     nav a {
       padding: 0 var(--space-2);
       min-height: 50px;
-    }
-    .tema span {
-      display: none;
-    }
-    .tema {
-      min-width: 40px;
-      min-height: 40px;
-      justify-content: center;
-      padding: 0;
     }
     main {
       padding: var(--space-2);

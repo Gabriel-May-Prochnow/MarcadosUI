@@ -96,18 +96,16 @@
 
 <div class="lista">
   {#each ataques as ataque (ataque.id)}
-    <Card titulo={ataque.name}>
+    <Card titulo={ataque.name} resumo="Dano {textoDano(ataque)} · Crítico {ataque.critMargin < 20 ? `${ataque.critMargin}/` : ''}x{ataque.critMult}">
       {#snippet cabecalho()}
-        <span class="resumo">Dano: <strong>{textoDano(ataque)}</strong></span>
-        <span class="resumo">Crítico: <strong>{ataque.critMargin < 20 ? `${ataque.critMargin}/` : ''}x{ataque.critMult}</strong></span>
         {@const alcance = alcanceDoAtaque(ataque)}
         {#if mesa?.noMapa && alcance}
           <button class="botao-icone rolar" aria-pressed={mesa.vendo === ataque.id} onclick={() => mesa.verAlcance(alcance, { id: ataque.id, nome: ataque.name })} aria-label="Ver o alcance: {ataque.name}" title="Ver o alcance no mapa">
             <Icone nome="alcance" />
           </button>
         {/if}
-        <button class="botao-icone rolar" onclick={() => rolarAtaqueDaFicha(ataque)} title="Rolar ataque e dano">
-          <Icone nome="d20" />
+        <button class="botao-primario rolar-ataque" onclick={() => rolarAtaqueDaFicha(ataque)} title="Rolar ataque e dano" aria-label="Rolar {ataque.name}">
+          <Icone nome="d20" /> Rolar
         </button>
       {/snippet}
       {#snippet detalhes()}
@@ -273,13 +271,13 @@
     flex-direction: column;
     gap: var(--space-2);
   }
-  .resumo {
-    font-size: var(--texto-p);
-    color: var(--texto-suave);
-    white-space: nowrap;
-  }
-  .resumo strong {
-    color: var(--texto);
+  .rolar-ataque {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 92px;
+    min-height: 44px;
   }
   .rolar[aria-pressed='true'],
   .rolar:hover:not(:disabled) {
