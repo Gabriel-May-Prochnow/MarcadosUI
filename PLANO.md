@@ -312,3 +312,10 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] A barra de cima cabe em telas de 1000 a 1330 px e no celular com todos os botões (antes, em 1100 px, as duas partes se cobriam).
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
+
+## Etapa 18: mapas animados (26/12/2026, pedido do usuário)
+
+- [x] GIF, WebP e PNG animados valem como mapa e se mexem para todos, até 50 MB (vídeo MP4 e WebM já valiam). Antes, um GIF virava imagem parada.
+- [x] A névoa e a visão continuam por cima; como no vídeo, o arquivo vai inteiro para os jogadores, e o painel avisa.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).

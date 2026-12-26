@@ -8,6 +8,7 @@
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { PASSOS_TREINO, passosFeitos } from '../lib/mesa/treino'
   import Icone from '../componentes/Icone.svelte'
+  import { vaiInteiro } from '../lib/mesa/cena'
   import TopoCartao from './TopoCartao.svelte'
   import VerComo from './VerComo.svelte'
 
@@ -145,8 +146,8 @@
           }}
         /> Lembrar os lugares já vistos
       </label>
-      {#if sala.cena.mapa?.video}
-        <p class="fraco">Um mapa em vídeo vai inteiro para os jogadores: o que está coberto só some na tela.</p>
+      {#if vaiInteiro(sala.cena.mapa)}
+        <p class="fraco">Um mapa animado vai inteiro para os jogadores: o que está coberto só some na tela.</p>
       {/if}
     {/if}
     <label class="opcao">

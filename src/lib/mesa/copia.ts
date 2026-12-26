@@ -5,7 +5,7 @@ import { z } from 'zod'
 import type { ImagemSalva } from './armazenamentoMesa'
 import { LETRAS_PASTA, semPastas, type Pastas } from './biblioteca'
 import { consertar, lerCena, modeloSchema, TOKEN_MAX, TOKEN_MIN, type Cena, type Modelo } from './cena'
-import { LETRAS_DIARIO, LIMITE_PISTAS, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_SOM, TIPOS_VIDEO } from './protocolo'
+import { LETRAS_DIARIO, LIMITE_PISTAS, LIMITE_VIDEO, TIPO_GIF, TIPOS_IMAGEM, TIPOS_SOM, TIPOS_VIDEO } from './protocolo'
 
 const MARCA = 'MARCADOS-MESA-1\n'
 
@@ -27,12 +27,13 @@ const indice = z.object({
         tipo: z.enum(['mapa', 'token', 'imagem', 'som']),
         tambem: z.array(z.enum(['mapa', 'token', 'imagem', 'som'])).max(3).optional(),
         video: z.boolean().optional(),
+        animada: z.boolean().optional(),
         duracao: z.number().min(0).optional(),
         pastas: z.object({ mapa: nomePasta.optional(), token: nomePasta.optional() }).optional(),
         lado: z.number().min(TOKEN_MIN).max(TOKEN_MAX).optional(),
         largura: z.number().int().min(1),
         altura: z.number().int().min(1),
-        formato: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO, ...TIPOS_SOM]),
+        formato: z.enum([...TIPOS_IMAGEM, TIPO_GIF, ...TIPOS_VIDEO, ...TIPOS_SOM]),
         tamanho: z.number().int().min(1).max(LIMITE_VIDEO),
       }),
     )
