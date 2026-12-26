@@ -3,7 +3,7 @@
 
 import { z } from 'zod'
 import type { Tema } from '../temas'
-import { FALHAS, VITORIAS, type Critico, type Falha, type Vitoria } from './criticos'
+import { FALHAS, VITORIAS, type Critico, type Falha, type Lance, type Vitoria } from './criticos'
 
 export const ACABAMENTOS = [
   { chave: 'liso', nome: 'Resina' },
@@ -48,6 +48,10 @@ export const peleSchema = z.object({
   timbre: z.enum(TIMBRES.map((t) => t.chave) as [Timbre, ...Timbre[]]).optional().catch(undefined),
   /** Arquivo de som da pessoa, no lugar do que o dado faz. Vai à parte. */
   som: z.object({ id: arquivo, /** Toca uma vez por jogada, e não a cada batida. */ uma: z.boolean() }).optional(),
+  /** Arquivos de som da pessoa para o 20, o crítico da arma e o 1. */
+  somVitoria: arquivo.optional(),
+  somCritico: arquivo.optional(),
+  somFalha: arquivo.optional(),
   /** Imagem que cobre o dado: repetida em cada face ou uma só no dado inteiro. */
   imagem: z.object({ id: arquivo, modo: z.enum(['faces', 'inteiro']) }).optional(),
   /** Imagens no lugar do 1 e do 20 do d20. */
@@ -60,8 +64,11 @@ export const peleSchema = z.object({
 export type Pele = z.infer<typeof peleSchema>
 
 /** Arquivos que esta aparência usa. */
-export const imagensDaPele = (p: Pele): string[] => [p.imagem?.id, p.um, p.vinte].filter((id) => id !== undefined)
-export const arquivosDaPele = (p: Pele): string[] => [...(p.som ? [p.som.id] : []), ...imagensDaPele(p)]
+export const imagensDaPele = (p: Partial<Pele>): string[] => [p.imagem?.id, p.um, p.vinte].filter((id) => id !== undefined)
+export const sonsDaPele = (p: Partial<Pele>): string[] => [p.som?.id, p.somVitoria, p.somCritico, p.somFalha].filter((id) => id !== undefined)
+export const arquivosDaPele = (p: Partial<Pele>): string[] => [...sonsDaPele(p), ...imagensDaPele(p)]
+
+export const SOM_DO_LANCE = { vitoria: 'somVitoria', critico: 'somCritico', falha: 'somFalha' } as const satisfies Record<Lance, keyof Pele>
 
 /** Animações de quem não escolheu nenhuma: as que combinam com o material. */
 const DO_MATERIAL: Record<Acabamento, { vitoria: Vitoria; falha: Falha }> = {
@@ -106,10 +113,18 @@ export const PELES = [
   { chave: 'classico', nome: 'Clássico', pele: { corpo: '#f3f1ea', veio: '#d5d1c4', numero: '#151515', acabamento: 'liso', vitoria: 'fogos', falha: 'rachadura' } },
 ] as const satisfies readonly { chave: string; nome: string; pele: Pele }[]
 
-/** 'tema' = acompanha o tema da tela; 'minha' = cores escolhidas pela pessoa. */
-export type Escolha = 'tema' | 'minha' | (typeof PELES)[number]['chave']
+/** 'tema' = acompanha o tema da tela; 'minha' = o que a pessoa está montando; 'meu-…' = um que ela salvou. */
+export type Escolha = 'tema' | 'minha' | `meu-${string}` | (typeof PELES)[number]['chave']
 
-export type Trocavel = Critico | 'timbre'
+/** O que a pessoa troca num dado pronto sem ele virar um personalizado. */
+const trocavel = peleSchema.pick({ timbre: true, vitoria: true, falha: true, som: true, somVitoria: true, somCritico: true, somFalha: true })
+export type Trocas = z.infer<typeof trocavel>
+
+const salvoSchema = z.object({ id: z.templateLiteral(['meu-', z.string().min(1)]), nome: z.string().trim().min(1), pele: peleSchema })
+/** Dado personalizado que a pessoa guardou com um nome (que nunca sai do aparelho). */
+export type DadoSalvo = z.infer<typeof salvoSchema>
+export const LIMITE_SALVOS = 30
+export const LIMITE_NOME = 30
 
 export interface Preferencias {
   ligado: boolean
@@ -118,13 +133,16 @@ export interface Preferencias {
   volume: number
   escolha: Escolha
   minha: Pele
-  /** Som próprio, com o nome do arquivo (que nunca sai do aparelho). Vale com qualquer aparência. */
-  proprio: (NonNullable<Pele['som']> & { nome: string }) | null
-  /** Som e animações trocados pela pessoa, para cada aparência; sem troca, valem os do próprio dado. */
-  trocas: Partial<Record<Escolha, Pick<Pele, Trocavel>>>
+  salvos: DadoSalvo[]
+  /** Som e animações trocados nos dados prontos; sem troca, valem os do próprio dado. */
+  trocas: Partial<Record<Escolha, Trocas>>
+  /** Nome dos arquivos de som, que nunca sai do aparelho. */
+  nomes: Record<string, string>
 }
 
-export const ehEscolha = (v: unknown): v is Escolha => v === 'tema' || v === 'minha' || PELES.some((p) => p.chave === v)
+/** Os da pessoa mudam por dentro; os prontos ficam como são, com as trocas à parte. */
+export const ehDaPessoa = (e: Escolha) => e === 'minha' || e.startsWith('meu-')
+const ehPronto = (v: unknown): v is Escolha => v === 'tema' || PELES.some((p) => p.chave === v)
 
 /** Lê o que ficou guardado no aparelho; o que estiver faltando ou estragado volta ao padrão. */
 export function lerPreferencias(texto: string | null, ligadoPadrao: boolean): Preferencias {
@@ -135,33 +153,48 @@ export function lerPreferencias(texto: string | null, ligadoPadrao: boolean): Pr
   } catch {
     // Texto estragado: tudo no padrão.
   }
-  const minha = peleSchema.safeParse(v.minha)
+  const lida = peleSchema.safeParse(v.minha)
+  let minha: Pele = lida.success ? lida.data : { ...DO_TEMA.sangue }
+  const salvos = (Array.isArray(v.salvos) ? v.salvos : []).flatMap((d) => salvoSchema.safeParse(d).data ?? []).slice(0, LIMITE_SALVOS)
+  const escolha = ehPronto(v.escolha) || v.escolha === 'minha' || salvos.some((d) => d.id === v.escolha) ? (v.escolha as Escolha) : 'tema'
   const trocas: Preferencias['trocas'] = {}
-  for (const [k, c] of Object.entries(v.trocas ?? {})) if (ehEscolha(k)) trocas[k] = peleSchema.pick({ timbre: true, vitoria: true, falha: true }).safeParse(c).data
-  const proprio = z.object({ ...peleSchema.shape.som.unwrap().shape, nome: z.string() }).safeParse(v.proprio)
+  for (const [k, c] of Object.entries(v.trocas ?? {})) {
+    const lidas = trocavel.safeParse(c).data
+    if (!lidas) continue
+    if (ehPronto(k)) trocas[k] = lidas
+    // Até 26/12/2026 as trocas do personalizado também ficavam à parte, e o som próprio valia para todos.
+    else if (k === 'minha') minha = { ...minha, ...definidas(lidas) }
+  }
+  const nomes = z.record(arquivo, z.string()).safeParse(v.nomes).data ?? {}
+  const proprio = z.object({ ...peleSchema.shape.som.unwrap().shape, nome: z.string() }).safeParse(v.proprio).data
+  if (proprio) {
+    const som = { id: proprio.id, uma: proprio.uma }
+    nomes[proprio.id] = proprio.nome
+    if (escolha === 'minha') minha = { ...minha, som }
+    else trocas[escolha] = { ...trocas[escolha], som }
+  }
   return {
     ligado: typeof v.ligado === 'boolean' ? v.ligado : ligadoPadrao,
     som: typeof v.som === 'boolean' ? v.som : true,
     volume: typeof v.volume === 'number' && v.volume > 0 && v.volume <= 1 ? v.volume : 0.7,
-    escolha: ehEscolha(v.escolha) ? v.escolha : 'tema',
-    minha: minha.success ? minha.data : { ...DO_TEMA.sangue },
-    proprio: proprio.success ? proprio.data : null,
+    escolha,
+    minha,
+    salvos,
     trocas,
+    nomes,
   }
 }
 
-/** A aparência escolhida, ainda com o som e as animações dela. */
-export const peleSemTrocas = (p: Pick<Preferencias, 'escolha' | 'minha'>, tema: Tema): Pele =>
-  p.escolha === 'minha' ? p.minha : (PELES.find((x) => x.chave === p.escolha)?.pele ?? peleDoTema(tema))
+/** Sem os campos vazios, que apagariam os do dado ao juntar. */
+const definidas = (t: Trocas) => Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) as Trocas
 
-export function peleEscolhida(p: Omit<Preferencias, 'ligado' | 'som' | 'volume'>, tema: Tema): Pele {
-  const pele = peleSemTrocas(p, tema)
-  const trocas = p.trocas[p.escolha]
-  return {
-    ...pele,
-    timbre: trocas?.timbre ?? timbreDe(pele),
-    vitoria: trocas?.vitoria ?? animacaoDe(pele, 'vitoria'),
-    falha: trocas?.falha ?? animacaoDe(pele, 'falha'),
-    ...(p.proprio && { som: { id: p.proprio.id, uma: p.proprio.uma } }),
-  }
+type Escolhida = Pick<Preferencias, 'escolha' | 'minha' | 'salvos' | 'trocas'>
+
+/** O dado escolhido, ainda sem as trocas. */
+export const peleSemTrocas = (p: Omit<Escolhida, 'trocas'>, tema: Tema): Pele =>
+  p.escolha === 'minha' ? p.minha : (p.salvos.find((d) => d.id === p.escolha)?.pele ?? PELES.find((x) => x.chave === p.escolha)?.pele ?? peleDoTema(tema))
+
+export function peleEscolhida(p: Escolhida, tema: Tema): Pele {
+  const pele: Pele = { ...peleSemTrocas(p, tema), ...definidas(p.trocas[p.escolha] ?? {}) }
+  return { ...pele, timbre: timbreDe(pele), vitoria: animacaoDe(pele, 'vitoria'), falha: animacaoDe(pele, 'falha') }
 }
