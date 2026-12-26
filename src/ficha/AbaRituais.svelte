@@ -7,7 +7,7 @@
   import { custoDoRitual, FORMAS_RITUAL as FORMAS, formasDoRitual, recursoDoGasto } from '../lib/gasto'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { expressaoValida } from '../lib/dados'
-  import { ALCANCES_RITUAL, CUSTO_CIRCULO, ELEMENTOS, EXECUCOES } from '../lib/regras'
+  import { ALCANCES_RITUAL, CUSTO_CIRCULO, ELEMENTOS, EXECUCOES, LIMITE_NOME } from '../lib/regras'
   import Card from '../componentes/Card.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
@@ -175,7 +175,7 @@
     <form id="form-ritual" class="grade-form" onsubmit={(e) => (e.preventDefault(), salvar())}>
       <label class="largo">
         <span class="rotulo">Nome</span>
-        <input bind:value={rascunho.name} required />
+        <input bind:value={rascunho.name} required maxlength={LIMITE_NOME} />
       </label>
       <label>
         <span class="rotulo">Elemento</span>

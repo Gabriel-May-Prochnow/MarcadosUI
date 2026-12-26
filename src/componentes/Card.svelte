@@ -78,15 +78,17 @@
   .card.aberto {
     border-color: var(--borda-forte);
   }
+  /* O nome aparece sempre inteiro: se não couber ao lado, o resto desce para a linha de baixo. */
   .topo {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: 0 var(--space-2);
     padding: var(--space-1) var(--space-2);
     min-height: 46px;
   }
   .alternar {
-    flex: 1;
+    flex: 1 1 auto;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -100,17 +102,20 @@
     background: none;
   }
   .titulo {
+    flex: 1;
+    min-width: 0;
     font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
   }
+  /* Largura zero na conta: só o nome decide se os botões descem. */
   .titulo small {
     display: block;
+    width: 0;
+    min-width: 100%;
     color: var(--texto-suave);
     font-size: var(--texto-p);
     font-weight: 400;
-    white-space: normal;
   }
   .seta {
     display: inline-grid;
@@ -127,6 +132,8 @@
     gap: var(--space-2);
     flex-wrap: wrap;
     justify-content: flex-end;
+    margin-left: auto;
+    padding: 2px 0;
   }
   .uso {
     display: flex;

@@ -1,6 +1,9 @@
 // Regras e tabelas fixas do sistema (livro base de Ordem Paranormal).
 // Só dados: nada aqui depende do estado da ficha.
 
+/** Tamanho do nome de item, ataque, poder e ritual ao escrever: cabe em 3 linhas no celular. Nomes maiores já salvos não são cortados. */
+export const LIMITE_NOME = 60
+
 export const ATRIBUTOS = ['AGI', 'FOR', 'INT', 'PRE', 'VIG'] as const
 export type Atributo = (typeof ATRIBUTOS)[number]
 

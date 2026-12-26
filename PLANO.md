@@ -408,3 +408,10 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - O círculo em volta dos símbolos grandes também é o original, com as letras. Nos tamanhos pequenos o traço é mais grosso e Conhecimento tem menos letras.
 - Medo passou a branco e Morte a cinza (no tema Medo, que é claro, Medo continua azul).
 - [ ] Publicar (só hosting), junto com as Etapas 24 e 27.
+
+## Etapa 29: nome completo sempre à vista (26/12/2026, pedido do usuário)
+
+- [x] Itens, ataques, poderes e rituais mostram o nome inteiro. Quando não cabe ao lado, as etiquetas e os botões descem para a linha de baixo.
+- [x] Ao escrever, o nome vai até 60 letras: no máximo 3 linhas num celular de 360 px. Nomes maiores já salvos não são cortados.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).
