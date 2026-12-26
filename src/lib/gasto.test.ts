@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { criarAgente } from './agentes'
 import { calcular } from './calculos'
 import { PODERES, RITUAIS, habilidadeDoCatalogo, ritualDoCatalogo } from './catalogo'
-import { habilidadeSchema, ritualSchema } from './esquema'
-import { contaDoGasto, custoDaHabilidade, custoDoParanormal, custoDoRitual, custoNoTexto, formasDoRitual, recursoDoGasto } from './gasto'
+import { habilidadeSchema, novaModificacao, novoItem, ritualSchema, type Item, type Modificacao } from './esquema'
+import { acoesDoItem, contaDoGasto, custoDaHabilidade, custoDoParanormal, custoDoRitual, custoNoTexto, formasDoRitual, recursoDoGasto } from './gasto'
 
 const habilidade = (h: object) => habilidadeSchema.parse(h)
 const ritual = (r: object) => ritualSchema.parse(r)
@@ -82,5 +82,35 @@ describe('teste de Ocultismo ao conjurar', () => {
     expect(calcular(a).san.max).toBe(antes - 2)
     a.resources.san.maxOverride = 30
     expect(calcular(a).san).toMatchObject({ max: 30, calculado: antes - 2 })
+  })
+})
+
+describe('itens que gastam PE', () => {
+  const com = (mods: Partial<Modificacao>[], resto: Partial<Item> = {}): Item => ({ ...novoItem(), name: 'Katana', kind: 'arma', ...resto, mods: mods.map((m) => ({ ...novaModificacao(), kind: 'maldicao', ...m })) })
+  const usos = (i: Item) => acoesDoItem(i).map((a) => [a.nome, a.custo, a.dados])
+
+  it('lê o custo e os dados da maldição do catálogo, pelo id ou pelo nome', () => {
+    expect(usos(com([{ catalogId: 'arma-antielemento', name: 'Antielemento' }]))).toEqual([['Antielemento', 2, '4d8']])
+    expect(usos(com([{ name: 'energética' }, { name: 'Lancinante' }]))).toEqual([['energética', 2, '']])
+  })
+
+  it('o custo escrito na ficha vence, e 0 tira o botão', () => {
+    expect(usos(com([{ name: 'Energética', cost: 1 }]))).toEqual([['Energética', 1, '']])
+    expect(usos(com([{ name: 'Energética', cost: 0 }]))).toEqual([])
+  })
+
+  it('lê a descrição do que foi escrito à mão', () => {
+    expect(usos(com([{ name: 'Inventada', description: 'Você pode gastar 3 PE para brilhar.' }]))).toEqual([['Inventada', 3, '']])
+  })
+
+  it('Senciente tem o custo de manter; Regenerativa cura; refletir pergunta o custo', () => {
+    expect(usos(com([{ catalogId: 'arma-senciente', name: 'Senciente' }]))).toEqual([['Senciente', 2, ''], ['Manter Senciente', 1, '']])
+    expect(acoesDoItem(com([{ catalogId: 'protecao-regenerativa', name: 'Regenerativa' }]))[0]).toMatchObject({ custo: 1, dados: '1d12', cura: true })
+    expect(acoesDoItem(com([{ catalogId: 'acessorio-reflexao', name: 'Reflexão' }]))[0].variavel).toBe(true)
+  })
+
+  it('itens amaldiçoados têm o próprio custo; item comum que cita PE não', () => {
+    expect(usos(com([], { name: 'Talismã da Sorte', kind: 'amaldicoado', catalogId: 'talisma-da-sorte' }))).toEqual([['Talismã da Sorte', 3, '1d4']])
+    expect(usos(com([], { kind: 'geral', description: 'Permite gastar 2 PE.' }))).toEqual([])
   })
 })

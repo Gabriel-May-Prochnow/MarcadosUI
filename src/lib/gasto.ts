@@ -2,8 +2,8 @@
 // Quem gasta de verdade é `rolagens.ts`, com a ficha aberta.
 
 import { semAcento } from './agentes'
-import type { Agente, Habilidade, Ritual } from './esquema'
-import { PODERES } from './catalogo'
+import type { Agente, Habilidade, Item, Modificacao, Ritual } from './esquema'
+import { ITENS, MODIFICACOES, PODERES, type ModificacaoCatalogo } from './catalogo'
 import { CUSTO_CIRCULO } from './regras'
 
 export type FormaRitual = 'normal' | 'discente' | 'verdadeiro'
@@ -52,6 +52,62 @@ export function custoSugerido(h: Habilidade): number {
 
 export function custoDaHabilidade(h: Habilidade): number {
   return h.cost ?? custoSugerido(h)
+}
+
+let itemPorId: Map<string, (typeof ITENS)[number]> | undefined
+let modPorId: Map<string, ModificacaoCatalogo> | undefined
+/** Só as que gastam PE: serve às fichas vindas do C.R.I.S., sem ligação com o catálogo. */
+let modPorNome: Map<string, ModificacaoCatalogo> | undefined
+
+function modDoCatalogo(m: Modificacao): ModificacaoCatalogo | undefined {
+  modPorId ??= new Map(MODIFICACOES.map((x) => [x.id, x]))
+  modPorNome ??= new Map(MODIFICACOES.filter((x) => x.efeitos?.custoPE).map((x) => [semAcento(x.nome), x]))
+  return m.catalogId ? modPorId.get(m.catalogId) : modPorNome.get(semAcento(m.name).trim())
+}
+
+/** Um efeito do item que gasta PE. */
+export interface AcaoDoItem {
+  id: string
+  nome: string
+  custo: number
+  /** O custo muda a cada uso: a ficha pergunta quanto. */
+  variavel: boolean
+  /** Dados do efeito, para rolar quando ele acontece. */
+  dados: string
+  /** Os dados recuperam PV de quem usa, na hora. */
+  cura: boolean
+  /** Lembrete curto do efeito. */
+  resumo: string
+}
+
+export function custoSugeridoDaModificacao(m: Modificacao): number {
+  return modDoCatalogo(m)?.efeitos?.custoPE ?? custoNoTexto(m.description)
+}
+
+export function custoSugeridoDoItem(item: Item): number {
+  itemPorId ??= new Map(ITENS.map((x) => [x.id, x]))
+  if (item.kind !== 'amaldicoado') return 0
+  return itemPorId.get(item.catalogId)?.custoPE ?? custoNoTexto(item.description)
+}
+
+/** O que dá para usar no item gastando PE: o efeito dele e os das maldições e modificações. */
+export function acoesDoItem(item: Item): AcaoDoItem[] {
+  const acoes: AcaoDoItem[] = []
+  const custoItem = item.cost ?? custoSugeridoDoItem(item)
+  if (custoItem) {
+    const c = itemPorId?.get(item.catalogId)
+    acoes.push({ id: item.id, nome: item.name || 'Item', custo: custoItem, variavel: !!c?.custoVariavel, dados: c?.dadosPE ?? '', cura: false, resumo: '' })
+  }
+  for (const m of item.mods) {
+    const custo = m.cost ?? custoSugeridoDaModificacao(m)
+    if (!custo) continue
+    const c = modDoCatalogo(m)
+    const e = c?.efeitos
+    acoes.push({ id: m.id, nome: m.name || 'Maldição', custo, variavel: !!e?.custoVariavel, dados: e?.dadosPE ?? '', cura: !!e?.curaPE, resumo: c?.resumo ?? '' })
+    if (e?.custoManter)
+      acoes.push({ id: `${m.id}-manter`, nome: `Manter ${m.name}`, custo: e.custoManter, variavel: false, dados: '', cura: false, resumo: '' })
+  }
+  return acoes
 }
 
 /** De onde sai o gasto: PE ou, jogando sem Sanidade, PD (Determinação). */

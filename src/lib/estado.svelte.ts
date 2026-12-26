@@ -4,6 +4,7 @@
 import { calcular, type Calculado } from './calculos'
 import { ehPasso, type Passo } from './criacaoPassos'
 import type { Agente } from './esquema'
+import type { ChaveBonus } from './interludio'
 import { adicionarRolagem, limparRolagens, listarRolagens, type Rolagem } from './armazenamento'
 
 // ---------- Rota (hash) ----------
@@ -71,6 +72,8 @@ class EstadoFicha {
   modoTeste = $state(false)
   /** A campanha da ficha exige o teste de Ocultismo ao conjurar. */
   testeExigido = $state(false)
+  /** Bônus do interlúdio escolhido para o próximo teste em que ele vale. */
+  bonusArmado = $state<ChaveBonus | null>(null)
 }
 
 export const ficha = new EstadoFicha()

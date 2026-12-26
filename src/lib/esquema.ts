@@ -182,6 +182,8 @@ export const modificacaoSchema = z.object({
   catalogId: texto(),
   /** Referência ao livro, ex.: "Livro básico, p. 60". */
   reference: texto(),
+  /** PE gastos ao usar. null = lido do catálogo ou da descrição (ver `gasto.ts`); 0 = não gasta. */
+  cost: z.number().int().min(0).nullable().default(null),
 })
 
 export const itemSchema = z.object({
@@ -200,6 +202,12 @@ export const itemSchema = z.object({
   weapon: armaSchema.nullable().default(null),
   /** Bônus na Defesa que a proteção fornece (informativo; a Defesa usa "defense.equip"). */
   defense: inteiro(0),
+  /** Itens amaldiçoados: PE gastos ao usar. null = lido do catálogo ou da descrição; 0 = não gasta. */
+  cost: z.number().int().min(0).nullable().default(null),
+  /** Munição: quantas cenas dura cada pacote. null = pelo livro (ver `municao.ts`). */
+  packUses: z.number().int().min(1).nullable().default(null),
+  /** Munição: quantas já foram gastas do pacote aberto. */
+  packSpent: z.number().int().min(0).default(0),
   /** Entrada do catálogo que originou este registro ('' = criado à mão). */
   catalogId: texto(),
   /** Referência ao livro, ex.: "Livro básico, p. 124". */
@@ -253,6 +261,10 @@ export const agenteSchema = z.object({
     .prefault({}),
   /** Sanidade perdida para sempre: sai do máximo calculado. */
   sanityLost: z.number().int().min(0).default(0),
+  /** Bônus de +1d6 guardados no interlúdio, para gastar em testes até o fim da missão. */
+  restBonuses: z
+    .object({ exercise: z.number().int().min(0).default(0), reading: z.number().int().min(0).default(0) })
+    .prefault({}),
   /** Condições: Morrendo / Enlouquecendo, cada uma com 3 marcas. */
   conditions: z
     .object({

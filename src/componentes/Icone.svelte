@@ -56,6 +56,7 @@
     | 'dossie'
     | 'pericia'
     | 'vida'
+    | 'descanso'
     | 'sanidade'
     | 'esforco'
     | 'determinacao'
@@ -212,6 +213,8 @@
     <path d="M3 5.5h6.5l2 2.5H21v12H3z M7 12.5h10 M7 16h6" />
   {:else if nome === 'pericia'}
     <path d="M2 12 7 7.2 12 5.5l5 1.7L22 12l-5 4.8-5 1.7-5-1.7z M12 8.5l2.2 3.5-2.2 3.5L9.8 12z" />
+  {:else if nome === 'descanso'}
+    <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z" />
   {:else if nome === 'vida'}
     <path d="M12 21 3 11.5V7l3.5-3H9l3 3 3-3h2.5L21 7v4.5z M13 7.5 10.5 11.5 13.5 13 11.5 17" />
   {:else if nome === 'sanidade'}

@@ -12,6 +12,6 @@
   opcoes={[
     ficha.modoTeste
       ? { nome: 'Sair do modo teste', icone: 'esforco', detalhe: `Volta a gastar ${sigla} ao usar.`, acao: () => (ficha.modoTeste = false) }
-      : { nome: 'Modo teste', icone: 'esforco', detalhe: `Usar rituais e habilidades sem gastar ${sigla}. Acaba ao fechar a ficha.`, acao: () => (ficha.modoTeste = true) },
+      : { nome: 'Modo teste', icone: 'esforco', detalhe: `Usar rituais, habilidades e itens sem gastar ${sigla}. Acaba ao fechar a ficha.`, acao: () => (ficha.modoTeste = true) },
   ]}
 />

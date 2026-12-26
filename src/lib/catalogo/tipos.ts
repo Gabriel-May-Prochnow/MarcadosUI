@@ -73,6 +73,12 @@ export interface ItemCatalogo {
   /** Bônus na Defesa (proteções). */
   defesa?: number
   arma?: ArmaCatalogo
+  /** Itens amaldiçoados: PE para usar. */
+  custoPE?: number
+  /** O custo cresce a cada uso: a ficha pergunta quanto. */
+  custoVariavel?: boolean
+  /** Dados do efeito pago com PE. */
+  dadosPE?: string
   fonte: Fonte
 }
 
@@ -141,6 +147,14 @@ export interface EfeitosModificacao {
   dt?: number
   /** Custo em PE do efeito ativável. */
   custoPE?: number
+  /** O custo muda a cada uso (ex.: o do ritual refletido): a ficha pergunta quanto. */
+  custoVariavel?: boolean
+  /** PE por rodada para manter o efeito. */
+  custoManter?: number
+  /** Dados do efeito ativável. */
+  dadosPE?: string
+  /** Os dados recuperam PV de quem usa. */
+  curaPE?: boolean
 }
 
 export interface ModificacaoCatalogo {
