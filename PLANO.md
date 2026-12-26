@@ -294,12 +294,21 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] As mudanças nas fichas (token, ficha ao lado do mapa) e as rolagens ficam no aparelho e vão para a conta na volta, sem apagar o que o jogador mudou em outra parte da ficha.
 - [x] Os jogadores voltam sozinhos; quem está na mesma rede do mestre pode nem cair.
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting; o usuário pediu "publique tudo" em 25/12/2026).
+- [x] Publicar (25/12/2026).
 - [ ] Testar desligando a internet de verdade, no computador e no celular.
 
 ## Etapa 16: ajustes no celular (25/12/2026, pedido do usuário)
 
 - [x] A distância da régua, das áreas e do token arrastado aparece acima do dedo (ou ao lado, no alto da tela), maior e sempre inteira na tela.
 - [x] "Pôr" virou "Adicionar" no site todo; na lista de ameaças, no celular, fica só o "+".
+- As regras do Firestore não mudaram.
+- [x] Publicar (25/12/2026).
+
+## Etapa 17: apontar com rastro e virar tokens (26/12/2026, pedido do usuário)
+
+- [x] Ferramenta "Apontar" (X), para o mestre e os jogadores: um clique marca o lugar para todos, arrastar mostra o ponteiro com um rastro que some. Cada pessoa tem uma cor.
+- [x] O sinal de segurar o clique, que já existia, ficou maior e mais visível.
+- [x] Virar a imagem do token na horizontal (Shift+F) e na vertical (Shift+V): o mestre em qualquer token, um ou vários; o jogador nos que pode mover.
+- [x] A barra de cima cabe em telas de 1000 a 1330 px e no celular com todos os botões (antes, em 1100 px, as duas partes se cobriam).
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).

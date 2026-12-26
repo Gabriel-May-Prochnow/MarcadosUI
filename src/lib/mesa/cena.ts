@@ -61,6 +61,9 @@ export const tokenSchema = z.object({
   opacidade: z.number().min(0.1).max(1).default(1),
   /** Giro da imagem, em graus. */
   angulo: z.number().min(0).max(360).default(0),
+  /** Imagem virada como num espelho, antes do giro. */
+  viradoH: z.boolean().default(false),
+  viradoV: z.boolean().default(false),
   /** Desligado, só o mestre move. */
   jogadorMove: z.boolean(),
   /** Entre os jogadores, só o dono move; desligado, todos movem. */
@@ -538,6 +541,21 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
   const visivel = (id: string) => tokens.some((t) => t.id === id)
   const iniciativa = cena.iniciativa && iniciativaVista(cena.iniciativa, visivel)
   return { ...cena, tokens, iniciativa, luzes: [], pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, cena: null, segredo: '', avisar: null })) }
+}
+
+export type Eixo = 'horizontal' | 'vertical'
+
+/** Vira a imagem do token como ela está na tela: o giro também se inverte. */
+export function virarImagem(t: Pick<Token, 'angulo' | 'viradoH' | 'viradoV'>, eixo: Eixo) {
+  if (eixo === 'horizontal') t.viradoH = !t.viradoH
+  else t.viradoV = !t.viradoV
+  t.angulo = (360 - t.angulo) % 360
+}
+
+/** O giro e a virada da imagem, para o CSS. */
+export function transformacaoDaImagem(t: Pick<Token, 'angulo' | 'viradoH' | 'viradoV'>): string | undefined {
+  const partes = [t.angulo ? `rotate(${t.angulo}deg)` : '', t.viradoH || t.viradoV ? `scale(${t.viradoH ? -1 : 1}, ${t.viradoV ? -1 : 1})` : '']
+  return partes.filter(Boolean).join(' ') || undefined
 }
 
 /** Distância pelos pontos, de um em um, para a régua. */

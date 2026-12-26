@@ -2,13 +2,13 @@
   // O mapa com a grade e os tokens. Arrastar o fundo move a vista; roda do mouse ou dois dedos dão
   // zoom; arrastar um token move o token. Com uma ferramenta ligada, arrastar usa a ferramenta (dois
   // dedos e o botão do meio continuam movendo a vista). As alças mudam o tamanho do token e do mapa.
-  // Segurar o clique parado aponta o lugar para todos.
+  // Segurar o clique parado marca o lugar para todos; com "Apontar", o clique marca e arrastar deixa um rastro.
   import { ARRASTO } from '../lib/mesa/biblioteca'
   import { comCurva, pontosDaMedida, type Medida } from '../lib/mesa/protocolo'
   import { rodadasRestantes } from '../lib/mesa/iniciativa'
   import { onMount, untrack } from 'svelte'
   import Icone from '../componentes/Icone.svelte'
-  import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Area, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
+  import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, transformacaoDaImagem, type Area, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { nomeCondicao } from '../lib/condicoes'
   import { lugarDoRotulo } from '../lib/mesa/rotulo'
   import { desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
@@ -21,6 +21,8 @@
   import CamadaNevoa from './CamadaNevoa.svelte'
   import CamadaVisao from './CamadaVisao.svelte'
   import { Lembranca } from './telas'
+  import Rastros from './Rastros.svelte'
+  import { corDeQuemAponta } from '../lib/mesa/rastro'
   import MapaRecortado from './MapaRecortado.svelte'
   import { comLuzes } from '../lib/mesa/recorte'
   import { SalaMestre, type Sala } from '../lib/mesa/sala.svelte'
@@ -29,7 +31,7 @@
     sala: Sala
     selecionados?: string[]
     /** `area` marca um retângulo; `desenho` faz um traço livre; `selecao` escolhe vários tokens. */
-    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao' | 'poligono' | 'pincel' | 'pino' | 'parede' | 'luz' | 'circulo'
+    ferramenta?: 'mover' | 'regua' | 'area' | 'desenho' | 'efeito' | 'selecao' | 'poligono' | 'pincel' | 'pino' | 'parede' | 'luz' | 'circulo' | 'apontar'
     /** Para onde o mestre levou a vista de todos. */
     camera?: Camera | null
     /** Personagem de quem joga. */
@@ -118,6 +120,8 @@
   const ZOOM_MAX = 6
   /** Menos que isso é clique, não arrasto. */
   const FOLGA = 4
+  /** Tremida que o dedo dá num toque, com "Apontar" na mão. */
+  const FOLGA_DEDO = 10
   const TEMPO_APONTAR = 500
 
   let area: HTMLDivElement
@@ -245,7 +249,10 @@
     void ferramenta
     medida = null
     traco = []
-    untrack(() => sala.medir(null))
+    untrack(() => {
+      sala.medir(null)
+      sala.pararRastro()
+    })
   })
 
   function comecarFerramenta(p: Ponto) {
@@ -257,9 +264,18 @@
     gesto = { tipo: 'ferramenta' }
   }
 
+  /** Já arrastou: é rastro, não um clique. */
+  let riscando = false
+
   function seguirFerramenta(p: Ponto) {
     const m = noMapa(p)
     if (ferramenta === 'poligono') proximo = m
+    else if (ferramenta === 'apontar') {
+      if (!riscando && medida && Math.hypot(m.x - medida.de.x, m.y - medida.de.y) * vista.zoom < (noToque ? FOLGA_DEDO : FOLGA)) return
+      if (!riscando && medida) sala.riscar(medida.de.x, medida.de.y)
+      riscando = true
+      sala.riscar(m.x, m.y)
+    }
     else if (pontaCasas) {
       const novas = casasDoTraco(sala.cena, $state.snapshot(traco), ultimo, m, larguraPincel / lado)
       if (novas.length + 2 > LIMITE_PONTOS) {
@@ -319,6 +335,12 @@
 
   function terminarFerramenta() {
     if (ferramenta === 'poligono') marcarCanto()
+    else if (ferramenta === 'apontar') {
+      if (riscando) sala.pararRastro()
+      else if (medida) sala.apontar(medida.de.x, medida.de.y)
+      riscando = false
+      medida = null
+    }
     else if (ferramenta === 'circulo') {
       // Um ponto só do pincel, da largura do círculo.
       const r = medida ? Math.hypot(medida.de.x - medida.ate.x, medida.de.y - medida.ate.y) : 0
@@ -472,6 +494,7 @@
     return () => {
       area.removeEventListener('wheel', roda)
       for (const g of GESTOS) area.removeEventListener(g, pinca)
+      sala.pararRastro()
     }
   })
 
@@ -502,6 +525,8 @@
       gesto = { tipo: 'vista' }
       return
     }
+    // Apontar vale em cima de tudo: portas, pinos e tokens também.
+    if (ferramenta === 'apontar') return comecarFerramenta(p)
     const alca = (e.target as HTMLElement).closest<HTMLElement>('[data-alca]')?.dataset.alca
     if (alca) {
       gesto = alca === 'mapa' ? { tipo: 'mapa' } : { tipo: 'tamanho', id: alca }
@@ -657,6 +682,8 @@
   function limparMarcacao() {
     medida = null
     if (ferramenta === 'regua') sala.medir(null)
+    sala.pararRastro()
+    riscando = false
     if (ferramenta !== 'poligono') traco = []
   }
 
@@ -787,7 +814,7 @@
         onkeydown={(e) => tecla(e, t)}
       >
         {#if t.imagem && sala.imagens[t.imagem]}
-          <img src={sala.imagens[t.imagem]} alt="" draggable="false" style:transform={t.angulo ? `rotate(${t.angulo}deg)` : undefined} />
+          <img src={sala.imagens[t.imagem]} alt="" draggable="false" style:transform={transformacaoDaImagem(t)} />
         {:else}
           <span class="letras" style:font-size="{px * 0.4}px">{iniciais(t.nome)}</span>
         {/if}
@@ -950,7 +977,7 @@
         }}>{sala.mestre ? i + 1 : 'i'}</button
       >
     {/each}
-    {#if medida && retangulo && ferramenta !== 'efeito' && ferramenta !== 'pino'}
+    {#if medida && retangulo && ferramenta !== 'efeito' && ferramenta !== 'pino' && ferramenta !== 'apontar'}
       <svg class="marcacao" aria-hidden="true" stroke-width={2 / vista.zoom}>
         {#if luzLevada}
           <circle cx={medida.ate.x} cy={medida.ate.y} r={(luzLevada.metros / sala.cena.grade.metros) * lado} />
@@ -964,8 +991,8 @@
       </svg>
     {/if}
     {#each sala.sinais as s (s.id)}
-      <span class="sinal" style:left="{s.x}px" style:top="{s.y}px" style:transform="translate(-50%, -50%) scale({1 / vista.zoom})">
-        <span class="onda"></span><span class="quem">{s.nome}</span>
+      <span class="sinal" style:--cor={corDeQuemAponta(s.nome, sala.pessoas)} style:left="{s.x}px" style:top="{s.y}px" style:transform="translate(-50%, -50%) scale({1 / vista.zoom})">
+        <span class="onda"></span><span class="onda segunda"></span><span class="centro"></span><span class="quem">{s.nome}</span>
       </span>
     {/each}
     {#each sala.rolagens as r (r.id)}
@@ -980,6 +1007,7 @@
       {/each}
     {/each}
   </div>
+  <Rastros {sala} {vista} />
   {#if rotulo}
     <output class="distancia propria" class:no-toque={noToque} bind:offsetWidth={rotuloLargura} bind:offsetHeight={rotuloAltura} style:left="{rotulo.x}px" style:top="{rotulo.y}px"
       >{#if noToque}{#each rotulo.texto.split(' · ') as parte, i (i)}<span>{parte}</span>{/each}{:else}{rotulo.texto}{/if}</output
@@ -1273,16 +1301,31 @@
     z-index: 4;
     display: grid;
     place-items: center;
-    width: 70px;
-    height: 70px;
+    width: 110px;
+    height: 110px;
     pointer-events: none;
   }
   .onda {
-    width: 100%;
-    height: 100%;
-    border: 5px solid var(--aviso);
+    position: absolute;
+    inset: 0;
+    border: 6px solid var(--cor);
     border-radius: 50%;
-    animation: onda 1s ease-out 3;
+    /* Contorno escuro: aparece também em mapa claro ou da mesma cor. */
+    box-shadow:
+      0 0 0 2px rgb(0 0 0 / 55%),
+      inset 0 0 0 2px rgb(0 0 0 / 55%);
+    animation: onda 1s ease-out 3 both;
+  }
+  .onda.segunda {
+    animation-delay: 0.3s;
+  }
+  .centro {
+    width: 18px;
+    height: 18px;
+    border: 4px solid var(--cor);
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 2px rgb(0 0 0 / 55%);
   }
   .quem {
     position: absolute;
@@ -1300,12 +1343,15 @@
     }
     to {
       transform: scale(1);
-      opacity: 0.25;
+      opacity: 0;
     }
   }
   @media (prefers-reduced-motion: reduce) {
     .onda {
       animation: none;
+    }
+    .onda.segunda {
+      display: none;
     }
   }
   @media (max-width: 700px) {

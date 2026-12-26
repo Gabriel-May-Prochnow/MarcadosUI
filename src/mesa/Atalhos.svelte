@@ -11,7 +11,7 @@
       itens: [
         ['Roda do mouse', 'Aproximar e afastar'],
         ['Botão do meio', 'Mover o mapa, com qualquer ferramenta'],
-        ['Segurar o clique', 'Apontar um lugar para todos'],
+        ['Segurar o clique', 'Marcar um lugar para todos, sem trocar de ferramenta'],
         ['Espaço ou botão direito', 'Fazer uma curva ao medir ou arrastar'],
         ['Esc ou clicar fora', 'Fechar o que está aberto'],
       ],
@@ -20,6 +20,7 @@
       nome: 'Tokens',
       itens: [
         ['Setas', 'Andar um quadrado'],
+        ['Shift+F, Shift+V', 'Virar a imagem de lado ou de cima para baixo'],
         ...(mestre
           ? [
               ['Shift', 'Ao arrastar, inverte o encaixe na grade'],
