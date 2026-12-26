@@ -1,25 +1,24 @@
 <script lang="ts">
-  // Afinidade com um elemento no NEX 50%, ou ficar sem. Escolher já muda o tema do site (ver `rascunho.svelte.ts`).
-  import { ELEMENTOS_AFINIDADE, nomeTema } from '../lib/temas'
+  // Afinidade com um elemento no NEX 50%, ou ficar sem.
+  import { ELEMENTOS_AFINIDADE, nomeTema, type Afinidade } from '../lib/temas'
   import Icone from '../componentes/Icone.svelte'
   import Simbolo from '../componentes/Simbolo.svelte'
-  import { escolher, rascunho } from './rascunho.svelte'
 
-  const atual = $derived(rascunho.e.afinidade)
+  let { atual, explicacao, escolher }: { atual: Afinidade; explicacao: string; escolher: (a: Afinidade) => void } = $props()
 </script>
 
 <section class="painel">
   <h2 class="titulo-secao">Afinidade</h2>
-  <p>No NEX 50% o agente pode se ligar a um elemento, ou ficar sem. O tema do site muda junto com a escolha.</p>
+  <p>No NEX 50% o agente pode se ligar a um elemento, ou ficar sem. {explicacao}</p>
   <div class="opcoes" role="radiogroup" aria-label="Afinidade">
     {#each ELEMENTOS_AFINIDADE as el (el)}
-      <button type="button" role="radio" aria-checked={atual === el} style:--cor="var(--el-{el})" onclick={() => escolher({ afinidade: el })}>
+      <button type="button" role="radio" aria-checked={atual === el} style:--cor="var(--el-{el})" onclick={() => escolher(el)}>
         <span class="simbolo"><Simbolo elemento={el} tamanho={28} /></span>
         {nomeTema(el)}
         {#if atual === el}<Icone nome="check" tamanho={16} />{/if}
       </button>
     {/each}
-    <button type="button" role="radio" class="nenhuma" aria-checked={atual === 'nenhuma'} onclick={() => escolher({ afinidade: 'nenhuma' })}>
+    <button type="button" role="radio" class="nenhuma" aria-checked={atual === 'nenhuma'} onclick={() => escolher('nenhuma')}>
       Ficar sem afinidade
       {#if atual === 'nenhuma'}<Icone nome="check" tamanho={16} />{/if}
     </button>

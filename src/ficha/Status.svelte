@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { ficha } from '../lib/estado.svelte'
+  import { getContext } from 'svelte'
+  import { enderecoDa, ficha } from '../lib/estado.svelte'
+  import { MESA_DA_FICHA } from '../lib/mesa/alcance'
+  import { nexAcima } from '../lib/nivel'
   import { OPCOES_NEX } from '../lib/regras'
   import { mudarCondicaoNaFicha } from '../lib/condicoes'
   import { conta } from '../lib/conta.svelte'
@@ -14,6 +17,8 @@
   const agente = $derived(ficha.agente!)
   const calc = $derived(ficha.calc!)
   let interludio = $state(false)
+  /** Ao lado do mapa não há como sair para outra página sem fechar a mesa. */
+  const naMesa = !!getContext(MESA_DA_FICHA)
 
   function definirLimitePe(valor: number) {
     if (!Number.isFinite(valor)) return
@@ -69,6 +74,10 @@
       </div>
     </div>
   </div>
+
+  {#if !ficha.somenteLeitura && !naMesa && nexAcima(agente.nex).length}
+    <a class="subir" href={enderecoDa({ pagina: 'nivel', id: agente.id, passo: 'nivel' })}><Icone nome="subir" tamanho={18} /> Passar de nível</a>
+  {/if}
 
   {#if agente.nex >= NEX_AFINIDADE}
     <label class="afinidade" class:falta={!agente.affinity}>
@@ -151,6 +160,22 @@
     width: 100%;
     font-size: var(--texto-g);
     font-weight: 600;
+  }
+  .subir {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    margin-bottom: var(--space-4);
+    border: 1px solid var(--destaque);
+    border-radius: var(--raio-p);
+    color: var(--texto);
+    font-weight: 650;
+    text-decoration: none;
+  }
+  .subir:hover {
+    background: var(--destaque-fundo);
   }
   .afinidade {
     margin-bottom: var(--space-4);

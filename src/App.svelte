@@ -4,6 +4,7 @@
   import ListaAgentes from './paginas/ListaAgentes.svelte'
   import Ficha from './paginas/Ficha.svelte'
   import Criar from './paginas/Criar.svelte'
+  import PassarNivel from './paginas/PassarNivel.svelte'
   import Avisos from './componentes/Avisos.svelte'
   import Dialogos from './componentes/Dialogos.svelte'
   import LogRolagens from './componentes/LogRolagens.svelte'
@@ -41,7 +42,7 @@
     <span>{NOME_SITE}</span>
   </a>
   <nav>
-    <a href="#/" class:ativo={['lista', 'ficha', 'criar'].includes(navegacao.rota.pagina)}><Icone nome="agente" /> Agentes</a>
+    <a href="#/" class:ativo={['lista', 'ficha', 'criar', 'nivel'].includes(navegacao.rota.pagina)}><Icone nome="agente" /> Agentes</a>
     {#if conta.disponivel}
       <a
         href="#/campanhas"
@@ -72,6 +73,10 @@
         {/key}
       {:else if navegacao.rota.pagina === 'criar'}
         <Criar passo={navegacao.rota.passo} />
+      {:else if navegacao.rota.pagina === 'nivel'}
+        {#key navegacao.rota.id}
+          <PassarNivel id={navegacao.rota.id} passo={navegacao.rota.passo} />
+        {/key}
       {:else if navegacao.rota.pagina === 'campanhas'}
         <Campanhas />
       {:else if navegacao.rota.pagina === 'campanha'}

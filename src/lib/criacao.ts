@@ -179,7 +179,7 @@ export interface PericiasDaCriacao {
   treinadas: string[]
 }
 
-const ehTreinamento = (id: string) => id.endsWith('-treinamento-em-pericia')
+export const ehTreinamento = (id: string) => id.endsWith('-treinamento-em-pericia')
 
 export function periciasDaCriacao(e: Escolhas): PericiasDaCriacao {
   const o = origemDe(e)
@@ -230,7 +230,7 @@ export interface VagaPoder {
   titulo: string
 }
 
-const ORIGEM_COM_PARANORMAL = 'tracos-do-outro-lado'
+export const ORIGEM_COM_PARANORMAL = 'tracos-do-outro-lado'
 
 /** Poderes que o jogador escolhe até o NEX atual. */
 export function vagasDePoder(e: Escolhas): VagaPoder[] {
@@ -245,18 +245,24 @@ export function vagasDePoder(e: Escolhas): VagaPoder[] {
   return vagas.sort((a, b) => a.nex - b.nex)
 }
 
-const PODE_REPETIR = (id: string) => ehTreinamento(id) || id === 'aprender-ritual'
+export const podeRepetir = (id: string) => ehTreinamento(id) || id === 'aprender-ritual'
 
 /** Poderes que cabem numa vaga. Os paranormais entram pelo Transcender; por isso ele não aparece sozinho. */
 export function opcoesDaVaga(e: Escolhas, vaga: VagaPoder): PoderCatalogo[] {
   const usados = new Set(Object.entries(e.poderes).filter(([k]) => k !== vaga.chave).map(([, id]) => id))
+  return poderesPara(e, vaga, (p) => usados.has(p.id) && !podeRepetir(p.id))
+}
+
+/** `usado`: poder que não pode ser escolhido de novo. */
+export function poderesPara(e: { classe: ClasseCalculo | ''; trilha: string }, vaga: VagaPoder, usado: (p: PoderCatalogo) => boolean): PoderCatalogo[] {
+  const outraClasse = e.classe ? CRIACAO_CLASSES[e.classe].versatilidade : undefined
   return PODERES.filter((p) => {
-    if (usados.has(p.id) && !PODE_REPETIR(p.id)) return false
+    if (usado(p)) return false
     if (p.tipo === 'paranormal') return true
     if (vaga.tipo === 'paranormal') return false
     if (p.tipo === 'geral') return true
     // A Versatilidade do Arcano e do Holista fala nos poderes e trilhas de Combatente e de Especialista.
-    const daClasse = p.classe === e.classe || (vaga.tipo === 'versatilidade' && !!p.classe && p.classe === criacaoDaClasse(e)?.versatilidade)
+    const daClasse = p.classe === e.classe || (vaga.tipo === 'versatilidade' && !!p.classe && p.classe === outraClasse)
     if (p.tipo === 'classe') return daClasse && p.nome !== 'Transcender'
     return vaga.tipo === 'versatilidade' && p.tipo === 'trilha' && daClasse && p.nex === NEX_TRILHA && p.trilha !== e.trilha
   })
@@ -269,18 +275,35 @@ const GRAUS: Record<string, number> = { treinado: 5, veterano: 10, expert: 15 }
 const PERICIA_POR_NOME = new Map(PERICIAS.map((p) => [p.nome.toLowerCase(), p.chave]))
 const ELEMENTOS_PODER = ['conhecimento', 'energia', 'morte', 'sangue']
 
-/** Confere o pré-requisito de um poder. O que o site não sabe ler fica 'conferir'. */
+/** O que o agente tem na hora de receber o poder. */
+export interface ParaRequisito {
+  atributos: Record<Atributo, number>
+  treino: (pericia: string) => number
+  nex: number
+  /** Os outros poderes dele. */
+  poderes: PoderCatalogo[]
+}
+
 export function conferirRequisito(p: PoderCatalogo, e: Escolhas, vaga: VagaPoder): SituacaoRequisito {
   if (!p.requisitos) return 'ok'
-  const atr = atributosFinais(e)
   const { treinadas } = periciasDaCriacao(e)
-  const outros = poderesDaFicha(e).filter((x) => x.vaga !== vaga.chave).map((x) => x.poder)
+  return conferirPoder(p, {
+    atributos: atributosFinais(e),
+    treino: (pericia) => treinoDe(e, pericia, treinadas),
+    nex: vaga.nex,
+    poderes: poderesDaFicha(e).filter((x) => x.vaga !== vaga.chave).map((x) => x.poder),
+  })
+}
+
+/** Confere o pré-requisito de um poder. O que o site não sabe ler fica 'conferir'. */
+export function conferirPoder(p: PoderCatalogo, { atributos: atr, treino, nex, poderes: outros }: ParaRequisito): SituacaoRequisito {
+  if (!p.requisitos) return 'ok'
 
   const simples = (parte: string): SituacaoRequisito => {
     let m = parte.match(/^(agi|for|int|pre|vig) (\d)$/)
     if (m) return atr[SIGLAS[m[1]]] >= Number(m[2]) ? 'ok' : 'falta'
     m = parte.match(/^nex (\d+)%$/)
-    if (m) return vaga.nex >= Number(m[1]) ? 'ok' : 'falta'
+    if (m) return nex >= Number(m[1]) ? 'ok' : 'falta'
     m = parte.match(/^(conhecimento|energia|morte|sangue) (\d)$/)
     if (m) {
       const tem = outros.filter((x) => x.tipo === 'paranormal' && x.elemento?.toLowerCase().includes(m![1])).length
@@ -291,7 +314,7 @@ export function conferirRequisito(p: PoderCatalogo, e: Escolhas, vaga: VagaPoder
     m = parte.match(/^(treinado|veterano|expert) em (.+)$/)
     if (m) {
       const chave = PERICIA_POR_NOME.get(m[2])
-      return chave ? (treinoDe(e, chave, treinadas) >= GRAUS[m[1]] ? 'ok' : 'falta') : 'conferir'
+      return chave ? (treino(chave) >= GRAUS[m[1]] ? 'ok' : 'falta') : 'conferir'
     }
     if (outros.some((x) => x.nome.toLowerCase() === parte)) return 'ok'
     return PODERES.some((x) => x.nome.toLowerCase() === parte) ? 'falta' : 'conferir'
@@ -340,16 +363,23 @@ export function poderesDaFicha(e: Escolhas): PoderDaFicha[] {
 // ---------- Rituais ----------
 
 /** Quantos rituais a classe dá: total e quantos podem ser de cada círculo ou acima dele. null = não aprende rituais neste NEX. */
-export function cotaRituais(e: Escolhas): { total: number; doCirculo: [number, number, number, number] } | null {
-  const rituais = criacaoDaClasse(e)?.rituais
+export const cotaRituais = (e: Escolhas): CotaRituais | null => cotaRituaisDe(e.classe, e.nex)
+
+export interface CotaRituais {
+  total: number
+  doCirculo: [number, number, number, number]
+}
+
+export function cotaRituaisDe(classe: ClasseCalculo | '', nex: number): CotaRituais | null {
+  const rituais = classe && CRIACAO_CLASSES[classe].rituais
   if (!rituais) return null
   if (rituais === 'marcado') {
     // Dois de 1º círculo no NEX 10% e mais um em 20%, 30%... 90%, já com o 2º círculo em 30%, o 3º em 60% e o 4º em 90%.
-    const pares = Math.floor(e.nex / 10)
+    const pares = Math.floor(nex / 10)
     if (!pares) return null
     return { total: 1 + pares, doCirculo: [1 + pares, Math.max(0, pares - 2), Math.max(0, pares - 5), Math.max(0, pares - 8)] }
   }
-  const nivel = nivelDoNex(e.nex)
+  const nivel = nivelDoNex(nex)
   const total = 2 + nivel
   // Cada avanço de NEX dá um ritual de qualquer círculo já liberado (2º em 25%, 3º em 55%, 4º em 85%).
   return { total, doCirculo: [total, Math.max(0, nivel - 4), Math.max(0, nivel - 10), Math.max(0, nivel - 16)] }
@@ -509,7 +539,7 @@ export function lembretes(e: Escolhas): string[] {
   const r: string[] = []
   const ids = poderesDaFicha(e).map((x) => x.poder.id)
   if (ids.includes('dedicacao'))
-    r.push('Dedicação: o PE já entrou para o NEX atual. Quando o NEX subir, mude o número na habilidade. O +1 no limite de PE por turno é ajustado na ficha.')
+    r.push('Dedicação: o PE já entrou para o NEX atual e sobe junto quando você usar “Passar de nível” na ficha. O +1 no limite de PE por turno é ajustado na ficha.')
   if (ids.includes('aprender-ritual')) r.push('Aprender Ritual: adicione o ritual pela aba Rituais da ficha.')
   if (ids.some(ehTreinamento) && e.nex >= 35)
     r.push('Treinamento em Perícia: aqui ele dá duas perícias novas. Para subir o grau de uma que já tem, mude na ficha.')
@@ -521,17 +551,30 @@ export function lembretes(e: Escolhas): string[] {
 
 // ---------- Ficha pronta ----------
 
+/** Dedicação: +1 PE e mais 1 a cada NEX ímpar (15%, 25%...). */
+export const peDaDedicacao = (nex: number) => Math.floor((nivelDoNex(nex) + 1) / 2)
+
 /** Mudanças de números que dependem das escolhas (as fixas já vêm do catálogo). */
-function automacaoDaEscolha(e: Escolhas, p: PoderDaFicha): Habilidade['automation'] {
-  if (!e.classe) return []
-  const { sanInicial, sanPorNex } = CLASSES[e.classe]
+export function automacaoDaEscolha(classe: ClasseCalculo | '', nex: number, p: PoderDaFicha): Habilidade['automation'] {
+  if (!classe) return []
+  const { sanInicial, sanPorNex } = CLASSES[classe]
   // Metade da Sanidade inicial da classe.
   if (p.poder.id === ORIGEM_COM_PARANORMAL) return [{ target: 'san.max', perNex: 0, flat: -Math.ceil(sanInicial / 2) }]
-  // +1 PE e mais 1 a cada NEX ímpar (15%, 25%...).
-  if (p.poder.id === 'dedicacao') return [{ target: 'pe.max', perNex: 0, flat: Math.floor((nivelDoNex(e.nex) + 1) / 2) }]
+  if (p.poder.id === 'dedicacao') return [{ target: 'pe.max', perNex: 0, flat: peDaDedicacao(nex) }]
   // Transcender: não recebe a Sanidade daquele aumento de NEX.
   if (p.poder.tipo === 'paranormal' && p.vaga !== 'origem') return [{ target: 'san.max', perNex: 0, flat: -sanPorNex }]
   return []
+}
+
+/** O poder como entra na lista de habilidades da ficha. */
+export function habilidadeEscolhida(classe: ClasseCalculo | '', nex: number, p: PoderDaFicha, descricao: string): Habilidade {
+  const h = habilidadeDoCatalogo(p.poder)
+  const nota = p.poder.tipo === 'paranormal' && p.vaga !== 'origem' ? 'Recebido com Transcender.' : ''
+  return {
+    ...h,
+    automation: [...h.automation, ...automacaoDaEscolha(classe, nex, p)],
+    description: [nota, descricao].filter(Boolean).join('\n\n'),
+  }
 }
 
 /** Monta a ficha com as escolhas feitas até agora. `descricao`: texto do catálogo guardado na conta. */
@@ -539,16 +582,7 @@ export function montarAgente(escolhas: Escolhas, descricao: (id: string) => stri
   const e = arrumar(escolhas)
   const { treinadas } = periciasDaCriacao(e)
 
-  const abilities = poderesDaFicha(e).map((p) => {
-    const h = habilidadeDoCatalogo(p.poder)
-    const notas: string[] = []
-    if (p.poder.tipo === 'paranormal' && p.vaga !== 'origem') notas.push('Recebido com Transcender.')
-    return {
-      ...h,
-      automation: [...h.automation, ...automacaoDaEscolha(e, p)],
-      description: [...notas, descricao(p.poder.id)].filter(Boolean).join('\n\n'),
-    }
-  })
+  const abilities = poderesDaFicha(e).map((p) => habilidadeEscolhida(e.classe, e.nex, p, descricao(p.poder.id)))
 
   const items = e.itens.map(({ id, qtd, equipado }) => {
     const i = itemDoCatalogo(itemPorId(id)!)

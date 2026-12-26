@@ -449,3 +449,11 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] Publicar a leva 2 (só hosting), em 26/12/2026.
 - [x] Leva 3: dano em área com teste de resistência; atrasar, preparar, desempate, bloqueio, esquiva e contra-ataque.
 - [ ] Publicar a leva 3 (só hosting).
+
+## Etapa 33: passar de nível (26/12/2026, pedido do usuário)
+
+- [x] Botão "Passar de nível" na parte Agente da ficha: a pessoa escolhe o NEX, vê o que ele dá e passa só pelos passos que têm escolha.
+- [x] Revisão com o que falta e os números de antes e depois. Avisa, mas não impede de subir. "Desfazer" depois.
+- [x] Fichas do C.R.I.S.: classe e trilha lidas do texto, números à mão sobem só o que o nível dá, e o que parece faltar de antes é opcional.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).
