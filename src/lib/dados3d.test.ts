@@ -4,7 +4,7 @@ import { jogar, lerPeca, type Mesa } from './dados3d/fisica'
 import { duracaoDe, FALHAS, lanceDe, ondaDoCritico, VITORIAS } from './dados3d/criticos'
 import { arquivosDaPele, lerPreferencias, PELES, peleDoTema, peleEscolhida, peleSchema, TIMBRES, type Escolha, type Timbre } from './dados3d/peles'
 import { batidasDoProprio, batidasSimples, onda } from './dados3d/som'
-import { aparar, lerWav, LIMITE_IMAGEM_DADO, LIMITE_SOM_DADO, paraWav, SEGUNDOS_SOM, tipoDoArquivo } from './dados3d/arquivos'
+import { aparar, lerWav, LIMITE_IMAGEM_DADO, LIMITE_SOM_DADO, paraWav, SEGUNDOS_LANCE, SEGUNDOS_SOM, tipoDoArquivo } from './dados3d/arquivos'
 import { aplicar, escalar, MAX_PECAS, NUMERACOES, pecasDe, solido, tamanho, menos, type Forma, type Numeracao, type Peca } from './dados3d/solidos'
 
 /** Sorteio que se repete, para uma falha poder ser vista de novo. */
@@ -109,7 +109,7 @@ describe('aparência', () => {
   it('todas as prontas são válidas', () => PELES.forEach((p) => expect(peleSchema.safeParse(p.pele).success).toBe(true)))
   it('o que está estragado no aparelho volta ao padrão', () => {
     for (const texto of [null, '{', '3', '{"escolha":"x","minha":{"corpo":"red"},"ligado":1}']) {
-      expect(lerPreferencias(texto, true)).toEqual({ ligado: true, som: true, volume: 0.7, escolha: 'tema', minha: peleDoTema('sangue'), trocas: {}, proprio: null })
+      expect(lerPreferencias(texto, true)).toEqual({ ligado: true, som: true, volume: 0.7, escolha: 'tema', minha: peleDoTema('sangue'), trocas: {}, salvos: [], nomes: {} })
     }
     expect(lerPreferencias('{"ligado":false,"volume":7}', true)).toMatchObject({ ligado: false, som: true, volume: 0.7 })
     expect(lerPreferencias('{"som":false,"volume":0.2}', true)).toMatchObject({ som: false, volume: 0.2 })
@@ -200,6 +200,8 @@ describe('som', () => {
     expect(longo.byteLength).toBeLessThanOrEqual(LIMITE_SOM_DADO)
     expect(lerWav(longo)!.onda.length / taxa).toBeCloseTo(SEGUNDOS_SOM, 2)
     expect(aparar(new Float32Array(500), taxa)).toBeNull()
+    const lance = paraWav(aparar(Float32Array.from({ length: taxa * 9 }, (_, i) => Math.sin(i / 7)), taxa, SEGUNDOS_LANCE)!)
+    expect([lance.byteLength <= LIMITE_SOM_DADO, lerWav(lance)!.onda.length / taxa, tipoDoArquivo(lance)]).toEqual([true, 5, 'audio/wav'])
   })
   it('som que chega fora do formato não toca', () => {
     expect(lerWav(new ArrayBuffer(0))).toBeNull()
@@ -228,10 +230,25 @@ describe('som', () => {
     expect(batidasDoProprio(b, false, 0.2)).toEqual(b)
     expect(batidasDoProprio(b, false, 2)).toHaveLength(6)
   })
-  it('o som próprio vale com qualquer aparência, e o nome do arquivo não vai junto', () => {
-    const p = lerPreferencias(JSON.stringify({ escolha: 'ouro', proprio: { id: 'a'.repeat(64), uma: true, nome: 'segredo' } }), true)
-    expect(peleEscolhida(p, 'medo').som).toEqual({ id: 'a'.repeat(64), uma: true })
-    expect(lerPreferencias('{"proprio":{"id":"x","uma":true,"nome":""}}', true).proprio).toBeNull()
+  it('o som guardado no jeito antigo vai para o dado que estava em uso, e o nome do arquivo não vai junto', () => {
+    const som = { id: 'a'.repeat(64), uma: true }
+    const p = lerPreferencias(JSON.stringify({ escolha: 'ouro', proprio: { ...som, nome: 'segredo' } }), true)
+    expect(peleEscolhida(p, 'medo').som).toEqual(som)
+    expect(JSON.stringify(peleEscolhida(p, 'medo'))).not.toContain('segredo')
+    expect(p.nomes[som.id]).toBe('segredo')
+    expect(peleEscolhida({ ...p, escolha: 'prata' }, 'medo').som).toBeUndefined()
+    const meu = lerPreferencias(JSON.stringify({ escolha: 'minha', minha: peleDoTema('medo'), trocas: { minha: { timbre: 'agua' } }, proprio: { ...som, nome: 'x' } }), true)
+    expect(meu.minha).toMatchObject({ som, timbre: 'agua', vitoria: 'cristais' })
+    expect(meu.trocas).toEqual({})
+  })
+  it('dados salvos voltam com tudo, e um estragado não derruba os outros', () => {
+    const pele = { ...peleDoTema('medo'), somFalha: 'b'.repeat(64), um: 'c'.repeat(64) }
+    const p = lerPreferencias(JSON.stringify({ escolha: 'meu-1', salvos: [{ id: 'meu-1', nome: 'Da sorte', pele }, { id: 'outro', nome: 'x', pele }, { id: 'meu-2', nome: '', pele }, 3] }), true)
+    expect(p.salvos.map((d) => d.nome)).toEqual(['Da sorte'])
+    expect(peleEscolhida(p, 'sangue')).toMatchObject(pele)
+    expect(arquivosDaPele(peleEscolhida(p, 'sangue'))).toEqual(['b'.repeat(64), 'c'.repeat(64)])
+    // Apagado em outra aba: volta ao tema.
+    expect(lerPreferencias(JSON.stringify({ escolha: 'meu-9' }), true).escolha).toBe('tema')
   })
   it('sem os dados na tela, o som é curto', () => {
     for (const n of [0, 1, 3, 40]) {

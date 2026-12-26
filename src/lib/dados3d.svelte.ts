@@ -2,11 +2,27 @@
 // os dados só o mostram. Desligados, nada deles é baixado e o resultado aparece na hora. O som (som.ts)
 // toca nos dois casos, com o material dos dados de quem rolou.
 
-import { lanceDe, type Critico } from './dados3d/criticos'
-import { animacaoDe, arquivosDaPele, imagensDaPele, lerPreferencias, peleEscolhida, peleSemTrocas, timbreDe, type Escolha, type Pele, type Trocavel } from './dados3d/peles'
+import { lanceDe, type Animacao, type Critico, type Lance } from './dados3d/criticos'
+import {
+  animacaoDe,
+  arquivosDaPele,
+  ehDaPessoa,
+  imagensDaPele,
+  lerPreferencias,
+  LIMITE_NOME,
+  LIMITE_SALVOS,
+  peleEscolhida,
+  peleSemTrocas,
+  SOM_DO_LANCE,
+  sonsDaPele,
+  timbreDe,
+  type Escolha,
+  type Pele,
+  type Trocas,
+} from './dados3d/peles'
 import { pecasDe, type DadoJogado } from './dados3d/solidos'
-import { arquivoGuardado, guardarArquivo, manterArquivos, prepararImagemDoDado, prepararSomProprio, resumirBytes, SEGUNDOS_BATIDA, tipoDoArquivo } from './dados3d/arquivos'
-import { acordar, batidasSimples, tocar, tocarCritico, type Batida } from './dados3d/som'
+import { arquivoGuardado, guardarArquivo, manterArquivos, prepararImagemDoDado, prepararSomProprio, resumirBytes, SEGUNDOS_BATIDA, SEGUNDOS_LANCE, SEGUNDOS_SOM, tipoDoArquivo } from './dados3d/arquivos'
+import { acordar, batidasSimples, tocar, tocarLance, type Batida } from './dados3d/som'
 import { avisar, usarMostrador } from './estado.svelte'
 import { tema } from './tema.svelte'
 
@@ -36,6 +52,16 @@ function guardado(): string | null {
   }
 }
 
+/** A da margem da arma é uma só, e sai junto com a do 20 para quem não quer nenhuma. */
+function animacaoDoLance(lance: Lance, pele: Pele): Animacao | 'nenhuma' {
+  if (lance === 'falha') return animacaoDe(pele, 'falha')
+  const doVinte = animacaoDe(pele, 'vitoria')
+  return lance === 'critico' && doVinte !== 'nenhuma' ? 'critico' : doVinte
+}
+
+/** Onde entra um som da pessoa: nas batidas ou num dos lances do d20. */
+export type OndeSom = 'som' | (typeof SOM_DO_LANCE)[Lance]
+
 class EstadoDados3D {
   #p = $state(lerPreferencias(guardado(), ligadoPadrao()))
   /** Janela de escolha aberta. */
@@ -51,8 +77,12 @@ class EstadoDados3D {
   get som() {
     return this.#p.som
   }
-  get proprio() {
-    return this.#p.proprio
+  get salvos() {
+    return this.#p.salvos
+  }
+  /** O dado salvo em uso, se for um. */
+  get salvo() {
+    return this.#p.salvos.find((d) => d.id === this.#p.escolha)
   }
   get volume() {
     return this.#p.volume
@@ -86,6 +116,21 @@ class EstadoDados3D {
     this.#tocar(batidasSimples(1), pele)
   }
 
+  /** Só o som de um lance, para conhecer. */
+  ouvirLance(lance: Lance) {
+    this.#tocarLance(lance, this.pele, 0)
+  }
+
+  #tocarLance(lance: Lance, pele: Pele, espera: number) {
+    if (!this.som || document.hidden) return
+    const id = pele[SOM_DO_LANCE[lance]]
+    const bytes = id && this.#arquivos.get(id)
+    const animacao = animacaoDoLance(lance, pele)
+    // O som da pessoa toca também sem animação.
+    if (!bytes && animacao === 'nenhuma') return
+    tocarLance(bytes ? { id, bytes } : (animacao as Animacao), espera, this.volume).catch((e) => console.warn('Som dos dados indisponível', e))
+  }
+
   #tocar(batidas: Batida[], pele: Pele) {
     if (!this.som || document.hidden) return
     const bytes = pele.som && this.#arquivos.get(pele.som.id)
@@ -98,7 +143,7 @@ class EstadoDados3D {
 
   arquivo = (id: string) => this.#arquivos.get(id)
   /** O que falta para mostrar esta aparência aqui; o que está desligado não gasta internet. */
-  faltam = (p: Pele) => [...(this.som && p.som ? [p.som.id] : []), ...(this.ligado ? imagensDaPele(p) : [])].filter((id) => !this.#arquivos.has(id))
+  faltam = (p: Pele) => [...(this.som ? sonsDaPele(p) : []), ...(this.ligado ? imagensDaPele(p) : [])].filter((id) => !this.#arquivos.has(id))
 
   /** Arquivo que veio de outra pessoa: só entra se for mesmo o que o nome diz e de um tipo que serve. */
   async receberArquivo(id: string, bytes: ArrayBuffer): Promise<boolean> {
@@ -110,8 +155,8 @@ class EstadoDados3D {
     return true
   }
 
-  /** Os desta pessoa, também os da aparência personalizada quando ela está usando outra. */
-  #emUso = () => [...(this.#p.proprio ? [this.#p.proprio.id] : []), ...arquivosDaPele(this.#p.minha)]
+  /** Os desta pessoa, em todos os dados dela. */
+  #emUso = () => [this.#p.minha, ...this.#p.salvos.map((d) => d.pele), ...Object.values(this.#p.trocas)].flatMap((p) => arquivosDaPele(p ?? {}))
 
   async #guardarArquivo(id: string, bytes: ArrayBuffer) {
     this.#arquivos.set(id, bytes)
@@ -120,16 +165,30 @@ class EstadoDados3D {
   }
 
   #limparArquivos() {
-    manterArquivos($state.snapshot(this.#emUso())).catch(() => {})
+    const ids = this.#emUso()
+    for (const id of Object.keys(this.#p.nomes)) if (!ids.includes(id)) delete this.#p.nomes[id]
+    this.#guardar()
+    manterArquivos(ids).catch(() => {})
   }
 
-  async usarSom(arquivo: File) {
-    const { id, bytes, segundos } = await prepararSomProprio(arquivo)
+  async usarSom(onde: OndeSom, arquivo: File) {
+    const { id, bytes, segundos } = await prepararSomProprio(arquivo, onde === 'som' ? SEGUNDOS_SOM : SEGUNDOS_LANCE)
     await this.#guardarArquivo(id, bytes)
-    this.#p.proprio = { id, uma: segundos > SEGUNDOS_BATIDA, nome: arquivo.name.replace(/\.[^.]+$/, '') }
-    this.#guardar()
+    this.#p.nomes[id] = arquivo.name.replace(/\.[^.]+$/, '')
+    if (onde === 'som') this.trocar('som', { id, uma: segundos > SEGUNDOS_BATIDA })
+    else this.trocar(onde, id)
     this.#limparArquivos()
-    this.ouvir()
+  }
+
+  tirarSom(onde: OndeSom) {
+    this.trocar(onde, undefined)
+    this.#limparArquivos()
+  }
+
+  /** O arquivo em uso ali, com o nome dele. */
+  somProprio(onde: OndeSom): { id: string; nome: string } | null {
+    const id = onde === 'som' ? this.pele.som?.id : this.pele[onde]
+    return id ? { id, nome: this.#p.nomes[id] ?? 'Som' } : null
   }
 
   /** Imagem no dado ou no lugar de um número: a aparência em uso vira a personalizada, com ela. */
@@ -146,22 +205,15 @@ class EstadoDados3D {
   }
 
   tocarUmaVez(uma: boolean) {
-    if (this.#p.proprio) this.#p.proprio.uma = uma
-    this.#guardar()
+    const { som } = this.pele
+    if (som) this.trocar('som', { ...som, uma })
     this.ouvir()
   }
 
-  tirarSom() {
-    this.#p.proprio = null
-    this.#guardar()
-    this.#limparArquivos()
-    this.ouvir()
-  }
-
-  /** Lê o que esta pessoa guardou; o que sumiu do aparelho fica de fora. */
-  async lerMeus(): Promise<void> {
+  /** Lê o que o dado em uso precisa ou, para mostrar todos, o que esta pessoa guardou; o que sumiu do aparelho fica de fora. */
+  async lerMeus(todos = false): Promise<void> {
     await Promise.all(
-      this.#emUso().map(async (id) => {
+      (todos ? this.#emUso() : arquivosDaPele(this.pele)).map(async (id) => {
         const bytes = this.#arquivos.get(id) ?? (await arquivoGuardado(id).catch(() => undefined))
         if (bytes) this.#arquivos.set(id, bytes)
       }),
@@ -171,21 +223,61 @@ class EstadoDados3D {
   escolher(e: Escolha) {
     this.#p.escolha = e
     this.#guardar()
+    this.lerMeus()
   }
 
+  /** Muda o dado em uso; um pronto vira o personalizado, já com a mudança. */
   personalizar(mudar: Partial<Pele>) {
-    // Parte do dado em uso. O som próprio não é da aparência: vale com qualquer uma.
-    this.#p.minha = { ...this.pele, ...mudar, som: undefined }
-    this.escolher('minha')
+    const pele = { ...this.pele, ...mudar }
+    const { salvo } = this
+    if (salvo) salvo.pele = pele
+    else {
+      this.#p.minha = pele
+      this.#p.escolha = 'minha'
+    }
+    this.#guardar()
   }
 
-  /** A animação que o dado em uso tem de fábrica. */
-  animacaoDoDado = (c: Critico) => animacaoDe(peleSemTrocas(this.#p, tema.atual), c)
-  timbreDoDado = () => timbreDe(peleSemTrocas(this.#p, tema.atual))
-  /** O escolhido no lugar para este dado, se houver. */
-  trocado = <C extends Trocavel>(c: C): Pick<Pele, Trocavel>[C] | undefined => this.#p.trocas[this.#p.escolha]?.[c]
+  /** Guarda o dado em uso, do jeito que está, com um nome, e passa a usá-lo. */
+  salvarDado(nome: string) {
+    if (!nome.trim() || this.#p.salvos.length >= LIMITE_SALVOS) return
+    const id = `meu-${crypto.randomUUID()}` as const
+    this.#p.salvos.push({ id, nome: nome.trim().slice(0, LIMITE_NOME), pele: $state.snapshot(this.pele) as Pele })
+    this.escolher(id)
+  }
 
-  trocar<C extends Trocavel>(c: C, qual: Pele[C]) {
+  renomearDado(nome: string) {
+    if (this.salvo && nome.trim()) this.salvo.nome = nome.trim().slice(0, LIMITE_NOME)
+    this.#guardar()
+  }
+
+  apagarDado() {
+    const { salvo } = this
+    if (!salvo) return
+    this.#p.salvos = this.#p.salvos.filter((d) => d !== salvo)
+    this.escolher('tema')
+    this.#limparArquivos()
+  }
+
+  /** O que o dado em uso faz sem nenhuma escolha: num da pessoa, o que combina com o material. */
+  #deFabrica = () => {
+    const pele = peleSemTrocas(this.#p, tema.atual)
+    return this.daPessoa ? { ...pele, timbre: undefined, vitoria: undefined, falha: undefined } : pele
+  }
+  get daPessoa() {
+    return ehDaPessoa(this.#p.escolha)
+  }
+  animacaoDoDado = (c: Critico) => animacaoDe(this.#deFabrica(), c)
+  timbreDoDado = () => timbreDe(this.#deFabrica())
+  /** O que a pessoa escolheu no lugar, se for outro. */
+  trocado(c: Critico | 'timbre') {
+    const [qual, daqui] = c === 'timbre' ? [this.pele.timbre, this.timbreDoDado()] : [this.pele[c], this.animacaoDoDado(c)]
+    return qual === daqui ? undefined : qual
+  }
+
+  /** Troca o som ou uma animação só do dado em uso, que continua sendo o mesmo. */
+  trocar<C extends keyof Trocas>(c: C, qual: Trocas[C]) {
+    if (this.daPessoa) return this.personalizar({ [c]: qual })
     this.#p.trocas[this.#p.escolha] = { ...this.#p.trocas[this.#p.escolha], [c]: qual }
     this.#guardar()
   }
@@ -216,12 +308,10 @@ class EstadoDados3D {
   jogar(dados: DadoJogado[] | undefined, pele: Pele, critico: boolean, mostrar: () => void) {
     const pecas = this.ligado && dados && !document.hidden ? pecasDe(dados) : null
     const lance = lanceDe(dados, critico)
-    // A da margem da arma é uma só, e sai junto com a do 20 para quem não quer nenhuma.
-    const doDado = lance && animacaoDe(pele, lance === 'falha' ? 'falha' : 'vitoria')
-    const animacao = lance === 'critico' && doDado !== 'nenhuma' ? 'critico' : doDado
+    const animacao = lance && animacaoDoLance(lance, pele)
     const tocarTudo = (batidas: Batida[], ate: number) => {
       this.#tocar(batidas, pele)
-      if (animacao && animacao !== 'nenhuma' && this.som && !document.hidden) tocarCritico(animacao, ate, this.volume).catch((e) => console.warn('Som dos dados indisponível', e))
+      if (lance) this.#tocarLance(lance, pele, ate)
     }
     const semVer = () => tocarTudo(batidasSimples(dados?.length ?? 3), 0.3)
     if (!pecas) {

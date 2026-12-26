@@ -7,9 +7,11 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 const TAXA = 22_050
 /** Uma jogada dura uns dois segundos: mais que isso o som atrasaria a próxima. */
 export const SEGUNDOS_SOM = 2.5
+/** Sons do 20, do crítico da arma e do 1, que tocam depois de os dados pararem. */
+export const SEGUNDOS_LANCE = 5
 const CABECALHO = 44
 /** O maior WAV que este arquivo faz: serve de limite para o que chega dos outros. */
-export const LIMITE_SOM_DADO = CABECALHO + Math.ceil(SEGUNDOS_SOM * TAXA) * 2
+export const LIMITE_SOM_DADO = CABECALHO + SEGUNDOS_LANCE * TAXA * 2
 /** Mais comprido que isso é a gravação de uma jogada inteira, e não de uma batida. */
 export const SEGUNDOS_BATIDA = 0.6
 /** Imagem já pronta para o dado. */
@@ -18,16 +20,16 @@ const LIMITE_ARQUIVO = 10 * 1024 * 1024
 const MUDO = 0.02
 
 /** Tira o silêncio do começo e do fim, corta o que passar do limite e deixa o ponto mais alto em 1. Null = só silêncio. */
-export function aparar(onda: Float32Array, taxa: number): Float32Array<ArrayBuffer> | null {
+export function aparar(onda: Float32Array, taxa: number, segundos = SEGUNDOS_SOM): Float32Array<ArrayBuffer> | null {
   const maior = onda.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
   if (!(maior > 0.001)) return null
   const ouve = (v: number) => Math.abs(v) > maior * MUDO
   const primeiro = onda.findIndex(ouve)
   const inicio = Math.max(0, primeiro - Math.round(taxa * 0.002))
-  const fim = Math.min(onda.findLastIndex(ouve) + 1, inicio + Math.floor(taxa * SEGUNDOS_SOM))
+  const fim = Math.min(onda.findLastIndex(ouve) + 1, inicio + Math.floor(taxa * segundos))
   const saida = onda.slice(inicio, fim).map((v) => v / maior)
   // Some aos poucos: cortado de repente, daria um estalo.
-  const some = Math.min(saida.length, Math.round(taxa * (fim - inicio >= taxa * SEGUNDOS_SOM - 1 ? 0.25 : 0.01)))
+  const some = Math.min(saida.length, Math.round(taxa * (fim - inicio >= taxa * segundos - 1 ? 0.25 : 0.01)))
   for (let i = 0; i < some; i++) saida[saida.length - 1 - i] *= i / some
   return saida
 }
@@ -81,7 +83,7 @@ export async function resumirBytes(bytes: ArrayBuffer): Promise<string> {
 }
 
 /** Abre um arquivo de som qualquer e deixa pronto para os dados. */
-export async function prepararSomProprio(arquivo: Blob): Promise<{ id: string; bytes: ArrayBuffer; segundos: number }> {
+export async function prepararSomProprio(arquivo: Blob, maximo: number): Promise<{ id: string; bytes: ArrayBuffer; segundos: number }> {
   if (arquivo.size > LIMITE_ARQUIVO) throw new Error('O arquivo é grande demais. Use um som de até 10 MB; só os primeiros segundos contam.')
   let lido: AudioBuffer
   try {
@@ -90,7 +92,7 @@ export async function prepararSomProprio(arquivo: Blob): Promise<{ id: string; b
     throw new Error('Este aparelho não consegue abrir este arquivo. Tente um som em MP3 ou WAV.')
   }
   const canais = Array.from({ length: lido.numberOfChannels }, (_, i) => lido.getChannelData(i))
-  const onda = aparar(canais.length === 1 ? canais[0] : canais[0].map((_, i) => canais.reduce((s, c) => s + c[i], 0) / canais.length), lido.sampleRate)
+  const onda = aparar(canais.length === 1 ? canais[0] : canais[0].map((_, i) => canais.reduce((s, c) => s + c[i], 0) / canais.length), lido.sampleRate, maximo)
   if (!onda) throw new Error('Este arquivo não tem som.')
   const bytes = paraWav(onda)
   return { id: await resumirBytes(bytes), bytes, segundos: onda.length / TAXA }
