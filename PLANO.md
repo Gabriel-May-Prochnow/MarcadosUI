@@ -303,3 +303,12 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] "Pôr" virou "Adicionar" no site todo; na lista de ameaças, no celular, fica só o "+".
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
+
+## Etapa 17: apontar com rastro e virar tokens (26/12/2026, pedido do usuário)
+
+- [x] Ferramenta "Apontar" (X), para o mestre e os jogadores: um clique marca o lugar para todos, arrastar mostra o ponteiro com um rastro que some. Cada pessoa tem uma cor.
+- [x] O sinal de segurar o clique, que já existia, ficou maior e mais visível.
+- [x] Virar a imagem do token na horizontal (Shift+F) e na vertical (Shift+V): o mestre em qualquer token, um ou vários; o jogador nos que pode mover.
+- [x] A barra de cima cabe em telas de 1000 a 1330 px e no celular com todos os botões (antes, em 1100 px, as duas partes se cobriam).
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).

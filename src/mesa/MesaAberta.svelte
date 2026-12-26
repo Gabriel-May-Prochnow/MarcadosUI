@@ -32,6 +32,7 @@
   import TopoCartao from './TopoCartao.svelte'
   import SemInternet from './SemInternet.svelte'
   import { internet } from '../lib/internet.svelte'
+  import VirarImagem from './VirarImagem.svelte'
   import VerComo from './VerComo.svelte'
   import Sons from './Sons.svelte'
   import Bilhete from './Bilhete.svelte'
@@ -50,7 +51,7 @@
   let tabuleiro = $state<Tabuleiro>()
   let controles = $state<PainelMestre>()
   let selecionados = $state<string[]>([])
-  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'selecao' | 'som' | null>(null)
+  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'apontar' | 'selecao' | 'som' | null>(null)
   let tipoEfeito = $state<Efeito['tipo']>('circulo')
   let formaNevoa = $state<FormaNevoa>('retangulo')
   let pincel = $state(1)
@@ -93,7 +94,7 @@
   const lendoPino = $derived(!!pino && sala.cena.pinos.some((p) => p.id === pino))
 
   const ferramenta = $derived(
-    painel === 'regua' ? 'regua' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : modoParede === 'luz' ? 'luz' : modoParede === 'mover' ? 'mover' : 'parede') : painel === 'pino' ? (lendoPino ? 'mover' : 'pino') : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' && (mestre || sala.jogadoresDesenham) ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
+    painel === 'regua' ? 'regua' : painel === 'apontar' ? 'apontar' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : modoParede === 'luz' ? 'luz' : modoParede === 'mover' ? 'mover' : 'parede') : painel === 'pino' ? (lendoPino ? 'mover' : 'pino') : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' && (mestre || sala.jogadoresDesenham) ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
   )
 
   /** `lugar`: na barra (jogo ou preparo) ou guardada em "Mais". */
@@ -106,6 +107,7 @@
     { painel: 'iniciativa', icone: 'iniciativa', nome: 'Iniciativa', tecla: 'I', lugar: 'jogo' },
     { painel: 'dados', icone: 'd20', nome: 'Dados', tecla: 'B', lugar: 'jogo' },
     { painel: 'regua', icone: 'regua', nome: 'Régua', tecla: 'R', lugar: 'jogo' },
+    { painel: 'apontar', icone: 'apontar', nome: 'Apontar', tecla: 'X', lugar: 'jogo' },
     { painel: 'efeito', icone: 'efeito', nome: 'Área', tecla: 'O', lugar: 'jogo' },
     { painel: 'desenho', icone: 'lapis', nome: 'Desenho', tecla: 'D', lugar: 'mais' },
     { painel: 'imagem', icone: 'imagem', nome: 'Imagem', tecla: 'V', lugar: 'jogo' },
@@ -115,14 +117,16 @@
     { painel: 'selecao', icone: 'selecao', nome: 'Selecionar', tecla: 'S', lugar: 'mais' },
   ] as const
   type Ferramenta = (typeof FERRAMENTAS)[number]
-  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'dados' || f.painel === 'diario' || (f.painel === 'desenho' && sala.jogadoresDesenham)))
+  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'apontar' || f.painel === 'dados' || f.painel === 'diario' || (f.painel === 'desenho' && sala.jogadoresDesenham)))
+  /** No celular, os botões do jogador só cabem lado a lado mais estreitos. */
+  const cheia = $derived(!!jogador?.personagens.length && sala.jogadoresDesenham)
   const deLugar = (lugar: Ferramenta['lugar']) => visiveis.filter((f) => f.lugar === lugar)
 
   /** Ferramenta em uso que está guardada no menu: o botão dele mostra qual é. */
   const atual = $derived(mestre ? visiveis.find((f) => f.painel === painel && (estreita.current || f.lugar === 'mais')) : undefined)
 
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
-  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'selecao' || painel === 'som' ? null : painel)
+  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'apontar' || painel === 'selecao' || painel === 'som' ? null : painel)
   const pinoDoJogador = $derived(mestre ? undefined : sala.cena.pinos.find((p) => p.id === pino))
   const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0] && tabuleiro?.mostra(t)))
 
@@ -154,6 +158,8 @@
 
   /** Mirar mostra a todos quem vai ser atacado; o dano rolado já vem com ele escolhido para o mestre. */
   const podeMirar = $derived(!!jogador && !!doJogador && !doJogador.objeto && !jogador.podeMover(doJogador) && !jogador.olhos.includes(doJogador.id))
+
+  const podeVirar = $derived(!!jogador && !!doJogador?.imagem && jogador.podeMover(doJogador) && !jogador.semSinal)
 
   $effect(() => {
     if (mestre || !conta.permitido) return
@@ -372,6 +378,11 @@
       const f = visiveis.find((v) => v.tecla === e.key.toUpperCase())
       if (f) return abrir(f.painel)
     }
+    if (e.shiftKey && !comCtrl && !e.altKey && !digitando && (letra === 'f' || letra === 'v')) {
+      const eixo = letra === 'f' ? 'horizontal' : 'vertical'
+      if (mestre && !painelMestre) return controles?.virarSelecionado(eixo)
+      if (podeVirar && !painel) return jogador!.virar(doJogador!, eixo)
+    }
     if (mestre && selecionados.length && !painelMestre && !digitando) {
       if (letra === 'h' && e.shiftKey && !comCtrl) return controles?.esconderSelecionado()
       if (letra === 'c' && comCtrl && !getSelection()?.toString()) return controles?.copiarSelecionado()
@@ -438,7 +449,7 @@
   <button class="botao" onclick={() => mestre!.refazer()} disabled={!mestre!.podeRefazer} aria-label="Refazer" title="Refazer (Ctrl+Y)"><Icone nome="refazer" /></button>
 {/snippet}
 
-<div class="barra esquerda">
+<div class="barra esquerda" class:de-jogador={!mestre} class:cheia>
   <a class="botao" href={voltar} onclick={sair} aria-label="Sair da mesa" title="Sair da mesa"><Icone nome="voltar" /></a>
   {#if !mestre}
     {#each visiveis as f (f.painel)}{@render botaoFerramenta(f)}{/each}
@@ -481,7 +492,7 @@
   {/if}
 </div>
 
-<div class="barra direita">
+<div class="barra direita" class:de-jogador={!mestre} class:cheia>
   <button class="botao" onclick={() => tabuleiro?.enquadrar()} aria-label="Ver o mapa inteiro" title="Ver o mapa inteiro"><Icone nome="enquadrar" /></button>
   {#if jogador?.personagens.length}
     <button class="botao" onclick={acharPersonagem} aria-label="Achar meu personagem" title="Achar meu personagem"><Icone nome="achar" /></button>
@@ -609,9 +620,9 @@
       <button onclick={() => sala.fecharBilhete(b.id)}>Fechar</button>
     </div>
   {/each}
-  {#if painel === 'regua' || (painel === 'selecao' && !selecionados.length)}
+  {#if painel === 'regua' || painel === 'apontar' || (painel === 'selecao' && !selecionados.length)}
     <div class="dica com-saida">
-      <p>{#if painel === 'selecao'}Arraste em volta dos tokens para selecionar vários.{:else}Arraste para medir. {toque ? 'Pare o dedo um instante' : 'Aperte Espaço'} para fazer uma curva.{/if}</p>
+      <p>{#if painel === 'selecao'}Arraste em volta dos tokens para selecionar vários.{:else if painel === 'apontar'}{toque ? 'Toque' : 'Clique'} para marcar um lugar para todos. Arraste para apontar com um rastro.{:else}Arraste para medir. {toque ? 'Pare o dedo um instante' : 'Aperte Espaço'} para fazer uma curva.{/if}</p>
       <button onclick={sairDoPainel}>Fechar</button>
     </div>
   {/if}
@@ -691,7 +702,7 @@
   <div class="pausa" role="status"><p>O mestre pausou a mesa.</p></div>
 {/if}
 
-{#if !painel && !pinoDoJogador && doJogador && (!doJogador.objeto || doJogador.condicoes.length || doJogador.pv || podeMirar || minhas.includes(doJogador.fichaId ?? '') || jogador?.figuras.includes(doJogador.id))}
+{#if !painel && !pinoDoJogador && doJogador && (!doJogador.objeto || doJogador.condicoes.length || doJogador.pv || podeMirar || podeVirar || minhas.includes(doJogador.fichaId ?? '') || jogador?.figuras.includes(doJogador.id))}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
     <TopoCartao titulo={doJogador.nome || 'Token sem nome'} fechar={sairDoPainel} />
     {#if doJogador.pv && jogador?.pvs.includes(doJogador.id) && !jogador.semSinal}
@@ -730,6 +741,7 @@
         />
       </label>
     {/if}
+    {#if podeVirar}<VirarImagem virar={(eixo) => jogador!.virar(doJogador, eixo)} />{/if}
     {#if !doJogador.objeto}<AlcanceToken token={doJogador.id} visto={alcance} ver={(v) => (alcance = v)} alvos={alcancados} />{/if}
     {#if podeMirar}
       {@const mirando = sala.alvos.some((a) => a.quem === jogador?.nome && a.id === doJogador.id)}
@@ -1211,12 +1223,12 @@
     color: var(--aviso);
   }
   /* Notebook pequeno e tablet: só os ícones, mais juntos. */
-  @media (max-width: 1240px) {
+  @media (max-width: 1320px) {
     .direita .botao-primario span {
       display: none;
     }
   }
-  @media (max-width: 1099px) {
+  @media (max-width: 1219px) {
     .barra > .rotulado:not(.atual) span {
       display: none;
     }
@@ -1236,6 +1248,17 @@
     }
     .atual span {
       font-size: 10px;
+    }
+  }
+  @media (max-width: 430px) {
+    .de-jogador > .botao {
+      min-width: 36px;
+      padding: 0 2px;
+    }
+  }
+  @media (max-width: 385px) {
+    .cheia.de-jogador > .botao {
+      min-width: 32px;
     }
   }
 </style>

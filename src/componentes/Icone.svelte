@@ -60,6 +60,9 @@
     | 'determinacao'
     | 'reticencias'
     | 'alcance'
+    | 'apontar'
+    | 'virar-horizontal'
+    | 'virar-vertical'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -159,6 +162,12 @@
     <circle cx="12" cy="12" r="6.5" />
     <circle cx="12" cy="12" r="1.5" />
     <path d="M12 2v3.5 M12 18.5V22 M2 12h3.5 M18.5 12H22" />
+  {:else if nome === 'apontar'}
+    <path d="M9 9l11 4.3-4.8 1.9L13.3 20z M8 2.5V5 M2.5 8H5 M4 4l1.8 1.8 M12 4l-1.8 1.8 M4 12l1.8-1.8" />
+  {:else if nome === 'virar-horizontal'}
+    <path d="M12 3v18 M9 7v10H3z M15 7v10h6z" />
+  {:else if nome === 'virar-vertical'}
+    <path d="M3 12h18 M7 9h10V3z M7 15h10v6z" />
   {:else if nome === 'parede'}
     <path d="M3 5h18v14H3z M3 9.7h18 M3 14.3h18 M9 5v4.7 M15 9.7v4.6 M9 14.3V19" />
   {:else if nome === 'alcance'}

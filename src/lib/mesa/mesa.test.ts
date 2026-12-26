@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, consertar, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lerCena, LIMITE_PONTOS, lugarLivre, medir, modeloDe, nomeNumerado, posicaoFinal, proximaCor, redimensionarMapa, segurarEfeitos, somarVida, tamanhoPuxado, tamanhoGradeInicial, tokenSchema, type Token } from './cena'
+import { acompanhantes, cenaParaJogador, cenaSchema, cenaVazia, consertar, dentroDoMapa, gradePelaMarcacao, imagensDaCena, iniciais, jogadorPodeMover, lerCena, LIMITE_PONTOS, lugarLivre, medir, modeloDe, nomeNumerado, posicaoFinal, proximaCor, redimensionarMapa, segurarEfeitos, somarVida, tamanhoPuxado, tamanhoGradeInicial, tokenSchema, transformacaoDaImagem, virarImagem, type Token } from './cena'
 import { chaveDaCondicao, condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
 import { comMetros, desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito } from './efeitos'
 import { Historico } from './historico'
@@ -11,7 +11,7 @@ import { Juntador, lerDoJogador, lerDoMestre, LETRAS_DO_JOGADOR, LIMITE_VIDEO, p
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 const token = (m: Partial<Token> = {}): Token => ({
-  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, angulo: 0, luz: null, defesa: null, acoes: [], iniciativa: null, ameaca: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, temporarios: 0, prazos: [], formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, porCima: false, aura: null, ...m,
+  id: 't1', nome: 'Goblin', imagem: null, cor: '#2fbfa5', x: 35, y: 35, tamanho: 1, jogadorMove: true, soDono: true, dono: null, alcance: null, angulo: 0, viradoH: false, viradoV: false, luz: null, defesa: null, acoes: [], iniciativa: null, ameaca: null, oculto: false, fichaId: null, pv: null, pvVisivel: true, temporarios: 0, prazos: [], formato: 'circulo', opacidade: 1, condicoes: [], formatoEscolhido: false, machucado: false, semPv: false, fixo: false, presoA: null, objeto: false, porCima: false, aura: null, ...m,
 })
 
 describe('cena da mesa', () => {
@@ -706,5 +706,25 @@ describe('mensagens do jogador', () => {
   it('aceita as de uma página antiga, sem os campos novos', () => {
     expect(lerDoJogador(JSON.stringify({ t: 'ola', nome: 'Ana' }))).toEqual({ t: 'ola', nome: 'Ana' })
     expect(lerDoJogador(JSON.stringify({ t: 'mover', id: 't1', x: 1, y: 2 }))).toEqual({ t: 'mover', id: 't1', x: 1, y: 2 })
+  })
+})
+
+describe('virar a imagem do token', () => {
+  it('vira o que se vê na tela, também com a imagem girada, e virar de novo desfaz', () => {
+    const t = token({ angulo: 90 })
+    virarImagem(t, 'horizontal')
+    expect(t).toMatchObject({ viradoH: true, viradoV: false, angulo: 270 })
+    expect(transformacaoDaImagem(t)).toBe('rotate(270deg) scale(-1, 1)')
+    virarImagem(t, 'horizontal')
+    expect(t).toMatchObject({ viradoH: false, angulo: 90 })
+    virarImagem(t, 'vertical')
+    expect(transformacaoDaImagem({ ...t, angulo: 0 })).toBe('scale(1, -1)')
+    expect(transformacaoDaImagem(token())).toBeUndefined()
+  })
+
+  it('cena antiga abre com a imagem normal, e os jogadores recebem a virada', () => {
+    const { viradoH: _h, viradoV: _v, ...antigo } = token()
+    expect(cenaSchema.parse({ ...cenaVazia(), tokens: [antigo] }).tokens[0]).toMatchObject({ viradoH: false, viradoV: false })
+    expect(cenaParaJogador({ ...cenaVazia(), tokens: [token({ viradoH: true })] }, false).tokens[0].viradoH).toBe(true)
   })
 })

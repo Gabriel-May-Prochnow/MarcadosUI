@@ -102,7 +102,8 @@ await parte('Pinos', async () => {
   await vazio()
   await abrir('Pinos')
   await botao('Ferramentas').tap()
-  await vazio(P, 60, 600)
+  // Ao lado do menu, que ocupa quase toda a altura.
+  await vazio(P, 370, 600)
   conferir((await pinos()) === 1, 'fechar o menu tocando no mapa não põe pino')
   await vazio()
   await botao('Fechar o painel').tap()

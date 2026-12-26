@@ -16,10 +16,14 @@ export const LETRAS_DO_JOGADOR = 20_000
 export const LIMITE_SONS = 6
 /** Imagens que os jogadores podem rever. */
 export const LIMITE_PISTAS = 40
+/** Números de um rastro em cada mensagem. */
+export const LIMITE_RASTRO = 60
 const id = z.string().min(1).max(40)
 const posicao = z.number().min(-100_000).max(100_000)
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
 const mover = z.object({ t: z.literal('mover'), id, x: posicao, y: posicao })
+/** Por onde passou o ponteiro de quem aponta (x e y alternados); vazio = soltou. */
+const pontosDoRastro = z.array(posicao).max(LIMITE_RASTRO).refine((p) => p.length % 2 === 0)
 /** Régua em uso ou arrasto de um token; null = terminou. */
 const ponto = z.object({ x: posicao, y: posicao })
 const medida = z.object({ de: ponto, ate: ponto, /** Curvas do caminho, na ordem. */ cantos: z.array(ponto).max(30).optional() }).nullable()
@@ -38,7 +42,10 @@ const doJogador = z.discriminatedUnion('t', [
   /** Quem este jogador está mirando; null = ninguém. */
   z.object({ t: z.literal('alvo'), id: id.nullable() }),
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao }),
+  z.object({ t: z.literal('rastro'), pontos: pontosDoRastro }),
   z.object({ t: z.literal('regua'), medida }),
+  /** Virar a imagem de um token que quem pede pode mover. */
+  z.object({ t: z.literal('virar'), id, eixo: z.enum(['horizontal', 'vertical']) }),
   z.object({ t: z.literal('desenho'), cor: z.string().regex(/^#[0-9a-f]{6}$/i), largura: z.number().min(0.5).max(200), pontos: z.array(posicao).min(4).max(LIMITE_PONTOS) }),
   /** Apaga os desenhos de quem pede. */
   z.object({ t: z.literal('apagarDesenhos') }),
@@ -77,6 +84,7 @@ const doMestre = z.discriminatedUnion('t', [
   z.object({ t: z.literal('camera'), x: posicao, y: posicao, l: z.number().min(1).max(1_000_000), a: z.number().min(1).max(1_000_000) }),
   mover,
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao, nome: z.string().max(40) }),
+  z.object({ t: z.literal('rastro'), quem: id, nome: z.string().max(40), pontos: pontosDoRastro }),
   z.object({ t: z.literal('regua'), quem: id, nome: z.string().max(40), medida }),
   z.object({ t: z.literal('pessoas'), nomes: z.array(z.string().max(40)).max(50) }),
   z.object({

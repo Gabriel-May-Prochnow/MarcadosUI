@@ -47,6 +47,8 @@ import {
   type Modelo,
   type Pino,
   type Token,
+  type Eixo,
+  virarImagem,
 } from './cena'
 import { juntarPastas, nomeDePasta, semPastas, type Pastas, type TipoPasta } from './biblioteca'
 import { acharGrade } from './acharGrade'
@@ -66,6 +68,7 @@ import {
   lerDoMestre,
   LIMITE_FIGURA,
   LIMITE_PISTAS,
+  LIMITE_RASTRO,
   LIMITE_SONS,
   ReceptorImagens,
   resultadoCurto,
@@ -82,6 +85,7 @@ import {
 } from './protocolo'
 import { aplicarMapaPronto, lerMapaPronto, type MapaPronto } from './mapaPronto'
 import { atravessa, bloqueios } from './visao'
+import { comPontos, sumiu, type Rastro } from './rastro'
 import { Pendencias, type Envio } from './pendencias'
 import { Cortador, MapaEmPedacos, ReceptorPedacos } from './pedacos'
 import { Observador, Recebido, type CenaRecortada } from './recorte'
@@ -119,7 +123,10 @@ const DURACAO_ROLAGEM = 9000
 /** Por quanto tempo vale a iniciativa rolada antes de entrar na ordem. */
 const VALE_INICIATIVA = 15 * 60_000
 const DURACAO_SINAL = 3000
+const INTERVALO_LIMPEZA = 300
 const INTERVALO_SINAL = 300
+/** Com o ponteiro parado, de quanto em quanto tempo ele repete onde está. */
+const REPETIR_RASTRO = 1000
 
 export interface Sinal {
   id: number
@@ -167,6 +174,8 @@ export abstract class Sala {
   pausada = $state(false)
   /** Lugares do mapa que alguém acabou de apontar. */
   sinais = $state.raw<Sinal[]>([])
+  /** Quem está apontando agora, com o rastro do ponteiro; o daqui é `eu`. */
+  rastros = $state.raw<Rastro[]>([])
   /** Réguas e arrastos dos outros. */
   reguas = $state.raw<{ quem: string; nome: string; medida: Medida }[]>([])
   /** Quem cada jogador está mirando. */
@@ -334,6 +343,61 @@ export abstract class Sala {
     const id = ++this.ultimoId
     this.sinais = [...this.sinais.slice(-9), { ...sinal, id }]
     setTimeout(() => (this.sinais = this.sinais.filter((s) => s.id !== id)), DURACAO_SINAL)
+  }
+
+  // O rastro sai em levas, no máximo 20 por segundo; cada tela junta os pontos e os apaga sozinha.
+  private rastroPendente: number[] = []
+  private ultimoRastro: number[] = []
+  private rastroEnviado = 0
+  private envioRastro: ReturnType<typeof setInterval> | undefined
+  private limpezaRastros: ReturnType<typeof setTimeout> | undefined
+
+  /** O ponteiro passou por aqui, à vista de todos. */
+  riscar(x: number, y: number) {
+    this.ultimoRastro = [x, y]
+    this.rastroPendente.push(x, y)
+    this.receberRastro('eu', this.nomeDaqui(), [x, y], 0)
+    this.envioRastro ??= setInterval(() => {
+      if (!this.rastroPendente.length) {
+        if (Date.now() - this.rastroEnviado < REPETIR_RASTRO) return
+        this.rastroPendente = this.ultimoRastro
+        this.receberRastro('eu', this.nomeDaqui(), this.ultimoRastro, 0)
+      }
+      this.enviarRastro()
+    }, INTERVALO_MOVER)
+  }
+
+  /** Soltou o ponteiro. */
+  pararRastro() {
+    if (!this.envioRastro) return
+    clearInterval(this.envioRastro)
+    this.envioRastro = undefined
+    if (this.rastroPendente.length) this.enviarRastro()
+    this.avisarRastro([])
+    this.receberRastro('eu', this.nomeDaqui(), [], 0)
+  }
+
+  private enviarRastro() {
+    this.rastroEnviado = Date.now()
+    this.avisarRastro(this.rastroPendente.slice(-LIMITE_RASTRO))
+    this.rastroPendente = []
+  }
+
+  protected abstract nomeDaqui(): string
+
+  protected abstract avisarRastro(pontos: number[]): void
+
+  protected receberRastro(quem: string, nome: string, pontos: number[], espalhar = INTERVALO_MOVER) {
+    const antes = this.rastros.find((r) => r.quem === quem)
+    if (!antes && !pontos.length) return
+    this.rastros = [...this.rastros.filter((r) => r !== antes), comPontos(antes, quem, nome, pontos, performance.now(), espalhar)]
+    this.limpezaRastros ??= setTimeout(() => this.limparRastros(), INTERVALO_LIMPEZA)
+  }
+
+  private limparRastros() {
+    const agora = performance.now()
+    if (this.rastros.some((r) => sumiu(r, agora))) this.rastros = this.rastros.filter((r) => !sumiu(r, agora))
+    this.limpezaRastros = this.rastros.length ? setTimeout(() => this.limparRastros(), INTERVALO_LIMPEZA) : undefined
   }
 
   /** `grupo`: todos os que andam juntos nesta vez. */
@@ -705,6 +769,7 @@ export class SalaMestre extends Sala {
     this.gravar()
     this.medir(null)
     this.reguas = []
+    this.rastros = []
     const cena = structuredClone(c.cena)
     this.arrastando = []
     this.arrasto = null
@@ -880,6 +945,7 @@ export class SalaMestre extends Sala {
   private async mudarQuemVe({ lugares, principal }: { lugares: Lugar[]; principal: string }) {
     this.gravarOutras()
     this.reguas = []
+    this.rastros = []
     this.cenaNoArId = principal
     this.lugares = lugares
     // O que era só das cenas que ficaram vazias.
@@ -1431,7 +1497,11 @@ export class SalaMestre extends Sala {
       // As réguas não passam de uma cena para outra: nem a dele, nem as que ele via.
       const apagar = (quem: string): MensagemMestre => ({ t: 'regua', quem, nome: '', medida: null })
       if (jogador.medindo) this.repassar(apagar(jogador.id), { menos: jogador, cena: jogador.cenaId })
-      for (const quem of ['mestre', ...[...this.jogadores.values()].map((j) => j.id)]) if (quem !== jogador.id) jogador.ligacao.enviar(apagar(quem))
+      for (const quem of ['mestre', ...[...this.jogadores.values()].map((j) => j.id)]) {
+        if (quem === jogador.id) continue
+        jogador.ligacao.enviar(apagar(quem))
+        jogador.ligacao.enviar({ t: 'rastro', quem, nome: '', pontos: [] } satisfies MensagemMestre)
+      }
       jogador.medindo = null
       jogador.alvo = undefined
     }
@@ -1709,6 +1779,8 @@ export class SalaMestre extends Sala {
         dono: null,
         alcance: null,
         angulo: 0,
+        viradoH: false,
+        viradoV: false,
         luz: null,
         porCima: false,
         defesa: null,
@@ -2273,6 +2345,14 @@ export class SalaMestre extends Sala {
     if (!this.preparando) this.repassar({ t: 'apontar', ...sinal }, { cena: this.cenaId })
   }
 
+  protected nomeDaqui = () => 'Mestre'
+
+  protected avisarRastro(pontos: number[]) {
+    const m = { t: 'rastro', quem: 'mestre', nome: 'Mestre', pontos } satisfies MensagemMestre
+    if (!pontos.length) this.repassar(m)
+    else if (!this.preparando) this.repassar(m, { cena: this.cenaId })
+  }
+
   protected avisarMedida(medida: Medida | null) {
     // O fim da régua vai para todas: a cena aberta aqui pode ter acabado de mudar.
     if (!medida) this.repassar({ t: 'regua', quem: 'mestre', nome: 'Mestre', medida })
@@ -2516,6 +2596,17 @@ export class SalaMestre extends Sala {
       const cena = this.cenaDe(jogador.nome)
       if (cena === this.cenaId) this.mostrarSinal(sinal)
       this.repassar({ t: 'apontar', ...sinal }, { menos: jogador, cena })
+    } else if (m.t === 'rastro') {
+      if (!jogador.nome) return
+      const cena = this.cenaDe(jogador.nome)
+      if (cena === this.cenaId || !m.pontos.length) this.receberRastro(jogador.id, jogador.nome, m.pontos)
+      this.repassar({ t: 'rastro', quem: jogador.id, nome: jogador.nome, pontos: m.pontos }, { menos: jogador, cena })
+    } else if (m.t === 'virar') {
+      const onde = this.cenaDe(jogador.nome)
+      const token = this.viva(onde).tokens.find((t) => t.id === m.id)
+      if (token && !token.oculto && this.jogadorMove(jogador, token)) this.mudarEm(onde, () => virarImagem(token, m.eixo))
+      // Recusado: a tela dele volta ao que era.
+      else this.enviarCenaPara(jogador)
     } else if (m.t === 'regua') {
       if (!jogador.nome) return
       jogador.medindo = m.medida?.de ?? null
@@ -2572,7 +2663,7 @@ export class SalaMestre extends Sala {
 
   /** Com `cena`, só para quem está nela: o que é do mapa não sai para as outras. */
   private repassar(m: MensagemMestre, { menos, cena }: { menos?: Jogador; cena?: string } = {}) {
-    if (this.pausada && (m.t === 'mover' || m.t === 'apontar' || m.t === 'camera' || (m.t === 'regua' && m.medida))) return
+    if (this.pausada && (m.t === 'mover' || m.t === 'apontar' || m.t === 'camera' || (m.t === 'regua' && m.medida) || (m.t === 'rastro' && m.pontos.length))) return
     for (const j of this.jogadores.values()) {
       const dele = j !== menos && j.nome && (!cena || this.cenaDe(j.nome) === cena) && this.paraJogador(j, m)
       if (dele) j.ligacao.enviar(dele)
@@ -2780,6 +2871,7 @@ export class SalaJogador extends Sala {
     this.pedidas.clear()
     this.pessoas = []
     this.reguas = []
+    this.rastros = []
     this.mostrada = null
     this.camera = null
     this.movidos.clear()
@@ -2900,6 +2992,8 @@ export class SalaJogador extends Sala {
       this.mostrarRolagem(m.rolagem)
     } else if (m.t === 'apontar') {
       this.mostrarSinal(m)
+    } else if (m.t === 'rastro') {
+      this.receberRastro(m.quem, m.nome, m.pontos)
     } else if (m.t === 'regua') {
       this.receberMedida(m.quem, m.nome, m.medida)
     } else {
@@ -2930,6 +3024,12 @@ export class SalaJogador extends Sala {
   apontar(x: number, y: number) {
     this.mostrarSinal({ x, y, nome: this.nome })
     this.ligacao?.enviar({ t: 'apontar', x, y } satisfies MensagemJogador)
+  }
+
+  virar(token: Token, eixo: Eixo) {
+    if (!token.imagem || !this.podeMover(token)) return
+    virarImagem(token, eixo)
+    this.ligacao?.enviar({ t: 'virar', id: token.id, eixo } satisfies MensagemJogador)
   }
 
   /** Mira neste token, ou deixa de mirar. */
@@ -2970,6 +3070,12 @@ export class SalaJogador extends Sala {
 
   rolar(pedido: PedidoRolagem) {
     this.ligacao?.enviar({ t: 'rolar', pedido } satisfies MensagemJogador)
+  }
+
+  protected nomeDaqui = () => this.nome
+
+  protected avisarRastro(pontos: number[]) {
+    this.ligacao?.enviar({ t: 'rastro', pontos } satisfies MensagemJogador)
   }
 
   protected avisarMedida(medida: Medida | null) {

@@ -8,7 +8,8 @@
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
+  import VirarImagem from './VirarImagem.svelte'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, virarImagem, type Eixo, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, encostar, longeDaParede, luzPerto, paredePerto, salaEncostada, semParede, semRepetir, usarPorta as trocarPorta } from '../lib/mesa/visao'
   import { definirIniciativa, encerrarIniciativa, rodadasRestantes, tirarDaIniciativa } from '../lib/mesa/iniciativa'
@@ -339,6 +340,11 @@
   export function esconderSelecionado() {
     const esconder = grupo.some((t) => !t.oculto)
     sala.alterar(() => grupo.forEach((t) => (t.oculto = esconder)))
+  }
+
+  export function virarSelecionado(eixo: Eixo) {
+    const comImagem = grupo.filter((t) => t.imagem)
+    if (comImagem.length) sala.alterar(() => comImagem.forEach((t) => virarImagem(t, eixo)))
   }
 
   export function duplicarSelecionado() {
@@ -937,6 +943,7 @@
         <button onclick={copiarSelecionado}>Copiar para outra cena</button>
       </div>
     </details>
+    {#if token.imagem}<VirarImagem virar={virarSelecionado} />{/if}
     <div class="linha">
       <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
       <button class="botao-perigo" onclick={removerSelecionado}><Icone nome="lixeira" tamanho={14} /> Remover</button>
@@ -961,6 +968,7 @@
     {/if}
     <button onclick={() => sala.porNaOrdem(grupo.map((t) => t.id))}>Adicionar à iniciativa</button>
     <button onclick={copiarSelecionado}>Copiar para outra cena</button>
+    {#if grupo.some((t) => t.imagem)}<VirarImagem virar={virarSelecionado} />{/if}
     <div class="linha">
       <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
       <button class="botao-perigo" onclick={removerSelecionado}><Icone nome="lixeira" tamanho={14} /> Remover</button>
