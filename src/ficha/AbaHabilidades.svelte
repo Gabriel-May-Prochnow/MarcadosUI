@@ -3,11 +3,15 @@
   import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novaHabilidade, type Automacao, type Habilidade } from '../lib/esquema'
+  import { usarHabilidade } from '../lib/rolagens'
+  import { custoDaHabilidade, custoSugerido, recursoDoGasto } from '../lib/gasto'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { ALVOS_AUTOMACAO, ELEMENTOS } from '../lib/regras'
   import Card from '../componentes/Card.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
+  import ModoTeste from './ModoTeste.svelte'
+  import MenuTeste from './MenuTeste.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import CampoImagem from '../componentes/CampoImagem.svelte'
   import Catalogo, { type AbaCatalogo } from '../componentes/Catalogo.svelte'
@@ -15,6 +19,9 @@
 
   const agente = $derived(ficha.agente!)
   let filtro = $state('')
+  const sigla = $derived(recursoDoGasto(agente).sigla)
+  /** Quanto gastar quando não é o custo de sempre (habilidades que ficam mais fortes com mais PE). */
+  let valores = $state<Record<string, number>>({})
 
   const habilidades = $derived(
     ordenarPorNome(
@@ -109,7 +116,9 @@
   <input class="filtro" type="search" placeholder="Filtrar habilidades" bind:value={filtro} />
   <button onclick={() => (catalogoAberto = true)}><Icone nome="livro" tamanho={14} /> Adicionar do catálogo</button>
   <button class="botao-primario" onclick={abrirNovo}><Icone nome="mais" tamanho={14} /> Nova habilidade</button>
+  <MenuTeste />
 </div>
+<ModoTeste {sigla} />
 
 <Catalogo
   aberto={catalogoAberto}
@@ -134,10 +143,14 @@
 
 <div class="lista">
   {#each habilidades as h (h.id)}
+    {@const custo = custoDaHabilidade(h)}
     <Card titulo={h.title} elemento={h.element}>
       {#snippet cabecalho()}
         {#if h.automation.length}
           <span class="auto" title="Altera números da ficha automaticamente"><Icone nome="raio" tamanho={16} /></span>
+        {/if}
+        {#if custo}
+          <button class="usar" onclick={() => usarHabilidade(h)} aria-label="Usar {h.title || 'habilidade'}: {custo} {sigla}">Usar <b>{custo} {sigla}</b></button>
         {/if}
       {/snippet}
       {#snippet detalhes()}
@@ -145,6 +158,12 @@
         {#if h.element}<span class="tag">{h.element}</span>{/if}
         {#if h.description}<p class="texto">{h.description}</p>{/if}
         {#if h.reference}<p class="referencia">{h.reference}</p>{/if}
+        {#if custo}
+          <form class="outro" onsubmit={(e) => (e.preventDefault(), usarHabilidade(h, valores[h.id] ?? custo))}>
+            <label>Gastar outro valor <CampoNumero bind:valor={() => valores[h.id] ?? custo, (v) => (valores[h.id] = v ?? custo)} min={0} max={99} /> {sigla}</label>
+            <button>Usar</button>
+          </form>
+        {/if}
         {#if h.automation.length}
           <ul class="automacoes">
             {#each h.automation as a, i (i)}<li><Icone nome="raio" tamanho={12} /> {descreverAutomacao(a)}</li>{/each}
@@ -182,6 +201,10 @@
       <label>
         <span class="rotulo">Referência</span>
         <input bind:value={rascunho.reference} placeholder="Ex.: Livro básico, p. 25" />
+      </label>
+      <label>
+        <span class="rotulo">Custo para usar (PE)</span>
+        <CampoNumero bind:valor={rascunho.cost} nulo min={0} max={99} placeholder={custoSugerido(rascunho) ? `${custoSugerido(rascunho)} (do catálogo ou da descrição)` : 'Não gasta'} />
       </label>
       <div class="largo"><CampoImagem bind:valor={rascunho.image} rotulo="Imagem da habilidade" /></div>
       <label class="largo">
@@ -235,6 +258,25 @@
   .auto {
     color: var(--aviso);
     display: inline-grid;
+  }
+  .usar {
+    min-height: 44px;
+    white-space: nowrap;
+  }
+  .outro {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+  .outro label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .outro :global(input) {
+    width: 4em;
   }
   .tag {
     display: inline-block;

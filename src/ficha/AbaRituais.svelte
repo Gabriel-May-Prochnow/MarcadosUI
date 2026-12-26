@@ -3,7 +3,8 @@
   import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novoRitual, type Ritual } from '../lib/esquema'
-  import { NOMES_FORMAS, rolarRitual, type FormaRitual } from '../lib/rolagens'
+  import { NOMES_FORMAS, usarRitual } from '../lib/rolagens'
+  import { custoDoRitual, FORMAS_RITUAL as FORMAS, formasDoRitual, recursoDoGasto } from '../lib/gasto'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { expressaoValida } from '../lib/dados'
   import { ALCANCES_RITUAL, CUSTO_CIRCULO, ELEMENTOS, EXECUCOES } from '../lib/regras'
@@ -12,13 +13,15 @@
   import Modal from '../componentes/Modal.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import CatalogoRituais from '../componentes/CatalogoRituais.svelte'
+  import ModoTeste from './ModoTeste.svelte'
+  import MenuTeste from './MenuTeste.svelte'
   import { ritualDoCatalogo, type RitualCatalogo } from '../lib/catalogo'
 
   const agente = $derived(ficha.agente!)
   const calc = $derived(ficha.calc!)
   let filtro = $state('')
 
-  const FORMAS: FormaRitual[] = ['normal', 'discente', 'verdadeiro']
+  const sigla = $derived(recursoDoGasto(agente).sigla)
 
   const rituais = $derived(
     ordenarPorNome(
@@ -100,28 +103,33 @@
   <input class="filtro" type="search" placeholder="Filtrar rituais" bind:value={filtro} />
   <button onclick={() => (catalogoAberto = true)}><Icone nome="livro" tamanho={14} /> Adicionar do catálogo</button>
   <button class="botao-primario" onclick={abrirNovo}><Icone nome="mais" tamanho={14} /> Novo ritual</button>
+  <MenuTeste />
 </div>
+<ModoTeste {sigla} />
 
 <CatalogoRituais aberto={catalogoAberto} onfechar={() => (catalogoAberto = false)} jaAdicionados={naFicha} onadicionar={usarDoCatalogo} />
 
 <div class="lista">
   {#each rituais as r (r.id)}
     <Card titulo={r.name} elemento={r.element}>
-      {#snippet cabecalho()}
-        {#each FORMAS as f (f)}
-          {#if r.forms[f].trim()}
-            <button class="forma" onclick={() => rolarRitual(r, f)} title="Rolar forma {NOMES_FORMAS[f]}">
-              <small>{NOMES_FORMAS[f]}</small>
-              <span><Icone nome="d20" tamanho={12} /> {r.forms[f]}</span>
-            </button>
-          {/if}
+      {#snippet uso()}
+        {#each formasDoRitual(r) as f (f)}
+          {@const custo = custoDoRitual(r, f)}
+          <button
+            class="forma"
+            onclick={() => usarRitual(r, f)}
+            aria-label="Usar {r.name || 'ritual'}, forma {NOMES_FORMAS[f]}: {custo} {sigla}{r.forms[f].trim() ? ` e rolar ${r.forms[f]}` : ''}"
+          >
+            <span class="nome-forma">{NOMES_FORMAS[f]} <b class="custo">{custo} {sigla}</b></span>
+            <span class="efeito">{#if r.forms[f].trim()}<Icone nome="d20" tamanho={14} /> {r.forms[f]}{:else}Usar{/if}</span>
+          </button>
         {/each}
       {/snippet}
       {#snippet detalhes()}
         <p class="elemento">{r.element} {r.circle}</p>
         <dl>
           <dt>Custo</dt>
-          <dd>{CUSTO_CIRCULO[r.circle]} PE</dd>
+          <dd>{custoDoRitual(r)} {sigla}</dd>
           <dt>Execução</dt><dd>{r.execution}</dd>
           <dt>Alcance</dt><dd>{r.range}</dd>
           {#if r.target}<dt>Alvo</dt><dd>{r.target}</dd>{/if}
@@ -180,6 +188,10 @@
         <select bind:value={rascunho.range}>
           {#each comAtual(ALCANCES_RITUAL, rascunho.range) as a (a)}<option>{a}</option>{/each}
         </select>
+      </label>
+      <label>
+        <span class="rotulo">Custo (PE)</span>
+        <CampoNumero bind:valor={rascunho.cost} nulo min={0} placeholder="{CUSTO_CIRCULO[rascunho.circle]} (do círculo)" />
       </label>
       <label><span class="rotulo">Alvo</span><input bind:value={rascunho.target} /></label>
       <label><span class="rotulo">Área</span><input bind:value={rascunho.area} /></label>
@@ -256,22 +268,31 @@
     gap: var(--space-2);
   }
   .forma {
+    flex: 1 1 0;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 2px var(--space-2);
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 6px;
     line-height: 1.2;
   }
-  .forma small {
-    font-size: 11px;
-    color: var(--texto-fraco);
+  .nome-forma {
+    font-size: 12px;
+    color: var(--texto-suave);
   }
-  .forma span {
+  .custo {
+    color: var(--texto);
+    white-space: nowrap;
+  }
+  .efeito {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
-    font-family: var(--fonte-mono);
-    font-size: var(--texto-p);
+    gap: 4px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
   }
   .elemento {
     font-weight: 700;
