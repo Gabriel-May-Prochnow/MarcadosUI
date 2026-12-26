@@ -51,6 +51,7 @@ import {
   type Token,
   type Eixo,
   virarImagem,
+  vaiInteiro,
 } from './cena'
 import { juntarPastas, nomeDePasta, semPastas, type Pastas, type TipoPasta } from './biblioteca'
 import { acharGrade } from './acharGrade'
@@ -58,7 +59,7 @@ import { acharParedes } from './acharParedes'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { definirIniciativa, fimDoPrazo, passarVez, porNaIniciativa, prazosVencidos } from './iniciativa'
-import { fazerMiniatura, LADO_IMAGEM, LADO_MAPA, LADO_TOKEN, prepararImagem, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
+import { fazerMiniatura, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
 import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
 import { acrescentar } from './diario'
@@ -531,7 +532,7 @@ export interface Guardado {
 }
 
 function mapaNaCena(c: Cena, item: guarda.ItemBiblioteca) {
-  c.mapa = { imagem: item.hash, largura: item.largura, altura: item.altura, video: !!item.video }
+  c.mapa = { imagem: item.hash, largura: item.largura, altura: item.altura, video: !!item.video, ...(item.animada ? { animada: true } : {}) }
   Object.assign(c.grade, { tamanho: tamanhoGradeInicial(item.largura, item.altura), x: 0, y: 0 })
 }
 
@@ -1481,7 +1482,7 @@ export class SalaMestre extends Sala {
     for (const t of seus) Object.assign(enviada.tokens.find((x) => x.id === t.id)!, { pv: t.pv, temporarios: t.temporarios })
     const pvs = seus.filter((t) => this.podeMudarFicha(t)).map((t) => t.id)
     const olhos = this.olhosEm(cena, jogador)
-    const mapa = cena.mapa && !cena.mapa.video ? this.biblioteca.find((b) => b.hash === cena.mapa!.imagem) : undefined
+    const mapa = cena.mapa && !vaiInteiro(cena.mapa) ? this.biblioteca.find((b) => b.hash === cena.mapa!.imagem) : undefined
     const olhar = observador.olhar(cena, olhos, mapa, (t) => this.parados.get(this.chaveParado(onde, t.id)) ?? t)
     const { recebido } = jogador
     const { resumo, serie } = recebido
@@ -1666,8 +1667,8 @@ export class SalaMestre extends Sala {
   async guardarNaBiblioteca(arquivo: Blob, nome: string, tipo: guarda.ItemBiblioteca['tipo'], { pasta, lado }: { pasta?: string; lado?: number } = {}): Promise<guarda.ItemBiblioteca> {
     const animado = arquivo.type.startsWith('video/')
     if (animado && tipo === 'token') throw new Error('Vídeo não serve como token.')
-    const { hash, blob, largura, altura, video, duracao } =
-      tipo === 'som' ? await prepararSom(arquivo) : animado ? await prepararVideo(arquivo) : await prepararImagem(arquivo, { mapa: LADO_MAPA, token: LADO_TOKEN, imagem: LADO_IMAGEM }[tipo])
+    const { hash, blob, largura, altura, video, animada, duracao } =
+      tipo === 'som' ? await prepararSom(arquivo) : animado ? await prepararVideo(arquivo) : tipo === 'mapa' ? await prepararMapa(arquivo) : await prepararImagem(arquivo, { token: LADO_TOKEN, imagem: LADO_IMAGEM }[tipo])
     const jaTem = this.biblioteca.find((b) => b.hash === hash)
     if (jaTem) {
       if (jaTem.tipo !== tipo && !jaTem.tambem?.includes(tipo)) {
@@ -1675,12 +1676,14 @@ export class SalaMestre extends Sala {
         if (guardada) await guarda.salvarImagem({ ...guardada, tambem: [...(jaTem.tambem ?? []), tipo] })
         this.biblioteca = await guarda.listarBiblioteca()
       }
+      // Guardada antes como token, ou por uma versão que ainda não reconhecia imagem animada.
+      if (animada && !jaTem.animada) await this.mudarItens([hash], () => ({ animada }))
       if (pasta && (tipo === 'mapa' || tipo === 'token')) await this.porNaPasta(tipo, [hash], pasta)
       if (lado) await this.mudarItens([hash], () => ({ lado }))
       await this.carregarImagens([hash])
       return this.biblioteca.find((b) => b.hash === hash) ?? jaTem
     }
-    const item = { hash, nome: nome.trim().slice(0, 80) || 'Sem nome', tipo, largura, altura, ...(video ? { video } : {}), ...(duracao ? { duracao } : {}), ...(pasta ? { pastas: { [tipo]: pasta } } : {}), ...(lado ? { lado } : {}) }
+    const item = { hash, nome: nome.trim().slice(0, 80) || 'Sem nome', tipo, largura, altura, ...(video ? { video } : {}), ...(animada ? { animada } : {}), ...(duracao ? { duracao } : {}), ...(pasta ? { pastas: { [tipo]: pasta } } : {}), ...(lado ? { lado } : {}) }
     await guarda.salvarImagem({ ...item, blob })
     guarda.pedirPersistencia()
     this.mostrarImagem(hash, blob)
@@ -1750,7 +1753,10 @@ export class SalaMestre extends Sala {
   async usarMapa(item: guarda.ItemBiblioteca) {
     await this.carregarImagens([item.hash])
     this.alterar((c) => {
-      if (c.mapa?.imagem === item.hash) return
+      if (c.mapa?.imagem === item.hash) {
+        if (item.animada) c.mapa.animada = true
+        return
+      }
       mapaNaCena(c, item)
       // Névoa, paredes e desenhos eram do mapa antigo; quem ficou fora do mapa novo volta para dentro.
       c.nevoa.areas = []

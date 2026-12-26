@@ -32,8 +32,10 @@ export interface ItemBiblioteca {
   tambem?: TipoImagem[]
   largura: number
   altura: number
-  /** Mapa animado. */
+  /** Mapa animado em vídeo. */
   video?: boolean
+  /** Mapa animado em GIF, WebP ou PNG. */
+  animada?: boolean
   /** Do som, em segundos. */
   duracao?: number
   /** Pasta em cada lista em que aparece. */
@@ -147,7 +149,7 @@ export function salvarOpcoes(opcoes: OpcoesMesa) {
 export async function listarBiblioteca(): Promise<ItemBiblioteca[]> {
   const todas = await (await banco()).getAll('imagens')
   return todas
-    .map(({ hash, nome, tipo, tambem, largura, altura, video, duracao, pastas, lado }) => ({ hash, nome, tipo, largura, altura, ...(tambem ? { tambem } : {}), ...(video ? { video } : {}), ...(duracao ? { duracao } : {}), ...(pastas ? { pastas } : {}), ...(lado ? { lado } : {}) }))
+    .map(({ hash, nome, tipo, tambem, largura, altura, video, animada, duracao, pastas, lado }) => ({ hash, nome, tipo, largura, altura, ...(tambem ? { tambem } : {}), ...(video ? { video } : {}), ...(animada ? { animada } : {}), ...(duracao ? { duracao } : {}), ...(pastas ? { pastas } : {}), ...(lado ? { lado } : {}) }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
 }
 
@@ -170,7 +172,7 @@ export async function obterImagem(hash: string): Promise<ImagemSalva | null> {
 }
 
 /** Muda o que se sabe da imagem sem mexer nela. */
-export async function mudarItens(hashes: string[], mudar: (item: ItemBiblioteca) => Partial<Pick<ItemBiblioteca, 'nome' | 'pastas' | 'lado'>>) {
+export async function mudarItens(hashes: string[], mudar: (item: ItemBiblioteca) => Partial<Pick<ItemBiblioteca, 'nome' | 'pastas' | 'lado' | 'animada'>>) {
   const tx = (await banco()).transaction('imagens', 'readwrite')
   for (const hash of hashes) {
     const g = await tx.store.get(hash)

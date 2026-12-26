@@ -1,5 +1,6 @@
 // Prepara as imagens da mesa: confere, reduz as grandes demais (celulares não abrem) e calcula o hash.
 
+import { tipoAnimado, type TipoAnimado } from './animada'
 import { LIMITE_IMAGEM, LIMITE_SOM, LIMITE_VIDEO, TIPOS_IMAGEM, TIPOS_SOM, TIPOS_VIDEO } from './protocolo'
 
 export interface ImagemPronta {
@@ -8,6 +9,7 @@ export interface ImagemPronta {
   largura: number
   altura: number
   video?: boolean
+  animada?: boolean
   duracao?: number
 }
 
@@ -87,6 +89,28 @@ export async function prepararVideo(arquivo: Blob): Promise<ImagemPronta> {
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+/** O tipo vem do conteúdo: há arquivo com o final trocado, e os jogadores só aceitam os tipos da lista. */
+export async function prepararMapa(arquivo: Blob): Promise<ImagemPronta> {
+  const tipo = tipoAnimado(new Uint8Array(await arquivo.arrayBuffer()))
+  return tipo ? prepararAnimada(arquivo, tipo) : prepararImagem(arquivo, LADO_MAPA)
+}
+
+/** GIF, WebP ou PNG animado: vai como está, porque reduzir deixaria só o primeiro quadro. */
+async function prepararAnimada(arquivo: Blob, tipo: TipoAnimado): Promise<ImagemPronta> {
+  if (arquivo.size > LIMITE_VIDEO) throw new Error('A imagem animada é grande demais. Use uma de até 50 MB ou o mesmo mapa em vídeo (MP4 ou WebM), que pesa bem menos.')
+  const blob = arquivo.slice(0, arquivo.size, tipo)
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(blob)
+  } catch {
+    throw new Error('O navegador não conseguiu abrir esta imagem animada. Tente outro arquivo.')
+  }
+  const { width: largura, height: altura } = bitmap
+  bitmap.close()
+  if (Math.max(largura, altura) > LADO_MAPA) throw new Error(`A imagem animada tem ${largura} × ${altura} pontos, e os celulares não abrem. Use uma de até ${LADO_MAPA} pontos de lado.`)
+  return { hash: await resumir(blob), blob, largura, altura, animada: true }
 }
 
 /** Cada sistema chama o mesmo formato de um jeito. */

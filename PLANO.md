@@ -313,7 +313,14 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
 
-## Dados 3D com skins (26/12/2026, pedido do usuário)
+## Etapa 18: mapas animados (26/12/2026, pedido do usuário)
+
+- [x] GIF, WebP e PNG animados valem como mapa e se mexem para todos, até 50 MB (vídeo MP4 e WebM já valiam). Antes, um GIF virava imagem parada.
+- [x] A névoa e a visão continuam por cima; como no vídeo, o arquivo vai inteiro para os jogadores, e o painel avisa.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).
+
+## Etapa 19: dados 3D com skins (26/12/2026, pedido do usuário)
 
 - [x] Dados 3D (d2, d3, d4, d6, d8, d10, d12, d20 e d100) rolam na tela antes do resultado, na ficha, na campanha e na mesa. No teste, o que não vale fica apagado.
 - [x] 12 aparências prontas, "Igual ao tema" e "Personalizado" (três cores e seis materiais).
