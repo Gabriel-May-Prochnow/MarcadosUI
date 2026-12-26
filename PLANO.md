@@ -415,7 +415,7 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Salvar dados personalizados com nome (até 30, neste aparelho), com cores, imagens, sons e animações; mudar o nome, copiar e apagar.
 - [x] O som próprio das batidas passou a ser de cada dado; o que já estava guardado ficou no dado em uso.
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 26/12/2026.
 
 ## Etapa 30: nome completo e recursos sempre à vista (26/12/2026, pedido do usuário)
 
@@ -423,7 +423,9 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Ao escrever, o nome vai até 60 letras: no máximo 3 linhas num celular de 360 px. Nomes maiores já salvos não são cortados.
 - [x] No celular, Vida, Sanidade e Esforço no alto de todas as partes da ficha, menos Notas, com um botão para esconder e mostrar (fica guardado no aparelho).
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 26/12/2026.
+- [x] A faixa saiu da parte Agente, onde repetia as barras.
+- [ ] Publicar a faixa sem repetição (só hosting), junto com as habilidades de classe.
 
 ## Etapa 31: habilidades de classe na rolagem (26/12/2026, pedido do usuário)
 
