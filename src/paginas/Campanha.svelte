@@ -8,6 +8,7 @@
   import { abrirAbaDaMesa } from '../lib/aba'
   import { ativarCampanha, campanhaAtiva } from '../lib/campanhaAtiva.svelte'
   import { LIMITE_IMAGEM_CAMPANHA, linkConvite, type Campanha, type Membro } from '../lib/campanhaMapeamento'
+  import type { MudancaCampanha } from '../lib/campanhas'
   import { apiCampanhas, conta, minhasFichasNaConta, quemSou, recarregarCampanhas, usuarioAcesso } from '../lib/conta.svelte'
   import type { Agente } from '../lib/esquema'
   import { avisar, enderecoDa, irPara, log } from '../lib/estado.svelte'
@@ -262,14 +263,14 @@
     })
   }
 
-  function mudarAparencia(mudanca: Partial<Pick<Campanha, 'theme' | 'photo' | 'photoFocus'>>) {
+  function mudar(mudanca: MudancaCampanha) {
     if (!campanha) return
     const antes = campanha
     campanha = { ...campanha, ...mudanca }
     executar('Não foi possível mudar a campanha', async () => {
       try {
         const api = await apiCampanhas()
-        await api.mudarAparencia(api.db, id, mudanca)
+        await api.mudarCampanha(api.db, id, mudanca)
       } catch (e) {
         campanha = antes
         throw e
@@ -327,6 +328,7 @@
         {souMestre ? 'Você é o mestre' : `Mestre: ${campanha.gmName || 'sem nome'}`} ·
         {campanha.members.length} {campanha.members.length === 1 ? 'jogador' : 'jogadores'}
       </p>
+      {#if campanha.ritualTest}<p class="fraco">Teste de Ocultismo obrigatório ao conjurar.</p>{/if}
     </div>
     {#if souMestre}
       <div class="mudar">
@@ -337,6 +339,9 @@
           opcoes={[
             { nome: campanha.photo ? 'Mudar imagem' : 'Adicionar imagem', icone: 'imagem', acao: () => (imagemAberta = true), desligada: ocupado },
             { nome: 'Tema da campanha', detalhe: campanha.theme ? nomeTema(campanha.theme) : 'Igual ao site', icone: 'paleta', acao: () => (temaAberto = true), desligada: ocupado },
+            campanha.ritualTest
+              ? { nome: 'Não exigir teste de Ocultismo', detalhe: 'Cada jogador volta a escolher na própria ficha.', icone: 'ritual', acao: () => mudar({ ritualTest: false }), desligada: ocupado }
+              : { nome: 'Exigir teste de Ocultismo', detalhe: 'Ao conjurar, em todas as fichas da campanha. Falhar custa Sanidade.', icone: 'ritual', acao: () => mudar({ ritualTest: true }), desligada: ocupado },
             { nome: 'Renomear', icone: 'lapis', acao: renomear, desligada: ocupado },
           ]}
         />
@@ -477,7 +482,7 @@
         naFicha={false}
         reduzir={(arquivo) => reduzirAteCaber(arquivo, LIMITE_IMAGEM_CAMPANHA)}
         onfechar={() => (imagemAberta = false)}
-        salvar={(f) => mudarAparencia({ photo: f.photoUrl, photoFocus: f.photoFocus })}
+        salvar={(f) => mudar({ photo: f.photoUrl, photoFocus: f.photoFocus })}
       />
     {/if}
     <SeletorTema
@@ -487,7 +492,7 @@
       explicacao="Todos da campanha veem estas cores na página dela e na mesa. Fichas com tema próprio continuam com o delas."
       escolhido={campanha.theme}
       podeSeguirSite
-      escolher={(t: Tema | '') => mudarAparencia({ theme: t })}
+      escolher={(t: Tema | '') => mudar({ theme: t })}
     />
   {/if}
 {/if}

@@ -21,6 +21,8 @@ export interface Campanha {
   /** Imagem da campanha (data URL), ou ''. */
   photo: string
   photoFocus: FocoFoto | null
+  /** O mestre exige o teste de Ocultismo ao conjurar em todas as fichas da campanha. */
+  ritualTest: boolean
 }
 
 /** Maior imagem que cabe na campanha, em caracteres do data URL (as regras conferem). */
@@ -41,6 +43,7 @@ export function documentoParaCampanha(id: string, d: Partial<Omit<Campanha, 'id'
     // Só imagem embutida: um endereço de fora mostraria a quem abre a campanha uma página de terceiros.
     photo: typeof d.photo === 'string' && d.photo.startsWith('data:image/') ? d.photo : '',
     photoFocus: focoValido ? { x: f.x, y: f.y, zoom: f.zoom } : null,
+    ritualTest: d.ritualTest === true,
   }
 }
 

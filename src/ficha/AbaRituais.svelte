@@ -97,6 +97,18 @@
       <Icone nome="reset" tamanho={16} />
     </button>
   {/if}
+  <label class="ocultismo">
+    <input
+      type="checkbox"
+      checked={ficha.testeExigido || agente.optionalRules.ritualTest}
+      disabled={ficha.testeExigido}
+      onchange={(e) => (agente.optionalRules.ritualTest = e.currentTarget.checked)}
+    />
+    <span>
+      <strong>Teste de Ocultismo ao conjurar</strong>
+      <small>{ficha.testeExigido ? 'O mestre exige nesta campanha.' : 'Falhar custa Sanidade.'}</small>
+    </span>
+  </label>
 </div>
 
 <div class="barra-ferramentas">
@@ -253,6 +265,25 @@
     width: 5em;
     font-size: var(--texto-g);
     font-weight: 700;
+  }
+  .ocultismo {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    margin-left: var(--space-3);
+    line-height: 1.25;
+  }
+  .ocultismo input {
+    flex: none;
+  }
+  .ocultismo span {
+    display: flex;
+    flex-direction: column;
+  }
+  .ocultismo small {
+    color: var(--texto-suave);
   }
   .manual {
     border-color: var(--aviso);

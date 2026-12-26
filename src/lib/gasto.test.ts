@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { criarAgente } from './agentes'
+import { calcular } from './calculos'
 import { PODERES, RITUAIS, habilidadeDoCatalogo, ritualDoCatalogo } from './catalogo'
 import { habilidadeSchema, ritualSchema } from './esquema'
-import { contaDoGasto, custoDaHabilidade, custoDoRitual, custoNoTexto, formasDoRitual, recursoDoGasto } from './gasto'
+import { contaDoGasto, custoDaHabilidade, custoDoParanormal, custoDoRitual, custoNoTexto, formasDoRitual, recursoDoGasto } from './gasto'
 
 const habilidade = (h: object) => habilidadeSchema.parse(h)
 const ritual = (r: object) => ritualSchema.parse(r)
@@ -58,5 +59,28 @@ describe('gasto', () => {
   it('fichas antigas continuam valendo, sem custo escrito', () => {
     const a = criarAgente({ abilities: [{ title: 'x' }], rituals: { list: [{ name: 'y' }] } })
     expect([a.abilities[0].cost, a.rituals.list[0].cost]).toEqual([null, null])
+  })
+})
+
+describe('teste de Ocultismo ao conjurar', () => {
+  const morte = ritual({ element: 'Morte', circle: 1 })
+  it('a DT é 20 mais o custo; falhar custa Sanidade e, por 5 ou mais, 1 para sempre', () => {
+    expect(custoDoParanormal(morte, 'discente', 3, 23)).toEqual({ dt: 23, passou: true, sanidade: 0, permanente: 0 })
+    expect(custoDoParanormal(morte, 'discente', 3, 22)).toEqual({ dt: 23, passou: false, sanidade: 3, permanente: 0 })
+    expect(custoDoParanormal(morte, 'discente', 3, 19).permanente).toBe(0)
+    expect(custoDoParanormal(morte, 'discente', 3, 18)).toEqual({ dt: 23, passou: false, sanidade: 3, permanente: 1 })
+  })
+  it('Medo não tem teste: a perda é certa e cresce com a forma', () => {
+    const medo = ritual({ element: 'Medo', circle: 4 })
+    expect(custoDoParanormal(medo, 'normal', 10, 99)).toEqual({ dt: null, passou: false, sanidade: 10, permanente: 1 })
+    expect([custoDoParanormal(medo, 'discente', 12, 99).permanente, custoDoParanormal(medo, 'verdadeiro', 15, 99).permanente]).toEqual([2, 3])
+  })
+  it('a Sanidade perdida para sempre sai do máximo calculado', () => {
+    const a = criarAgente({ info: { classCalc: 'Ocultista' } })
+    const antes = calcular(a).san.max
+    a.sanityLost = 2
+    expect(calcular(a).san.max).toBe(antes - 2)
+    a.resources.san.maxOverride = 30
+    expect(calcular(a).san).toMatchObject({ max: 30, calculado: antes - 2 })
   })
 })

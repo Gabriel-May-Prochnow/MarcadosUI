@@ -65,3 +65,25 @@ export function contaDoGasto(atual: number, custo: number): { gasto: number; res
   const gasto = Math.min(ha, custo)
   return { gasto, resta: ha - gasto, falta: custo - gasto }
 }
+
+/** O preço de conjurar, além do PE (Livro de Regras, p. 121). */
+export interface CustoDoParanormal {
+  /** DT do teste de Ocultismo, ou null nos rituais de Medo, que não têm teste: a perda é certa. */
+  dt: number | null
+  passou: boolean
+  sanidade: number
+  /** Pontos que saem do máximo de Sanidade. */
+  permanente: number
+}
+
+export function dtParaConjurar(r: Ritual, custo: number): number | null {
+  return semAcento(r.element).trim() === 'medo' ? null : 20 + custo
+}
+
+/** `total`: resultado do teste de Ocultismo; não conta nos rituais de Medo. */
+export function custoDoParanormal(r: Ritual, forma: FormaRitual, custo: number, total: number): CustoDoParanormal {
+  const dt = dtParaConjurar(r, custo)
+  if (dt === null) return { dt, passou: false, sanidade: custo, permanente: FORMAS_RITUAL.indexOf(forma) + 1 }
+  const passou = total >= dt
+  return { dt, passou, sanidade: passou ? 0 : custo, permanente: total <= dt - 5 ? 1 : 0 }
+}

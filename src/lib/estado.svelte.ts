@@ -69,6 +69,8 @@ class EstadoFicha {
   somenteLeitura = $state(false)
   /** Modo teste: usar rituais e habilidades sem gastar. Nunca é gravado; acaba ao fechar a ficha. */
   modoTeste = $state(false)
+  /** A campanha da ficha exige o teste de Ocultismo ao conjurar. */
+  testeExigido = $state(false)
 }
 
 export const ficha = new EstadoFicha()
@@ -141,14 +143,17 @@ export async function carregarLog() {
   log.carregado = true
 }
 
+/** O que acontece quando o resultado aparece; pode somar um texto e um botão ao aviso. */
+export type AoParar = () => Pick<Aviso, 'texto' | 'acao'>
+
 /** Definido por `dados3d.svelte.ts`, que depende deste arquivo: joga os dados e depois mostra o resultado. */
-let mostrarRolagem = (r: Rolagem) => avisar({ tipo: 'rolagem', titulo: r.label, rolagem: r })
+let mostrarRolagem = (r: Rolagem, aoParar?: AoParar, _semAviso?: boolean) => avisar({ tipo: 'rolagem', titulo: r.label, rolagem: r, ...aoParar?.() })
 
 export function usarMostrador(m: typeof mostrarRolagem) {
   mostrarRolagem = m
 }
 
-export async function registrarRolagem(rolagem: Omit<Rolagem, 'createdAt' | 'sheetId' | 'characterName'>) {
+export async function registrarRolagem(rolagem: Omit<Rolagem, 'createdAt' | 'sheetId' | 'characterName'>, aoParar?: AoParar) {
   const agente = ficha.agente
   const completa: Rolagem = {
     ...rolagem,
@@ -156,7 +161,7 @@ export async function registrarRolagem(rolagem: Omit<Rolagem, 'createdAt' | 'she
     characterName: agente ? agente.info.name || 'Agente sem nome' : (destino?.nomeSemFicha ?? 'Rolagem livre'),
     createdAt: new Date().toISOString(),
   }
-  if (!destino?.semAviso) mostrarRolagem(completa)
+  if (!destino?.semAviso || aoParar) mostrarRolagem(completa, aoParar, destino?.semAviso)
   if (destino) {
     try {
       await destino.registrar(completa)

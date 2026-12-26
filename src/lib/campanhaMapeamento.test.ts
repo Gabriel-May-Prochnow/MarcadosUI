@@ -87,7 +87,8 @@ describe('tema e imagem da campanha', () => {
   const doc = { name: 'Vila', gmUid: 'm', gmName: 'M', members: ['a'], createdAt: '2026-12-16' }
 
   it('campanha antiga abre sem tema e sem imagem', () => {
-    expect(documentoParaCampanha('c1', doc)).toEqual({ id: 'c1', ...doc, theme: '', photo: '', photoFocus: null })
+    expect(documentoParaCampanha('c1', doc)).toEqual({ id: 'c1', ...doc, theme: '', photo: '', photoFocus: null, ritualTest: false })
+    expect(documentoParaCampanha('c1', { ...doc, ritualTest: true }).ritualTest).toBe(true)
   })
 
   it('lê o que vale e descarta o que não vale', () => {

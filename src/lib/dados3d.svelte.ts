@@ -12,6 +12,9 @@ import { tema } from './tema.svelte'
 const CHAVE = 'ficha-op:dados3d'
 /** Com a internet ruim, quanto o resultado espera pelos dados antes de aparecer sem eles. */
 const ESPERA = 1500
+/** Na mesa, quanto os dados levam para parar, em milissegundos. */
+const ESPERA_DA_MESA = 2500
+const AVISO_COM_BOTAO = 10_000
 
 /** Sons de outras pessoas guardados na memória enquanto a página está aberta. */
 const MAX_SONS = 40
@@ -191,11 +194,16 @@ export const dados3d = new EstadoDados3D()
 dados3d.lerSom()
 
 // Rolagens da ficha: o aviso e a linha no log aparecem quando os dados param.
-usarMostrador((r) => {
+usarMostrador((r, aoParar, semAviso) => {
+  // Na mesa, quem joga os dados e mostra o resultado é ela: aqui só se espera que parem.
+  if (semAviso) {
+    setTimeout(() => aoParar && avisar({ tipo: 'info', titulo: r.label, ...aoParar() }, AVISO_COM_BOTAO), dados3d.ligado ? ESPERA_DA_MESA : 0)
+    return
+  }
   dados3d.rolando = [...dados3d.rolando, r.createdAt]
   dados3d.jogar(r.dice, dados3d.pele, () => {
     dados3d.rolando = dados3d.rolando.filter((d) => d !== r.createdAt)
-    avisar({ tipo: 'rolagem', titulo: r.label, rolagem: r })
+    avisar({ tipo: 'rolagem', titulo: r.label, rolagem: r, ...aoParar?.() }, aoParar && AVISO_COM_BOTAO)
   })
 })
 

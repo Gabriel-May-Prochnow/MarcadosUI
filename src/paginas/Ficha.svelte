@@ -4,7 +4,7 @@
   import { armazenamentoAtual, type ArmazenamentoAgentes } from '../lib/armazenamento'
   import type { Agente } from '../lib/esquema'
   import { enderecoDa, ficha, log } from '../lib/estado.svelte'
-  import { conta, usuarioAcesso } from '../lib/conta.svelte'
+  import { apiCampanhas, conta, usuarioAcesso } from '../lib/conta.svelte'
   import { podeAdministrar, podeEditar } from '../lib/acesso'
   import { ativarCampanha } from '../lib/campanhaAtiva.svelte'
   import { metaDoAgente } from '../lib/nuvemMapeamento'
@@ -102,6 +102,27 @@
     return () => {
       cancelado = true
       desativar?.()
+    }
+  })
+
+  // O mestre pode exigir o teste de Ocultismo na campanha: vale na hora, também com a ficha aberta.
+  // Sem internet, fica o que a cópia das campanhas diz.
+  $effect(() => {
+    const c = campanhaDaFicha
+    ficha.testeExigido = !!c?.ritualTest
+    if (!c) return
+    let parar: (() => void) | undefined
+    let cancelado = false
+    untrack(() => apiCampanhas())
+      .then(({ db, observarCampanha }) => {
+        if (cancelado) return
+        parar = observarCampanha(db, c.id, (nova) => (ficha.testeExigido = !!nova?.ritualTest), (e) => console.error('Falha ao acompanhar a campanha', e))
+      })
+      .catch((e) => console.error('Falha ao acompanhar a campanha', e))
+    return () => {
+      cancelado = true
+      parar?.()
+      ficha.testeExigido = false
     }
   })
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ficha } from '../lib/estado.svelte'
   import type { ChaveRecurso } from '../lib/esquema'
+  import { confirmar } from '../lib/dialogos.svelte'
   import Icone from '../componentes/Icone.svelte'
 
   let { chave, rotulo, cor, icone }: { chave: ChaveRecurso; rotulo: string; cor: string; icone: 'vida' | 'sanidade' | 'esforco' | 'determinacao' } = $props()
@@ -25,11 +26,22 @@
     const v = Math.max(0, Math.trunc(valor))
     recurso.maxOverride = v === maximo.calculado ? null : v
   }
+
+  /** Sanidade perdida para sempre: só volta se o mestre deixar. */
+  async function devolver() {
+    const perdida = ficha.agente!.sanityLost
+    if (!(await confirmar(`Devolver ${perdida} ao máximo de Sanidade?`, { botao: 'Devolver' })) || !ficha.agente) return
+    if (recurso.maxOverride !== null) recurso.maxOverride += perdida
+    ficha.agente.sanityLost = 0
+  }
 </script>
 
 <div class="recurso" style:--cor={cor}>
   <div class="cabecalho">
     <span class="nome"><Icone nome={icone} tamanho={18} /> {rotulo}</span>
+    {#if chave === 'san' && ficha.agente!.sanityLost}
+      <button class="botao-icone restaurar" onclick={devolver} title="Sanidade perdida para sempre. Clique para devolver.">−{ficha.agente!.sanityLost} para sempre</button>
+    {/if}
     {#if maximo.manual}
       <button
         class="botao-icone restaurar"

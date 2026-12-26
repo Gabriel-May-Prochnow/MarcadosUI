@@ -1,6 +1,6 @@
 // Campanhas no Firestore (carregado sob demanda, como o resto do Firebase). Estrutura e regras em
 // `firestore.rules`:
-//   campanhas/{id}                 { name, gmUid, gmName, members, createdAt, theme?, photo?, photoFocus? }
+//   campanhas/{id}                 { name, gmUid, gmName, members, createdAt, theme?, photo?, photoFocus?, ritualTest? }
 //   campanhas/{id}/privado/convite { codigo }        (só o mestre lê)
 //   campanhas/{id}/membros/{uid}   { name, convite, joinedAt }
 //   campanhas/{id}/rolagens/{id}   log compartilhado (as LIMITE_LOG = 30 mais recentes)
@@ -42,6 +42,8 @@ import {
 } from './campanhaMapeamento'
 import { apagarMesa, mesaDaCampanha } from './mesa/sinal'
 import type { DocumentoFicha } from './nuvemMapeamento'
+
+export type MudancaCampanha = Partial<Pick<Campanha, 'theme' | 'photo' | 'photoFocus' | 'ritualTest'>>
 
 export interface QuemSou {
   uid: string
@@ -108,6 +110,7 @@ export async function criarCampanha(db: Firestore, eu: QuemSou, nome: string): P
     theme: '',
     photo: '',
     photoFocus: null,
+    ritualTest: false,
   }
   const { id: _id, ...dados } = campanha
   const lote = writeBatch(db)
@@ -122,8 +125,8 @@ export async function renomearCampanha(db: Firestore, id: string, nome: string) 
   await updateDoc(doc(db, 'campanhas', id), { name: nome.trim().slice(0, 80) })
 }
 
-/** Tema e imagem da campanha (só o mestre muda; todos da campanha veem). */
-export async function mudarAparencia(db: Firestore, id: string, mudanca: Partial<Pick<Campanha, 'theme' | 'photo' | 'photoFocus'>>) {
+/** Tema, imagem e regras opcionais da campanha (só o mestre muda; todos da campanha veem). */
+export async function mudarCampanha(db: Firestore, id: string, mudanca: MudancaCampanha) {
   await updateDoc(doc(db, 'campanhas', id), mudanca)
 }
 

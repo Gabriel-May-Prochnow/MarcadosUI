@@ -285,6 +285,10 @@ comEmulador('firestore.rules (emulador)', () => {
     await assertFails(mudar('mestre', { photo: 'https://exemplo.com/a.png' }))
     await assertFails(mudar('mestre', { photo: `data:image/webp;base64,${'A'.repeat(300_000)}` }))
     await assertFails(mudar('mestre', { photoFocus: { x: 'a', y: 0, zoom: 1 } }))
+    await assertSucceeds(mudar('mestre', { ritualTest: true }))
+    await assertFails(mudar('dono', { ritualTest: false }))
+    await assertFails(mudar('jogador', { ritualTest: false }))
+    await assertFails(mudar('mestre', { ritualTest: 'sim' }))
     // Com tema e imagem, entrar pelo convite continua funcionando.
     await assertSucceeds(entrar(como('jogador'), 'jogador', 'camp1', ['dono']))
     await assertSucceeds(mudar('mestre', { theme: '', photo: '', photoFocus: null }))

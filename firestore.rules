@@ -4,7 +4,7 @@ rules_version = '2';
 // testada no Vitest; os testes no emulador ficam em src/lib/regras-firestore.test.ts.
 //
 //   permitidos/{email}            lista de e-mails do grupo (só pelo console do Firebase)
-//   campanhas/{id}                { name, gmUid, gmName, members: [uids], createdAt, theme?, photo?, photoFocus? }
+//   campanhas/{id}                { name, gmUid, gmName, members: [uids], createdAt, theme?, photo?, photoFocus?, ritualTest? }
 //   campanhas/{id}/privado/convite { codigo }: código do link de convite (só o mestre lê)
 //   campanhas/{id}/membros/{uid}  { name, convite, joinedAt }: entrada de cada jogador
 //   campanhas/{id}/rolagens/{id}  rolagem do log compartilhado (mestre e jogadores leem)
@@ -172,9 +172,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/campanhas/$(id)/membros/$(uid);
     }
 
-    // Tema e imagem são opcionais: as campanhas antigas não têm. A imagem vai embutida (data URL).
+    // Tema, imagem e regra opcional (teste de Ocultismo ao conjurar) podem faltar: as campanhas antigas não têm. A imagem vai embutida (data URL).
     function aparenciaValida(d) {
-      return d.get('theme', '') in ['', 'sangue', 'morte', 'conhecimento', 'energia', 'medo']
+      return d.get('ritualTest', false) is bool
+        && d.get('theme', '') in ['', 'sangue', 'morte', 'conhecimento', 'energia', 'medo']
         && d.get('photo', '') is string && d.get('photo', '').size() <= 300000
         && (d.get('photo', '') == '' || d.photo[0:11] == 'data:image/')
         && (d.get('photoFocus', null) == null
@@ -183,7 +184,7 @@ service cloud.firestore {
     }
 
     function campanhaValida(d) {
-      return d.keys().hasOnly(['name', 'gmUid', 'gmName', 'members', 'createdAt', 'theme', 'photo', 'photoFocus'])
+      return d.keys().hasOnly(['name', 'gmUid', 'gmName', 'members', 'createdAt', 'theme', 'photo', 'photoFocus', 'ritualTest'])
         && aparenciaValida(d)
         && d.keys().hasAll(['name', 'gmUid', 'gmName', 'members', 'createdAt'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 80
@@ -247,7 +248,7 @@ service cloud.firestore {
         && request.resource.data.gmUid == resource.data.gmUid
         && request.resource.data.createdAt == resource.data.createdAt
         && (
-          // O mestre muda o nome, o tema e a imagem e tira jogadores (cada saída apaga o membros/{uid} no mesmo lote).
+          // O mestre muda o nome, o tema, a imagem e a regra opcional e tira jogadores (cada saída apaga o membros/{uid} no mesmo lote).
           (ehMestreDaCampanha(resource.data)
             && resource.data.members.hasAll(request.resource.data.members))
           // O jogador entra: só se inclui, com membros/{uid} criado no mesmo lote (que confere o código).
