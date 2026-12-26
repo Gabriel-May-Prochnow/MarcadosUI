@@ -47,7 +47,7 @@ export const PODERES_HOMEBREW: PoderCatalogo[] = [
   poderDeClasse('Arcano', 'Proteção Pesada', 2, 'NEX 30%'),
   poderDeClasse('Arcano', 'Reflexos Defensivos', 2, 'Agi 2'),
   poderDeClasse('Arcano', 'Saque Rápido', 2, 'treinado em Iniciativa'),
-  poderDeClasse('Arcano', 'Segurar o Gatilho', 2),
+  poderDeClasse('Arcano', 'Segurar o Gatilho', 2, 'NEX 60%'),
   poderDeClasse('Arcano', 'Sadismo Paranormal', 2),
   poderDeClasse('Arcano', 'Sentido Tático', 3, 'Int 2, treinado em Percepção e Tática', '2 PE'),
   poderDeClasse('Arcano', 'Tanque de Guerra', 3, 'Proteção Pesada'),
