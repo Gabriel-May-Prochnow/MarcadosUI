@@ -7,10 +7,11 @@
   import { enderecoDa, ficha, usarDestinoLog } from '../lib/estado.svelte'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { MESA_DA_FICHA, type MesaDaFicha } from '../lib/mesa/alcance'
+  import type { PedidoAba } from '../ficha/secoes'
   import Ficha from '../paginas/Ficha.svelte'
   import Icone from '../componentes/Icone.svelte'
 
-  let { id, mestre, campanha, fechar, ...mesa }: MesaDaFicha & { id: string; mestre: SalaMestre | null; campanha: string; fechar: () => void } = $props()
+  let { id, mestre, campanha, fechar, pedida, ...mesa }: MesaDaFicha & { id: string; pedida?: PedidoAba; mestre: SalaMestre | null; campanha: string; fechar: () => void } = $props()
 
   setContext<MesaDaFicha>(MESA_DA_FICHA, {
     get noMapa() {
@@ -55,7 +56,7 @@
     {#await origem}
       <p>Carregando ficha…</p>
     {:then armazenamento}
-      {#key id}<Ficha {id} compacta origem={armazenamento} />{/key}
+      {#key id}<Ficha {id} compacta {pedida} origem={armazenamento} />{/key}
     {:catch}
       <p>Não foi possível abrir a ficha. Confira a internet e tente de novo.</p>
     {/await}

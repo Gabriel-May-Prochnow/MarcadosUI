@@ -14,4 +14,8 @@ export const SECAO_AGENTE = { chave: 'agente', nome: 'Agente', curto: 'Agente', 
 export const SEM_RECURSOS: string[] = ['agente', 'descricao']
 
 export type ChaveAba = (typeof ABAS_FICHA)[number]['chave'] | 'pericias'
+/** Aba que a mesa pediu para abrir; um objeto novo a cada vez, para o mesmo pedido valer de novo. */
+export interface PedidoAba {
+  chave: ChaveAba
+}
 export type ChaveSecao = ChaveAba | 'agente'

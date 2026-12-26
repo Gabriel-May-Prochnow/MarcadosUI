@@ -1,0 +1,89 @@
+// O ataque acertou? Quanto do dano passa pelas resistências? Puro, testado no Vitest.
+
+import type { AmeacaCatalogo } from '../catalogo/tipos'
+import type { ParteDano } from '../dados'
+
+/** O que se sabe de um ataque: o total do teste e o dano por tipo (vazio = sem tipo conhecido). */
+export interface Golpe {
+  ataque: number
+  partes: ParteDano[]
+}
+
+/** Acerta com valor igual ou maior que a Defesa. Null = Defesa desconhecida. */
+export const acertou = (golpe: Pick<Golpe, 'ataque'>, defesa: number | null): boolean | null => (defesa === null ? null : golpe.ataque >= defesa)
+
+const MARCA = ' · Tipos de dano: '
+
+/** " · Tipos de dano: 14 Balístico + 6 Sangue", no fim do detalhe da rolagem; vazio se nenhum tem tipo. */
+export function escreverTipos(partes: ParteDano[]): string {
+  if (!partes.some((p) => p.tipo)) return ''
+  return MARCA + partes.map((p) => `${p.valor} ${p.tipo.replace(/[+·]/g, ' ').trim() || '?'}`).join(' + ')
+}
+
+export function lerTipos(detalhe: string): ParteDano[] {
+  const i = detalhe.lastIndexOf(MARCA)
+  if (i < 0) return []
+  return detalhe
+    .slice(i + MARCA.length)
+    .split(' + ')
+    .flatMap((texto) => {
+      const m = /^(-?\d+) (.+)$/.exec(texto)
+      return m ? [{ valor: Number(m[1]), tipo: m[2] === '?' ? '' : m[2] }] : []
+    })
+}
+
+const igual = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }) === 0
+
+/** "Dano", "Dano (exceto Conhecimento)", "Dano balístico", "Dano de Morte", "De corte", "Fogo"; condições e efeitos não são dano. */
+function imuneA(imunidade: string, tipo: string): boolean {
+  const exceto = /^Dano \(exceto (.+)\)$/i.exec(imunidade)
+  if (exceto) return !tipo || !igual(exceto[1], tipo)
+  if (/^Dano$/i.test(imunidade)) return true
+  return !!tipo && igual(imunidade.replace(/^(Dano de|Dano|De) /i, ''), tipo)
+}
+
+type Defesas = Pick<AmeacaCatalogo, 'resistencias' | 'vulnerabilidades' | 'imunidades'>
+
+/**
+ * O dano que passa: imunidade zera, vulnerabilidade dobra e a resistência desconta de cada tipo.
+ * `metade` vale antes das resistências, como no livro. `motivos` explica a conta.
+ */
+export function danoQuePassa(total: number, partes: ParteDano[], alvo: Defesas, metade = false): { valor: number; motivos: string[] } {
+  // Detalhe cortado ou de outra versão: sem os tipos certos, só vale o que serve para qualquer dano.
+  const certas = partes.length && partes.reduce((s, p) => s + p.valor, 0) === total ? partes : [{ valor: total, tipo: '' }]
+  const porTipo = new Map<string, number>()
+  for (const p of certas) porTipo.set(p.tipo, (porTipo.get(p.tipo) ?? 0) + p.valor)
+  let resta = metade ? Math.floor(total / 2) : total
+  const motivos: string[] = []
+  let soma = 0
+  for (const [i, [tipo, cheio]] of [...porTipo].entries()) {
+    // A última parte leva a sobra do arredondamento.
+    let valor = i === porTipo.size - 1 ? resta : metade ? Math.floor(cheio / 2) : cheio
+    resta -= valor
+    const nome = tipo ? tipo.toLowerCase() : 'dano'
+    if (alvo.imunidades.some((x) => imuneA(x, tipo))) {
+      if (valor > 0) motivos.push(`imune a ${nome}`)
+      continue
+    }
+    if (tipo && alvo.vulnerabilidades.some((x) => igual(x, tipo))) {
+      valor *= 2
+      motivos.push(`${nome} em dobro`)
+    }
+    const rd = tipo ? Math.max(0, ...alvo.resistencias.flatMap((x) => { const m = /^(.+) (\d+)$/.exec(x); return m && igual(m[1], tipo) ? [Number(m[2])] : [] })) : 0
+    if (rd && valor > 0) {
+      motivos.push(`−${Math.min(rd, valor)} de ${nome}`)
+      valor = Math.max(0, valor - rd)
+    }
+    soma += valor
+  }
+  const geral = Math.max(0, ...alvo.resistencias.flatMap((x) => /^Dano (\d+)$/.exec(x)?.[1] ?? []).map(Number))
+  if (geral && soma > 0) {
+    motivos.push(`−${Math.min(geral, soma)} de qualquer dano`)
+    soma = Math.max(0, soma - geral)
+  }
+  return { valor: Math.max(0, soma), motivos }
+}
+
+/** Resiste a alguma coisa, mas o ataque não diz o tipo de dano: a conta pode estar incompleta. */
+export const faltaTipo = (partes: ParteDano[], alvo: Defesas): boolean =>
+  (!partes.length || partes.some((p) => !p.tipo)) && [...alvo.resistencias, ...alvo.vulnerabilidades].some((x) => !/^Dano \d+$/.test(x))

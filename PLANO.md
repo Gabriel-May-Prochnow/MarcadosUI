@@ -435,4 +435,14 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - As regras do Firestore não mudaram.
 - [x] Publicar (só hosting): no ar em 26/12/2026.
 - [x] O aviso e o histórico mostram quanto saiu no dado de Perito e no dos bônus do interlúdio.
-- [ ] Publicar o valor do dado extra (só hosting).
+- [x] Publicar o valor do dado extra (só hosting): no ar em 26/12/2026.
+
+## Etapa 32: combate mais rápido na mesa (26/12/2026, pedido do usuário)
+
+O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele antes de publicar.
+
+- [x] Leva 1: barra "Sua vez" para o jogador (alvo com um toque, ataques da ficha, "Terminar a minha vez").
+- [x] Leva 1: acertou ou errou contra a Defesa, com as resistências das ameaças do catálogo; o mestre confirma.
+- [ ] Publicar a leva 1 (só hosting; as regras do Firestore não mudaram).
+- [ ] Leva 2: pedir iniciativa a todos (inimigos iguais juntos, surpreendidos) e cartão curto na vez do inimigo.
+- [ ] Leva 3: dano em área com teste de resistência; atrasar, preparar, desempate, bloqueio e esquiva.

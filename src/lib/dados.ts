@@ -153,17 +153,26 @@ export interface DadosAtaque {
   margemCritico: number
   multiplicadorCritico: number
   /** Danos adicionais somados ao dano. Texto ou sem `multiplica`: não multiplicam no crítico. */
-  danosAdicionais?: (string | { expressao: string; multiplica?: boolean })[]
+  danosAdicionais?: (string | { expressao: string; multiplica?: boolean; tipo?: string })[]
+  /** Tipo do dano principal (e do extra). */
+  tipoDano?: string
   /** Dados a mais (ou a menos) no teste de ataque. */
   dadosAtaque?: number
   /** Tabela de dano: rola 1dN e usa a entrada sorteada no lugar de `dano`. */
   tabelaDano?: string[]
 }
 
+export interface ParteDano {
+  valor: number
+  tipo: string
+}
+
 export interface ResultadoAtaque {
   ataque: ResultadoTeste
   dano: ResultadoExpressao
   critico: boolean
+  /** O dano separado por tipo ('' = sem tipo), na ordem em que foi rolado. */
+  partes: ParteDano[]
   /** Entrada sorteada da tabela de dano, quando houver. */
   tabela?: { valor: number; lados: number; dano: string }
 }
@@ -185,10 +194,11 @@ export function rolarAtaque(d: DadosAtaque, aleatorio: Aleatorio = aleatorioPadr
   const expressao = !extra ? base : /^[+-]/.test(extra) ? `${base}${extra}` : `${base}+${extra}`
   const principal = rolarExpressao(expressao, { multiplicador, bonus: d.valorAtributoDano, aleatorio })
   const adicionais = (d.danosAdicionais ?? [])
-    .map((e) => (typeof e === 'string' ? { expressao: e.trim(), multiplica: false } : { ...e, expressao: e.expressao.trim() }))
+    .map((e) => (typeof e === 'string' ? { expressao: e.trim(), multiplica: false, tipo: '' } : { ...e, expressao: e.expressao.trim() }))
     .filter((e) => e.expressao && e.expressao !== '0')
-    .map((e) => rolarExpressao(e.expressao, { multiplicador: e.multiplica ? multiplicador : 1, aleatorio }))
-  const resultado = { ataque, critico, ...(tabela ? { tabela } : {}) }
+    .map((e) => ({ tipo: e.tipo ?? '', ...rolarExpressao(e.expressao, { multiplicador: e.multiplica ? multiplicador : 1, aleatorio }) }))
+  const partes = [{ valor: principal.total, tipo: d.tipoDano ?? '' }, ...adicionais.map((r) => ({ valor: r.total, tipo: r.tipo }))]
+  const resultado = { ataque, critico, partes, ...(tabela ? { tabela } : {}) }
   if (!adicionais.length) return { ...resultado, dano: principal }
 
   const dados = [principal, ...adicionais].flatMap((r) => r.dados)

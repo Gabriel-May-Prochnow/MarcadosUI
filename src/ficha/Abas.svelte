@@ -10,23 +10,30 @@
   import Pericias from './Pericias.svelte'
 
   import Icone from '../componentes/Icone.svelte'
-  import { ABA_PERICIAS, ABAS_FICHA, type ChaveAba } from './secoes'
+  import { ABA_PERICIAS, ABAS_FICHA, type ChaveAba, type PedidoAba } from './secoes'
 
   interface Props {
     /** Com as perícias e a defesa numa aba, para caber ao lado do mapa. */
     compacta?: boolean
     /** Mostra só esta aba, sem os botões (no celular, quem troca é a barra de baixo). */
     fixa?: ChaveAba
+    pedida?: PedidoAba
   }
-  let { compacta = false, fixa }: Props = $props()
+  let { compacta = false, fixa, pedida }: Props = $props()
 
   const ABAS = $derived(compacta ? [ABA_PERICIAS, ...ABAS_FICHA] : ABAS_FICHA)
 
   let escolhida = $state<ChaveAba>()
+  let secao = $state<HTMLElement>()
+  $effect(() => {
+    if (!pedida) return
+    escolhida = pedida.chave
+    secao?.scrollIntoView({ block: 'start' })
+  })
   const atual = $derived(fixa ?? escolhida ?? ABAS[0].chave)
 </script>
 
-<section class="painel">
+<section class="painel" bind:this={secao}>
   {#if fixa}
     <h2 class="titulo-secao">{ABAS_FICHA.find((a) => a.chave === fixa)?.nome}</h2>
   {:else}

@@ -59,6 +59,7 @@ import { acharGrade } from './acharGrade'
 import { acharParedes } from './acharParedes'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
+import { lerTipos, type Golpe } from './acerto'
 import { definirIniciativa, fimDoPrazo, passarVez, porNaIniciativa, prazosVencidos } from './iniciativa'
 import { fazerMiniatura, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
 import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
@@ -170,9 +171,9 @@ export abstract class Sala {
   imagens = $state<Record<string, string>>({})
   pessoas = $state<string[]>([])
   /** Rolagens que acabaram de sair, da mais antiga para a mais nova. */
-  rolagens = $state.raw<(RolagemMesa & { id: number; /** Só no mestre: o que dá para tirar dos PV e até onde o ataque chega. */ dano?: number; alcance?: AlcanceDoDano })[]>([])
+  rolagens = $state.raw<(RolagemMesa & SoDoMestre & { id: number })[]>([])
   /** Rolagens desde que a mesa abriu, da mais nova para a mais antiga. */
-  ultimasRolagens = $state.raw<(RolagemMesa & { id: number; dano?: number; alcance?: AlcanceDoDano })[]>([])
+  ultimasRolagens = $state.raw<(RolagemMesa & SoDoMestre & { id: number })[]>([])
   /** Diário do grupo: o mestre escreve, todos leem. */
   diario = $state('')
   /** Os jogadores podem desenhar no mapa. */
@@ -420,7 +421,7 @@ export abstract class Sala {
   }
 
   /** Mostra a rolagem por alguns segundos, depois de os dados 3D (se ligados) pararem; `junto` acontece com ela. */
-  protected mostrarRolagem(rolagem: RolagemMesa & { dano?: number; alcance?: AlcanceDoDano }, junto?: () => void) {
+  protected mostrarRolagem(rolagem: RolagemMesa & SoDoMestre, junto?: () => void) {
     const id = ++this.ultimoId
     dados3d.jogar(rolagem.dados, rolagem.pele ?? peleDoTema('sangue'), rolagem.critico, () => {
       this.rolagens = [...this.rolagens.slice(-3), { ...rolagem, id }]
@@ -480,13 +481,23 @@ interface VistasDaCena {
   envios: number
 }
 
-/** Ficha da campanha, no que interessa à mesa. */
 /** Quem atacou (o mesmo personagem pode estar em mais de uma cena) e até onde o ataque chega. */
 export interface AlcanceDoDano {
   tokens: string[]
   chave: ChaveAlcance
 }
 
+/** O que a rolagem tem a mais no navegador do mestre: nada disto vai para os jogadores. */
+export interface SoDoMestre {
+  /** O que dá para tirar dos PV. */
+  dano?: number
+  /** Até onde o ataque chega. */
+  alcance?: AlcanceDoDano
+  /** O total do ataque e o dano por tipo, para comparar com a Defesa e as resistências. */
+  golpe?: Golpe
+}
+
+/** Ficha da campanha, no que interessa à mesa. */
 export interface FichaMesa {
   id: string
   nome: string
@@ -1437,7 +1448,7 @@ export class SalaMestre extends Sala {
   }
 
   /** `vista`: a cena como ele a recebe. */
-  private vezDe(jogador: Jogador, vista: Cena): boolean {
+  private vezDe(jogador: Jogador, vista: Pick<Cena, 'iniciativa'>): boolean {
     const token = this.viva(this.cenaDe(jogador.nome)).tokens.find((t) => t.id === vista.iniciativa?.vez)
     return !this.pausada && !!token && !token.oculto && !!jogador.nome && ehDono(token, { nome: jogador.nome, uid: jogador.uid }, this.fichaDo(token)?.dono ?? undefined)
   }
@@ -1587,7 +1598,7 @@ export class SalaMestre extends Sala {
   }
 
   /** Dano rolado, à espera de o mestre escolher quem o leva. `de`: tokens de quem rolou; `alvos`: em quem mirava, na `cena`. */
-  danoRolado = $state.raw<{ valor: number; titulo: string; de: string[]; alvos: string[]; cena: string; alcance?: AlcanceDoDano } | null>(null)
+  danoRolado = $state.raw<{ valor: number; titulo: string; de: string[]; alvos: string[]; cena: string; alcance?: AlcanceDoDano; golpe?: Golpe; /** Do histórico, a pedido do mestre: não importa se acertou. */ escolhido?: boolean } | null>(null)
 
   /** Quem pode levar este dano: só quem está no alcance do ataque. Null = ataque sem alcance conhecido ou feito em outra cena. */
   get alcanceDoDano(): { token: Token; chave: ChaveAlcance; alvos: Token[] } | null {
@@ -1596,14 +1607,15 @@ export class SalaMestre extends Sala {
     return token ? { token, chave: alcance.chave, alvos: noAlcance(this.cena, token, alcance.chave) } : null
   }
 
-  separarDano(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & { alcance?: AlcanceDoDano }, valor?: number) {
-    this.danoRolado = this.danoDe(r, valor) ?? this.danoRolado
+  separarDano(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & SoDoMestre, valor?: number) {
+    const dano = this.danoDe(r, valor)
+    if (dano) this.danoRolado = { ...dano, escolhido: true }
   }
 
   /** O dano como está a mesa agora: com os dados ainda rolando, a cena aberta ou quem mira pode mudar. */
-  private danoDe(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & { alcance?: AlcanceDoDano }, valor?: number): NonNullable<typeof this.danoRolado> | null {
+  private danoDe(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & SoDoMestre, valor?: number): NonNullable<typeof this.danoRolado> | null {
     if (!valor || valor <= 0) return null
-    return { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance }
+    return { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance, golpe: r.golpe }
   }
 
   /** Mostra uma imagem da biblioteca a todos, por cima do mapa; null para de mostrar. */
@@ -2078,12 +2090,12 @@ export class SalaMestre extends Sala {
     })
   }
 
-  /** Soma aos PV de vários tokens de uma vez (negativo = dano), entre 0 e o máximo. */
-  async somarPv(ids: string[], soma: number) {
+  /** Soma aos PV de vários tokens de uma vez (negativo = dano), entre 0 e o máximo; `soma` pode mudar de um para o outro. */
+  async somarPv(ids: string[], soma: number | ((t: Token) => number)) {
     const fichas = new Set<string>()
     // Dois tokens da mesma ficha têm os mesmos PV: contam uma vez.
     const alvos = this.cena.tokens.filter((t) => ids.includes(t.id) && t.pv && this.podeMudarFicha(t) && !(t.fichaId && (fichas.has(t.fichaId) || !fichas.add(t.fichaId))))
-    const novos = new Map(alvos.map((t) => [t.id, somarVida(t, soma)]))
+    const novos = new Map(alvos.map((t) => [t.id, somarVida(t, typeof soma === 'number' ? soma : soma(t))]))
     // Os temporários são da mesa, até em token de ficha.
     if (alvos.some((t) => !t.fichaId || t.temporarios !== novos.get(t.id)!.temporarios))
       this.alterar(() => {
@@ -2156,11 +2168,14 @@ export class SalaMestre extends Sala {
     })
   }
 
+  /** Um jogador terminou a própria vez; `acabaram`: condições que saíram com ela. */
+  aoTerminarVez: (nome: string, acabaram: { nome: string; chave: string }[]) => void = () => {}
+
   /** Passa a vez e tira as condições que acabaram. Devolve as que saíram. */
-  passarVez(sentido: 1 | -1): { nome: string; chave: string }[] {
+  passarVez(sentido: 1 | -1, cenaId = this.cenaId): { nome: string; chave: string }[] {
     let vencidos: { id: string; chave: string }[] = []
     let saem: { token: Token; chave: string }[] = []
-    this.alterar((c) => {
+    this.mudarEm(cenaId, (c) => {
       passarVez(c.iniciativa!, sentido)
       vencidos = prazosVencidos(c)
       saem = vencidos.flatMap(({ id, chave }) => {
@@ -2354,8 +2369,9 @@ export class SalaMestre extends Sala {
     const chave = r.kind === 'attack' ? this.fichas.find((f) => f.id === r.sheetId)?.alcances.get(r.label) : null
     const cenas = [...new Set([...this.cenasNoAr, this.cenaId])]
     const alcance = chave ? { tokens: cenas.flatMap((id) => this.viva(id).tokens).filter((t) => t.fichaId === r.sheetId).map((t) => t.id), chave } : undefined
-    const separado = r.damage !== null ? this.danoDe({ ...rolagem, alcance }, r.damage) : null
-    this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) }, () => separado && (this.danoRolado = separado))
+    const golpe = r.attack === null ? undefined : { ataque: r.attack, partes: lerTipos(r.detail) }
+    const separado = r.damage !== null ? this.danoDe({ ...rolagem, alcance, golpe }, r.damage) : null
+    this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, golpe, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) }, () => separado && (this.danoRolado = separado))
     if (!secreta) this.repassar({ t: 'rolagem', rolagem })
     if (r.kind === 'skill' && r.label === nomePericia('iniciativa')) this.receberIniciativa(r.sheetId, r.total)
   }
@@ -2658,6 +2674,11 @@ export class SalaMestre extends Sala {
       }
       // Recusado: a tela dele volta ao valor certo.
       else this.enviarCenaPara(jogador)
+    } else if (m.t === 'passar') {
+      const onde = this.cenaDe(jogador.nome)
+      const { iniciativa } = this.viva(onde)
+      // Tocou duas vezes, ou o mestre já tinha passado: não pula o seguinte.
+      if (iniciativa?.vez === m.id && this.vezDe(jogador, { iniciativa })) this.aoTerminarVez(jogador.nome!, this.passarVez(1, onde))
     } else if (m.t === 'alvo') {
       if (jogador.nome) this.mudarAlvo(jogador, m.id)
     } else if (m.t === 'apontar') {
@@ -3123,6 +3144,11 @@ export class SalaJogador extends Sala {
   }
 
   /** Mira neste token, ou deixa de mirar. */
+  /** Terminou a vez deste token. */
+  terminarVez(id: string) {
+    this.ligacao?.enviar({ t: 'passar', id } satisfies MensagemJogador)
+  }
+
   mirar(id: string) {
     const tirar = this.alvos.some((a) => a.quem === this.nome && a.id === id)
     this.ligacao?.enviar({ t: 'alvo', id: tirar ? null : id } satisfies MensagemJogador)
