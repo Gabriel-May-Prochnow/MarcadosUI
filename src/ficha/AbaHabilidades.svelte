@@ -6,7 +6,7 @@
   import { usarHabilidade } from '../lib/rolagens'
   import { custoDaHabilidade, custoSugerido, recursoDoGasto } from '../lib/gasto'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
-  import { ALVOS_AUTOMACAO, ELEMENTOS } from '../lib/regras'
+  import { ALVOS_AUTOMACAO, ELEMENTOS, LIMITE_NOME } from '../lib/regras'
   import Card from '../componentes/Card.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
@@ -189,7 +189,7 @@
     <form id="form-habilidade" class="grade-form" onsubmit={(e) => (e.preventDefault(), salvar())}>
       <label class="largo">
         <span class="rotulo">Nome</span>
-        <input bind:value={rascunho.title} required placeholder="Dica: prefixos como “NEX 40% - ” ajudam a ordenar" />
+        <input bind:value={rascunho.title} required maxlength={LIMITE_NOME} placeholder="Dica: prefixos como “NEX 40% - ” ajudam a ordenar" />
       </label>
       <label>
         <span class="rotulo">Elemento / tag</span>

@@ -7,7 +7,7 @@
   import { rolarAtaqueDaFicha, rolarLivre } from '../lib/rolagens'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { expressaoValida } from '../lib/dados'
-  import { ALCANCES_ATAQUE, ATRIBUTOS, NOMES_ATRIBUTOS, PERICIAS, TIPOS_DANO, nomePericia } from '../lib/regras'
+  import { ALCANCES_ATAQUE, ATRIBUTOS, LIMITE_NOME, NOMES_ATRIBUTOS, PERICIAS, TIPOS_DANO, nomePericia } from '../lib/regras'
   import { acoesDoItem, recursoDoGasto } from '../lib/gasto'
   import { ehMunicao } from '../lib/municao'
   import { dados3d } from '../lib/dados3d.svelte'
@@ -165,7 +165,7 @@
     <form id="form-ataque" class="grade-form" onsubmit={(e) => (e.preventDefault(), salvar())}>
       <label class="largo">
         <span class="rotulo">Nome</span>
-        <input bind:value={rascunho.name} required />
+        <input bind:value={rascunho.name} required maxlength={LIMITE_NOME} />
       </label>
       <label>
         <span class="rotulo">Dano</span>

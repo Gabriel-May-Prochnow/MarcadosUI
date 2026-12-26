@@ -14,6 +14,7 @@
     CATEGORIAS,
     EMPUNHADURAS,
     LIMITES_CREDITO,
+    LIMITE_NOME,
     NOMES_ATRIBUTOS,
     PATENTES,
     PERICIAS,
@@ -376,7 +377,7 @@
     <form id="form-item" class="grade-form" onsubmit={(e) => (e.preventDefault(), salvar())}>
       <label class="largo">
         <span class="rotulo">Nome</span>
-        <input bind:value={rascunho.name} required />
+        <input bind:value={rascunho.name} required maxlength={LIMITE_NOME} />
       </label>
       <label>
         <span class="rotulo">Tipo de item</span>
