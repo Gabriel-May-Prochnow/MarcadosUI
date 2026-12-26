@@ -1,5 +1,5 @@
 // Foto do agente: enquadrar pelo cartão e pela ficha, trocar, cancelar e remover. No computador e no celular.
-import { entrarNaConta, playwright, SITE, vigiar } from './apoio.mjs'
+import { entrarNaConta, playwright, SITE, trocarModo, vigiar } from './apoio.mjs'
 
 const { chromium, devices } = playwright()
 const navegador = await chromium.launch()
@@ -14,7 +14,7 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   vigiar(p, aparelho, erros)
   const foto = (sufixo) => process.env.FOTO && p.screenshot({ path: `${process.env.FOTO}-${aparelho}-${sufixo}.png` })
   await entrarNaConta(p, `foto-${aparelho}-${Date.now()}@teste.com`, 'Foto')
-  await p.getByRole('button', { name: 'Na conta' }).click() // espera o login voltar
+  await trocarModo(p, 'Na conta') // espera o login voltar
   // Rosto desenhado na metade de baixo de uma imagem quadrada, como na ficha que motivou o pedido.
   const id = await p.evaluate(async () => {
     const c = Object.assign(document.createElement('canvas'), { width: 320, height: 320 })

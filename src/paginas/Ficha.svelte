@@ -11,12 +11,13 @@
   import { MediaQuery } from 'svelte/reactivity'
   import SeletorTema from '../componentes/SeletorTema.svelte'
   import { nomeTema } from '../lib/temas'
-  import { ABA_PERICIAS, ABAS_FICHA, SECAO_AGENTE, type ChaveSecao } from '../ficha/secoes'
+  import { ABA_PERICIAS, ABAS_FICHA, COM_RECURSOS, SECAO_AGENTE, type ChaveSecao } from '../ficha/secoes'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
   import Identificacao from '../ficha/Identificacao.svelte'
   import Atributos from '../ficha/Atributos.svelte'
   import Status from '../ficha/Status.svelte'
+  import FaixaRecursos from '../ficha/FaixaRecursos.svelte'
   import Defesa from '../ficha/Defesa.svelte'
   import Pericias from '../ficha/Pericias.svelte'
   import Abas from '../ficha/Abas.svelte'
@@ -208,6 +209,7 @@
 
   {#if celular.current}
     <div class="coluna partes">
+      {#if COM_RECURSOS.includes(secao)}<FaixaRecursos />{/if}
       {#if secao === 'agente'}
         <Identificacao />
         <Status />

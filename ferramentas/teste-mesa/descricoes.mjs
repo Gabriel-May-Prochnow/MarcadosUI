@@ -1,6 +1,6 @@
 // Descrições dos livros (aqui, texto inventado): tocar no nome abre o texto inteiro, sem outro "Ler mais".
 // No fim, a ficha feita no passo a passo é criada na conta. No computador e no celular.
-import { entrarNaConta, gravar, ler, playwright, SITE, vigiar } from './apoio.mjs'
+import { entrarNaConta, gravar, ler, playwright, SITE, trocarModo, vigiar } from './apoio.mjs'
 
 const { chromium, devices } = playwright()
 const navegador = await chromium.launch()
@@ -27,7 +27,7 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   })
   confere(`${aparelho}: há poderes do livro básico`, ids.length > 50)
   await gravar('descricoes/base', { textos: Object.fromEntries(ids.map((id) => [id, texto])), alterada: ids[0], atualizada: '2026-12-25T12:00:00Z' })
-  await p.getByRole('button', { name: 'Na conta' }).click()
+  await trocarModo(p, 'Na conta')
 
   await passo('origem')
   await p.getByRole('button', { name: /^Militar/ }).click()

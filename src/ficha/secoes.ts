@@ -10,5 +10,8 @@ export const ABAS_FICHA = [
 export const ABA_PERICIAS = { chave: 'pericias', nome: 'Perícias', curto: 'Perícias', icone: 'pericia' } as const
 export const SECAO_AGENTE = { chave: 'agente', nome: 'Agente', curto: 'Agente', icone: 'agente' } as const
 
+/** No celular, as partes que mostram Vida, Sanidade e Esforço no alto (pedido do usuário: só onde se gasta). */
+export const COM_RECURSOS: string[] = ['combate', 'habilidades', 'rituais']
+
 export type ChaveAba = (typeof ABAS_FICHA)[number]['chave'] | 'pericias'
 export type ChaveSecao = ChaveAba | 'agente'

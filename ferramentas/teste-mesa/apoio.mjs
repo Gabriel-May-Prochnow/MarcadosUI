@@ -44,6 +44,15 @@ export async function entrarNaConta(pagina, email, nome) {
   return uid
 }
 
+/** Troca entre "Na conta" e "Neste aparelho". No celular, os botões ficam no menu do topo. */
+export async function trocarModo(pagina, nome) {
+  const menu = pagina.getByRole('button', { name: 'Conta e tema' })
+  const botao = pagina.getByRole('button', { name: nome, exact: true })
+  await botao.or(menu).first().waitFor()
+  if (await menu.count()) await menu.click()
+  await botao.click()
+}
+
 /** Os testes começam sem os dados 3D: o resultado aparece na hora. */
 const semDados3d = (contexto) => contexto.addInitScript(() => localStorage.getItem('ficha-op:dados3d') ?? localStorage.setItem('ficha-op:dados3d', '{"ligado":false}'))
 

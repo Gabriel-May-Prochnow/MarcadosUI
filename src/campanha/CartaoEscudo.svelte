@@ -45,6 +45,11 @@
   }
 </script>
 
+{#snippet passo(rec: { chave: ChaveRecurso; rotulo: string; max: number }, delta: number)}
+  {@const texto = `${delta > 0 ? '+' : '−'}${Math.abs(delta)}`}
+  <button class="passo" onclick={() => mudar(rec.chave, delta, rec.max)} disabled={gravando} aria-label="{rec.rotulo} {texto} em {r.nome}">{texto}</button>
+{/snippet}
+
 <article class="cartao" data-tema={agente.theme || tema.daPagina} class:morrendo={r.morrendo}>
   <header>
     {#if agente.info.photoUrl}
@@ -61,26 +66,26 @@
   <div class="recursos">
     {#each r.recursos as rec (rec.chave)}
       <div class="recurso" style:--cor={CORES[rec.chave]}>
-        <span class="rotulo">{rec.rotulo}</span>
+        {#if editavel}{@render passo(rec, -5)}{@render passo(rec, -1)}{/if}
         <div class="barra">
           <div class="preenchido" style:width="{rec.max > 0 ? Math.min(100, Math.max(0, (rec.atual / rec.max) * 100)) : 0}%"></div>
-        </div>
-        {#if editavel}
-          <div class="controles">
-            <button class="passo" onclick={() => mudar(rec.chave, -1, rec.max)} disabled={gravando} title="−1" aria-label="{rec.rotulo} −1">‹</button>
-            <input
-              type="number"
-              value={rec.atual}
-              onchange={(e) => definir(rec.chave, e.currentTarget.valueAsNumber)}
-              disabled={gravando}
-              aria-label="{rec.rotulo} atual de {r.nome}"
-            />
-            <span class="max">/ {rec.max}</span>
-            <button class="passo" onclick={() => mudar(rec.chave, 1, rec.max)} disabled={gravando} title="+1" aria-label="{rec.rotulo} +1">›</button>
+          <div class="numeros">
+            <small>{rec.rotulo}</small>
+            {#if editavel}
+              <input
+                type="number"
+                value={rec.atual}
+                onchange={(e) => definir(rec.chave, e.currentTarget.valueAsNumber)}
+                disabled={gravando}
+                aria-label="{rec.rotulo} atual de {r.nome}"
+              />
+            {:else}
+              <span>{rec.atual}</span>
+            {/if}
+            <span>/ {rec.max}</span>
           </div>
-        {:else}
-          <span class="valor">{rec.atual} <span class="max">/ {rec.max}</span></span>
-        {/if}
+        </div>
+        {#if editavel}{@render passo(rec, 1)}{@render passo(rec, 5)}{/if}
       </div>
     {/each}
   </div>
@@ -178,43 +183,63 @@
     gap: var(--space-2);
   }
   .recurso {
-    display: grid;
-    grid-template-columns: 36px 1fr auto;
-    align-items: center;
-    gap: var(--space-2);
+    display: flex;
+    gap: var(--space-1);
   }
   .barra {
-    height: 10px;
-    background: var(--bg-campo);
-    border-radius: 999px;
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: 40px;
     overflow: hidden;
+    border: 1px solid var(--cor);
+    border-radius: var(--raio-p);
+    /* Fundo sempre escuro: o número é branco em todos os temas. */
+    background: color-mix(in srgb, var(--cor) 30%, #0c0c10);
+    color: #fff;
   }
   .preenchido {
-    height: 100%;
+    position: absolute;
+    inset: 0 auto 0 0;
     background: var(--cor);
     transition: width 0.2s ease-out;
   }
-  .controles {
+  .numeros {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    justify-content: center;
+    gap: 3px;
+    height: 100%;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 70%);
+    white-space: nowrap;
   }
-  .controles input {
-    width: 44px;
+  .numeros small {
+    font-size: 12px;
+  }
+  .numeros input {
+    width: 2.3em;
+    height: 100%;
+    padding: 0;
+    border: none;
+    background: none;
+    font-weight: 700;
     text-align: right;
-    padding: 2px var(--space-1);
+    text-shadow: inherit;
+  }
+  .numeros input:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -2px;
   }
   .passo {
-    padding: 0 var(--space-2);
-    line-height: 1.6;
-  }
-  .valor {
-    font-weight: 700;
-  }
-  .max {
-    color: var(--texto-fraco);
-    font-weight: 400;
-    font-size: var(--texto-p);
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    color: var(--texto-suave);
+    font-weight: 650;
   }
   .defesas {
     display: grid;

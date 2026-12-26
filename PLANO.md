@@ -329,3 +329,14 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - As regras do Firestore não mudaram.
 - [ ] Conferir num celular de verdade.
 - [ ] Publicar (só hosting).
+
+## Etapa 20: telas mais fáceis no celular (26/12/2026, pedido do usuário)
+
+- [x] Catálogo: busca e lista primeiro, com os livros recolhidos.
+- [x] Celular: topo em uma linha (tema, conta e "Sair" num menu) e Vida, Sanidade e Esforço no alto de Combate, Poderes e Rituais.
+- [x] Perícias: treinadas primeiro, busca, tocar no nome abre a descrição e tocar no resto da linha rola. O lápis abre a tabela para editar.
+- [x] Botão "Rolar" grande nos ataques.
+- [x] Escudo do Mestre no começo da página da campanha, com −5, −1, +1 e +5; imagem, tema e renomear nos três pontos.
+- As regras do Firestore não mudaram.
+- [ ] Enviar as descrições das 28 perícias para a conta (`npm run descricoes:enviar -- pericias`).
+- [ ] Publicar (só hosting).

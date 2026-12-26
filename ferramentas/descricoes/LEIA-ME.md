@@ -35,6 +35,12 @@ Usa o login do `npx firebase login` deste PC. Sem `--sobrescrever`, só preenche
 ainda não têm descrição na conta (não desfaz correções feitas pelo grupo). `--emulador` testa nos
 emuladores (`npm run emuladores`).
 
+### Perícias
+
+As descrições das 28 perícias ficam em `descricoes/pericias`, com ids `pericia-<chave>` (`PERICIAS` em
+`src/lib/regras.ts`). O arquivo `pericias.json` não é feito pelo extrator: copie-o para
+`descricoes-livros/` e rode `npm run descricoes:enviar -- pericias`.
+
 ## No site
 
 Na janela do catálogo, cada entrada com descrição mostra o começo do texto e "Ler mais". Ao

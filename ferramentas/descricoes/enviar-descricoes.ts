@@ -23,8 +23,9 @@ const confirmar = flags.has('--confirmar')
 const sobrescrever = flags.has('--sobrescrever')
 const emulador = flags.has('--emulador')
 
-if (!livro || !LIVROS.some((l) => l.chave === livro)) {
-  console.error('Uso: npm run descricoes:enviar -- <chave do livro> [--confirmar] [--sobrescrever] [--emulador]')
+// As perícias não são do catálogo: ficam num documento próprio.
+if (!livro || (livro !== 'pericias' && !LIVROS.some((l) => l.chave === livro))) {
+  console.error('Uso: npm run descricoes:enviar -- <chave do livro ou "pericias"> [--confirmar] [--sobrescrever] [--emulador]')
   process.exit(1)
 }
 

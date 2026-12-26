@@ -29,6 +29,10 @@ async function rodar(aparelho, opcoes) {
   await gravar(`mestres/${uid}`, { campanhas: [id], alterada: id })
   await gravar(`mesas/${mesa}`, { name: 'Teste', gmUid: uid, campaignId: id, aberta: null })
 
+  const noMenu = async (name) => {
+    await mestre.getByRole('button', { name: 'Mudar a campanha' }).click()
+    await mestre.getByRole('menuitem', { name }).click()
+  }
   const temaDe = (p) => p.evaluate(() => document.documentElement.dataset.tema)
   const comTema = (p, t) => p.waitForFunction((t) => document.documentElement.dataset.tema === t, t)
   const foto = async (p, nome) => {
@@ -39,11 +43,11 @@ async function rodar(aparelho, opcoes) {
   await mestre.goto(`${SITE}/#/campanha/${id}`)
   await jogador.goto(`${SITE}/#/campanha/${id}`)
   await jogador.getByRole('heading', { name: 'O Segredo da Ilha' }).waitFor()
-  await mestre.getByRole('button', { name: 'Adicionar imagem' }).waitFor()
+  await mestre.getByRole('button', { name: 'Mudar a campanha' }).waitFor()
   await foto(mestre, 'antes')
   confere(`${aparelho}: jogador não tem botão de imagem nem de tema`, (await jogador.locator('.cabecalho button').count()) === 0)
 
-  await mestre.getByRole('button', { name: /^Tema da campanha/ }).click()
+  await noMenu(/^Tema da campanha/)
   await mestre.getByRole('radio', { name: /^Energia/ }).click()
   await comTema(jogador, 'energia')
   confere(`${aparelho}: o tema muda para o jogador ao vivo`, (await temaDe(mestre)) === 'energia')
@@ -64,7 +68,7 @@ async function rodar(aparelho, opcoes) {
     }
     return c.toDataURL('image/jpeg', 0.95).split(',')[1]
   })
-  await mestre.getByRole('button', { name: 'Adicionar imagem' }).click()
+  await noMenu('Adicionar imagem')
   await mestre.getByLabel('Arquivo da foto').setInputFiles({ name: 'ilha.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(b64, 'base64') })
   await mestre.locator('.moldura .foto.medida').waitFor()
   await mestre.getByLabel('Afastar ou aproximar').fill('1.5')
@@ -99,10 +103,10 @@ async function rodar(aparelho, opcoes) {
   await foto(mestre, 'mesa')
 
   await mestre.goto(`${SITE}/#/campanha/${id}`)
-  await mestre.getByRole('button', { name: 'Mudar imagem' }).click()
+  await noMenu('Mudar imagem')
   await mestre.getByRole('button', { name: 'Remover' }).click()
   await mestre.getByRole('button', { name: 'Salvar' }).click()
-  await mestre.getByRole('button', { name: /^Tema da campanha/ }).click()
+  await noMenu(/^Tema da campanha/)
   await mestre.getByRole('radio', { name: /^Igual ao site/ }).click()
   await comTema(outro, 'sangue')
   await outro.locator('.cabecalho .foto').waitFor({ state: 'detached' })
