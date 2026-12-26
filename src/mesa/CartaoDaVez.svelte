@@ -60,9 +60,10 @@
   }
   .vez :global(.atalhos) {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
   }
-  .vez :global(.atalhos button) {
+  .vez :global(.atalhos > button) {
     flex: 1;
     display: inline-flex;
     align-items: center;
@@ -76,6 +77,7 @@
   .vez :global(.terminar) {
     position: sticky;
     bottom: 0;
+    background: var(--bg-elevado);
     flex: none;
     min-height: 44px;
   }

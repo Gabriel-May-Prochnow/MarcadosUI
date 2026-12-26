@@ -61,7 +61,7 @@ import { acharParedes } from './acharParedes'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { lerTipos, type Golpe } from './acerto'
-import { definirIniciativa, deJogador, fimDoPrazo, gruposDaIniciativa, MODOS_INIMIGOS, passarVez, porNaIniciativa, prazosVencidos, surpreso, type ModoInimigos } from './iniciativa'
+import { agirAgora, defesaEscolhida, definirIniciativa, deJogador, escolherDefesa, esperarParaAgir, fimDoPrazo, gastarDefesa, gruposDaIniciativa, MODOS_INIMIGOS, passarVez, porNaIniciativa, prazosVencidos, surpreso, type DefesaEspecial, type ModoEspera, type ModoInimigos } from './iniciativa'
 import { fazerMiniatura, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
 import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
@@ -499,6 +499,18 @@ export interface SoDoMestre {
   golpe?: Golpe
 }
 
+/** Teste de resistência contra uma área. */
+export type ChaveResistencia = 'fortitude' | 'reflexos' | 'vontade'
+
+/** Dano de uma área de efeito, rolado uma vez para todos. */
+export interface AreaDeDano {
+  expressao: string
+  /** '' = sem tipo. */
+  tipo: string
+  /** Null = ninguém testa. */
+  teste: { chave: ChaveResistencia; dt: number } | null
+}
+
 /** Ficha da campanha, no que interessa à mesa. */
 export interface FichaMesa {
   id: string
@@ -509,6 +521,12 @@ export interface FichaMesa {
   recursos: RecursoEscudo[]
   condicoes: string[]
   iniciativa: { valorAtributo: number; bonus: number }
+  resistencias: Record<ChaveResistencia, TesteMesa>
+  /** Null = sem o treinamento que a defesa especial pede. */
+  bloqueio: number | null
+  esquiva: number | null
+  /** Treinado em Luta: pode contra-atacar. */
+  contraAtaca: boolean
   /** O dono deixa o mestre mudar a ficha. */
   editavel: boolean
   defesa: number
@@ -521,9 +539,16 @@ export interface FichaMesa {
   nomeDono: string
 }
 
-function resumir(agente: Agente): Pick<FichaMesa, 'recursos' | 'resumo'> {
+function resumir(agente: Agente): Pick<FichaMesa, 'recursos' | 'resumo' | 'bloqueio' | 'esquiva' | 'contraAtaca'> {
   const { recursos, defesa, bloqueio, esquiva } = resumoEscudo(agente)
-  return { recursos: recursos.filter((r) => r.chave !== 'pv'), resumo: `Defesa ${defesa} · Bloqueio ${bloqueio} · Esquiva ${esquiva}` }
+  const treinado = (pericia: string) => (agente.skills[pericia]?.training ?? 0) > 0
+  return {
+    bloqueio: treinado('fortitude') ? bloqueio : null,
+    esquiva: treinado('reflexos') ? esquiva : null,
+    contraAtaca: treinado('luta'),
+    recursos: recursos.filter((r) => r.chave !== 'pv'),
+    resumo: `Defesa ${defesa} · Bloqueio ${bloqueio} · Esquiva ${esquiva}`,
+  }
 }
 
 const porNome = (lista: Modelo[]) => lista.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
@@ -1462,6 +1487,16 @@ export class SalaMestre extends Sala {
     return cena.tokens.filter((t) => !t.oculto && iniciativa.ordem.some((o) => o.id === t.id && o.valor === null) && ehDono(t, { nome: jogador.nome!, uid: jogador.uid }, this.fichaDo(t)?.dono ?? undefined)).map((t) => t.id)
   }
 
+  /** As defesas especiais dos personagens dele, durante o combate. */
+  private defesasDe(jogador: Jogador, cena: Cena) {
+    if (this.pausada || !jogador.nome || !cena.iniciativa) return []
+    return cena.tokens.flatMap((t) => {
+      const ficha = this.fichaDo(t)
+      if (!ficha || t.oculto || (ficha.bloqueio === null && ficha.esquiva === null) || !ehDono(t, { nome: jogador.nome!, uid: jogador.uid }, ficha.dono ?? undefined)) return []
+      return [{ id: t.id, bloqueio: ficha.bloqueio, esquiva: ficha.esquiva, ...defesaEscolhida(cena.iniciativa, t.id) }]
+    })
+  }
+
   /** Os PV deste token são do jogador? Os de uma ficha, só pela conta de quem é dono dela: o nome qualquer um digita. */
   private pvDoJogador(jogador: Jogador, token: Token): boolean {
     if (!jogador.nome || !token.pv || token.oculto || !token.pvVisivel) return false
@@ -1515,7 +1550,7 @@ export class SalaMestre extends Sala {
     if (vista.mapa) vista.mapa = { ...vista.mapa, recortado: recebido.serie || undefined }
     const tem = (ids: string[]) => ids.filter((id) => recebido.tokens.has(id))
     if (!seMudou || resumo !== recebido.resumo || serie !== recebido.serie)
-      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, seus: tem(seusTokens), suaVez: this.vezDe(jogador, vista), rolar: tem(this.faltaRolar(jogador, cena)), desenhar: this.jogadoresDesenham, parados: this.movimento === 'parado', alvos: this.alvosEm(onde).filter((a) => recebido.tokens.has(a.id)), movido: jogador.movido ?? 0 } satisfies MensagemMestre)
+      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, seus: tem(seusTokens), suaVez: this.vezDe(jogador, vista), rolar: tem(this.faltaRolar(jogador, cena)), defesas: this.defesasDe(jogador, cena).filter((d) => recebido.tokens.has(d.id)), desenhar: this.jogadoresDesenham, parados: this.movimento === 'parado', alvos: this.alvosEm(onde).filter((a) => recebido.tokens.has(a.id)), movido: jogador.movido ?? 0 } satisfies MensagemMestre)
     this.mandarPedacos(jogador, cena, cortador)
   }
 
@@ -1596,8 +1631,27 @@ export class SalaMestre extends Sala {
     this.rolarPor(token.nome || 'Token', pedido, secreta || token.oculto || this.preparando, rotulo, [token.id], parte === 'dano', this.cenaId, acao.alcance ? { tokens: [token.id], chave: acao.alcance } : undefined)
   }
 
+  /** Bloqueio e esquiva que este token pode usar contra um ataque, nesta rodada; bloqueio só no corpo a corpo. */
+  defesasContra(alvo: Token, corpoACorpo: boolean): { como: DefesaEspecial; valor: number }[] {
+    const ficha = this.fichaDo(alvo)
+    if (!ficha || !this.cena.iniciativa || defesaEscolhida(this.cena.iniciativa, alvo.id).usada || surpreso(this.cena.iniciativa, alvo.id)) return []
+    const lista: { como: DefesaEspecial; valor: number }[] = []
+    if (corpoACorpo && ficha.bloqueio !== null) lista.push({ como: 'bloqueio', valor: ficha.bloqueio })
+    if (ficha.esquiva !== null) lista.push({ como: 'esquiva', valor: ficha.esquiva })
+    return lista
+  }
+
+  /** Errou de perto e ele ainda não se defendeu nesta rodada. */
+  podeContraAtacar(alvo: Token): boolean {
+    return !!this.fichaDo(alvo)?.contraAtaca && !!this.cena.iniciativa && !defesaEscolhida(this.cena.iniciativa, alvo.id).usada && !surpreso(this.cena.iniciativa, alvo.id)
+  }
+
+  gastarDefesa(alvo: Token) {
+    if (this.cena.iniciativa) this.mudarSemDesfazer(this.cenaId, (c) => gastarDefesa(c.iniciativa!, alvo.id))
+  }
+
   /** Ataque do inimigo num alvo: teste e dano de uma vez, já comparados com a Defesa. */
-  atacarCom(token: Token, acao: Acao, alvo: Token) {
+  atacarCom(token: Token, acao: Acao, alvo: Token, defesa?: { como: DefesaEspecial; valor: number }) {
     const nome = token.nome || 'Token'
     const teste = acao.teste && rolarTeste(acao.teste.dados, acao.teste.bonus)
     const dano = expressaoValida(acao.dano) ? rolarExpressao(acao.dano) : null
@@ -1613,10 +1667,40 @@ export class SalaMestre extends Sala {
       pele: $state.snapshot(dados3d.pele),
     }
     const alcance = acao.alcance ? { tokens: [token.id], chave: acao.alcance } : undefined
-    const golpe = teste ? { ataque: teste.total, partes: [] } : undefined
+    const golpe: Golpe | undefined = teste ? { ataque: teste.total, partes: [], defesa: defesa && { id: alvo.id, ...defesa } } : undefined
+    if (golpe?.defesa) this.gastarDefesa(alvo)
     const separado = this.danoDe({ ...rolagem, alcance, golpe }, dano?.total)
     this.mostrarRolagem({ ...rolagem, dano: dano?.total, alcance, golpe, ...(secreta ? { nome: `${nome} (só você vê)` } : {}) }, () => separado && (this.danoRolado = { ...separado, alvos: [alvo.id] }))
     if (!secreta) this.repassar({ t: 'rolagem', rolagem }, { cena: this.cenaId })
+  }
+
+  /**
+   * Rola o dano de uma área e o teste de resistência de cada um. O dano aparece para todos na cena; dos testes,
+   * só os dos personagens, para não contar quem mais está ali. Null = expressão ilegível.
+   */
+  rolarArea(quem: { token: Token; teste: TesteMesa }[], { expressao, tipo, teste }: AreaDeDano, pronto: (dano: number, testes: Map<string, number>) => void): boolean {
+    const r = rolarNaMesa({ tipo: 'soma', expressao })
+    if (!r) return false
+    const testes = new Map(teste ? quem.map(({ token, teste: t }) => [token.id, rolarTeste(t.dados, t.bonus).total]) : [])
+    const secreta = this.preparando
+    const cena = this.cenaId
+    const nome = `Dano em área${secreta ? ' (só você vê)' : ''}`
+    const rolagem: RolagemMesa = { nome, ...r, titulo: `${tipo ? `${tipo}: ` : ''}${r.titulo}`.slice(0, 200), tokens: [], pele: $state.snapshot(dados3d.pele) }
+    const personagens = quem.filter(({ token }) => deJogador(token) && !token.oculto).map(({ token }) => `${token.nome || 'Token'} ${testes.get(token.id)! >= (teste?.dt ?? 0) ? 'passou' : 'falhou'}`)
+    this.mostrarRolagem(rolagem, () => {
+      pronto(Number(r.resultado), testes)
+      if (!teste || !personagens.length) return
+      const resistencia: RolagemMesa = { nome: `Teste de ${nomePericia(teste.chave)}`, titulo: personagens.join(', ').slice(0, 200), resultado: `DT ${teste.dt}`, critico: false, tokens: [] }
+      this.mostrarRolagem(resistencia)
+      if (!secreta) this.repassar({ t: 'rolagem', rolagem: resistencia }, { cena })
+    })
+    if (!secreta) this.repassar({ t: 'rolagem', rolagem }, { cena })
+    return true
+  }
+
+  /** Teste de resistência da ficha; undefined = não é de ficha. */
+  resistenciaDe(token: Token, chave: ChaveResistencia): TesteMesa | undefined {
+    return this.fichaDo(token)?.resistencias[chave]
   }
 
   private rolarPor(nome: string, pedido: PedidoRolagem, secreta = false, rotulo = '', tokens: string[] = [], ehDano = false, so?: string, alcance?: AlcanceDoDano, pele: Pele = $state.snapshot(dados3d.pele)) {
@@ -2213,20 +2297,24 @@ export class SalaMestre extends Sala {
       for (const t of c.tokens) {
         const rolada = ids.includes(t.id) && t.fichaId && this.roladasAntes.get(t.fichaId)
         if (!rolada || Date.now() - rolada.quando > VALE_INICIATIVA || c.iniciativa!.ordem.some((o) => o.id === t.id && o.valor !== null)) continue
-        definirIniciativa(c.iniciativa!, t.id, rolada.total)
+        definirIniciativa(c.iniciativa!, t.id, rolada.total, this.desempate(t))
         this.roladasAntes.delete(t.fichaId!)
       }
     })
   }
 
   /** Um jogador terminou a própria vez; `acabaram`: condições que saíram com ela. */
-  aoTerminarVez: (nome: string, acabaram: { nome: string; chave: string }[]) => void = () => {}
+  aoTerminarVez: (nome: string, acabaram: { nome: string; chave: string }[], espera?: ModoEspera) => void = () => {}
+
+  /** Quem esperava resolveu agir. */
+  aoAgir: (nome: string, como: ModoEspera) => void = () => {}
 
   /** Passa a vez e tira as condições que acabaram. Devolve as que saíram. */
-  passarVez(sentido: 1 | -1, cenaId = this.cenaId): { nome: string; chave: string }[] {
+  passarVez(sentido: 1 | -1, cenaId = this.cenaId, antes?: (ini: NonNullable<Cena['iniciativa']>) => void): { nome: string; chave: string }[] {
     let vencidos: { id: string; chave: string }[] = []
     let saem: { token: Token; chave: string }[] = []
     this.mudarEm(cenaId, (c) => {
+      antes?.(c.iniciativa!)
       passarVez(c.iniciativa!, sentido)
       vencidos = prazosVencidos(c)
       saem = vencidos.flatMap(({ id, chave }) => {
@@ -2250,9 +2338,25 @@ export class SalaMestre extends Sala {
     return saem.map(({ token, chave }) => ({ nome: token.nome || 'Token', chave }))
   }
 
+  /** Na vez deste token, deixa para agir depois e passa a vez. */
+  esperar(id: string, como: ModoEspera, cenaId = this.cenaId) {
+    return this.passarVez(1, cenaId, (ini) => esperarParaAgir(ini, id, como))
+  }
+
+  /** Quem esperava age agora. */
+  agir(id: string, cenaId = this.cenaId) {
+    this.mudarEm(cenaId, (c) => c.iniciativa && agirAgora(c.iniciativa, id))
+  }
+
   private testeDeIniciativa(token: Token): TesteMesa {
     const daFicha = this.fichaDo(token)?.iniciativa
     return daFicha ? { dados: daFicha.valorAtributo, bonus: daFicha.bonus } : (token.iniciativa ?? { dados: 1, bonus: 0 })
+  }
+
+  /** Empate rola de novo: a nova rolagem já fica guardada. */
+  private desempate(token: Token): number {
+    const { dados, bonus } = this.testeDeIniciativa(token)
+    return rolarTeste(dados, bonus).total
   }
 
   /** Tokens com os dados da iniciativa ainda rolando. */
@@ -2265,12 +2369,13 @@ export class SalaMestre extends Sala {
     if (!token || this.rolandoIniciativa.has(id) || !this.faltaRolar(jogador, this.viva(onde)).includes(id)) return
     const r = rolarNaMesa({ tipo: 'teste', ...this.testeDeIniciativa(token) })!
     const rolagem: RolagemMesa = { nome: token.nome || jogador.nome!, ...r, titulo: r.titulo.replace('Teste', 'Iniciativa'), tokens: [id], pele: jogador.pele }
+    const desempate = this.desempate(token)
     this.rolandoIniciativa.add(id)
     this.mostrarRolagem(rolagem, () => {
       this.rolandoIniciativa.delete(id)
       if (onde !== this.cenaId && !this.salvas.has(onde)) return
       this.mudarEm(onde, ({ iniciativa }) => {
-        if (iniciativa?.ordem.some((o) => o.id === id && o.valor === null)) definirIniciativa(iniciativa, id, Number(r.resultado))
+        if (iniciativa?.ordem.some((o) => o.id === id && o.valor === null)) definirIniciativa(iniciativa, id, Number(r.resultado), desempate)
       })
     })
     this.repassar({ t: 'rolagem', rolagem }, { cena: onde })
@@ -2283,7 +2388,7 @@ export class SalaMestre extends Sala {
       const token = cena.tokens.find((t) => t.id === id)
       return valor !== null || !token || (so && !so.includes(id)) ? [] : { token, teste: this.testeDeIniciativa(token) }
     })
-    const testes = gruposDaIniciativa(quem, this.inimigosRolam).map(({ ids, teste }) => ({ ids, ...rolarTeste(teste.dados, teste.bonus) }))
+    const testes = gruposDaIniciativa(quem, this.inimigosRolam).map(({ ids, teste }) => ({ ids, desempate: rolarTeste(teste.dados, teste.bonus).total, ...rolarTeste(teste.dados, teste.bonus) }))
     if (!testes.length) return
     // Os dados só aparecem para o mestre: a ordem dos escondidos não pode vazar. Enquanto rolam, ele pode
     // ter trocado de cena, acabado a contagem ou digitado um valor.
@@ -2291,7 +2396,7 @@ export class SalaMestre extends Sala {
     dados3d.jogar(dados, $state.snapshot(dados3d.pele), false, () => {
       if (cenaId !== this.cenaId && !this.salvas.has(cenaId)) return
       this.mudarEm(cenaId, ({ iniciativa }) => {
-        for (const { ids, total } of testes) for (const id of ids) if (iniciativa?.ordem.some((o) => o.id === id && o.valor === null)) definirIniciativa(iniciativa, id, total)
+        for (const { ids, total, desempate } of testes) for (const id of ids) if (iniciativa?.ordem.some((o) => o.id === id && o.valor === null)) definirIniciativa(iniciativa, id, total, desempate)
       })
     })
   }
@@ -2383,6 +2488,7 @@ export class SalaMestre extends Sala {
         const agente = await documentoParaAgente(doc, new Map())
         const calc = calcular(agente)
         const { valorAtributo, bonus } = calc.pericias.iniciativa
+        const resistencia = (chave: ChaveResistencia): TesteMesa => ({ dados: calc.pericias[chave].valorAtributo, bonus: calc.pericias[chave].bonus })
         fichas.push({
           id,
           nome: agente.info.name || 'Agente sem nome',
@@ -2390,6 +2496,7 @@ export class SalaMestre extends Sala {
           pv: { atual: Math.max(-9999, Math.min(9999, Math.trunc(agente.resources.pv.current))), max: Math.max(1, Math.min(9999, Math.trunc(calc.pv.max))) },
           condicoes: condicoesDaFicha(agente.conditions).filter((c) => c && c.length <= 40).slice(0, 60),
           iniciativa: { valorAtributo, bonus },
+          resistencias: { fortitude: resistencia('fortitude'), reflexos: resistencia('reflexos'), vontade: resistencia('vontade') },
           editavel: doc.gmCanEdit,
           ...resumir(agente),
           defesa: calc.defesa,
@@ -2490,7 +2597,7 @@ export class SalaMestre extends Sala {
       this.mudarEm(id, (c) => {
         const ids = daFicha(c)
         porNaIniciativa(c, ids)
-        for (const t of ids) definirIniciativa(c.iniciativa!, t, valor)
+        for (const t of c.tokens) if (ids.includes(t.id)) definirIniciativa(c.iniciativa!, t.id, valor, this.desempate(t))
       })
   }
 
@@ -2757,6 +2864,20 @@ export class SalaMestre extends Sala {
       const { iniciativa } = this.viva(onde)
       // Tocou duas vezes, ou o mestre já tinha passado: não pula o seguinte.
       if (iniciativa?.vez === m.id && this.vezDe(jogador, { iniciativa })) this.aoTerminarVez(jogador.nome!, this.passarVez(1, onde))
+    } else if (m.t === 'esperar') {
+      const onde = this.cenaDe(jogador.nome)
+      const { iniciativa } = this.viva(onde)
+      if (iniciativa?.vez === m.id && this.vezDe(jogador, { iniciativa })) this.aoTerminarVez(jogador.nome!, this.esperar(m.id, m.como, onde), m.como)
+    } else if (m.t === 'agir' || m.t === 'defesa') {
+      const onde = this.cenaDe(jogador.nome)
+      const { iniciativa, tokens } = this.viva(onde)
+      const token = tokens.find((t) => t.id === m.id)
+      if (this.pausada || !jogador.nome || !iniciativa || !token || token.oculto || !ehDono(token, { nome: jogador.nome, uid: jogador.uid }, this.fichaDo(token)?.dono ?? undefined)) return
+      if (m.t === 'defesa') this.mudarSemDesfazer(onde, () => escolherDefesa(iniciativa, m.id, m.como))
+      else if (iniciativa.esperando?.some((e) => e.id === m.id)) {
+        this.aoAgir(token.nome || jogador.nome, iniciativa.esperando.find((e) => e.id === m.id)!.como)
+        this.agir(m.id, onde)
+      }
     } else if (m.t === 'alvo') {
       if (jogador.nome) this.mudarAlvo(jogador, m.id)
     } else if (m.t === 'apontar') {
@@ -2918,6 +3039,8 @@ export class SalaJogador extends Sala {
   suaVez = $state(false)
   /** Tokens deste jogador à espera da iniciativa. */
   rolarIniciativa = $state.raw<string[]>([])
+  /** Bloqueio e esquiva dos personagens deste jogador, no combate. */
+  defesas = $state.raw<Extract<MensagemMestre, { t: 'cena' }>['defesas']>([])
   /** O mestre segurou os tokens de todos os jogadores. */
   parados = $state(false)
 
@@ -3136,6 +3259,7 @@ export class SalaJogador extends Sala {
       this.seus = m.seus
       this.suaVez = m.suaVez
       this.rolarIniciativa = m.rolar
+      this.defesas = m.defesas
       this.parados = m.parados
       this.alvos = m.alvos
       this.pvs = m.pvs
@@ -3227,6 +3351,19 @@ export class SalaJogador extends Sala {
   /** Mira neste token, ou deixa de mirar. */
   pedirMinhaIniciativa(id: string) {
     this.ligacao?.enviar({ t: 'iniciativa', id } satisfies MensagemJogador)
+  }
+
+  esperar(id: string, como: ModoEspera) {
+    this.ligacao?.enviar({ t: 'esperar', id, como } satisfies MensagemJogador)
+  }
+
+  agir(id: string) {
+    this.ligacao?.enviar({ t: 'agir', id } satisfies MensagemJogador)
+  }
+
+  escolherDefesa(id: string, como: DefesaEspecial | null) {
+    this.defesas = this.defesas.map((d) => (d.id === id ? { ...d, como } : d))
+    this.ligacao?.enviar({ t: 'defesa', id, como } satisfies MensagemJogador)
   }
 
   /** Terminou a vez deste token. */

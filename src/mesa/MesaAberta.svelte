@@ -28,6 +28,8 @@
   import PedidoIniciativa from './PedidoIniciativa.svelte'
   import VezDoInimigo from './VezDoInimigo.svelte'
   import DanoRolado from './DanoRolado.svelte'
+  import EscolherDefesa from './EscolherDefesa.svelte'
+  import Esperando from './Esperando.svelte'
   import GrupoDividido from './GrupoDividido.svelte'
   import PainelDiario from './PainelDiario.svelte'
   import PainelDados from './PainelDados.svelte'
@@ -709,6 +711,7 @@
       <button onclick={() => (alcance = null)}>Fechar</button>
     </div>
   {/if}
+  <Esperando {sala} {mestre} {jogador} />
   {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
   {#if pedido && (pedido === pedidoFechado || !nadaPorCima)}
@@ -809,6 +812,7 @@
       />
     {:else if doJogador.pv}<span>PV {doJogador.pv.atual} de {doJogador.pv.max}</span>{/if}
     {#if doJogador.temporarios}<span>E mais {doJogador.temporarios} PV temporários</span>{/if}
+    {#if jogador}<EscolherDefesa {jogador} token={doJogador.id} />{/if}
     {#if jogador?.figuras.includes(doJogador.id)}
       <label class="trocar">
         <Icone nome="imagem" tamanho={16} /> Trocar imagem
@@ -848,7 +852,7 @@
 {#if mestre && inimigoDaVez && cartaoDoInimigo}
   {@const token = inimigoDaVez}
   {#key vezDoInimigo}
-    <VezDoInimigo {mestre} {token} ver={(t) => tabuleiro?.irPara(t)} abrir={() => (selecionados = [token.id])} terminar={() => faixa?.passar(1)} fechar={() => (vezFechada = vezDoInimigo)} />
+    <VezDoInimigo {mestre} {token} ver={(t) => tabuleiro?.irPara(t)} abrir={() => (selecionados = [token.id])} terminar={() => faixa?.passar(1)} esperar={(como) => faixa?.passar(1, como)} fechar={() => (vezFechada = vezDoInimigo)} />
   {/key}
 {/if}
 

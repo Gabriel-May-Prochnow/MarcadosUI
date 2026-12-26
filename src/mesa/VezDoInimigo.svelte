@@ -3,12 +3,13 @@
   // num toque e o fim da vez.
   import { noAlcance } from '../lib/mesa/alcance'
   import type { Acao, Token } from '../lib/mesa/cena'
-  import { deJogador } from '../lib/mesa/iniciativa'
+  import { defesaEscolhida, deJogador, type ModoEspera } from '../lib/mesa/iniciativa'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import BotaoAtaque from './BotaoAtaque.svelte'
   import CartaoDaVez from './CartaoDaVez.svelte'
+  import Esperar from './Esperar.svelte'
 
-  let { mestre, token, ver, abrir, terminar, fechar }: { mestre: SalaMestre; token: Token; ver: (t: Token) => void; /** O cartão completo do token. */ abrir: () => void; terminar: () => void; fechar: () => void } = $props()
+  let { mestre, token, ver, abrir, terminar, esperar, fechar }: { mestre: SalaMestre; token: Token; ver: (t: Token) => void; /** O cartão completo do token. */ abrir: () => void; terminar: () => void; esperar: (como: ModoEspera) => void; fechar: () => void } = $props()
 
   /** Segura o segundo toque, que rolaria de novo. */
   const PAUSA = 800
@@ -31,11 +32,20 @@
   const distancia = (m: number) => (m < 0.5 ? 'ao lado' : `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`)
   const chega = (a: Acao) => !alvo || !a.alcance || noAlcance(mestre.cena, token, a.alcance).some((t) => t.id === alvo.id)
 
+  /** Bloqueio ou esquiva de quem é atacado: a que o jogador deixou escolhida, ou a que o mestre marcar. */
+  const defesas = $derived(alvo ? mestre.defesasContra(alvo, true) : [])
+  const doJogador = $derived(alvo ? defesaEscolhida(mestre.cena.iniciativa, alvo.id).como : null)
+  let trocada = $state<{ alvo: string; como: string } | null>(null)
+  const defesa = $derived((trocada && trocada.alvo === alvo?.id ? defesas.find((d) => d.como === trocada!.como)?.como : defesas.find((d) => d.como === doJogador)?.como) ?? '')
+
   function atacar(acao: Acao) {
     if (esperando || !alvo) return
     esperando = true
     setTimeout(() => (esperando = false), PAUSA)
-    mestre.atacarCom(token, acao, alvo)
+    // De longe não dá para bloquear.
+    const vale = mestre.defesasContra(alvo, !acao.alcance || acao.alcance === 'toque').find((d) => d.como === defesa)
+    trocada = null
+    mestre.atacarCom(token, acao, alvo, vale)
   }
 </script>
 
@@ -51,6 +61,15 @@
       </label>
       <button onclick={() => ver(alvo)}>Ver</button>
     </div>
+    {#if defesas.length}
+      <label>
+        Defesa
+        <select value={defesa} onchange={(e) => (trocada = { alvo: alvo.id, como: e.currentTarget.value })}>
+          <option value="">Normal</option>
+          {#each defesas as d (d.como)}<option value={d.como}>{d.como === 'bloqueio' ? `Bloqueio: −${d.valor} no dano, só de perto` : `Esquiva: +${d.valor} na Defesa`}</option>{/each}
+        </select>
+      </label>
+    {/if}
     <ul>
       {#each token.acoes as a (a.id)}
         <li><BotaoAtaque nome={a.nome || 'Ação'} dano={a.dano} alcance={a.alcance} chega={chega(a)} desligado={esperando} usar={() => atacar(a)} /></li>
@@ -62,6 +81,7 @@
   <!-- Lado a lado: o cartão fica baixo e não cobre quem está lutando. -->
   <div class="atalhos">
     <button onclick={abrir}>Cartão completo</button>
+    <Esperar {esperar} />
     <button class="botao-primario" onclick={terminar}>Terminar esta vez</button>
   </div>
 </CartaoDaVez>

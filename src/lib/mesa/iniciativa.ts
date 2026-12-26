@@ -2,9 +2,12 @@
 
 import type { Cena, Iniciativa, TesteMesa, Token } from './cena'
 
-/** Do maior para o menor; quem ainda não tem valor fica no fim. Empates mantêm a ordem de entrada. */
+export type ModoEspera = NonNullable<Iniciativa['esperando']>[number]['como']
+export type DefesaEspecial = NonNullable<NonNullable<Iniciativa['defesas']>[number]['como']>
+
+/** Do maior para o menor; quem ainda não tem valor fica no fim. No empate vale a nova rolagem; sem ela, a ordem de entrada. */
 function ordenar(ini: Iniciativa) {
-  ini.ordem.sort((a, b) => (b.valor ?? -Infinity) - (a.valor ?? -Infinity) || 0)
+  ini.ordem.sort((a, b) => (b.valor ?? -Infinity) - (a.valor ?? -Infinity) || (b.desempate ?? -Infinity) - (a.desempate ?? -Infinity) || 0)
 }
 
 /** Põe os tokens na ordem, começando a contagem se preciso; quem já está nela continua como estava. */
@@ -13,10 +16,11 @@ export function porNaIniciativa(cena: Cena, ids: string[]) {
   for (const id of ids) if (!cena.iniciativa.ordem.some((o) => o.id === id)) cena.iniciativa.ordem.push({ id, valor: null })
 }
 
-export function definirIniciativa(ini: Iniciativa, id: string, valor: number | null) {
+export function definirIniciativa(ini: Iniciativa, id: string, valor: number | null, desempate?: number) {
   const item = ini.ordem.find((o) => o.id === id)
   if (!item) return
   item.valor = valor
+  item.desempate = desempate
   ordenar(ini)
 }
 
@@ -30,6 +34,8 @@ export function tirarDaIniciativa(ini: Iniciativa, ids: string[]) {
   }
   ini.ordem = ini.ordem.filter((o) => !ids.includes(o.id))
   ini.surpresos = ini.surpresos?.filter((id) => !ids.includes(id))
+  ini.esperando = ini.esperando?.filter((e) => !ids.includes(e.id))
+  ini.defesas = ini.defesas?.filter((d) => !ids.includes(d.id))
 }
 
 /** Está sem agir por surpresa? Só na primeira rodada. */
@@ -39,7 +45,50 @@ export const surpreso = (ini: Iniciativa | null, id: string): boolean => ini?.ro
 export function passarVez(ini: Iniciativa, sentido: 1 | -1) {
   do umPasso(ini, sentido)
   while (ini.vez && surpreso(ini, ini.vez))
+  // A vez dele voltou: a ação que esperava se perdeu.
+  if (ini.vez) ini.esperando = ini.esperando?.filter((e) => e.id !== ini.vez)
 }
+
+// ---------- Atrasar e preparar ----------
+
+/** Quem é a vez deixa para agir depois. Quem chama ainda passa a vez. */
+export function esperarParaAgir(ini: Iniciativa, id: string, como: ModoEspera) {
+  ini.esperando = [...(ini.esperando ?? []).filter((e) => e.id !== id), { id, como }]
+}
+
+/**
+ * Quem esperava entra na ordem no lugar novo, que vale pelo resto do combate: a ação atrasada vem logo depois
+ * de quem está jogando; a preparada é uma reação, então fica logo acima dele.
+ */
+export function agirAgora(ini: Iniciativa, id: string) {
+  const como = ini.esperando?.find((e) => e.id === id)?.como
+  const item = ini.ordem.find((o) => o.id === id)
+  if (!como || !item || !ini.vez || ini.vez === id) return
+  ini.esperando = ini.esperando!.filter((e) => e.id !== id)
+  const ordem = ini.ordem.filter((o) => o.id !== id)
+  const i = ordem.findIndex((o) => o.id === ini.vez)
+  item.valor = ordem[i].valor
+  ordem.splice(como === 'preparar' ? i : i + 1, 0, item)
+  // Os empatados ficam como estão agora, mesmo que alguém entre na ordem depois.
+  ordem.forEach((o, j) => o.valor === item.valor && (o.desempate = ordem.length - j))
+  ini.ordem = ordem
+}
+
+// ---------- Defesas especiais ----------
+
+/** Como ele se defende do próximo ataque e se já se defendeu nesta rodada: só uma vez em cada. */
+export function defesaEscolhida(ini: Iniciativa | null, id: string): { como: DefesaEspecial | null; usada: boolean } {
+  const d = ini?.defesas?.find((d) => d.id === id)
+  return { como: d?.como ?? null, usada: !!d && d.usada === ini!.rodada }
+}
+
+function mudarDefesa(ini: Iniciativa, id: string, novo: Partial<NonNullable<Iniciativa['defesas']>[number]>) {
+  const antes = ini.defesas?.find((d) => d.id === id) ?? { id, como: null, usada: 0 }
+  ini.defesas = [...(ini.defesas ?? []).filter((d) => d.id !== id), { ...antes, ...novo }]
+}
+
+export const escolherDefesa = (ini: Iniciativa, id: string, como: DefesaEspecial | null) => mudarDefesa(ini, id, { como })
+export const gastarDefesa = (ini: Iniciativa, id: string) => mudarDefesa(ini, id, { usada: ini.rodada })
 
 function umPasso(ini: Iniciativa, sentido: 1 | -1) {
   const n = ini.ordem.length
@@ -64,8 +113,8 @@ function umPasso(ini: Iniciativa, sentido: 1 | -1) {
  * anterior. Assim ninguém percebe que há mais gente no combate.
  */
 export function iniciativaVista(ini: Iniciativa, visivel: (id: string) => boolean): Iniciativa {
-  const ordem = ini.ordem.filter((o) => visivel(o.id)).map((o) => ({ ...o, valor: null }))
-  const resto = { ordem, pedida: ini.pedida, surpresos: ini.surpresos?.filter(visivel) }
+  const ordem = ini.ordem.filter((o) => visivel(o.id)).map((o) => ({ id: o.id, valor: null }))
+  const resto = { ordem, pedida: ini.pedida, surpresos: ini.surpresos?.filter(visivel), esperando: ini.esperando?.filter((e) => visivel(e.id)), defesas: undefined }
   const i = ini.ordem.findIndex((o) => o.id === ini.vez)
   if (i < 0 || visivel(ini.vez!)) return { ...ini, ...resto }
   const antes = ini.ordem.slice(0, i).findLast((o) => visivel(o.id))

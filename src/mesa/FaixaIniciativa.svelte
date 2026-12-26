@@ -2,7 +2,7 @@
   // A ordem de iniciativa no alto do mapa: uma figura para cada um, com a de quem é a vez maior e
   // apontada. O mestre passa a vez por aqui.
   import { iniciais, type Token } from '../lib/mesa/cena'
-  import { faltamRolar, surpreso } from '../lib/mesa/iniciativa'
+  import { faltamRolar, surpreso, type ModoEspera } from '../lib/mesa/iniciativa'
   import { nomeCondicao } from '../lib/condicoes'
   import { avisar } from '../lib/estado.svelte'
   import type { Sala, SalaMestre } from '../lib/mesa/sala.svelte'
@@ -27,8 +27,8 @@
   /** Quem ainda não rolou, enquanto o combate não começa. */
   const faltam = $derived(mestre && !ini.vez && ini.pedida ? faltamRolar(sala.cena).map((t) => t.nome || 'token sem nome') : [])
 
-  export function passar(sentido: 1 | -1) {
-    const acabaram = mestre?.passarVez(sentido) ?? []
+  export function passar(sentido: 1 | -1, espera?: ModoEspera) {
+    const acabaram = (espera ? mestre?.esperar(ini.vez!, espera) : mestre?.passarVez(sentido)) ?? []
     if (acabaram.length) avisar({ tipo: 'info', titulo: 'Condição acabou', texto: acabaram.map((a) => `${a.nome}: ${nomeCondicao(a.chave)}`).join('; ') })
   }
 </script>
