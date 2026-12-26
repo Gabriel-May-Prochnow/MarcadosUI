@@ -65,6 +65,10 @@ export function irPara(rota: Rota) {
 class EstadoFicha {
   agente = $state<Agente | null>(null)
   calc = $derived<Calculado | null>(this.agente ? calcular(this.agente) : null)
+  /** Quem abriu pode ver, mas não editar: nada do que mudar aqui é gravado. */
+  somenteLeitura = $state(false)
+  /** Modo teste: usar rituais e habilidades sem gastar. Nunca é gravado; acaba ao fechar a ficha. */
+  modoTeste = $state(false)
 }
 
 export const ficha = new EstadoFicha()
@@ -77,6 +81,8 @@ export interface Aviso {
   titulo: string
   texto?: string
   rolagem?: Rolagem
+  /** Botão no aviso (ex.: "Desfazer"). Tocar nele fecha o aviso. */
+  acao?: { nome: string; fazer: () => void }
 }
 
 let proximoAviso = 1

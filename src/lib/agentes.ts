@@ -11,11 +11,12 @@ export function criarAgente(parcial: Record<string, unknown> = {}): Agente {
   return agente
 }
 
+/** Minúsculas e sem acentos, para comparar textos. */
+export const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
 /** Compara textos ignorando acentos e maiúsculas (para filtros). */
 export function contemTexto(texto: string, busca: string): boolean {
-  const normalizar = (s: string) =>
-    s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-  return normalizar(texto).includes(normalizar(busca.trim()))
+  return semAcento(texto).includes(semAcento(busca.trim()))
 }
 
 export function ordenarPorNome<T>(lista: T[], nome: (item: T) => string): T[] {

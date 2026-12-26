@@ -10,6 +10,7 @@
     elemento = '',
     resumo = '',
     cabecalho,
+    uso,
     detalhes,
     acoes,
   }: {
@@ -20,6 +21,8 @@
     resumo?: string
     /** Conteúdo extra ao lado do título (ex.: dano, botões de rolar). */
     cabecalho?: Snippet
+    /** Linha de botões sempre à vista, embaixo do título. */
+    uso?: Snippet
     detalhes?: Snippet
     /** Botões no fim dos detalhes (editar, remover). */
     acoes?: Snippet
@@ -46,6 +49,7 @@
       <div class="extra">{@render cabecalho()}</div>
     {/if}
   </div>
+  {#if uso}<div class="uso">{@render uso()}</div>{/if}
   {#if aberto}
     <div class="detalhes">
       {#if detalhes}{@render detalhes()}{/if}
@@ -123,6 +127,11 @@
     gap: var(--space-2);
     flex-wrap: wrap;
     justify-content: flex-end;
+  }
+  .uso {
+    display: flex;
+    gap: 6px;
+    padding: 0 var(--space-2) var(--space-2);
   }
   .detalhes {
     padding: var(--space-2) var(--space-3) var(--space-3);

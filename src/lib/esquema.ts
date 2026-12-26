@@ -115,6 +115,8 @@ export const habilidadeSchema = z.object({
   /** Imagem (data URL ou link). */
   image: texto(),
   automation: z.array(automacaoSchema).default([]),
+  /** PE gastos ao usar. null = lido do catálogo ou da descrição (ver `gasto.ts`); 0 = não gasta. */
+  cost: z.number().int().min(0).nullable().default(null),
   /** Entrada do catálogo que originou este registro ('' = criado à mão). */
   catalogId: texto(),
   /** Referência ao livro, ex.: "Livro básico, p. 124". */
@@ -126,6 +128,8 @@ export const ritualSchema = z.object({
   name: texto(),
   element: texto('Conhecimento'),
   circle: z.number().int().min(1).max(4).default(1),
+  /** PE da forma normal. null = o do círculo. */
+  cost: z.number().int().min(0).nullable().default(null),
   execution: texto('Padrão'),
   range: texto('Curto'),
   area: texto(),

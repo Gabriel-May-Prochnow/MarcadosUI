@@ -1,7 +1,7 @@
 // O alcance dos ataques no mapa e o botão que tira todos os tokens: mestre no computador, uma jogadora
 // só com o link e outra com a conta, no celular. Com uma pasta como argumento, guarda as telas.
 import { readFileSync } from 'node:fs'
-import { abrirJogador, abrirMestre, entrarNaConta, esperar, gravar, mapaDeTeste, playwright, SITE, vigiar } from './apoio.mjs'
+import { abrirJogador, abrirMestre, entrarNaConta, esperar, gravar, ler, mapaDeTeste, playwright, SITE, vigiar } from './apoio.mjs'
 
 const pw = playwright()
 const navegador = await pw.chromium.launch()
@@ -103,6 +103,12 @@ console.log('Ataque da ficha')
 await token('Roberto').click()
 await botao('Abrir a ficha ao lado').click()
 const lado = P.locator('.ao-lado')
+await lado.getByRole('tab', { name: 'Rituais' }).click()
+await botao('Usar Ritual de exemplo, forma Discente: 3 PE e rolar 3d6+3', lado).click()
+await P.locator('.avisos').getByText('−3 PE, ficou com 37').waitFor()
+await foto(P, 'ritual-na-mesa')
+await pausa(900) // o salvamento automático
+conferir(JSON.parse((await ler(`agentes/${id}`)).json.stringValue).resources.pe.current === 37, 'ritual usado ao lado do mapa gasta o PE da ficha')
 await lado.getByRole('tab', { name: 'Combate' }).click()
 conferir((await botao('Ver o alcance: Estranha', lado).count()) === 0, 'sem alcance escrito em Pontaria: sem botão')
 await botao('Ver o alcance: Faca', lado).click()

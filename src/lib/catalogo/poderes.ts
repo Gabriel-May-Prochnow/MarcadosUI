@@ -165,7 +165,7 @@ const PODERES_LIVROS: PoderCatalogo[] = [
   { id: 'lamina-paranormal-conjuracao-marcial', nome: 'Conjuração Marcial', tipo: 'trilha', classe: 'Ocultista', trilha: 'Lâmina Paranormal', nex: 65, custo: '2 PE', fonte: ['base', 35] },
   { id: 'lamina-paranormal-gladiador-paranormal', nome: 'Gladiador Paranormal', tipo: 'trilha', classe: 'Ocultista', trilha: 'Lâmina Paranormal', nex: 40, fonte: ['base', 35] },
   { id: 'lamina-paranormal-lamina-do-medo', nome: 'Lâmina do Medo', tipo: 'trilha', classe: 'Ocultista', trilha: 'Lâmina Paranormal', nex: 99, fonte: ['base', 35] },
-  { id: 'lamina-paranormal-lamina-maldita', nome: 'Lâmina Maldita', tipo: 'trilha', classe: 'Ocultista', trilha: 'Lâmina Paranormal', nex: 10, custo: '1 PE', fonte: ['base', 35] },
+  { id: 'lamina-paranormal-lamina-maldita', nome: 'Lâmina Maldita', tipo: 'trilha', classe: 'Ocultista', trilha: 'Lâmina Paranormal', nex: 10, fonte: ['base', 35] },
   { id: 'magnum-opus', nome: 'Magnum Opus', tipo: 'origem', origem: 'Artista', fonte: ['base', 17] },
   { id: 'manipular-entropia', nome: 'Manipular Entropia', tipo: 'paranormal', elemento: 'Energia', requisitos: 'Energia 1', custo: '2 PE', fonte: ['base', 115] },
   { id: 'mao-pesada', nome: 'Mão Pesada', tipo: 'origem', origem: 'Lutador', fonte: ['base', 19] },

@@ -311,14 +311,14 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Virar a imagem do token na horizontal (Shift+F) e na vertical (Shift+V): o mestre em qualquer token, um ou vários; o jogador nos que pode mover.
 - [x] A barra de cima cabe em telas de 1000 a 1330 px e no celular com todos os botões (antes, em 1100 px, as duas partes se cobriam).
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 26/12/2026.
 
 ## Etapa 18: mapas animados (26/12/2026, pedido do usuário)
 
 - [x] GIF, WebP e PNG animados valem como mapa e se mexem para todos, até 50 MB (vídeo MP4 e WebM já valiam). Antes, um GIF virava imagem parada.
 - [x] A névoa e a visão continuam por cima; como no vídeo, o arquivo vai inteiro para os jogadores, e o painel avisa.
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 26/12/2026.
 
 ## Etapa 19: dados 3D com skins (26/12/2026, pedido do usuário)
 
@@ -338,8 +338,8 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Botão "Rolar" grande nos ataques.
 - [x] Escudo do Mestre no começo da página da campanha, com −5, −1, +1 e +5; imagem, tema e renomear nos três pontos.
 - As regras do Firestore não mudaram.
-- [ ] Enviar as descrições das 28 perícias para a conta (`npm run descricoes:enviar -- pericias`).
-- [ ] Publicar (só hosting).
+- [x] Enviar as descrições das 28 perícias para a conta (26/12/2026).
+- [x] Publicar (só hosting): no ar em 26/12/2026.
 
 ## Etapa 21: publicar sem o notebook (26/12/2026, pedido do usuário)
 
@@ -356,4 +356,14 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Virar o celular com os dados na tela não os estica mais.
 - As regras do Firestore não mudaram.
 - [ ] Conferir o som num celular de verdade.
+- [x] Publicar (só hosting): no ar em 26/12/2026.
+
+## Etapa 23: gasto automático de PE (26/12/2026, pedido do usuário)
+
+- [x] Usar um ritual gasta o PE da forma escolhida e rola os dados dela; rituais sem dados também têm botão.
+- [x] Habilidades com custo ganham o botão "Usar", com o custo do catálogo ou da descrição; dá para corrigir em "Editar" e para gastar outro valor.
+- [x] Sem PE bastante, pergunta antes. Todo gasto tem "Desfazer". Com Determinação, gasta PD.
+- [x] Modo teste, nos três pontos de Rituais e Habilidades: usar sem gastar, até fechar a ficha.
+- As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
+- [ ] Decidir as próximas automações (ex.: teste do Custo do Paranormal, descanso, munição, maldições de itens que gastam PE).

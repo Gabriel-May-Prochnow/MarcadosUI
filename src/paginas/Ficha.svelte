@@ -39,8 +39,6 @@
   const armazenamento = untrack(() => origem) ?? armazenamentoAtual()
   const naNuvem = armazenamento.tipo === 'nuvem'
 
-  /** Na nuvem, só grava quem pode editar (as regras recusariam de qualquer jeito). */
-  let somenteLeitura = $state(false)
   let dono = $state(true)
   let compartilhamentoAberto = $state(false)
   let temaAberto = $state(false)
@@ -59,7 +57,8 @@
 
   function atualizarPermissoes(agente: Agente) {
     if (!naNuvem) return
-    somenteLeitura = !podeEditar(metaDoAgente(agente), usuarioAcesso())
+    // Na nuvem, só grava quem pode editar (as regras recusariam de qualquer jeito).
+    ficha.somenteLeitura = !podeEditar(metaDoAgente(agente), usuarioAcesso())
     dono = podeAdministrar(metaDoAgente(agente), usuarioAcesso())
   }
 
@@ -130,7 +129,7 @@
   $effect(() => {
     if (!ficha.agente) return
     const copia = $state.snapshot(ficha.agente) as Agente
-    if (primeiraLeitura || ignorarProxima || somenteLeitura) {
+    if (primeiraLeitura || ignorarProxima || ficha.somenteLeitura) {
       primeiraLeitura = false
       ignorarProxima = false
       return
@@ -148,6 +147,8 @@
     clearTimeout(temporizador)
     gravar()
     ficha.agente = null
+    ficha.somenteLeitura = false
+    ficha.modoTeste = false
   })
 
   const textoSalvamento = { salvo: 'Salvo', salvando: 'Salvando…', erro: 'Erro ao salvar' }
@@ -165,8 +166,8 @@
     {#if !compacta}<a href="#/">Voltar para a lista de agentes</a>{/if}
   </div>
 {:else if compacta}
-  <p class="salvamento {somenteLeitura ? 'leitura' : situacaoSalvamento}" title={erroSalvamento}>
-    {somenteLeitura ? 'Somente leitura: o que você mudar aqui não fica' : textoSalvamento[situacaoSalvamento]}
+  <p class="salvamento {ficha.somenteLeitura ? 'leitura' : situacaoSalvamento}" title={erroSalvamento}>
+    {ficha.somenteLeitura ? 'Somente leitura: o que você mudar aqui não fica' : textoSalvamento[situacaoSalvamento]}
   </p>
   <div class="coluna">
     <Status />
@@ -175,7 +176,7 @@
 {:else}
   <div class="barra">
     <a class="voltar" href="#/"><Icone nome="voltar" tamanho={16} /> Agentes</a>
-    {#if somenteLeitura}
+    {#if ficha.somenteLeitura}
       <span class="salvamento leitura" title="Você pode ver esta ficha, mas não editar: alterações não são salvas">
         Somente leitura
       </span>

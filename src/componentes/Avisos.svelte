@@ -27,6 +27,9 @@
           </div>
         {/if}
         {#if aviso.texto}<p>{aviso.texto}</p>{/if}
+        {#if aviso.acao}
+          <button class="acao" onclick={() => (aviso.acao?.fazer(), fecharAviso(aviso.id))}><Icone nome="desfazer" tamanho={16} /> {aviso.acao.nome}</button>
+        {/if}
       </div>
       <button class="botao-icone" onclick={() => fecharAviso(aviso.id)} aria-label="Fechar aviso">
         <Icone nome="fechar" tamanho={14} />
@@ -137,6 +140,13 @@
   .selo {
     font-size: var(--texto-p);
     color: var(--sucesso);
+  }
+  .acao {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 40px;
+    margin-top: var(--space-2);
   }
   p {
     margin: var(--space-1) 0 0;
