@@ -13,7 +13,8 @@ function semInternet(): Plugin {
     generateBundle(_, arquivos) {
       // Letras de outros alfabetos e o formato antigo delas não são usados aqui: não vale baixar para todos.
       const lista = Object.keys(arquivos)
-        .filter((a) => a.startsWith('assets/') && !/\.woff$|\.map$|-(cyrillic|vietnamese)/.test(a))
+        // Os dados 3D só são baixados (e guardados) por quem os liga.
+        .filter((a) => a.startsWith('assets/') && !/\.woff$|\.map$|-(cyrillic|vietnamese)|\/palco3d-/.test(a))
         .sort()
         .map((a) => `/${a}`)
       const pagina = readFileSync('index.html', 'utf8')

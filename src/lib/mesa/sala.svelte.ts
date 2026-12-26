@@ -11,6 +11,8 @@ import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoe
 import type { Agente, ChaveRecurso } from '../esquema'
 import { ajustarAtual, resumoEscudo, type RecursoEscudo } from '../escudo'
 import { rolarTeste } from '../dados'
+import { dados3d } from '../dados3d.svelte'
+import { peleDoTema, type Pele } from '../dados3d/peles'
 import { aoMudarInternet, comInternet, ehFaltaDeInternet, ErroSemInternet, internet } from '../internet.svelte'
 import { nomePericia } from '../regras'
 import { agenteParaDocumento, documentoParaAgente, PREFIXO_IMAGEM, type DocumentoFicha } from '../nuvemMapeamento'
@@ -72,6 +74,7 @@ import {
   LIMITE_SONS,
   ReceptorImagens,
   resultadoCurto,
+  dadosDaMesa,
   rolarNaMesa,
   type PedidoRolagem,
   type Camera,
@@ -412,12 +415,15 @@ export abstract class Sala {
     delete this.imagens[hash]
   }
 
-  /** Mostra a rolagem por alguns segundos. */
-  protected mostrarRolagem(rolagem: RolagemMesa & { dano?: number; alcance?: AlcanceDoDano }) {
+  /** Mostra a rolagem por alguns segundos, depois de os dados 3D (se ligados) pararem; `junto` acontece com ela. */
+  protected mostrarRolagem(rolagem: RolagemMesa & { dano?: number; alcance?: AlcanceDoDano }, junto?: () => void) {
     const id = ++this.ultimoId
-    this.rolagens = [...this.rolagens.slice(-3), { ...rolagem, id }]
-    this.ultimasRolagens = [{ ...rolagem, id }, ...this.ultimasRolagens.slice(0, 29)]
-    setTimeout(() => (this.rolagens = this.rolagens.filter((x) => x.id !== id)), DURACAO_ROLAGEM)
+    dados3d.jogar(rolagem.dados, rolagem.pele ?? peleDoTema('sangue'), () => {
+      this.rolagens = [...this.rolagens.slice(-3), { ...rolagem, id }]
+      this.ultimasRolagens = [{ ...rolagem, id }, ...this.ultimasRolagens.slice(0, 29)]
+      setTimeout(() => (this.rolagens = this.rolagens.filter((x) => x.id !== id)), DURACAO_ROLAGEM)
+      junto?.()
+    })
   }
 
   protected soltarImagens(manter: string[] = []) {
@@ -440,6 +446,8 @@ interface Jogador {
   ultimoSinal: number
   ultimaFigura: number
   ultimaRolagem: number
+  /** Aparência dos dados 3D dele. */
+  pele?: Pele
   ultimoTrecho: number
   /** Pedido de troca de figura e a imagem dele: chegam por canais diferentes, em qualquer ordem. */
   pedidoFigura?: { id: string; imagem: string }
@@ -1418,7 +1426,7 @@ export class SalaMestre extends Sala {
       const tokens = m.rolagem.tokens.filter((id) => j.recebido.tokens.has(id))
       // Ataque de quem ele não vê: sem o nome nem a ação.
       const anonima = !tokens.length && this.viva(this.cenaDe(j.nome)).tokens.some((t) => m.rolagem.tokens.includes(t.id) && !t.fichaId)
-      return { ...m, rolagem: { ...m.rolagem, tokens, ...(anonima ? { nome: 'Mestre', titulo: 'Rolagem' } : {}) } }
+      return { ...m, rolagem: { ...m.rolagem, tokens, ...(anonima ? { nome: 'Mestre', titulo: 'Rolagem', dados: undefined } : {}) } }
     }
     return m
   }
@@ -1563,13 +1571,13 @@ export class SalaMestre extends Sala {
     this.rolarPor(token.nome || 'Token', pedido, secreta || token.oculto || this.preparando, rotulo, [token.id], parte === 'dano', this.cenaId, acao.alcance ? { tokens: [token.id], chave: acao.alcance } : undefined)
   }
 
-  private rolarPor(nome: string, pedido: PedidoRolagem, secreta = false, rotulo = '', tokens: string[] = [], ehDano = false, so?: string, alcance?: AlcanceDoDano) {
+  private rolarPor(nome: string, pedido: PedidoRolagem, secreta = false, rotulo = '', tokens: string[] = [], ehDano = false, so?: string, alcance?: AlcanceDoDano, pele: Pele = $state.snapshot(dados3d.pele)) {
     const r = rolarNaMesa(pedido)
     if (!r) return
-    const rolagem: RolagemMesa = { nome, ...r, titulo: (rotulo ? `${rotulo}: ${r.titulo}` : r.titulo).slice(0, 200), tokens }
+    const rolagem: RolagemMesa = { nome, ...r, titulo: (rotulo ? `${rotulo}: ${r.titulo}` : r.titulo).slice(0, 200), tokens, pele }
     const dano = pedido.tipo === 'soma' ? Number(r.resultado) : undefined
-    this.mostrarRolagem({ ...rolagem, dano, alcance, ...(secreta ? { nome: `${nome} (só você vê)` } : {}) })
-    if (ehDano) this.separarDano({ ...rolagem, alcance }, dano)
+    const separado = ehDano ? this.danoDe({ ...rolagem, alcance }, dano) : null
+    this.mostrarRolagem({ ...rolagem, dano, alcance, ...(secreta ? { nome: `${nome} (só você vê)` } : {}) }, () => separado && (this.danoRolado = separado))
     if (!secreta) this.repassar({ t: 'rolagem', rolagem }, { cena: so })
   }
 
@@ -1584,7 +1592,13 @@ export class SalaMestre extends Sala {
   }
 
   separarDano(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & { alcance?: AlcanceDoDano }, valor?: number) {
-    if (valor && valor > 0) this.danoRolado = { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance }
+    this.danoRolado = this.danoDe(r, valor) ?? this.danoRolado
+  }
+
+  /** O dano como está a mesa agora: com os dados ainda rolando, a cena aberta ou quem mira pode mudar. */
+  private danoDe(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & { alcance?: AlcanceDoDano }, valor?: number): NonNullable<typeof this.danoRolado> | null {
+    if (!valor || valor <= 0) return null
+    return { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance }
   }
 
   /** Mostra uma imagem da biblioteca a todos, por cima do mapa; null para de mostrar. */
@@ -2315,14 +2329,22 @@ export class SalaMestre extends Sala {
       resultado: resultadoCurto(r).slice(0, 80),
       critico: r.critical,
       tokens: r.sheetId ? this.cenasNoAr.flatMap((id) => this.viva(id).tokens).filter((t) => t.fichaId === r.sheetId && !t.oculto).map((t) => t.id).slice(0, 20) : [],
+      dados: dadosDaMesa(r.dice),
+      pele: this.peleDe(r.uid),
     }
     const chave = r.kind === 'attack' ? this.fichas.find((f) => f.id === r.sheetId)?.alcances.get(r.label) : null
     const cenas = [...new Set([...this.cenasNoAr, this.cenaId])]
     const alcance = chave ? { tokens: cenas.flatMap((id) => this.viva(id).tokens).filter((t) => t.fichaId === r.sheetId).map((t) => t.id), chave } : undefined
-    this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) })
-    if (r.damage !== null) this.separarDano({ ...rolagem, alcance }, r.damage)
+    const separado = r.damage !== null ? this.danoDe({ ...rolagem, alcance }, r.damage) : null
+    this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) }, () => separado && (this.danoRolado = separado))
     if (!secreta) this.repassar({ t: 'rolagem', rolagem })
     if (r.kind === 'skill' && r.label === nomePericia('iniciativa')) this.receberIniciativa(r.sheetId, r.total)
+  }
+
+  /** Aparência dos dados de quem rolou pela ficha: a do jogador com essa conta ou, sem conta, a do mestre. */
+  private peleDe(uid?: string): Pele | undefined {
+    if (!uid || uid === this.mesa.gmUid) return $state.snapshot(dados3d.pele)
+    return [...this.jogadores.values()].find((j) => j.uid === uid && j.pele)?.pele
   }
 
   /** Iniciativa rolada na ficha com a contagem aberta: entra sozinha na ordem. */
@@ -2552,7 +2574,9 @@ export class SalaMestre extends Sala {
     } else if (m.t === 'rolar') {
       if (!jogador.nome || Date.now() - jogador.ultimaRolagem < INTERVALO_SINAL) return
       jogador.ultimaRolagem = Date.now()
-      this.rolarPor(jogador.nome, m.pedido)
+      this.rolarPor(jogador.nome, m.pedido, false, '', [], false, undefined, undefined, jogador.pele ?? peleDoTema('sangue'))
+    } else if (m.t === 'pele') {
+      jogador.pele = m.pele
     } else if (m.t === 'escrever') {
       if (!jogador.nome || Date.now() - jogador.ultimoTrecho < INTERVALO_SINAL) return
       jogador.ultimoTrecho = Date.now()
@@ -2911,6 +2935,7 @@ export class SalaJogador extends Sala {
         this.pararResposta = undefined
         this.pedacos.limpar()
         ligacao.enviar({ t: 'ola', nome: this.nome, uid: this.uid, janela: this.janela } satisfies MensagemJogador)
+        this.avisarPele(ligacao)
       },
       aoFechar: caiu,
       aoMudarSinal: () => vale() && (this.semSinal = ligacao.sumida),
@@ -3066,6 +3091,11 @@ export class SalaJogador extends Sala {
 
   escreverNoDiario(texto: string) {
     this.ligacao?.enviar({ t: 'escrever', texto } satisfies MensagemJogador)
+  }
+
+  /** Conta ao mestre a aparência dos dados daqui, para todos os verem assim. */
+  avisarPele(ligacao = this.ligacao) {
+    ligacao?.enviar({ t: 'pele', pele: $state.snapshot(dados3d.pele) } satisfies MensagemJogador)
   }
 
   rolar(pedido: PedidoRolagem) {

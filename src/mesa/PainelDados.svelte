@@ -1,6 +1,7 @@
 <script lang="ts">
   // Dados da mesa: qualquer pessoa rola, com ou sem conta. Quem sorteia é sempre o mestre.
   import { expressaoValida } from '../lib/dados'
+  import AtalhoDados from '../componentes/AtalhoDados.svelte'
   import TopoCartao from './TopoCartao.svelte'
   import type { Sala, SalaMestre } from '../lib/mesa/sala.svelte'
 
@@ -40,6 +41,7 @@
   </div>
   <p class="fraco">No teste vale o maior d20. Com 0 dados, rola dois e vale o menor.</p>
   {#if sala.mestre}<label class="opcao"><input type="checkbox" bind:checked={secreta} /> Só eu vejo</label>{/if}
+  <AtalhoDados />
   {#if sala.ultimasRolagens.length}
     <ul>
       {#each sala.ultimasRolagens as r (r.id)}

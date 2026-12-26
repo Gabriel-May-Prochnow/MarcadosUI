@@ -3,6 +3,8 @@
 
 import { z } from 'zod'
 import { rolarExpressao, rolarTeste, type Aleatorio } from '../dados'
+import { peleSchema } from '../dados3d/peles'
+import { MAX_PECAS, type DadoJogado } from '../dados3d/solidos'
 import { cenaSchema, consertar, LIMITE_PONTOS, LIMITE_LUZES, LIMITE_TOKENS } from './cena'
 
 /** Tamanho do diário do grupo e das anotações do mestre. */
@@ -50,6 +52,8 @@ const doJogador = z.discriminatedUnion('t', [
   /** Apaga os desenhos de quem pede. */
   z.object({ t: z.literal('apagarDesenhos') }),
   z.object({ t: z.literal('rolar'), pedido: pedidoRolagem }),
+  /** Aparência dos dados 3D de quem manda. */
+  z.object({ t: z.literal('pele'), pele: peleSchema }),
   /** PV atuais de um token de quem pede. */
   z.object({ t: z.literal('pv'), id, atual: z.number().int().min(-9999).max(9999), temporarios: z.number().int().min(0).max(9999).optional() }),
   /** Trocar a figura de um token de quem pede; a imagem vai no outro canal. */
@@ -96,6 +100,9 @@ const doMestre = z.discriminatedUnion('t', [
       critico: z.boolean(),
       /** Tokens da ficha que rolou: o resultado aparece em cima deles. */
       tokens: z.array(id).max(20),
+      /** Para mostrar os dados 3D: o que caiu em cada um e a aparência dos de quem rolou. */
+      dados: z.array(z.object({ value: z.number().int().min(1).max(1000), sides: z.number().int().min(2).max(1000), kept: z.boolean() })).max(MAX_PECAS).optional(),
+      pele: peleSchema.optional(),
     }),
   }),
 ])
@@ -114,13 +121,16 @@ export type RolagemMesa = Extract<MensagemMestre, { t: 'rolagem' }>['rolagem']
 
 export type PedidoRolagem = z.infer<typeof pedidoRolagem>
 
+/** Dados demais para mostrar em 3D não vão na mensagem. */
+export const dadosDaMesa = (dados: DadoJogado[]) => (dados.length && dados.length <= MAX_PECAS ? dados : undefined)
+
 /** Rola um pedido feito na mesa; null se a expressão não valer. */
-export function rolarNaMesa(pedido: PedidoRolagem, aleatorio?: Aleatorio): Pick<RolagemMesa, 'titulo' | 'resultado' | 'critico'> | null {
+export function rolarNaMesa(pedido: PedidoRolagem, aleatorio?: Aleatorio): Pick<RolagemMesa, 'titulo' | 'resultado' | 'critico' | 'dados'> | null {
   try {
     const teste = pedido.tipo === 'teste'
     const r = teste ? rolarTeste(pedido.dados, pedido.bonus, aleatorio) : rolarExpressao(pedido.expressao, { aleatorio })
     const partes = r.detalhe.replace(/ = -?\d+$/, '')
-    return { titulo: `${teste ? 'Teste' : pedido.expressao} ${partes}`.slice(0, 200), resultado: String(r.total), critico: 'natural' in r && r.natural === 20 }
+    return { titulo: `${teste ? 'Teste' : pedido.expressao} ${partes}`.slice(0, 200), resultado: String(r.total), critico: 'natural' in r && r.natural === 20, dados: dadosDaMesa(r.dados.map((d) => ({ value: d.valor, sides: d.lados, kept: d.mantido }))) }
   } catch {
     return null
   }
