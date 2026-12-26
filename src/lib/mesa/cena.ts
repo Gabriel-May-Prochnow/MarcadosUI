@@ -197,6 +197,8 @@ export const cenaSchema = z.object({
       altura: z.number().int().min(1).max(LADO_MAXIMO),
       /** Mapa animado: a imagem é um vídeo. */
       video: z.boolean().default(false),
+      /** Mapa animado: a imagem é um GIF, WebP ou PNG que se mexe. */
+      animada: z.boolean().optional(),
       /** Só no que vai para os jogadores: o mapa chega em pedaços (`pedacos.ts`), desta leva; sem isto, inteiro. */
       recortado: z.number().int().min(1).optional(),
     })
@@ -364,6 +366,9 @@ export function nomeNumerado(cena: Cena, nome: string): string {
   while (usados.has(`${base} ${n}`)) n++
   return `${base} ${n}`
 }
+
+/** Mapa animado não dá para cortar em pedaços: cada jogador recebe o arquivo inteiro. */
+export const vaiInteiro = (mapa: Cena['mapa']): boolean => !!mapa && (mapa.video || !!mapa.animada)
 
 /** Hashes de todas as imagens usadas na cena, sem repetir; o mapa vem primeiro. */
 export function imagensDaCena(cena: Cena): string[] {

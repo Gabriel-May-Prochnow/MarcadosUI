@@ -213,10 +213,12 @@ export const TIPOS_SOM = ['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav'] a
 export const TIPOS_VIDEO = ['video/mp4', 'video/webm'] as const
 /** Só formatos de foto e vídeo: nada que possa levar código (SVG, HTML). */
 export const TIPOS_IMAGEM = ['image/webp', 'image/png', 'image/jpeg'] as const
+/** Só como mapa: nos outros lugares a imagem vira uma parada. */
+export const TIPO_GIF = 'image/gif'
 
 const cabecalho = z.object({
   imagem: hash,
-  tipo: z.enum([...TIPOS_IMAGEM, ...TIPOS_VIDEO, ...TIPOS_SOM]),
+  tipo: z.enum([...TIPOS_IMAGEM, TIPO_GIF, ...TIPOS_VIDEO, ...TIPOS_SOM]),
   tamanho: z.number().int().min(1).max(LIMITE_VIDEO),
 })
 export type Cabecalho = z.infer<typeof cabecalho>
