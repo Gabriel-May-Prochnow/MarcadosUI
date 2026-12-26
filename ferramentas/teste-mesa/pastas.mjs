@@ -96,7 +96,7 @@ await parte('Tokens: tamanho antes do mapa', async () => {
   conferir((await cartao('Zumbi').locator('select').inputValue()) === '1', 'tamanho impossível não muda nada')
   for (const n of ['Ogro', 'Zumbi']) await cartao(n).getByText(n).click()
   await foto('tokens')
-  await nela('Pôr no mapa').click()
+  await nela('Adicionar ao mapa').click()
   await esperar(P, 'dois tokens', () => window.mesaTeste.cena.tokens.length === 2)
   conferir((await ver(() => window.mesaTeste.cena.tokens.map((t) => `${t.nome}:${t.tamanho}`).sort().join())) === 'Ogro:3,Zumbi:1', 'entram no mapa com o tamanho dado')
 })
@@ -192,7 +192,7 @@ await parte('Celular', async () => {
   await foto('celular')
   const largura = await janela.evaluate((d) => [d.scrollWidth, d.clientWidth])
   conferir(largura[0] <= largura[1], `nada passa da largura da tela: ${largura}`)
-  const rodape = await nela('Pôr no mapa').boundingBox()
+  const rodape = await nela('Adicionar ao mapa').boundingBox()
   conferir(rodape.y + rodape.height <= 780, 'os botões cabem na tela')
 })
 

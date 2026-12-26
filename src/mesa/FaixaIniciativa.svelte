@@ -60,7 +60,7 @@
     </span>
     {#if mestre}
       {#if fora}
-        <button class="botao-icone" onclick={abrirLista} aria-label="{fora} fora da ordem" title="{fora} fora da ordem: tocar para pôr">+{fora}</button>
+        <button class="botao-icone" onclick={abrirLista} aria-label="{fora} fora da ordem" title="{fora} fora da ordem: tocar para adicionar">+{fora}</button>
       {/if}
       <button class="botao-primario" onclick={() => passar(1)}>{ini.vez ? 'Próximo' : 'Começar'}</button>
     {/if}

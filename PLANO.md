@@ -296,3 +296,10 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting; o usuário pediu "publique tudo" em 25/12/2026).
 - [ ] Testar desligando a internet de verdade, no computador e no celular.
+
+## Etapa 16: ajustes no celular (25/12/2026, pedido do usuário)
+
+- [x] A distância da régua, das áreas e do token arrastado aparece acima do dedo (ou ao lado, no alto da tela), maior e sempre inteira na tela.
+- [x] "Pôr" virou "Adicionar" no site todo; na lista de ameaças, no celular, fica só o "+".
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).

@@ -293,7 +293,7 @@
         <p class="vazio">
           {#if busca}Nada com esse nome{pasta === null ? '' : ' nesta pasta'}.
           {:else if pasta}Pasta vazia. Arraste para cá ou use "Mover para".
-          {:else if aba.tipo === 'token'}Nenhum token guardado. Abra as imagens e dê o tamanho de cada um antes de pôr no mapa.
+          {:else if aba.tipo === 'token'}Nenhum token guardado. Abra as imagens e dê o tamanho de cada um antes de adicionar ao mapa.
           {:else if aba.tipo === 'mapa'}Nenhum mapa guardado. Dá para abrir vários de uma vez.
           {:else}Todas as cenas estão em pastas.{/if}
         </p>
@@ -324,7 +324,7 @@
         <button class:botao-primario={!unico} onclick={() => criarCenas(marcados)} disabled={ocupado}>{unico ? 'Criar cena com ele' : 'Criar uma cena para cada'}</button>
         {#if unico}<button class="botao-primario" onclick={() => usarMapa(unico.id)} disabled={ocupado}>Usar na cena aberta</button>{/if}
       {:else if aba.tipo === 'token'}
-        <button class="botao-primario" onclick={() => porNoMapa(marcados)} disabled={ocupado}>Pôr no mapa</button>
+        <button class="botao-primario" onclick={() => porNoMapa(marcados)} disabled={ocupado}>Adicionar ao mapa</button>
       {:else if unico}
         <button class="botao-primario" onclick={() => abrirCena(unico.id)} disabled={ocupado}>Abrir</button>
       {/if}

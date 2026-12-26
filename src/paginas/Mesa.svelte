@@ -75,7 +75,7 @@
       avisar({ tipo: 'erro', titulo, texto: mensagemAmigavel(e) })
     }
     sala.aoEntrarFicha = (nome) =>
-      avisar({ tipo: 'info', titulo: `${nome} entrou na campanha`, texto: 'Para pôr na mesa, use o botão Token.' })
+      avisar({ tipo: 'info', titulo: `${nome} entrou na campanha`, texto: 'Para adicionar à mesa, use o botão Token.' })
     sala.aoEnviar = ({ fichas, recusadas }, nomes) => {
       if (fichas.length) avisar({ tipo: 'info', titulo: 'A internet voltou', texto: `As mudanças foram para a conta: ${nomes(fichas).join(', ')}.` })
       if (recusadas.length) avisar({ tipo: 'erro', titulo: 'Algumas mudanças não foram para a conta', texto: `${nomes(recusadas).join(', ') || 'Uma ficha'}: o dono pode ter apagado a ficha ou deixado de permitir que o mestre a edite.` }, 15_000)

@@ -67,8 +67,8 @@
                 <small>VD {a.vd} · {a.pv} PV · Defesa {a.defesa} · {tipoDaAmeaca(a.tipo)}{a.ataques.length ? '' : ' · sem ataques'}</small>
               </span>
             </button>
-            <button class="por" onclick={() => usar(a, { oculto, naOrdem })} disabled={ocupado} aria-label="Pôr {a.nome} na mesa">
-              <Icone nome="mais" tamanho={14} /> Pôr{#if quantas}<small>({quantas})</small>{/if}
+            <button class="por" onclick={() => usar(a, { oculto, naOrdem })} disabled={ocupado} aria-label="Adicionar {a.nome} à mesa">
+              <Icone nome="mais" tamanho={14} /> <span class="nome">Adicionar</span>{#if quantas}<small>({quantas})</small>{/if}
             </button>
           </div>
           {#if aberta === a.id}<FichaAmeaca ameaca={a} />{/if}
@@ -150,5 +150,16 @@
     align-items: center;
     gap: var(--space-1);
     min-height: 40px;
+  }
+  /* No celular o nome da ameaça precisa do espaço: fica só o "+". */
+  @media (max-width: 700px) {
+    .por {
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+    }
+    .por .nome {
+      display: none;
+    }
   }
 </style>

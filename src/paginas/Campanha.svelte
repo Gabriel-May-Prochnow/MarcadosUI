@@ -326,7 +326,7 @@
     </div>
     {#if souMestre}
       <div class="mudar">
-        <button onclick={() => (imagemAberta = true)} disabled={ocupado}><Icone nome="imagem" tamanho={14} /> {campanha.photo ? 'Mudar imagem' : 'Pôr imagem'}</button>
+        <button onclick={() => (imagemAberta = true)} disabled={ocupado}><Icone nome="imagem" tamanho={14} /> {campanha.photo ? 'Mudar imagem' : 'Adicionar imagem'}</button>
         <button
           onclick={() => (temaAberto = true)}
           disabled={ocupado}
@@ -377,7 +377,7 @@
             </p>
           {/if}
           <p class="fraco pequeno">
-            Para pôr uma ficha sua (um NPC, por exemplo), abra a ficha, clique em Compartilhamento e escolha esta campanha.
+            Para adicionar uma ficha sua (um NPC, por exemplo), abra a ficha, clique em Compartilhamento e escolha esta campanha.
           </p>
         </section>
       {:else}

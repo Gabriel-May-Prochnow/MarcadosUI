@@ -10,6 +10,7 @@
   import Icone from '../componentes/Icone.svelte'
   import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, type Area, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { nomeCondicao } from '../lib/condicoes'
+  import { lugarDoRotulo } from '../lib/mesa/rotulo'
   import { desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
   import { bloqueios, comMemoria, luzPerto, naVista, vistasDe, type Vista } from '../lib/mesa/visao'
   import type { Camera } from '../lib/mesa/protocolo'
@@ -203,6 +204,15 @@
   })
   /** Luz que está sendo arrastada para outro lugar. */
   const luzLevada = $derived(ferramenta === 'luz' && medida ? luzPerto(sala.cena.luzes, medida.de, 10 / vista.zoom) : undefined)
+  let [telaLargura, telaAltura, rotuloLargura, rotuloAltura] = $state([0, 0, 0, 0])
+  /** A distância de quem está medindo, marcando uma área ou arrastando um token, e o lugar dela na tela. */
+  const rotulo = $derived.by(() => {
+    const m = sala.arrasto ?? (ferramenta === 'regua' || novoEfeito ? medida : null)
+    if (!m) return null
+    const texto = novoEfeito && !sala.arrasto ? `${metrosDoEfeito(sala.cena, novoEfeito).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m` : medir(sala.cena, ...pontosDaMedida(m))
+    const ponta = (sala.arrasto && dedoNoToken) || { x: vista.x + m.ate.x * vista.zoom, y: vista.y + m.ate.y * vista.zoom }
+    return { texto, ...lugarDoRotulo(ponta, { largura: rotuloLargura, altura: rotuloAltura }, { largura: telaLargura, altura: telaAltura }, noToque) }
+  })
   let ultimaVista: { mapa: string; vistas: Vista[] } | null = null
   /** O que os olhos enxergam; null = visão por personagem desligada ou o mestre vendo tudo. */
   const visto = $derived.by(() => {
@@ -274,7 +284,9 @@
   // Curvas no caminho da régua ou do token: barra de espaço, botão direito ou, na régua, o dedo parado.
   let esperaCurva: ReturnType<typeof setTimeout> | undefined
   let paradoEm: Ponto = { x: 0, y: 0 }
-  let noToque = false
+  let noToque = $state(false)
+  /** O dedo que arrasta um token: ele pode estar longe do centro do token. */
+  let dedoNoToken = $state<Ponto | null>(null)
 
   function marcarCurva(): boolean {
     if (gesto?.tipo === 'token' && gesto.moveu) sala.marcarCurva()
@@ -471,6 +483,7 @@
     // O número que estava sendo digitado vale: o cartão dele pode sumir com este clique, antes de o campo avisar.
     if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur()
     noToque = e.pointerType === 'touch'
+    dedoNoToken = null
     const p = naArea(e)
     dedos.set(e.pointerId, p)
     area.setPointerCapture(e.pointerId)
@@ -549,6 +562,7 @@
     if (gesto.tipo === 'token') {
       if (!gesto.moveu && Math.hypot(p.x - gesto.inicio.x, p.y - gesto.inicio.y) < FOLGA) return
       gesto.moveu = true
+      if (noToque) dedoNoToken = p
       const m = noMapa(p)
       sala.arrastar(gesto.id, m.x + gesto.dx, m.y + gesto.dy, selecionados.includes(gesto.id) ? selecionados : [gesto.id])
     } else if (gesto.tipo === 'pino') {
@@ -689,6 +703,8 @@
   role="application"
   aria-label="Mapa da mesa"
   bind:this={area}
+  bind:clientWidth={telaLargura}
+  bind:clientHeight={telaAltura}
   onpointerdown={apertar}
   onpointermove={mover}
   onpointerup={soltar}
@@ -901,9 +917,12 @@
         <circle cx={traco[0]} cy={traco[1]} r={7 / vista.zoom} />
       </svg>
     {/if}
-    {#each [...(sala.arrasto ? [{ quem: '', nome: '', medida: sala.arrasto }] : []), ...sala.reguas] as { quem, nome, medida: r } (quem)}
-      <svg class="marcacao" class:de-outro={quem} aria-hidden="true" stroke-width={2 / vista.zoom}>{@render caminho(r)}</svg>
-      <output class="distancia" class:de-outro={quem} style:left="{r.ate.x}px" style:top="{r.ate.y}px" style:font-size="{14 / vista.zoom}px"
+    {#if sala.arrasto}
+      <svg class="marcacao" aria-hidden="true" stroke-width={2 / vista.zoom}>{@render caminho(sala.arrasto)}</svg>
+    {/if}
+    {#each sala.reguas as { quem, nome, medida: r } (quem)}
+      <svg class="marcacao de-outro" aria-hidden="true" stroke-width={2 / vista.zoom}>{@render caminho(r)}</svg>
+      <output class="distancia de-outro" style:left="{r.ate.x}px" style:top="{r.ate.y}px" style:font-size="{14 / vista.zoom}px"
         >{nome && `${nome}: `}{medir(sala.cena, ...pontosDaMedida(r))}</output
       >
     {/each}
@@ -943,16 +962,6 @@
           <rect x={retangulo.x} y={retangulo.y} width={retangulo.l} height={retangulo.a} />
         {/if}
       </svg>
-      {#if ferramenta === 'regua'}
-        <output class="distancia" style:left="{medida.ate.x}px" style:top="{medida.ate.y}px" style:font-size="{14 / vista.zoom}px"
-          >{medir(sala.cena, ...pontosDaMedida(medida))}</output
-        >
-      {/if}
-    {/if}
-    {#if medida && novoEfeito}
-      <output class="distancia" style:left="{medida.ate.x}px" style:top="{medida.ate.y}px" style:font-size="{14 / vista.zoom}px"
-        >{metrosDoEfeito(sala.cena, novoEfeito).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m</output
-      >
     {/if}
     {#each sala.sinais as s (s.id)}
       <span class="sinal" style:left="{s.x}px" style:top="{s.y}px" style:transform="translate(-50%, -50%) scale({1 / vista.zoom})">
@@ -971,6 +980,11 @@
       {/each}
     {/each}
   </div>
+  {#if rotulo}
+    <output class="distancia propria" class:no-toque={noToque} bind:offsetWidth={rotuloLargura} bind:offsetHeight={rotuloAltura} style:left="{rotulo.x}px" style:top="{rotulo.y}px"
+      >{#if noToque}{#each rotulo.texto.split(' · ') as parte, i (i)}<span>{parte}</span>{/each}{:else}{rotulo.texto}{/if}</output
+    >
+  {/if}
 </div>
 
 <style>
@@ -1400,6 +1414,22 @@
   }
   .distancia {
     transform: translate(0.8em, -130%);
+  }
+  /* Fora do mapa e por cima dos botões: a distância de quem mede precisa estar sempre à vista. */
+  .distancia.propria {
+    z-index: 4;
+    transform: none;
+    font-size: 14px;
+  }
+  .distancia.no-toque {
+    box-shadow: var(--sombra);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+  }
+  .no-toque span {
+    display: block;
   }
   .balao {
     /* Abaixo da névoa: a rolagem não pode mostrar onde está um token coberto. */

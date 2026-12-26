@@ -39,7 +39,7 @@ async function rodar(aparelho, opcoes) {
   await mestre.goto(`${SITE}/#/campanha/${id}`)
   await jogador.goto(`${SITE}/#/campanha/${id}`)
   await jogador.getByRole('heading', { name: 'O Segredo da Ilha' }).waitFor()
-  await mestre.getByRole('button', { name: 'Pôr imagem' }).waitFor()
+  await mestre.getByRole('button', { name: 'Adicionar imagem' }).waitFor()
   await foto(mestre, 'antes')
   confere(`${aparelho}: jogador não tem botão de imagem nem de tema`, (await jogador.locator('.cabecalho button').count()) === 0)
 
@@ -64,7 +64,7 @@ async function rodar(aparelho, opcoes) {
     }
     return c.toDataURL('image/jpeg', 0.95).split(',')[1]
   })
-  await mestre.getByRole('button', { name: 'Pôr imagem' }).click()
+  await mestre.getByRole('button', { name: 'Adicionar imagem' }).click()
   await mestre.getByLabel('Arquivo da foto').setInputFiles({ name: 'ilha.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(b64, 'base64') })
   await mestre.locator('.moldura .foto.medida').waitFor()
   await mestre.getByLabel('Afastar ou aproximar').fill('1.5')
