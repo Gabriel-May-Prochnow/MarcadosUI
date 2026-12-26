@@ -513,6 +513,7 @@ export function lembretes(e: Escolhas): string[] {
   if (ids.includes('aprender-ritual')) r.push('Aprender Ritual: adicione o ritual pela aba Rituais da ficha.')
   if (ids.some(ehTreinamento) && e.nex >= 35)
     r.push('Treinamento em Perícia: aqui ele dá duas perícias novas. Para subir o grau de uma que já tem, mude na ficha.')
+  if (ids.includes('hb-holista-estudo-individual')) r.push('Estudo Individual: escolha os atributos na parte Perícias da ficha.')
   if (ids.includes('hb-cartomante-poker-face')) r.push('Poker Face: treine Enganação na ficha, se ainda não tiver.')
   if (ids.includes('hb-atirador-paranormal-pente-amaldicoado')) r.push('Pente Amaldiçoado: adicione o ritual Amaldiçoar Arma pela aba Rituais da ficha.')
   return r
@@ -541,7 +542,6 @@ export function montarAgente(escolhas: Escolhas, descricao: (id: string) => stri
   const abilities = poderesDaFicha(e).map((p) => {
     const h = habilidadeDoCatalogo(p.poder)
     const notas: string[] = []
-    if (p.poder.id === 'especialista-perito' && e.perito.length) notas.push(`Perícias escolhidas: ${e.perito.map(nomePericia).join(' e ')}.`)
     if (p.poder.tipo === 'paranormal' && p.vaga !== 'origem') notas.push('Recebido com Transcender.')
     return {
       ...h,
@@ -564,6 +564,7 @@ export function montarAgente(escolhas: Escolhas, descricao: (id: string) => stri
     affinity: e.afinidade,
     theme: temaDaAfinidade(e.afinidade) ?? '',
     attributes: atributosFinais(e),
+    classChoices: { expertSkills: e.perito },
     skills: Object.fromEntries(treinadas.map((p) => [p, { training: treinoDe(e, p, treinadas) }])),
     proficiencies: criacaoDaClasse(e)?.proficiencias ?? '',
     abilities,

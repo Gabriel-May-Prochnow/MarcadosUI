@@ -11,6 +11,9 @@
   import Icone from '../componentes/Icone.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import BonusGuardados from './BonusGuardados.svelte'
+  import EscolhasDeClasse from './EscolhasDeClasse.svelte'
+  import UsarNaRolagem from './UsarNaRolagem.svelte'
+  import { nomesDoUso, periciasDoPerito } from '../lib/habilidadesClasse'
 
   const agente = $derived(ficha.agente!)
   const calc = $derived(ficha.calc!)
@@ -18,6 +21,9 @@
   let editando = $state(false)
   let busca = $state('')
   let aberta = $state('')
+  /** Perícia com as opções das habilidades de classe à vista. */
+  let usando = $state('')
+  const doPerito = $derived(periciasDoPerito(agente))
 
   const achadas = $derived(PERICIAS.filter((p) => contemTexto(p.nome, busca)))
   const grupos = $derived(
@@ -45,6 +51,7 @@
     </button>
   </div>
   <BonusGuardados />
+  <EscolhasDeClasse {editando} aoEditar={() => (editando = true)} />
   {#if calc.sobrecarregado}
     <p class="aviso-carga">Sobrecarregado: perícias marcadas com + sofrem penalidade de carga.</p>
   {/if}
@@ -101,18 +108,27 @@
         {#each g.lista as def (def.chave)}
           {@const p = agente.skills[def.chave]}
           {@const c = calc.pericias[def.chave]}
+          {@const usos = nomesDoUso(agente, def.chave)}
           <li class="treino-{p.training}">
             <div class="linha">
               <button class="nome-pericia" aria-expanded={aberta === def.chave} onclick={() => abrir(def.chave)} title="Ver a descrição">
                 <span>{def.nome}{#if def.carga}<sup title="Penalidade de carga">+</sup>{/if}{#if def.somenteTreinada}<sup title="Somente treinada">*</sup>{/if}</span>
                 <span class="seta"><Icone nome="chevron" tamanho={14} /></span>
               </button>
+              {#if usos.length}
+                <button class="usos" class:perito={doPerito.includes(def.chave)} aria-expanded={usando === def.chave} onclick={() => (usando = usando === def.chave ? '' : def.chave)} aria-label="Usar {usos.join(' ou ')} em {def.nome}" title={usos.join(' ou ')}>
+                  <Icone nome="raio" tamanho={18} />
+                </button>
+              {/if}
               <button class="rolar-pericia" onclick={() => rolarPericia(def.chave)} title="Rolar {def.nome}" aria-label="Rolar {def.nome}: {dados(c.valorAtributo)}, bônus {c.bonus}">
                 <small>{dados(c.valorAtributo)} · {p.attr}</small>
                 <strong>{c.bonus >= 0 ? '+' : ''}{c.bonus}</strong>
                 <Icone nome="d20" tamanho={20} />
               </button>
             </div>
+            {#if usos.length && usando === def.chave}
+              <div class="opcoes-uso"><UsarNaRolagem pericia={def.chave} /></div>
+            {/if}
             {#if aberta === def.chave}
               {@const texto = descricaoDe(idPericia(def.chave))}
               <div class="descricao">
@@ -142,6 +158,7 @@
   <p class="legenda">
     <span>+ Penalidade de carga.</span>
     <span>* Somente treinada.</span>
+    {#if !editando && PERICIAS.some((p) => nomesDoUso(agente, p.chave).length)}<span><Icone nome="raio" tamanho={12} /> Usar habilidade de classe.</span>{/if}
     <span class="cores">
       {#each GRAUS_TREINO as g (g.valor)}<span class="treino-{g.valor}">● {g.nome}</span>{/each}
     </span>
@@ -228,6 +245,23 @@
   }
   .rolar-pericia :global(svg) {
     color: var(--destaque-forte);
+  }
+  .linha .usos {
+    flex: none;
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+    color: var(--texto-fraco);
+  }
+  .linha .usos.perito,
+  .linha .usos[aria-expanded='true'] {
+    color: var(--destaque-forte);
+  }
+  .linha .usos.perito :global(svg) {
+    fill: currentColor;
+  }
+  .opcoes-uso {
+    padding: var(--space-1) 0 var(--space-3);
   }
   .descricao {
     padding: var(--space-1) var(--space-1) var(--space-2);

@@ -10,6 +10,7 @@
   import { metaDoAgente } from '../lib/nuvemMapeamento'
   import { MediaQuery } from 'svelte/reactivity'
   import SeletorTema from '../componentes/SeletorTema.svelte'
+  import { semUso } from '../lib/habilidadesClasse'
   import { nomeTema } from '../lib/temas'
   import { ABA_PERICIAS, ABAS_FICHA, SECAO_AGENTE, SEM_RECURSOS, type ChaveSecao } from '../ficha/secoes'
   import Icone from '../componentes/Icone.svelte'
@@ -171,6 +172,7 @@
     ficha.somenteLeitura = false
     ficha.modoTeste = false
     ficha.bonusArmado = null
+    ficha.ultimoUso = semUso()
   })
 
   const textoSalvamento = { salvo: 'Salvo', salvando: 'Salvando…', erro: 'Erro ao salvar' }

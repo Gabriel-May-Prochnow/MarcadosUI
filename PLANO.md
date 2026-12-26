@@ -426,3 +426,11 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Publicar (só hosting): no ar em 26/12/2026.
 - [x] A faixa saiu da parte Agente, onde repetia as barras.
 - [ ] Publicar a faixa sem repetição (só hosting), junto com as habilidades de classe.
+
+## Etapa 31: habilidades de classe na rolagem (26/12/2026, pedido do usuário)
+
+- [x] Combate: Ataque Especial em cada ataque, dividindo os bônus entre ataque e dano (Combatente) ou num lado só (Arcano), com Potência Máxima.
+- [x] Perícias: Perito, Eclético e Engenhosidade (Especialista), Estudo Individual, Expansão de Repertório e Estudo Ampliado (Holista) e Conhecimento Aplicado.
+- [x] O PE sai ao rolar, com "Desfazer"; o botão de rolar de sempre continua sem gastar.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).

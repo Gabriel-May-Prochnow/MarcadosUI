@@ -83,11 +83,12 @@ async function rodar(aparelho, opcoes) {
   await botao('Sair', { exact: true }).last().click()
   confere('habilidade sem custo não tem botão', (await botao('Usar Só passiva').count()) === 0)
   await foto('habilidades')
+  confere('Ataque Especial aponta para Combate', await p.getByText('Use em Combate').isVisible())
   await botao('Usar Inventada: 3 PE').click()
   confere('habilidade gasta o custo da descrição', (await pe()) === 1)
   if (celular) await botao(/^Esforço: .*Mudar/).click()
   await botao('Esforço: somar 5').first().click()
-  await p.locator('.alternar').filter({ hasText: 'Ataque Especial' }).click()
+  await p.locator('.alternar').filter({ hasText: 'Inventada' }).click()
   await p.getByLabel('Gastar outro valor').fill('4')
   await foto('outro-valor')
   await p.locator('.outro').getByRole('button', { name: 'Usar' }).click()
@@ -97,7 +98,7 @@ async function rodar(aparelho, opcoes) {
   await p.getByLabel('Custo para usar (PE)').fill('1')
   await foto('editar')
   await botao('Salvar').click()
-  await botao('Usar NEX 5% - Ataque Especial: 1 PE').click()
+  await botao('Usar Inventada: 1 PE').click()
   confere('o custo escrito na ficha vale', (await pe()) === 1)
 
   await p.waitForTimeout(700) // o salvamento automático
