@@ -21,24 +21,30 @@ function erro(e: unknown, contexto: string) {
   if (!(e instanceof ErroExpressao)) console.error(e)
 }
 
+/** Soma um dado extra ao teste. O detalhe mostra de onde veio e quanto saiu, antes do " = " (o que vem depois não aparece no aviso). */
+function somarDado(r: ResultadoTeste, expressao: string, nome: string): { r: ResultadoTeste; saiu: number } {
+  const extra = rolarExpressao(expressao)
+  const total = r.total + extra.total
+  return { r: { ...r, dados: [...r.dados, ...extra.dados], total, detalhe: `${r.detalhe.split(' = ')[0]} + ${nome} ${expressao} [${extra.total}] = ${total}` }, saiu: extra.total }
+}
+
 /** Soma o bônus de +1d6 do interlúdio ao teste, se o escolhido vale neste atributo, e o tira da ficha. */
 function comBonus(r: ResultadoTeste, atributo: Atributo): { r: ResultadoTeste; saida: Saida | null } {
   const agente = ficha.agente
   const chave = ficha.bonusArmado
   if (!agente || !chave || !bonusValeEm(chave, atributo) || !agente.restBonuses[chave]) return { r, saida: null }
-  const d6 = rolarExpressao('1d6')
   const nome = bonusDe(chave).nome
-  const total = r.total + d6.total
+  const { r: comDado, saiu } = somarDado(r, '1d6', nome)
   ficha.bonusArmado = null
-  let saida: Saida = { texto: `${nome}: +${d6.total}. Nada foi gasto.`, devolver: null }
+  let saida: Saida = { texto: `${nome}: +${saiu}. Nada foi gasto.`, devolver: null }
   if (!ficha.modoTeste && !ficha.somenteLeitura) {
     const resta = --agente.restBonuses[chave]
     saida = {
-      texto: `${nome}: +${d6.total}. ${resta ? `${resta === 1 ? 'Resta' : 'Restam'} ${resta}.` : 'Era o último.'}`,
+      texto: `${nome}: +${saiu}. ${resta ? `${resta === 1 ? 'Resta' : 'Restam'} ${resta}.` : 'Era o último.'}`,
       devolver: () => ficha.agente!.restBonuses[chave]++,
     }
   }
-  return { r: { ...r, dados: [...r.dados, ...d6.dados], total, detalhe: `${r.detalhe} +1d6 de ${nome} [${d6.total}] = ${total}` }, saida }
+  return { r: comDado, saida }
 }
 
 /** O que o aviso da rolagem diz quando um bônus foi gasto; sem gasto, a rolagem segue como sempre. */
@@ -66,9 +72,11 @@ export function rolarPericia(chave: string, extra = 0, motivo = '') {
 
 /** Paga as habilidades de classe escolhidas. Null = a pessoa desistiu. */
 async function pagarUso(conta: ContaDoUso): Promise<Saida | null> {
-  const pago = await pagar(conta.textos.length > 1 ? 'Usar as habilidades' : conta.textos[0].split(':')[0], conta.custo, !conta.noMinimo)
-  return pago && { ...pago, texto: `${conta.textos.join('. ')}. ${pago.texto}` }
+  return pagar(conta.textos.length > 1 ? 'Usar as habilidades' : conta.textos[0].split(':')[0], conta.custo, !conta.noMinimo)
 }
+
+/** O aviso começa pelo que foi usado e termina no PE. */
+const comTextos = (textos: string[], pago: Saida): Saida => ({ ...pago, texto: `${textos.join('. ')}. ${pago.texto}` })
 
 /** Teste de perícia com habilidades de classe (Perito, Eclético, Estudo Individual...): gasta o PE e rola. */
 export async function rolarPericiaCom(chave: string, uso: Uso) {
@@ -81,23 +89,24 @@ export async function rolarPericiaCom(chave: string, uso: Uso) {
   if (!pago || !p || !id) return
   const atributo = conta.atributo ?? p.atributo
   let teste = rolarTeste(ficha.agente!.attributes[atributo], p.bonus + conta.bonusTeste)
+  let textos = conta.textos
   if (conta.dado) {
-    const d = rolarExpressao(conta.dado)
-    const total = teste.total + d.total
-    teste = { ...teste, dados: [...teste.dados, ...d.dados], total, detalhe: `${teste.detalhe} +${conta.dado} de Perito [${d.total}] = ${total}` }
+    const { r, saiu } = somarDado(teste, conta.dado, 'Perito')
+    teste = r
+    textos = textos.map((t) => (t.startsWith('Perito:') ? `Perito (${conta.dado}): +${saiu}` : t))
   }
   const { r, saida } = comBonus(teste, atributo)
   registrarRolagem({
     kind: 'skill',
     label: comTeste(nomePericia(chave)),
-    detail: `${r.detalhe} · ${conta.textos.join(' · ')}`,
+    detail: `${r.detalhe} · ${textos.join(' · ')}`,
     dice: converter(r.dados),
     modifier: r.bonus,
     total: r.total,
     attack: null,
     damage: null,
     critical: r.natural === 20,
-  }, () => avisoDe(id, [pago, ...(saida ? [saida] : [])]))
+  }, () => avisoDe(id, [comTextos(textos, pago), ...(saida ? [saida] : [])]))
 }
 
 export function rolarAtributo(atributo: Atributo) {
@@ -168,7 +177,7 @@ export async function rolarAtaqueCom(ataque: Ataque, uso: Uso) {
     return erro(e, ataque.name || 'Ataque')
   }
   const pago = await pagarUso(conta)
-  if (pago) rolarAtaqueDaFicha(ataque, conta, pago)
+  if (pago) rolarAtaqueDaFicha(ataque, conta, comTextos(conta.textos, pago))
 }
 
 export const NOMES_FORMAS: Record<FormaRitual, string> = {

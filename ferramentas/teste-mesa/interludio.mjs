@@ -100,6 +100,7 @@ async function rodar(aparelho, opcoes) {
   await foto('armado')
   await botao(/^Rolar Luta/).click()
   await avisos.getByText(/Exercício: \+\d\. Resta 1\./).waitFor()
+  confere('o detalhe mostra o dado do bônus', /\+ Exercício 1d6 \[\d\]/.test(await avisos.locator('code').textContent()))
   await foto('usou')
   confere('entra no teste certo e sai da ficha', /1\/2/.test(await guardados.first().textContent()) && (await botao('Usar o bônus de Exercício').count()) === 1)
   await avisos.getByRole('button', { name: 'Desfazer' }).click()
