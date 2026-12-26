@@ -123,6 +123,7 @@ const TENTATIVAS = 3
 /** Depois das tentativas seguidas, continua tentando com calma, cada vez mais espaçado. */
 const ESPERA_LONGA = [30_000, 60_000, 120_000]
 const INTERVALO_FIGURA = 2000
+const INTERVALO_SOM_DADO = 500
 const DURACAO_ROLAGEM = 9000
 /** Por quanto tempo vale a iniciativa rolada antes de entrar na ordem. */
 const VALE_INICIATIVA = 15 * 60_000
@@ -447,8 +448,9 @@ interface Jogador {
   ultimoSinal: number
   ultimaFigura: number
   ultimaRolagem: number
-  /** Aparência dos dados 3D dele. */
+  /** Aparência dos dados 3D dele e quando mandou o último som próprio. */
   pele?: Pele
+  ultimoSomDado: number
   ultimoTrecho: number
   /** Pedido de troca de figura e a imagem dele: chegam por canais diferentes, em qualquer ordem. */
   pedidoFigura?: { id: string; imagem: string }
@@ -2362,6 +2364,28 @@ export class SalaMestre extends Sala {
     return [...this.jogadores.values()].find((j) => j.uid === uid && j.pele)?.pele
   }
 
+  /** Sons próprios de quem está na mesa que já estão aqui, prontos para os outros pedirem. */
+  private sonsDosDados() {
+    const ids = [dados3d.pele, ...[...this.jogadores.values()].map((j) => j.pele)].flatMap((p) => (p?.som && dados3d.temSom(p.som.id) ? p.som.id : []))
+    return { t: 'sonsDosDados', sons: [...new Set(ids)].slice(0, 50) } satisfies MensagemMestre
+  }
+
+  private sonsAvisados = ''
+
+  /** Conta aos jogadores que sons há, se mudaram. */
+  avisarSonsDosDados() {
+    const m = this.sonsDosDados()
+    if (this.sonsAvisados === m.sons.join()) return
+    this.sonsAvisados = m.sons.join()
+    this.repassar(m)
+  }
+
+  private async receberSomDado(jogador: Jogador, id: string, bytes: ArrayBuffer[]) {
+    if (Date.now() - jogador.ultimoSomDado < INTERVALO_SOM_DADO) return
+    jogador.ultimoSomDado = Date.now()
+    if (await dados3d.receberSom(id, await new Blob(bytes).arrayBuffer())) this.avisarSonsDosDados()
+  }
+
   /** Iniciativa rolada na ficha com a contagem aberta: entra sozinha na ordem. */
   private receberIniciativa(fichaId: string | null, total: number) {
     const valor = Math.max(-9999, Math.min(9999, total))
@@ -2511,6 +2535,7 @@ export class SalaMestre extends Sala {
       nome: null,
       ultimoSinal: 0,
       ultimaFigura: 0,
+      ultimoSomDado: 0,
       ultimaRolagem: 0,
       ultimoTrecho: 0,
       recebido: new Recebido(),
@@ -2541,6 +2566,7 @@ export class SalaMestre extends Sala {
       }),
     }
     const receptor = new ReceptorImagens((c, bytes) => {
+      if (c.tipo === 'audio/wav') return void this.receberSomDado(jogador, c.imagem, bytes)
       if (!this.jogadoresTrocamFigura || !c.tipo.startsWith('image/')) return
       jogador.figura = { imagem: c.imagem, blob: new Blob(bytes, { type: c.tipo }) }
       this.receberFigura(jogador)
@@ -2573,6 +2599,7 @@ export class SalaMestre extends Sala {
       if (this.pausada) jogador.ligacao.enviar({ t: 'pausa', ligada: true } satisfies MensagemMestre)
       if (this.mostrada) jogador.ligacao.enviar({ t: 'mostrar', imagem: this.mostrada, video: this.mostradaVideo } satisfies MensagemMestre)
       jogador.ligacao.enviar(this.mensagemSons())
+      jogador.ligacao.enviar(this.sonsDosDados())
       jogador.ligacao.enviar({ t: 'pistas', pistas: this.pistas } satisfies MensagemMestre)
       // Página aberta desde antes dos mapas em pedaços: não sabe montar mapas com névoa.
       if (!m.janela) {
@@ -2583,6 +2610,8 @@ export class SalaMestre extends Sala {
     } else if (m.t === 'tchau') {
       jogador.ligacao.fechar()
     } else if (m.t === 'pedir') {
+      const doDado = this.sonsDosDados().sons.includes(m.imagem) && dados3d.somDe(m.imagem)
+      if (doDado) return jogador.ligacao.enviarImagem(m.imagem, new Blob([doDado], { type: 'audio/wav' }))
       if (m.imagem !== this.mostrada && !this.pistas.includes(m.imagem) && !this.sons.some((s) => s.hash === m.imagem) && !jogador.recebido.imagens.has(m.imagem)) return
       const img = await guarda.obterImagem(m.imagem)
       if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob)
@@ -2592,6 +2621,7 @@ export class SalaMestre extends Sala {
       this.rolarPor(jogador.nome, m.pedido, false, '', [], false, undefined, undefined, jogador.pele ?? peleDoTema('sangue'))
     } else if (m.t === 'pele') {
       jogador.pele = m.pele
+      this.avisarSonsDosDados()
     } else if (m.t === 'escrever') {
       if (!jogador.nome || Date.now() - jogador.ultimoTrecho < INTERVALO_SINAL) return
       jogador.ultimoTrecho = Date.now()
@@ -2938,7 +2968,10 @@ export class SalaJogador extends Sala {
       this.prazo = setTimeout(() => this.conectar(), 1500 * this.falhas)
     }
     const receptor = new ReceptorImagens((c, bytes) => {
-      if (vale()) this.mostrarImagem(c.imagem, new Blob(bytes, { type: c.tipo }))
+      if (!vale()) return
+      const blob = new Blob(bytes, { type: c.tipo })
+      if (this.sonsPedidos.delete(c.imagem)) blob.arrayBuffer().then((b) => dados3d.receberSom(c.imagem, b)).catch((e) => console.warn('Som dos dados recusado', e))
+      else this.mostrarImagem(c.imagem, blob)
     })
     const comPedacos = new ReceptorPedacos((c, blob) => vale() && this.pedacos.receber(c, blob), receptor)
     const ligacao = new Ligacao({
@@ -2949,6 +2982,7 @@ export class SalaJogador extends Sala {
         this.pararResposta?.()
         this.pararResposta = undefined
         this.pedacos.limpar()
+        this.sonsPedidos.clear()
         ligacao.enviar({ t: 'ola', nome: this.nome, uid: this.uid, janela: this.janela } satisfies MensagemJogador)
         this.avisarPele(ligacao)
       },
@@ -3028,7 +3062,10 @@ export class SalaJogador extends Sala {
     } else if (m.t === 'mover') {
       const token = this.cena.tokens.find((t) => t.id === m.id)
       if (token && !this.arrastando.includes(m.id)) Object.assign(token, { x: m.x, y: m.y })
+    } else if (m.t === 'sonsDosDados') {
+      this.pedirSons(m.sons)
     } else if (m.t === 'rolagem') {
+      if (m.rolagem.pele?.som) this.pedirSons([m.rolagem.pele.som.id])
       this.mostrarRolagem(m.rolagem)
     } else if (m.t === 'apontar') {
       this.mostrarSinal(m)
@@ -3057,6 +3094,19 @@ export class SalaJogador extends Sala {
     for (const imagem of usadas) {
       if (this.imagens[imagem] || this.pedidas.has(imagem)) continue
       this.pedidas.add(imagem)
+      this.ligacao?.enviar({ t: 'pedir', imagem } satisfies MensagemJogador)
+    }
+  }
+
+  /** Sons dos dados pedidos ao mestre que ainda não chegaram. */
+  private sonsPedidos = new Set<string>()
+
+  /** Quem está com o som dos dados desligado não gasta internet com eles. */
+  private pedirSons(ids: string[]) {
+    if (!dados3d.som) return
+    for (const imagem of ids) {
+      if (dados3d.temSom(imagem) || this.sonsPedidos.has(imagem)) continue
+      this.sonsPedidos.add(imagem)
       this.ligacao?.enviar({ t: 'pedir', imagem } satisfies MensagemJogador)
     }
   }
@@ -3108,9 +3158,17 @@ export class SalaJogador extends Sala {
     this.ligacao?.enviar({ t: 'escrever', texto } satisfies MensagemJogador)
   }
 
-  /** Conta ao mestre a aparência dos dados daqui, para todos os verem assim. */
+  /** O último som próprio mandado, e por qual ligação. */
+  private somMandado: { id: string; por: Ligacao } | null = null
+
+  /** Conta ao mestre a aparência dos dados daqui, para todos os verem assim; o som próprio vai uma vez só. */
   avisarPele(ligacao = this.ligacao) {
-    ligacao?.enviar({ t: 'pele', pele: $state.snapshot(dados3d.pele) } satisfies MensagemJogador)
+    const pele = $state.snapshot(dados3d.pele)
+    ligacao?.enviar({ t: 'pele', pele } satisfies MensagemJogador)
+    const id = pele.som?.id
+    if (!id || !ligacao || (this.somMandado?.id === id && this.somMandado.por === ligacao)) return
+    this.somMandado = { id, por: ligacao }
+    dados3d.lerSom().then((bytes) => bytes && ligacao.enviarImagem(id, new Blob([bytes], { type: 'audio/wav' })), () => {})
   }
 
   rolar(pedido: PedidoRolagem) {

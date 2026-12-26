@@ -4,6 +4,7 @@
   import { ACABAMENTOS, PELES, peleDoTema, type Escolha, type Pele } from '../lib/dados3d/peles'
   import { rolarDado } from '../lib/dados'
   import { dados3d } from '../lib/dados3d.svelte'
+  import { avisar } from '../lib/estado.svelte'
   import { tema } from '../lib/tema.svelte'
   import { nomeTema } from '../lib/temas'
   import Icone from './Icone.svelte'
@@ -75,6 +76,22 @@
     })
   }
 
+  let abrindoSom = $state(false)
+  async function escolherSom(e: Event & { currentTarget: HTMLInputElement }) {
+    const campo = e.currentTarget
+    const arquivo = campo.files?.[0]
+    if (!arquivo) return
+    abrindoSom = true
+    try {
+      await dados3d.usarSom(arquivo)
+    } catch (erro) {
+      avisar({ tipo: 'erro', titulo: 'Não foi possível usar este som', texto: erro instanceof Error ? erro.message : undefined })
+    } finally {
+      abrindoSom = false
+      campo.value = ''
+    }
+  }
+
   /** Só para ver: não vai para o log nem para a mesa. */
   function experimentar() {
     experimentando = true
@@ -96,6 +113,25 @@
     </label>
     {#if dados3d.som}<input type="range" min="0.05" max="1" step="0.05" value={dados3d.volume} oninput={(e) => dados3d.mudarVolume(e.currentTarget.valueAsNumber)} onchange={() => dados3d.ouvir()} aria-label="Volume dos dados" title="Volume dos dados" />{/if}
   </div>
+  {#if dados3d.som}
+    <div class="meu-som">
+      {#if dados3d.proprio}
+        <strong class="nome-som" title={dados3d.proprio.nome}>{dados3d.proprio.nome}</strong>
+        <div class="acabamentos" role="radiogroup" aria-label="Quando o som toca">
+          <button role="radio" aria-checked={!dados3d.proprio.uma} onclick={() => dados3d.tocarUmaVez(false)}>A cada batida</button>
+          <button role="radio" aria-checked={dados3d.proprio.uma} onclick={() => dados3d.tocarUmaVez(true)}>Uma vez por jogada</button>
+        </div>
+      {/if}
+      <div class="botoes">
+        <label class="arquivo"><Icone nome="subir" tamanho={16} /> {dados3d.proprio ? 'Trocar o som' : 'Usar um som meu'}<input class="sr-only" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav" onchange={escolherSom} disabled={abrindoSom} /></label>
+        {#if dados3d.proprio}
+          <button onclick={() => dados3d.ouvir()}><Icone nome="tocar" tamanho={16} /> Ouvir</button>
+          <button onclick={() => dados3d.tirarSom()}><Icone nome="lixeira" tamanho={16} /> Tirar</button>
+        {/if}
+      </div>
+      <small>{dados3d.proprio ? 'Na mesa, todos ouvem o seu som. Ele é pequeno e vai uma vez só para cada pessoa.' : 'Um arquivo de som deste aparelho. Só os primeiros 2,5 segundos contam.'}</small>
+    </div>
+  {/if}
 
   {#if dados3d.ligado}
     {#if falhou}
@@ -166,6 +202,39 @@
   .som input[type='range'] {
     flex: 1 1 140px;
     max-width: 220px;
+  }
+  .meu-som {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: var(--space-3) 0;
+    padding: var(--space-3);
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+  }
+  .meu-som :is(.acabamentos, .botoes) {
+    margin-top: 0;
+  }
+  .meu-som button {
+    min-height: 40px;
+  }
+  .nome-som {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .arquivo {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 40px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--borda-forte, var(--borda));
+    border-radius: var(--raio);
+    cursor: pointer;
+  }
+  .arquivo:focus-within {
+    outline: 2px solid var(--destaque);
   }
   .grupo {
     grid-column: 1 / -1;

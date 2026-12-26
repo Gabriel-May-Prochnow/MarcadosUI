@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { lerDoJogador, lerDoMestre } from './mesa/protocolo'
 import { jogar, lerPeca, type Mesa } from './dados3d/fisica'
 import { ACABAMENTOS, lerPreferencias, PELES, peleDoTema, peleEscolhida, peleSchema } from './dados3d/peles'
-import { batidasSimples, onda } from './dados3d/som'
+import { batidasDoProprio, batidasSimples, onda } from './dados3d/som'
+import { aparar, lerWav, LIMITE_SOM_DADO, paraWav, SEGUNDOS_SOM } from './dados3d/somProprio'
 import { aplicar, escalar, MAX_PECAS, NUMERACOES, pecasDe, solido, tamanho, menos, type Forma, type Numeracao, type Peca } from './dados3d/solidos'
 
 /** Sorteio que se repete, para uma falha poder ser vista de novo. */
@@ -107,7 +108,7 @@ describe('aparência', () => {
   it('todas as prontas são válidas', () => PELES.forEach((p) => expect(peleSchema.safeParse(p.pele).success).toBe(true)))
   it('o que está estragado no aparelho volta ao padrão', () => {
     for (const texto of [null, '{', '3', '{"escolha":"x","minha":{"corpo":"red"},"ligado":1}']) {
-      expect(lerPreferencias(texto, true)).toEqual({ ligado: true, som: true, volume: 0.7, escolha: 'tema', minha: peleDoTema('sangue') })
+      expect(lerPreferencias(texto, true)).toEqual({ ligado: true, som: true, volume: 0.7, escolha: 'tema', minha: peleDoTema('sangue'), proprio: null })
     }
     expect(lerPreferencias('{"ligado":false,"volume":7}', true)).toMatchObject({ ligado: false, som: true, volume: 0.7 })
     expect(lerPreferencias('{"som":false,"volume":0.2}', true)).toMatchObject({ som: false, volume: 0.2 })
@@ -152,6 +153,37 @@ describe('som', () => {
       }
       expect(Math.max(...batidas.map((b) => b.forca))).toBeGreaterThan(batidas.at(-1)!.forca)
     }
+  })
+  it('o arquivo da pessoa perde o silêncio, cabe no limite e volta igual do WAV', () => {
+    const taxa = 22_050
+    const curto = aparar(Float32Array.from({ length: taxa }, (_, i) => (i > 5000 && i < 9000 ? 0.2 * Math.sin(i / 5) : 0)), taxa)!
+    expect(curto.length).toBeGreaterThan(3900)
+    expect(curto.length).toBeLessThan(4100)
+    expect(Math.max(...curto.map(Math.abs))).toBeCloseTo(1, 2)
+    const lido = lerWav(paraWav(curto))!
+    expect(lido.taxa).toBe(taxa)
+    lido.onda.forEach((v, i) => expect(Math.abs(v - curto[i])).toBeLessThan(0.001))
+    const longo = paraWav(aparar(Float32Array.from({ length: taxa * 9 }, (_, i) => Math.sin(i / 7)), taxa)!)
+    expect(longo.byteLength).toBeLessThanOrEqual(LIMITE_SOM_DADO)
+    expect(lerWav(longo)!.onda.length / taxa).toBeCloseTo(SEGUNDOS_SOM, 2)
+    expect(aparar(new Float32Array(500), taxa)).toBeNull()
+  })
+  it('som que chega fora do formato não toca', () => {
+    expect(lerWav(new ArrayBuffer(0))).toBeNull()
+    expect(lerWav(new ArrayBuffer(300))).toBeNull()
+    expect(lerWav(new ArrayBuffer(LIMITE_SOM_DADO + 2))).toBeNull()
+    expect(lerWav(paraWav(new Float32Array(100)).slice(0, 180))).toBeNull()
+  })
+  it('som comprido toca uma vez, ou só nas batidas mais fortes', () => {
+    const b = batidasSimples(5, semente(3))
+    expect(batidasDoProprio(b, true, 2)).toHaveLength(1)
+    expect(batidasDoProprio(b, false, 0.2)).toEqual(b)
+    expect(batidasDoProprio(b, false, 2)).toHaveLength(6)
+  })
+  it('o som próprio vale com qualquer aparência, e o nome do arquivo não vai junto', () => {
+    const p = lerPreferencias(JSON.stringify({ escolha: 'ouro', proprio: { id: 'a'.repeat(64), uma: true, nome: 'segredo' } }), true)
+    expect(peleEscolhida(p, 'medo').som).toEqual({ id: 'a'.repeat(64), uma: true })
+    expect(lerPreferencias('{"proprio":{"id":"x","uma":true,"nome":""}}', true).proprio).toBeNull()
   })
   it('sem os dados na tela, o som é curto', () => {
     for (const n of [0, 1, 3, 40]) {

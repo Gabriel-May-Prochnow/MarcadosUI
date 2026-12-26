@@ -367,7 +367,15 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - As regras do Firestore não mudaram.
 - [x] Publicar (só hosting): no ar em 26/12/2026.
 
-## Etapa 24: teste de Ocultismo ao conjurar (26/12/2026, pedido do usuário)
+## Etapa 24: som próprio nos dados (26/12/2026, pedido do usuário)
+
+- [x] Em "Meus dados", cada pessoa pode usar um arquivo de som do aparelho, a cada batida ou uma vez por jogada, com o 3D ligado ou não.
+- [x] Na mesa, todos ouvem o som de quem rolou. Vai uma vez só para cada pessoa, com até 110 KB.
+- As regras do Firestore não mudaram.
+- [ ] Skins com imagem: o usuário escolhe o jeito a partir do esboço.
+- [ ] Publicar (só hosting).
+
+## Etapa 25: teste de Ocultismo ao conjurar (26/12/2026, pedido do usuário)
 
 - [x] Opcional por ficha (aba Rituais) e por campanha: quando o mestre exige, vale para todas as fichas dela.
 - [x] Ao usar um ritual, rola Ocultismo contra DT 20 + o custo; na falha, perde Sanidade igual ao custo, e 1 do máximo se falhar por 5 ou mais. Desfazer devolve tudo.

@@ -215,7 +215,9 @@
   let fechados = $state(0)
   // Trocou os dados no meio do jogo: os outros passam a ver os novos.
   $effect(() => {
-    if (dados3d.pele) jogador?.avisarPele()
+    if (!dados3d.pele) return
+    jogador?.avisarPele()
+    if (mestre) dados3d.lerSom().then(() => mestre.avisarSonsDosDados())
   })
 
   const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || !!(jogador?.mostrada && jogador.vendoImagem))
