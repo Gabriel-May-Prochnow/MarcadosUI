@@ -448,7 +448,7 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] Leva 2: a Defesa conta as condições (desprevenido, caído, indefeso...).
 - [x] Publicar a leva 2 (só hosting), em 26/12/2026.
 - [x] Leva 3: dano em área com teste de resistência; atrasar, preparar, desempate, bloqueio, esquiva e contra-ataque.
-- [ ] Publicar a leva 3 (só hosting).
+- [x] Publicar a leva 3 (só hosting): no ar em 26/12/2026.
 
 ## Etapa 33: passar de nível (26/12/2026, pedido do usuário)
 
@@ -456,4 +456,6 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] Revisão com o que falta e os números de antes e depois. Avisa, mas não impede de subir. "Desfazer" depois.
 - [x] Fichas do C.R.I.S.: classe e trilha lidas do texto, números à mão sobem só o que o nível dá, e o que parece faltar de antes é opcional.
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 26/12/2026.
+- [x] O botão foi para junto dos dados do agente (Jogador, Trilha...): no celular, só aparece com eles abertos.
+- [ ] Publicar o botão no lugar novo (só hosting).

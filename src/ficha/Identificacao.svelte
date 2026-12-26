@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { ficha } from '../lib/estado.svelte'
+  import { getContext } from 'svelte'
+  import { enderecoDa, ficha } from '../lib/estado.svelte'
+  import { MESA_DA_FICHA } from '../lib/mesa/alcance'
+  import { nexAcima } from '../lib/nivel'
   import { NOMES_CLASSES_HOMEBREW, NOMES_CLASSES_OFICIAIS } from '../lib/regras'
   import EditorFoto from '../componentes/EditorFoto.svelte'
   import Icone from '../componentes/Icone.svelte'
@@ -11,6 +14,8 @@
   /** No celular os dados ficam recolhidos, para a vida aparecer logo. */
   let dadosAbertos = $state(false)
   let editandoFoto = $state(false)
+  /** Ao lado do mapa não há como sair para outra página sem fechar a mesa. */
+  const naMesa = !!getContext(MESA_DA_FICHA)
 </script>
 
 <section class="painel identificacao">
@@ -69,6 +74,9 @@
         </optgroup>
       </select>
     </label>
+    {#if !ficha.somenteLeitura && !naMesa && nexAcima(agente.nex).length}
+      <a class="subir" href={enderecoDa({ pagina: 'nivel', id: agente.id, passo: 'nivel' })}><Icone nome="subir" tamanho={18} /> Passar de nível</a>
+    {/if}
   </div>
 </section>
 
@@ -155,6 +163,25 @@
   select {
     width: 100%;
   }
+  .subir {
+    position: relative;
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    justify-content: center;
+    justify-self: start;
+    gap: var(--space-2);
+    min-height: 44px;
+    padding: 0 var(--space-4);
+    border: 1px solid var(--destaque);
+    border-radius: var(--raio-p);
+    color: var(--texto);
+    font-weight: 650;
+    text-decoration: none;
+  }
+  .subir:hover {
+    background: var(--destaque-fundo);
+  }
   .ver-dados {
     display: none;
   }
@@ -206,7 +233,11 @@
     .abertos .seta {
       transform: rotate(180deg);
     }
-    .campos:not(.abertos) label:not(.personagem) {
+    .subir {
+      justify-self: stretch;
+      margin-top: var(--space-2);
+    }
+    .campos:not(.abertos) :is(label:not(.personagem), .subir) {
       display: none;
     }
     .campos label:not(.personagem) {
