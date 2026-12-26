@@ -78,7 +78,7 @@ describe('regras da criação', () => {
     expect(a.skills.investigacao.training).toBe(5)
     expect(a.skills.luta.training).toBe(0)
     expect(a.abilities.map((h) => h.title)).toEqual(['Faro para Pistas', 'Eclético', 'Perito'])
-    expect(a.abilities[2].description).toContain('Ciências e Investigação')
+    expect(a.classChoices.expertSkills).toEqual(['ciencias', 'investigacao'])
   })
 
   it('atributos: máximo 3, um só em 0, e o ponto dele volta', () => {

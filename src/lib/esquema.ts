@@ -265,6 +265,15 @@ export const agenteSchema = z.object({
   restBonuses: z
     .object({ exercise: z.number().int().min(0).default(0), reading: z.number().int().min(0).default(0) })
     .prefault({}),
+  /** Escolhas das habilidades de classe, usadas nas rolagens (ver `habilidadesClasse.ts`). */
+  classChoices: z
+    .object({
+      /** Perito: as duas perícias. */
+      expertSkills: z.array(chavePericia).default([]),
+      /** Estudo Individual e Expansão de Repertório: os atributos. */
+      studyAttributes: z.array(atributo).default([]),
+    })
+    .prefault({}),
   /** Condições: Morrendo / Enlouquecendo, cada uma com 3 marcas. */
   conditions: z
     .object({

@@ -5,6 +5,7 @@
   import { novaHabilidade, type Automacao, type Habilidade } from '../lib/esquema'
   import { usarHabilidade } from '../lib/rolagens'
   import { custoDaHabilidade, custoSugerido, recursoDoGasto } from '../lib/gasto'
+  import { ondeSeUsa } from '../lib/habilidadesClasse'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { ALVOS_AUTOMACAO, ELEMENTOS, LIMITE_NOME } from '../lib/regras'
   import Card from '../componentes/Card.svelte'
@@ -144,12 +145,15 @@
 <div class="lista">
   {#each habilidades as h (h.id)}
     {@const custo = custoDaHabilidade(h)}
+    {@const onde = ondeSeUsa(h)}
     <Card titulo={h.title} elemento={h.element}>
       {#snippet cabecalho()}
         {#if h.automation.length}
           <span class="auto" title="Altera números da ficha automaticamente"><Icone nome="raio" tamanho={16} /></span>
         {/if}
-        {#if custo}
+        {#if onde}
+          <small class="onde">Use em <b>{onde}</b></small>
+        {:else if custo}
           <button class="usar" onclick={() => usarHabilidade(h)} aria-label="Usar {h.title || 'habilidade'}: {custo} {sigla}">Usar <b>{custo} {sigla}</b></button>
         {/if}
       {/snippet}
@@ -258,6 +262,10 @@
   .auto {
     color: var(--aviso);
     display: inline-grid;
+  }
+  .onde {
+    color: var(--texto-suave);
+    white-space: nowrap;
   }
   .usar {
     min-height: 44px;

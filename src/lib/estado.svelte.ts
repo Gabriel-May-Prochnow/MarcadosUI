@@ -4,6 +4,7 @@
 import { calcular, type Calculado } from './calculos'
 import { ehPasso, type Passo } from './criacaoPassos'
 import type { Agente } from './esquema'
+import { semUso, type Uso } from './habilidadesClasse'
 import type { ChaveBonus } from './interludio'
 import { adicionarRolagem, limparRolagens, listarRolagens, type Rolagem } from './armazenamento'
 
@@ -74,6 +75,8 @@ class EstadoFicha {
   testeExigido = $state(false)
   /** Bônus do interlúdio escolhido para o próximo teste em que ele vale. */
   bonusArmado = $state<ChaveBonus | null>(null)
+  /** Como as habilidades de classe foram usadas da última vez: já vem marcado na próxima. Nunca é gravado. */
+  ultimoUso = $state<Uso>(semUso())
 }
 
 export const ficha = new EstadoFicha()

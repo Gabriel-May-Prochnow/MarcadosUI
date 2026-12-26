@@ -18,6 +18,8 @@
   import AcoesItem from './AcoesItem.svelte'
   import BonusGuardados from './BonusGuardados.svelte'
   import GastarMunicao from './GastarMunicao.svelte'
+  import UsarNaRolagem from './UsarNaRolagem.svelte'
+  import { nomesDoUso } from '../lib/habilidadesClasse'
   import ModoTeste from './ModoTeste.svelte'
 
   const agente = $derived(ficha.agente!)
@@ -25,6 +27,8 @@
   const mesa = getContext<MesaDaFicha | undefined>(MESA_DA_FICHA)
   let filtro = $state('')
   let expressao = $state('')
+  /** Ataque com as opções das habilidades de classe à vista. */
+  let usando = $state('')
 
   const ataques = $derived(
     ordenarPorNome(
@@ -111,8 +115,19 @@
   {#each ataques as ataque (ataque.id)}
     {@const arma = ataque.itemId ? agente.inventory.items.find((i) => i.id === ataque.itemId) : undefined}
     {@const acoesDaArma = arma ? acoesDoItem(arma) : []}
-    {#snippet maldicoes()}<AcoesItem item={arma!} acoes={acoesDaArma} />{/snippet}
-    <Card uso={acoesDaArma.length ? maldicoes : undefined} titulo={ataque.name} resumo="Dano {textoDano(ataque)} · Crítico {ataque.critMargin < 20 ? `${ataque.critMargin}/` : ''}x{ataque.critMult}">
+    {@const usos = nomesDoUso(agente, ataque.skill, true)}
+    {#snippet uso()}
+      <div class="usos">
+        {#if usos.length}
+          <button class="abrir-usos" aria-expanded={usando === ataque.id} onclick={() => (usando = usando === ataque.id ? '' : ataque.id)} aria-label="{usos.join(' ou ')} em {ataque.name}">
+            <Icone nome="raio" tamanho={16} /> {usos.join(' ou ')} <span class="seta"><Icone nome="chevron" tamanho={14} /></span>
+          </button>
+          {#if usando === ataque.id}<UsarNaRolagem pericia={ataque.skill} {ataque} />{/if}
+        {/if}
+        {#if acoesDaArma.length}<AcoesItem item={arma!} acoes={acoesDaArma} />{/if}
+      </div>
+    {/snippet}
+    <Card uso={acoesDaArma.length || usos.length ? uso : undefined} titulo={ataque.name} resumo="Dano {textoDano(ataque)} · Crítico {ataque.critMargin < 20 ? `${ataque.critMargin}/` : ''}x{ataque.critMult}">
       {#snippet cabecalho()}
         {@const alcance = alcanceDoAtaque(ataque)}
         {#if mesa?.noMapa && alcance}
@@ -307,6 +322,32 @@
     gap: 6px;
     min-width: 92px;
     min-height: 44px;
+  }
+  .usos {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .abrir-usos {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    text-align: left;
+  }
+  .abrir-usos > :global(svg) {
+    color: var(--destaque-forte);
+  }
+  .seta {
+    display: inline-grid;
+    margin-left: auto;
+    transform: rotate(-90deg);
+    transition: transform 0.15s;
+  }
+  [aria-expanded='true'] .seta {
+    transform: none;
   }
   .rolar[aria-pressed='true'],
   .rolar:hover:not(:disabled) {

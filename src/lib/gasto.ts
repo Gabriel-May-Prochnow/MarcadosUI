@@ -20,7 +20,7 @@ export function custoDoRitual(r: Ritual, forma: FormaRitual = 'normal'): number 
 
 const emNumero = (custo: string | undefined) => Number(custo?.match(/\d+/)?.[0] ?? 0)
 /** "NEX 40% - Técnica Secreta" → "tecnica secreta". */
-const nomeSimples = (titulo: string) => semAcento(titulo).replace(/^\s*nex\s*\d+\s*%?\s*[-–—:.]?\s*/, '').trim()
+export const nomeSimples = (titulo: string) => semAcento(titulo).replace(/^\s*nex\s*\d+\s*%?\s*[-–—:.]?\s*/, '').trim()
 
 let porId: Map<string, number> | undefined
 /** Só nomes que custam o mesmo em todos os livros. */

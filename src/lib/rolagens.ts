@@ -7,6 +7,7 @@ import { confirmar } from './dialogos.svelte'
 import { avisar, ficha, registrarRolagem, type Aviso } from './estado.svelte'
 import { contaDoGasto, custoDaHabilidade, custoDoParanormal, custoDoRitual, dtParaConjurar, recursoDoGasto, type AcaoDoItem, type CustoDoParanormal, type FormaRitual } from './gasto'
 import { NOMES_ATRIBUTOS, nomePericia, type Atributo } from './regras'
+import { contaDoUso, type ContaDoUso, type Uso } from './habilidadesClasse'
 import type { DadoRolado } from './armazenamento'
 import { BONUS_GUARDADOS, bonusDe, bonusValeEm, ganhosDoInterludio, limiteDoBonus, recuperar, type ChaveBonus, type Interludio } from './interludio'
 import { gastarUma, textoRestante } from './municao'
@@ -63,6 +64,42 @@ export function rolarPericia(chave: string, extra = 0, motivo = '') {
   }, aoGastarBonus(saida))
 }
 
+/** Paga as habilidades de classe escolhidas. Null = a pessoa desistiu. */
+async function pagarUso(conta: ContaDoUso): Promise<Saida | null> {
+  const pago = await pagar(conta.textos.length > 1 ? 'Usar as habilidades' : conta.textos[0].split(':')[0], conta.custo, !conta.noMinimo)
+  return pago && { ...pago, texto: `${conta.textos.join('. ')}. ${pago.texto}` }
+}
+
+/** Teste de perícia com habilidades de classe (Perito, Eclético, Estudo Individual...): gasta o PE e rola. */
+export async function rolarPericiaCom(chave: string, uso: Uso) {
+  if (!ficha.agente) return
+  const conta = contaDoUso(ficha.agente, chave, uso)
+  if (!conta.textos.length) return rolarPericia(chave)
+  const pago = await pagarUso(conta)
+  const p = ficha.calc?.pericias[chave]
+  const id = ficha.agente?.id
+  if (!pago || !p || !id) return
+  const atributo = conta.atributo ?? p.atributo
+  let teste = rolarTeste(ficha.agente!.attributes[atributo], p.bonus + conta.bonusTeste)
+  if (conta.dado) {
+    const d = rolarExpressao(conta.dado)
+    const total = teste.total + d.total
+    teste = { ...teste, dados: [...teste.dados, ...d.dados], total, detalhe: `${teste.detalhe} +${conta.dado} de Perito [${d.total}] = ${total}` }
+  }
+  const { r, saida } = comBonus(teste, atributo)
+  registrarRolagem({
+    kind: 'skill',
+    label: comTeste(nomePericia(chave)),
+    detail: `${r.detalhe} · ${conta.textos.join(' · ')}`,
+    dice: converter(r.dados),
+    modifier: r.bonus,
+    total: r.total,
+    attack: null,
+    damage: null,
+    critical: r.natural === 20,
+  }, () => avisoDe(id, [pago, ...(saida ? [saida] : [])]))
+}
+
 export function rolarAtributo(atributo: Atributo) {
   const agente = ficha.agente
   if (!agente) return
@@ -80,18 +117,21 @@ export function rolarAtributo(atributo: Atributo) {
   }, aoGastarBonus(saida))
 }
 
-export function rolarAtaqueDaFicha(ataque: Ataque) {
+/** Rola ataque e dano. `conta` e `pago`: as habilidades de classe usadas nele, já pagas. */
+export function rolarAtaqueDaFicha(ataque: Ataque, conta?: ContaDoUso, pago?: Saida) {
   const agente = ficha.agente
   const pericia = ficha.calc?.pericias[ataque.skill]
   if (!agente || !pericia) return
+  const { id } = agente
   try {
     const r = rolarAtaque({
       valorAtributoPericia: pericia.valorAtributo,
-      bonusPericia: pericia.bonus,
+      bonusPericia: pericia.bonus + (conta?.bonusTeste ?? 0),
       ataqueBonus: ataque.attackBonus,
       dano: ataque.damage,
       danoExtra: ataque.extraDamage,
-      valorAtributoDano: ataque.damageAttr ? agente.attributes[ataque.damageAttr] : 0,
+      // Bônus fixo: não multiplica no crítico, como o do atributo.
+      valorAtributoDano: (ataque.damageAttr ? agente.attributes[ataque.damageAttr] : 0) + (conta?.bonusDano ?? 0),
       margemCritico: ataque.critMargin,
       multiplicadorCritico: ataque.critMult,
       danosAdicionais: ataque.additionalDamage.map((d) => ({ expressao: d.value, multiplica: d.multipliesOnCrit })),
@@ -103,17 +143,32 @@ export function rolarAtaqueDaFicha(ataque: Ataque) {
     registrarRolagem({
       kind: 'attack',
       label: ataque.name || 'Ataque',
-      detail: `Ataque ${teste.detalhe} · Dano${tabela} ${r.dano.detalhe}${r.critico ? ' · CRÍTICO' : ''}`,
+      detail: `Ataque ${teste.detalhe} · Dano${tabela} ${r.dano.detalhe}${r.critico ? ' · CRÍTICO' : ''}${conta ? ` · ${conta.textos.join(' · ')}` : ''}`,
       dice: converter([...teste.dados, ...r.dano.dados]),
       modifier: teste.bonus,
       total: teste.total,
       attack: teste.total,
       damage: r.dano.total,
       critical: r.critico,
-    }, aoGastarBonus(saida))
+    }, pago ? () => avisoDe(id, [pago, ...(saida ? [saida] : [])]) : aoGastarBonus(saida))
   } catch (e) {
     erro(e, ataque.name || 'Ataque')
   }
+}
+
+/** Ataque com habilidades de classe (Ataque Especial, Eclético...): gasta o PE e rola. */
+export async function rolarAtaqueCom(ataque: Ataque, uso: Uso) {
+  if (!ficha.agente) return
+  const conta = contaDoUso(ficha.agente, ataque.skill, uso, true)
+  if (!conta.textos.length) return rolarAtaqueDaFicha(ataque)
+  try {
+    // Dano escrito errado aparece antes de gastar.
+    for (const e of [ataque.damage, ...ataque.damageTable, ataque.extraDamage.replace(/^\+/, ''), ...ataque.additionalDamage.map((d) => d.value)]) if (e.trim()) rolarExpressao(e)
+  } catch (e) {
+    return erro(e, ataque.name || 'Ataque')
+  }
+  const pago = await pagarUso(conta)
+  if (pago) rolarAtaqueDaFicha(ataque, conta, pago)
 }
 
 export const NOMES_FORMAS: Record<FormaRitual, string> = {
