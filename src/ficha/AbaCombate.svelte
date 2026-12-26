@@ -8,6 +8,7 @@
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { expressaoValida } from '../lib/dados'
   import { ALCANCES_ATAQUE, ATRIBUTOS, NOMES_ATRIBUTOS, PERICIAS, TIPOS_DANO, nomePericia } from '../lib/regras'
+  import { dados3d } from '../lib/dados3d.svelte'
   import Card from '../componentes/Card.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
@@ -87,6 +88,7 @@
   <label class="sr-only" for="expressao-livre">Rolar dados</label>
   <input id="expressao-livre" bind:value={expressao} placeholder="Rolar dados: 2d6+3" autocomplete="off" />
   <button type="submit" title="Rolar"><Icone nome="d20" /></button>
+  <button type="button" title="Dados 3D: ligar ou mudar a aparência" aria-label="Dados 3D" onclick={() => (dados3d.escolhendo = true)}>3D</button>
 </form>
 
 <div class="barra-ferramentas">

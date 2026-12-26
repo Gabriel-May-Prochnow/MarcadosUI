@@ -3,6 +3,7 @@
   import { apagarLog, avisar, carregarLog, log } from '../lib/estado.svelte'
   import { campanhaAtiva, limparLogDaCampanha } from '../lib/campanhaAtiva.svelte'
   import { mensagemAmigavel } from '../lib/mensagens'
+  import AtalhoDados from './AtalhoDados.svelte'
   import Icone from './Icone.svelte'
   import LogLista from './LogLista.svelte'
 
@@ -48,6 +49,7 @@
         </button>
       </div>
     </header>
+    <div class="dados"><AtalhoDados /></div>
     {#if log.campanha?.mestre}
       <label class="secreta">
         <input type="checkbox" bind:checked={campanhaAtiva.secreta} />
@@ -97,6 +99,10 @@
   }
   h2 {
     font-size: var(--texto-g);
+  }
+  .dados {
+    padding: var(--space-1) var(--space-4);
+    border-bottom: 1px solid var(--borda);
   }
   .secreta {
     display: flex;

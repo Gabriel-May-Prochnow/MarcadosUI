@@ -44,10 +44,14 @@ export async function entrarNaConta(pagina, email, nome) {
   return uid
 }
 
+/** Os testes começam sem os dados 3D: o resultado aparece na hora. */
+const semDados3d = (contexto) => contexto.addInitScript(() => localStorage.getItem('ficha-op:dados3d') ?? localStorage.setItem('ficha-op:dados3d', '{"ligado":false}'))
+
 /** Campanha e mesa prontas, com o mestre dentro dela. `opcoes` = opções do contexto (celular etc.). */
 export async function abrirMestre(navegador, { erros = [], opcoes = {} } = {}) {
   const n = Math.random().toString(36).slice(2, 10)
   const contexto = await navegador.newContext({ viewport: { width: 1280, height: 800 }, ...opcoes })
+  await semDados3d(contexto)
   const pagina = await contexto.newPage()
   vigiar(pagina, 'mestre', erros)
   const uid = await entrarNaConta(pagina, `mestre-${n}@teste.com`, 'Mestre Teste')
@@ -64,6 +68,7 @@ export async function abrirMestre(navegador, { erros = [], opcoes = {} } = {}) {
 /** Jogador pelo link, sem conta, já conectado. */
 export async function abrirJogador(navegador, codigo, nome, { erros = [], opcoes = {}, esperar = true } = {}) {
   const contexto = await navegador.newContext({ viewport: { width: 1280, height: 800 }, ...opcoes })
+  await semDados3d(contexto)
   const pagina = await contexto.newPage()
   vigiar(pagina, nome, erros)
   await pagina.goto(`${SITE}/#/mesa/${codigo}`)

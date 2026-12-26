@@ -1,13 +1,17 @@
 <script lang="ts">
   // Lista de rolagens (mais antiga em cima), usada na gaveta de resultados e na página da campanha.
   import type { Rolagem } from '../lib/armazenamento'
+  import { dados3d } from '../lib/dados3d.svelte'
   import Icone from './Icone.svelte'
 
   let {
-    rolagens,
+    rolagens: todas,
     carregando = false,
     vazio = 'Nenhuma rolagem ainda.',
   }: { rolagens: Rolagem[]; carregando?: boolean; vazio?: string } = $props()
+
+  // Com os dados 3D ainda rolando, o resultado não aparece antes deles.
+  const rolagens = $derived(todas.filter((r) => !dados3d.rolando.includes(r.createdAt)))
 
   let lista: HTMLElement | undefined = $state()
 

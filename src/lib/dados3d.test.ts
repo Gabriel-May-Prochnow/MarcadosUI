@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest'
+import { lerDoJogador, lerDoMestre } from './mesa/protocolo'
+import { jogar, lerPeca, type Mesa } from './dados3d/fisica'
+import { lerPreferencias, PELES, peleDoTema, peleEscolhida, peleSchema } from './dados3d/peles'
+import { aplicar, escalar, MAX_PECAS, NUMERACOES, pecasDe, solido, tamanho, menos, type Forma, type Numeracao, type Peca } from './dados3d/solidos'
+
+/** Sorteio que se repete, para uma falha poder ser vista de novo. */
+function semente(n: number) {
+  return () => {
+    n = (n * 1664525 + 1013904223) >>> 0
+    return n / 2 ** 32
+  }
+}
+const FACES: Record<Forma, [faces: number, cantos: number]> = { d4: [4, 3], d6: [6, 4], d8: [8, 3], d10: [10, 4], d12: [12, 5], d20: [20, 3] }
+const computador: Mesa = { x: 9, y: 6, telaX: 15, telaY: 9 }
+const celular: Mesa = { x: 4.7, y: 7, telaX: 6, telaY: 13 }
+
+describe('formas dos dados', () => {
+  it.each(Object.keys(FACES) as Forma[])('%s tem as faces certas e números opostos somam igual', (forma) => {
+    const s = solido(forma)
+    const [faces, cantos] = FACES[forma]
+    expect(s.faces).toHaveLength(faces)
+    expect(new Set(s.faces).size).toBe(faces)
+    for (const f of s.faces) {
+      expect(f.cantos).toHaveLength(cantos)
+      expect(escalar(f.normal, f.centro)).toBeGreaterThan(0)
+      expect(f.altos.length).toBe(forma === 'd10' ? 1 : cantos)
+    }
+    if (forma !== 'd4') s.faces.forEach((f, i) => expect(escalar(f.normal, s.faces[faces - 1 - i].normal)).toBeCloseTo(-1, 5))
+  })
+})
+
+describe('peças de uma rolagem', () => {
+  const dado = (value: number, sides: number, kept = true) => ({ value, sides, kept })
+  const escrito = (p: Peca[] | null) => p?.map((x) => NUMERACOES[x.numeracao].rotulos[x.face])
+
+  it('mostra o d100 com dois dados', () => {
+    expect(escrito(pecasDe([dado(100, 100)]))).toEqual(['00', '0'])
+    expect(escrito(pecasDe([dado(7, 100)]))).toEqual(['00', '7'])
+    expect(escrito(pecasDe([dado(40, 100)]))).toEqual(['40', '0'])
+  })
+  it('o 10 do d10 é o 0', () => expect(escrito(pecasDe([dado(10, 10), dado(3, 10)]))).toEqual(['0', '3']))
+  it('d2 e d3 usam um dado de seis faces', () => expect(escrito(pecasDe([dado(2, 2), dado(3, 3)]))).toEqual(['2', '3']))
+  it('guarda quais foram descartados', () => expect(pecasDe([dado(5, 20, false), dado(18, 20)])?.map((p) => p.mantido)).toEqual([false, true]))
+  it('sem forma, demais ou estragado: não mostra', () => {
+    expect(pecasDe([dado(1, 6), dado(4, 7)])).toBeNull()
+    expect(pecasDe(Array.from({ length: MAX_PECAS + 1 }, () => dado(1, 6)))).toBeNull()
+    expect(pecasDe([dado(21, 20)])).toBeNull()
+    expect(pecasDe([])).toBeNull()
+  })
+})
+
+describe('jogada', () => {
+  it('todo número de todo dado termina em cima, reto e no chão', () => {
+    const ao = semente(7)
+    for (const numeracao of Object.keys(NUMERACOES) as Numeracao[]) {
+      const { forma, rotulos } = NUMERACOES[numeracao]
+      rotulos.forEach((rotulo, face) => {
+        const peca = { numeracao, face, mantido: true }
+        const { quadros } = jogar([peca], computador, [], ao)
+        const { lugar, giro } = quadros[0].at(-1)!
+        expect(lerPeca(peca, giro)).toBe(rotulo)
+        const s = solido(forma)
+        // A face que vale está deitada, e o alto do número aponta para o alto da tela.
+        expect(Math.abs(aplicar(giro, s.faces[face].normal)[2])).toBeCloseTo(1, 5)
+        expect(aplicar(giro, s.faces[face].altos[0])[1]).toBeCloseTo(1, 5)
+        expect(Math.min(...s.vertices.map((v) => lugar[2] + aplicar(giro, v)[2]))).toBeCloseTo(0, 5)
+      })
+    }
+  })
+
+  it('para dentro da tela, sem um dado em cima do outro e em pouco tempo', () => {
+    const ao = semente(42)
+    let soma = 0
+    for (let vez = 0; vez < 60; vez++) {
+      const mesa = vez % 2 ? celular : computador
+      const pecas = Array.from({ length: 1 + (vez % 8) }, (): Peca => ({ numeracao: (['d20', 'd6', 'd4', 'd10', 'd8', 'd12'] as const)[Math.floor(ao() * 6)], face: 0, mantido: true }))
+      const { quadros, duracao } = jogar(pecas, mesa, [], ao)
+      soma += duracao
+      expect(duracao).toBeLessThanOrEqual(3)
+      const fins = quadros.map((q) => q.at(-1)!.lugar)
+      fins.forEach((a, i) => {
+        expect(Math.abs(a[0])).toBeLessThan(mesa.telaX - 0.8)
+        expect(Math.abs(a[1])).toBeLessThan(mesa.telaY - 0.8)
+        for (const b of fins.slice(i + 1)) expect(tamanho(menos(a, b))).toBeGreaterThan(1.7)
+      })
+    }
+    expect(soma / 60).toBeLessThan(2.2)
+  })
+
+  it('não dá salto no fim', () => {
+    const ao = semente(3)
+    for (let vez = 0; vez < 30; vez++) {
+      const { quadros } = jogar([{ numeracao: 'd20', face: vez % 20, mantido: true }, { numeracao: 'd6', face: vez % 6, mantido: true }], computador, [], ao)
+      for (const q of quadros)
+        for (let i = q.length - 15; i < q.length; i++) {
+          const antes = aplicar(q[i - 1].giro, [1, 0, 0])
+          expect(tamanho(menos(aplicar(q[i].giro, [1, 0, 0]), antes))).toBeLessThan(0.35)
+          expect(tamanho(menos(q[i].lugar, q[i - 1].lugar))).toBeLessThan(0.35)
+        }
+    }
+  })
+})
+
+describe('aparência', () => {
+  it('todas as prontas são válidas', () => PELES.forEach((p) => expect(peleSchema.safeParse(p.pele).success).toBe(true)))
+  it('o que está estragado no aparelho volta ao padrão', () => {
+    for (const texto of [null, '{', '3', '{"escolha":"x","minha":{"corpo":"red"},"ligado":1}']) {
+      expect(lerPreferencias(texto, true)).toEqual({ ligado: true, escolha: 'tema', minha: peleDoTema('sangue') })
+    }
+    expect(lerPreferencias('{"ligado":false}', true).ligado).toBe(false)
+  })
+  it('igual ao tema acompanha a tela', () => {
+    const p = lerPreferencias(null, true)
+    expect(peleEscolhida(p, 'medo')).toEqual(peleDoTema('medo'))
+    expect(peleEscolhida({ ...p, escolha: 'osso' }, 'medo')).not.toEqual(peleDoTema('medo'))
+  })
+})
+
+describe('na mesa', () => {
+  const rolagem = { nome: 'Ana', titulo: 'd20', resultado: '12', critico: false, tokens: [] }
+  it('a rolagem leva os dados e a aparência, e continua valendo sem eles', () => {
+    const m = { t: 'rolagem', rolagem: { ...rolagem, dados: [{ value: 12, sides: 20, kept: true }], pele: peleDoTema('morte') } }
+    expect(lerDoMestre(JSON.stringify(m))).toEqual(m)
+    expect(lerDoMestre(JSON.stringify({ t: 'rolagem', rolagem }))).toEqual({ t: 'rolagem', rolagem })
+  })
+  it('aparência inventada por um jogador não passa', () => {
+    expect(lerDoJogador(JSON.stringify({ t: 'pele', pele: peleDoTema('energia') }))).not.toBeNull()
+    expect(lerDoJogador(JSON.stringify({ t: 'pele', pele: { ...peleDoTema('energia'), corpo: 'url(x)' } }))).toBeNull()
+  })
+})

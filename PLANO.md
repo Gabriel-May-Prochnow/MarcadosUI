@@ -319,3 +319,13 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] A névoa e a visão continuam por cima; como no vídeo, o arquivo vai inteiro para os jogadores, e o painel avisa.
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
+
+## Etapa 19: dados 3D com skins (26/12/2026, pedido do usuário)
+
+- [x] Dados 3D (d2, d3, d4, d6, d8, d10, d12, d20 e d100) rolam na tela antes do resultado, na ficha, na campanha e na mesa. No teste, o que não vale fica apagado.
+- [x] 12 aparências prontas, "Igual ao tema" e "Personalizado" (três cores e seis materiais).
+- [x] Na mesa, todos veem os dados de quem rolou, com a aparência dele. Rolagem secreta continua só com o mestre.
+- [x] Ligar e desligar por aparelho. Ligados, baixam uns 8 KB uma vez só; desligados, nada.
+- As regras do Firestore não mudaram.
+- [ ] Conferir num celular de verdade.
+- [ ] Publicar (só hosting).

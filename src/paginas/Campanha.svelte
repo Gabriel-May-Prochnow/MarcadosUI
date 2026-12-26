@@ -20,6 +20,7 @@
   import { reduzirAteCaber } from '../lib/imagens'
   import { tema } from '../lib/tema.svelte'
   import { nomeTema, type Tema } from '../lib/temas'
+  import AtalhoDados from '../componentes/AtalhoDados.svelte'
   import AvisoConta from '../campanha/AvisoConta.svelte'
   import CapaCampanha from '../campanha/CapaCampanha.svelte'
   import CartaoEscudo from '../campanha/CartaoEscudo.svelte'
@@ -453,6 +454,7 @@
         <input bind:value={expressao} placeholder="Ex.: 2d20+5" aria-label="Rolagem livre" />
         <button class="botao-primario" disabled={!expressao.trim()}><Icone nome="d20" tamanho={14} /> Rolar</button>
       </form>
+      <AtalhoDados />
       {#if souMestre}
         <label class="secreta">
           <input type="checkbox" bind:checked={campanhaAtiva.secreta} />

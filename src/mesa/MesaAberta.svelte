@@ -7,6 +7,7 @@
   import { somarVida, type Efeito, type Retangulo } from '../lib/mesa/cena'
   import { noAlcance, nomeDoAlcance, raioDoAlcance, type AlcanceVisto } from '../lib/mesa/alcance'
   import { rodadasRestantes } from '../lib/mesa/iniciativa'
+  import { dados3d } from '../lib/dados3d.svelte'
   import type { Sala, SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
   import type { Movimento } from '../lib/mesa/armazenamentoMesa'
   import { mensagemAmigavel } from '../lib/mensagens'
@@ -212,6 +213,11 @@
   // No Android, o gesto de voltar fecha o que está aberto em vez de sair da mesa. Onde o navegador não
   // tem CloseWatcher (iPhone), sobram o botão de fechar e o toque no mapa.
   let fechados = $state(0)
+  // Trocou os dados no meio do jogo: os outros passam a ver os novos.
+  $effect(() => {
+    if (dados3d.pele) jogador?.avisarPele()
+  })
+
   const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || !!(jogador?.mostrada && jogador.vendoImagem))
   $effect(() => {
     void fechados

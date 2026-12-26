@@ -135,6 +135,13 @@ export async function carregarLog() {
   log.carregado = true
 }
 
+/** Definido por `dados3d.svelte.ts`, que depende deste arquivo: joga os dados e depois mostra o resultado. */
+let mostrarRolagem = (r: Rolagem) => avisar({ tipo: 'rolagem', titulo: r.label, rolagem: r })
+
+export function usarMostrador(m: typeof mostrarRolagem) {
+  mostrarRolagem = m
+}
+
 export async function registrarRolagem(rolagem: Omit<Rolagem, 'createdAt' | 'sheetId' | 'characterName'>) {
   const agente = ficha.agente
   const completa: Rolagem = {
@@ -143,7 +150,7 @@ export async function registrarRolagem(rolagem: Omit<Rolagem, 'createdAt' | 'she
     characterName: agente ? agente.info.name || 'Agente sem nome' : (destino?.nomeSemFicha ?? 'Rolagem livre'),
     createdAt: new Date().toISOString(),
   }
-  if (!destino?.semAviso) avisar({ tipo: 'rolagem', titulo: completa.label, rolagem: completa })
+  if (!destino?.semAviso) mostrarRolagem(completa)
   if (destino) {
     try {
       await destino.registrar(completa)
