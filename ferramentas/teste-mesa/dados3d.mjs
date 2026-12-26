@@ -110,29 +110,33 @@ igual('som desligado fica quieto', (await ouvidas(mestre)).length, 0)
 
 // Som próprio: Ana escolhe um arquivo no celular e todos ouvem, sem ele ser baixado duas vezes.
 await mestre.getByRole('button', { name: 'Som dos dados' }).click()
-const n = 8000
-const wav = Buffer.alloc(44 + n)
-wav.write('RIFF', 0)
-wav.writeUInt32LE(36 + n, 4)
-wav.write('WAVEfmt ', 8)
-wav.writeUInt32LE(16, 16)
-wav.writeUInt16LE(1, 20)
-wav.writeUInt16LE(1, 22)
-wav.writeUInt32LE(8000, 24)
-wav.writeUInt32LE(8000, 28)
-wav.writeUInt16LE(1, 32)
-wav.writeUInt16LE(8, 34)
-wav.write('data', 36)
-wav.writeUInt32LE(n, 40)
-for (let i = 0; i < n; i++) wav[44 + i] = 128 + Math.round(90 * Math.sin(i / 3))
+const fazerWav = (n) => {
+  const wav = Buffer.alloc(44 + n)
+  wav.write('RIFF', 0)
+  wav.writeUInt32LE(36 + n, 4)
+  wav.write('WAVEfmt ', 8)
+  wav.writeUInt32LE(16, 16)
+  wav.writeUInt16LE(1, 20)
+  wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(8000, 24)
+  wav.writeUInt32LE(8000, 28)
+  wav.writeUInt16LE(1, 32)
+  wav.writeUInt16LE(8, 34)
+  wav.write('data', 36)
+  wav.writeUInt32LE(n, 40)
+  for (let i = 0; i < n; i++) wav[44 + i] = 128 + Math.round(90 * Math.sin(i / 3))
+  return wav
+}
+const wav = fazerWav(8000)
 await ana.getByRole('button', { name: 'Meus dados' }).click()
 await ana.getByLabel('Som deste dado', { exact: true }).selectOption('sino')
 await esperar(mestre, 'o som escolhido chega ao mestre', () => [...window.mesaTeste.jogadores.values()].some((j) => j.nome === 'Ana' && j.pele?.timbre === 'sino'))
 await ana.getByLabel('Som deste dado', { exact: true }).selectOption('')
 if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/som-do-dado.png` })
-await ana.getByLabel('Usar um som meu').setInputFiles({ name: 'texto.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('nada') })
+const somMeu = (de) => ana.getByLabel(`Usar um som meu : ${de}`)
+await somMeu('som deste dado').setInputFiles({ name: 'texto.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('nada') })
 await ana.getByText('Não foi possível usar este som').first().waitFor()
-await ana.getByLabel('Usar um som meu').setInputFiles({ name: 'Martelo.wav', mimeType: 'audio/wav', buffer: wav })
+await somMeu('som deste dado').setInputFiles({ name: 'Martelo.wav', mimeType: 'audio/wav', buffer: wav })
 await ana.getByText('Martelo', { exact: true }).waitFor()
 if (process.env.FOTOS) await ana.waitForTimeout(600)
 if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/som-meu.png` })
@@ -177,18 +181,36 @@ if (process.env.FOTOS) await ana.waitForTimeout(700)
 if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/imagem-no-1.png` })
 await ana.getByLabel('Adicionar imagem: No lugar do 20').setInputFiles(await imagem('vinte', '★'))
 await ana.getByLabel('Trocar imagem: No lugar do 20').waitFor({ state: 'attached' })
-await ana.getByLabel('Quando cai 20', { exact: true }).selectOption('ouro')
+await ana.getByLabel('Animação: Sucesso crítico (20)', { exact: true }).selectOption('ouro')
+
+// Som da pessoa num lance, cortado em 5 segundos, e o dado salvo com tudo.
+await somMeu('Crítico da arma (menos de 20)').setInputFiles({ name: 'Corneta.wav', mimeType: 'audio/wav', buffer: fazerWav(8000 * 7) })
+await ana.getByText('Corneta', { exact: true }).waitFor()
+await ana.getByRole('button', { name: 'Salvar dado' }).click()
+await ana.locator('dialog[open] input[type=text], dialog[open] input:not([type])').last().fill('Da sorte')
+await ana.getByRole('button', { name: 'Salvar', exact: true }).click()
+await ana.getByRole('radio', { name: 'Da sorte' }).waitFor()
+igual('o dado salvo passa a ser o em uso', await ana.getByRole('radio', { name: 'Da sorte' }).getAttribute('aria-checked'), 'true')
+if (process.env.FOTOS) await ana.waitForTimeout(3500)
+if (process.env.FOTOS) await ana.getByRole('radio', { name: 'Da sorte' }).scrollIntoViewIfNeeded()
+if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/salvos.png` })
+if (process.env.FOTOS) await ana.getByRole('group', { name: 'Falha crítica (1)' }).scrollIntoViewIfNeeded()
+if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/sons-dos-criticos.png` })
+await ana.getByRole('radio', { name: 'Prata' }).click()
+await ana.getByText('Corneta', { exact: true }).waitFor({ state: 'detached' })
+await ana.getByRole('radio', { name: 'Da sorte' }).click()
+await ana.getByText('Corneta', { exact: true }).waitFor()
 if (process.env.FOTOS) await ana.waitForTimeout(3000)
 if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/imagens.png` })
 await ana.getByRole('button', { name: 'Pronto' }).click()
 const peleDaAna = () => [...window.mesaTeste.jogadores.values()].find((j) => j.nome === 'Ana')?.pele
 await esperar(mestre, 'as imagens da Ana chegam ao mestre', () => {
   const p = [...window.mesaTeste.jogadores.values()].find((j) => j.nome === 'Ana')?.pele
-  return p?.vinte && [p.imagem.id, p.um, p.vinte].every((id) => window.dadosTeste.arquivo(id))
+  return p?.vinte && p.somCritico && [p.imagem.id, p.um, p.vinte, p.somCritico].every((id) => window.dadosTeste.arquivo(id))
 })
 const daAnaAgora = await mestre.evaluate(peleDaAna)
 igual('com o modo e a animação que ela escolheu', [daAnaAgora.imagem.modo, daAnaAgora.vitoria], ['inteiro', 'ouro'])
-igual('o nome da imagem não sai do aparelho', JSON.stringify(daAnaAgora).includes('segredo'), false)
+igual('o nome da imagem não sai do aparelho', /segredo|Corneta|sorte/.test(JSON.stringify(daAnaAgora)), false)
 const naBia = (ids) => ids.map((id) => !!window.dadosTeste.arquivo(id))
 const ids = [daAnaAgora.imagem.id, daAnaAgora.um, daAnaAgora.vinte]
 await bia.waitForTimeout(500)
@@ -220,7 +242,7 @@ await criticas()
 for (const [nome, valor, critical, descartados, som] of [
   ['20', 20, true, [3, 1], 2.6],
   ['1', 1, false, [], 2.6],
-  ['18 da arma', 18, true, [1], 1.7],
+  ['18 da arma', 18, true, [1], 5],
   ['15 comum', 15, false, [1], null],
 ]) {
   await Promise.all(todos.map((p) => esperar(p, 'a tela fica livre', () => [...document.querySelectorAll('canvas.dados-3d')].every((c) => c.style.display === 'none'))))
@@ -239,9 +261,11 @@ igual(
   'o som e as imagens continuam guardados depois de recarregar',
   await ana.evaluate(async () => {
     const { dados3d } = await import('/src/lib/dados3d.svelte.ts')
-    return [dados3d.proprio.nome, (await dados3d.lerMeus()) ?? null, dados3d.arquivo(dados3d.proprio.id).byteLength > 40_000, !!dados3d.arquivo(dados3d.minha.vinte)]
+    await dados3d.lerMeus()
+    const { nome, pele } = dados3d.salvo
+    return [nome, dados3d.somProprio('som').nome, dados3d.arquivo(pele.som.id).byteLength > 40_000, !!dados3d.arquivo(pele.vinte), !!dados3d.arquivo(pele.somCritico)]
   }),
-  ['Martelo', null, true, true],
+  ['Da sorte', 'Martelo', true, true, true],
 )
 
 // Iniciativa: os dados rolam só para o mestre, e os valores entram quando eles param.

@@ -176,18 +176,20 @@ async function pronto(): Promise<AudioContext | null> {
   return c.state === 'running' ? c : null
 }
 
-/** Som da animação do 20 ou do 1, daqui a `espera` segundos. */
-export async function tocarCritico(qual: Animacao, espera: number, volume: number): Promise<boolean> {
+/** Som de um lance do d20, o da animação ou o da pessoa, daqui a `espera` segundos. */
+export async function tocarLance(qual: Animacao | Omit<SomDeAlguem, 'uma'>, espera: number, volume: number): Promise<boolean> {
   const pedido = performance.now()
   const c = await pronto()
   if (!c || volume <= 0) return false
+  const amostra = typeof qual === 'string' ? amostraDe(c, `critico-${qual}`, () => ({ onda: ondaDoCritico(qual, c.sampleRate), taxa: c.sampleRate })) : amostraDe(c, qual.id, () => lerWav(qual.bytes))
+  if (!amostra) return false
   const fonte = c.createBufferSource()
-  fonte.buffer = amostraDe(c, `critico-${qual}`, () => ({ onda: ondaDoCritico(qual, c.sampleRate), taxa: c.sampleRate }))
+  fonte.buffer = amostra
   const ganho = c.createGain()
   ganho.gain.value = volume * 0.5
   fonte.connect(ganho).connect(saida!)
   fonte.start(c.currentTime + Math.max(0, espera - (performance.now() - pedido) / 1000))
-  descansarDepois(c, espera + 4)
+  descansarDepois(c, espera + amostra.duration + 1)
   return true
 }
 

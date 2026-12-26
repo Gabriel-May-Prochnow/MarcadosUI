@@ -1,15 +1,17 @@
 <script lang="ts">
   // Escolha dos dados 3D: ligar ou não, som, aparência pronta ou cores próprias, e uma jogada de teste.
   import type { Retratista } from '../lib/dados3d/palco3d'
-  import { FALHAS, VITORIAS, type Critico, type Falha, type Vitoria } from '../lib/dados3d/criticos'
-  import { ACABAMENTOS, PELES, peleDoTema, TIMBRES, type Escolha, type Pele, type Timbre } from '../lib/dados3d/peles'
+  import { FALHAS, VITORIAS, type Critico, type Falha, type Lance, type Vitoria } from '../lib/dados3d/criticos'
+  import { ACABAMENTOS, LIMITE_SALVOS, PELES, peleDoTema, SOM_DO_LANCE, TIMBRES, type Escolha, type Pele, type Timbre } from '../lib/dados3d/peles'
   import { rolarDado } from '../lib/dados'
   import { dados3d } from '../lib/dados3d.svelte'
+  import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { avisar } from '../lib/estado.svelte'
   import { tema } from '../lib/tema.svelte'
   import { nomeTema } from '../lib/temas'
   import Icone from './Icone.svelte'
   import Modal from './Modal.svelte'
+  import SomProprio from './SomProprio.svelte'
 
   interface Opcao {
     chave: Escolha
@@ -18,7 +20,8 @@
   }
   const ehMetal = (o: Opcao) => o.pele.acabamento === 'metal'
   const grupos = $derived<{ nome: string; opcoes: Opcao[] }[]>([
-    { nome: '', opcoes: [{ chave: 'tema', nome: 'Igual ao tema', pele: peleDoTema(tema.atual) }, { chave: 'minha', nome: 'Personalizado', pele: dados3d.minha }, ...PELES.filter((o) => !ehMetal(o))] },
+    ...(dados3d.salvos.length ? [{ nome: 'Salvos por você', opcoes: dados3d.salvos.map((d) => ({ chave: d.id, nome: d.nome, pele: d.pele })) }] : []),
+    { nome: dados3d.salvos.length ? 'Prontos' : '', opcoes: [{ chave: 'tema', nome: 'Igual ao tema', pele: peleDoTema(tema.atual) }, { chave: 'minha', nome: 'Personalizado', pele: dados3d.minha }, ...PELES.filter((o) => !ehMetal(o))] },
     { nome: 'De metal', opcoes: PELES.filter(ehMetal) },
   ])
   const opcoes = $derived(grupos.flatMap((g) => g.opcoes))
@@ -60,8 +63,8 @@
   /** Muda quando imagens próprias acabam de abrir, para os retratos saírem com elas. */
   let abertas = $state(0)
   $effect(() => {
-    const [r, pele] = [retratista, $state.snapshot(dados3d.minha)]
-    if (r) dados3d.lerMeus().then(() => r.abrirFiguras(pele, dados3d.arquivo)).then(() => abertas++)
+    const [r, peles] = [retratista, $state.snapshot([dados3d.minha, dados3d.pele, ...dados3d.salvos.map((d) => d.pele)])]
+    if (r) dados3d.lerMeus(true).then(() => Promise.all(peles.map((p) => r.abrirFiguras(p, dados3d.arquivo)))).then(() => abertas++)
   })
 
   function retrato(tela: HTMLCanvasElement, pele: () => Pele) {
@@ -128,35 +131,32 @@
     }
   }
 
-  const ANIMACOES = [
-    { critico: 'vitoria', nome: 'Quando cai 20', opcoes: VITORIAS, valor: 20 },
-    { critico: 'falha', nome: 'Quando cai 1', opcoes: FALHAS, valor: 1 },
-  ] as const
+  const LANCES: { lance: Lance; nome: string; valor: number; animacao?: { critico: Critico; opcoes: readonly { chave: string; nome: string }[] } }[] = [
+    { lance: 'vitoria', nome: 'Sucesso crítico (20)', valor: 20, animacao: { critico: 'vitoria', opcoes: VITORIAS } },
+    { lance: 'critico', nome: 'Crítico da arma (menos de 20)', valor: 18 },
+    { lance: 'falha', nome: 'Falha crítica (1)', valor: 1, animacao: { critico: 'falha', opcoes: FALHAS } },
+  ]
   const nomeDaAnimacao = (c: Critico) => [...VITORIAS, ...FALHAS].find((o) => o.chave === dados3d.animacaoDoDado(c))!.nome
   /** Um d20 com este valor, só para ver a animação. */
   function verLance(value: number) {
     experimentando = true
-    dados3d.jogar([{ value, sides: 20, kept: true }], dados3d.pele, false, () => (experimentando = false))
+    dados3d.jogar([{ value, sides: 20, kept: true }], dados3d.pele, value > 1, () => (experimentando = false))
   }
   function trocarAnimacao(c: Critico, escolha: string, valor: number) {
     dados3d.trocar(c, (escolha || undefined) as (Vitoria & Falha) | undefined)
     if (escolha !== 'nenhuma') verLance(valor)
   }
 
-  let abrindoSom = $state(false)
-  async function escolherSom(e: Event & { currentTarget: HTMLInputElement }) {
-    const campo = e.currentTarget
-    const arquivo = campo.files?.[0]
-    if (!arquivo) return
-    abrindoSom = true
-    try {
-      await dados3d.usarSom(arquivo)
-    } catch (erro) {
-      avisar({ tipo: 'erro', titulo: 'Não foi possível usar este som', texto: erro instanceof Error ? erro.message : undefined })
-    } finally {
-      abrindoSom = false
-      campo.value = ''
-    }
+  async function salvar() {
+    const nome = await perguntar('Ele fica guardado neste aparelho, com as cores, as imagens, os sons e as animações.', dados3d.salvo ? `${dados3d.salvo.nome} 2` : '', { titulo: 'Salvar dado' })
+    if (nome) dados3d.salvarDado(nome)
+  }
+  async function renomear() {
+    const nome = await perguntar('Nome do dado', dados3d.salvo?.nome)
+    if (nome) dados3d.renomearDado(nome)
+  }
+  async function apagar() {
+    if (await confirmar(`Apagar o dado "${dados3d.salvo?.nome}"? As imagens e os sons que só ele usa saem deste aparelho.`, { botao: 'Apagar', perigo: true })) dados3d.apagarDado()
   }
 
   /** Só para ver: não vai para o log nem para a mesa. */
@@ -182,11 +182,11 @@
   </div>
   {#if dados3d.som}
     <div class="meu-som">
-      {#if dados3d.proprio}
-        <strong class="nome-som" title={dados3d.proprio.nome}>{dados3d.proprio.nome}</strong>
+      {#if dados3d.pele.som}
+        {@const { uma } = dados3d.pele.som}
         <div class="acabamentos" role="radiogroup" aria-label="Quando o som toca">
-          <button role="radio" aria-checked={!dados3d.proprio.uma} onclick={() => dados3d.tocarUmaVez(false)}>A cada batida</button>
-          <button role="radio" aria-checked={dados3d.proprio.uma} onclick={() => dados3d.tocarUmaVez(true)}>Uma vez por jogada</button>
+          <button role="radio" aria-checked={!uma} onclick={() => dados3d.tocarUmaVez(false)}>A cada batida</button>
+          <button role="radio" aria-checked={uma} onclick={() => dados3d.tocarUmaVez(true)}>Uma vez por jogada</button>
         </div>
       {:else}
         <div class="animacoes">
@@ -200,14 +200,8 @@
           </div>
         </div>
       {/if}
-      <div class="botoes">
-        <label class="arquivo"><Icone nome="subir" tamanho={16} /> {dados3d.proprio ? 'Trocar o som' : 'Usar um som meu'}<input class="sr-only" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav" onchange={escolherSom} disabled={abrindoSom} /></label>
-        {#if dados3d.proprio}
-          <button onclick={() => dados3d.ouvir()}><Icone nome="tocar" tamanho={16} /> Ouvir</button>
-          <button onclick={() => dados3d.tirarSom()}><Icone nome="lixeira" tamanho={16} /> Tirar</button>
-        {/if}
-      </div>
-      <small>{dados3d.proprio ? 'Na mesa, todos ouvem o seu som. Ele é pequeno e vai uma vez só para cada pessoa.' : 'Um arquivo de som deste aparelho. Só os primeiros 2,5 segundos contam.'}</small>
+      <SomProprio onde="som" nome="som deste dado" ouvir={() => dados3d.ouvir()} />
+      <small>{dados3d.pele.som ? 'Vale para este dado. Na mesa, todos ouvem o seu som.' : 'Do seu arquivo, contam só os primeiros 2,5 segundos.'}</small>
     </div>
   {/if}
 
@@ -222,22 +216,27 @@
         <small>Na mesa, todos veem os seus dados com esta aparência.</small>
         <div class="botoes">
           <button class="botao-primario" onclick={experimentar} disabled={experimentando || falhou}><Icone nome="d20" tamanho={16} /> Jogar para ver</button>
-          {#if dados3d.escolha !== 'minha'}<button onclick={() => dados3d.personalizar({})}><Icone nome="paleta" tamanho={16} /> Personalizar</button>{/if}
+          {#if !dados3d.daPessoa}<button onclick={() => dados3d.personalizar({})}><Icone nome="paleta" tamanho={16} /> Personalizar</button>{/if}
+          {#if dados3d.salvos.length < LIMITE_SALVOS}<button onclick={salvar}><Icone nome="check" tamanho={16} /> {dados3d.salvo ? 'Salvar uma cópia' : 'Salvar dado'}</button>{/if}
+          {#if dados3d.salvo}
+            <button onclick={renomear}><Icone nome="lapis" tamanho={16} /> Mudar o nome</button>
+            <button onclick={apagar}><Icone nome="lixeira" tamanho={16} /> Apagar</button>
+          {/if}
         </div>
       </div>
     </div>
 
-    {#if dados3d.escolha === 'minha'}
+    {#if dados3d.daPessoa}
       <fieldset>
         <legend>Suas cores</legend>
         <div class="cores">
           {#each CORES as c (c.campo)}
-            <label><input type="color" value={dados3d.minha[c.campo]} oninput={(e) => dados3d.personalizar({ [c.campo]: e.currentTarget.value })} /> {c.nome}</label>
+            <label><input type="color" value={dados3d.pele[c.campo]} oninput={(e) => dados3d.personalizar({ [c.campo]: e.currentTarget.value })} /> {c.nome}</label>
           {/each}
         </div>
         <div class="acabamentos" role="radiogroup" aria-label="Material">
           {#each ACABAMENTOS as a (a.chave)}
-            <button role="radio" aria-checked={dados3d.minha.acabamento === a.chave} onclick={() => (dados3d.personalizar({ acabamento: a.chave, timbre: undefined }), dados3d.ouvir())}>{a.nome}</button>
+            <button role="radio" aria-checked={dados3d.pele.acabamento === a.chave} onclick={() => (dados3d.personalizar({ acabamento: a.chave, timbre: undefined }), dados3d.ouvir())}>{a.nome}</button>
           {/each}
         </div>
       </fieldset>
@@ -270,20 +269,28 @@
     </fieldset>
 
     <fieldset>
-      <legend>Animações do d20</legend>
-      <div class="animacoes">
-        {#each ANIMACOES as { critico, nome, opcoes, valor } (critico)}
-          <div>
-            <label for="animacao-{critico}">{nome}</label>
-            <select id="animacao-{critico}" value={dados3d.trocado(critico) ?? ''} onchange={(e) => trocarAnimacao(critico, e.currentTarget.value, valor)}>
-              <option value="">A deste dado ({nomeDaAnimacao(critico)})</option>
-              {#each opcoes as o (o.chave)}<option value={o.chave}>{o.nome}</option>{/each}
-            </select>
-            <button onclick={() => verLance(valor)} disabled={experimentando || falhou} aria-label="Ver a animação: {nome}"><Icone nome="tocar" tamanho={16} /> Ver</button>
+      <legend>Críticos do d20</legend>
+      <div class="lances">
+        {#each LANCES as { lance, nome, valor, animacao } (lance)}
+          <div role="group" aria-label={nome}>
+            <strong>{nome}</strong>
+            <div class="linha">
+              {#if animacao}
+                {@const { critico, opcoes } = animacao}
+                <select aria-label="Animação: {nome}" value={dados3d.trocado(critico) ?? ''} onchange={(e) => trocarAnimacao(critico, e.currentTarget.value, valor)}>
+                  <option value="">A de sempre ({nomeDaAnimacao(critico)})</option>
+                  {#each opcoes as o (o.chave)}<option value={o.chave}>{o.nome}</option>{/each}
+                </select>
+              {:else}
+                <small>Animação mais simples</small>
+              {/if}
+              <button onclick={() => verLance(valor)} disabled={experimentando || falhou} aria-label="Ver a animação: {nome}"><Icone nome="d20" tamanho={16} /> Ver</button>
+            </div>
+            {#if dados3d.som}<SomProprio onde={SOM_DO_LANCE[lance]} {nome} ouvir={() => dados3d.ouvirLance(lance)} />{/if}
           </div>
         {/each}
       </div>
-      <small>Cada dado guarda as suas. Arma que dá crítico com menos de 20 mostra uma versão mais simples.</small>
+      <small>Cada dado guarda os seus. Do seu arquivo de som, contam só os primeiros 5 segundos.</small>
     </fieldset>
 
     <div class="opcoes" role="radiogroup" aria-label="Aparência dos dados">
@@ -333,16 +340,11 @@
     border: 1px solid var(--borda);
     border-radius: var(--raio);
   }
-  .meu-som :is(.acabamentos, .botoes, .animacoes) {
+  .meu-som :is(.acabamentos, .animacoes) {
     margin: 0;
   }
   .meu-som button {
     min-height: 40px;
-  }
-  .nome-som {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .arquivo {
     display: inline-flex;
@@ -486,6 +488,29 @@
     flex: 1 1 260px;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-1) var(--space-2);
+  }
+  .lances {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: var(--space-4);
+    margin-bottom: var(--space-3);
+  }
+  .lances > div {
+    display: grid;
+    gap: var(--space-2);
+    align-content: start;
+  }
+  .linha {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .linha button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 40px;
   }
   .animacoes label {
     grid-column: 1 / -1;

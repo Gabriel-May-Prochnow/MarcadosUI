@@ -373,7 +373,7 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Na mesa, todos ouvem o som de quem rolou. Vai uma vez só para cada pessoa, com até 110 KB.
 - As regras do Firestore não mudaram.
 - [x] Skins com imagem: ver a Etapa 27.
-- [ ] Publicar, junto com a Etapa 27 (pedido do usuário).
+- [x] Publicar, junto com a Etapa 27: no ar em 26/12/2026.
 
 ## Etapa 25: teste de Ocultismo ao conjurar (26/12/2026, pedido do usuário)
 
@@ -400,11 +400,19 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Um som para cada tipo de dado (15: sangue, osso, tumba, sino antigo, sussurro, água, ácido, moedas...), e qualquer um pode ser escolhido para qualquer dado.
 - [x] No celular, o resultado da mesa aparece no alto quando um painel está aberto (ficava atrás dele).
 - As regras do Firestore não mudaram nesta etapa.
-- [ ] Publicar.
+- [x] Publicar: no ar em 26/12/2026.
 
 ## Etapa 28: símbolos originais dos elementos (26/12/2026, pedido do usuário)
 
 - Os desenhos próprios dos cinco elementos deram lugar aos símbolos originais de Ordem Paranormal, das imagens que o usuário mandou, em todo o site: temas, fichas, rituais, poderes, catálogo, ameaças, afinidade, campanhas, mesa, avisos, ícone da aba e a animação "Círculo ritual" dos dados.
 - O círculo em volta dos símbolos grandes também é o original, com as letras. Nos tamanhos pequenos o traço é mais grosso e Conhecimento tem menos letras.
 - Medo passou a branco e Morte a cinza (no tema Medo, que é claro, Medo continua azul).
-- [ ] Publicar (só hosting), junto com as Etapas 24 e 27.
+- [x] Publicar (só hosting), junto com as Etapas 24 e 27: no ar em 26/12/2026.
+
+## Etapa 29: sons próprios nos críticos e dados salvos (26/12/2026, pedido do usuário)
+
+- [x] Arquivo de som da pessoa, de até 5 segundos, para o sucesso crítico, o crítico da arma e a falha crítica. Na mesa, todos ouvem.
+- [x] Salvar dados personalizados com nome (até 30, neste aparelho), com cores, imagens, sons e animações; mudar o nome, copiar e apagar.
+- [x] O som próprio das batidas passou a ser de cada dado; o que já estava guardado ficou no dado em uso.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).
