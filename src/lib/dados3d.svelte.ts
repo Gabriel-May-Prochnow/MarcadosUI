@@ -4,6 +4,7 @@
 
 import { lerPreferencias, peleEscolhida, type Escolha, type Pele } from './dados3d/peles'
 import { pecasDe, type DadoJogado } from './dados3d/solidos'
+import { apagarSom, guardarSom, LIMITE_SOM_DADO, prepararSomProprio, resumirSom, SEGUNDOS_BATIDA, somGuardado } from './dados3d/somProprio'
 import { acordar, batidasSimples, tocar, type Batida } from './dados3d/som'
 import { avisar, usarMostrador } from './estado.svelte'
 import { tema } from './tema.svelte'
@@ -14,6 +15,9 @@ const ESPERA = 1500
 /** Na mesa, quanto os dados levam para parar, em milissegundos. */
 const ESPERA_DA_MESA = 2500
 const AVISO_COM_BOTAO = 10_000
+
+/** Sons de outras pessoas guardados na memória enquanto a página está aberta. */
+const MAX_SONS = 40
 
 const baixar = () => import('./dados3d/palco3d')
 
@@ -45,6 +49,9 @@ class EstadoDados3D {
   }
   get som() {
     return this.#p.som
+  }
+  get proprio() {
+    return this.#p.proprio
   }
   get volume() {
     return this.#p.volume
@@ -80,7 +87,55 @@ class EstadoDados3D {
 
   #tocar(batidas: Batida[], pele: Pele) {
     if (!this.som || document.hidden) return
-    tocar(batidas, pele.acabamento, this.volume).catch((e) => console.warn('Som dos dados indisponível', e))
+    const bytes = pele.som && this.#sons.get(pele.som.id)
+    tocar(batidas, pele.acabamento, this.volume, bytes && { ...pele.som!, bytes }).catch((e) => console.warn('Som dos dados indisponível', e))
+  }
+
+  // Sons próprios: o desta pessoa e os que chegaram pela mesa. Enquanto um não chega, toca o do material.
+  #sons = new Map<string, ArrayBuffer>()
+
+  temSom = (id: string) => this.#sons.has(id)
+  somDe = (id: string) => this.#sons.get(id)
+
+  /** Som que veio de outra pessoa: só entra se for mesmo o que o nome diz. */
+  async receberSom(id: string, bytes: ArrayBuffer): Promise<boolean> {
+    if (bytes.byteLength > LIMITE_SOM_DADO || (await resumirSom(bytes)) !== id) return false
+    this.#sons.delete(id)
+    this.#sons.set(id, bytes)
+    for (const velho of this.#sons.keys()) if (this.#sons.size > MAX_SONS && velho !== this.proprio?.id) this.#sons.delete(velho)
+    return true
+  }
+
+  async usarSom(arquivo: File) {
+    const { id, bytes, segundos } = await prepararSomProprio(arquivo)
+    // Sem espaço ou em janela privada, vale até fechar a página.
+    await guardarSom(id, bytes).catch((e) => console.warn('O som dos dados não ficou guardado', e))
+    this.#sons.set(id, bytes)
+    this.#p.proprio = { id, uma: segundos > SEGUNDOS_BATIDA, nome: arquivo.name.replace(/\.[^.]+$/, '') }
+    this.#guardar()
+    this.ouvir()
+  }
+
+  tocarUmaVez(uma: boolean) {
+    if (this.#p.proprio) this.#p.proprio.uma = uma
+    this.#guardar()
+    this.ouvir()
+  }
+
+  tirarSom() {
+    this.#p.proprio = null
+    this.#guardar()
+    apagarSom().catch(() => {})
+    this.ouvir()
+  }
+
+  /** Lê o som próprio guardado; se sumiu do aparelho, volta o do material. */
+  async lerSom(): Promise<ArrayBuffer | undefined> {
+    const id = this.#p.proprio?.id
+    if (!id) return
+    const bytes = this.#sons.get(id) ?? (await somGuardado(id).catch(() => undefined))
+    if (bytes) this.#sons.set(id, bytes)
+    return bytes
   }
 
   escolher(e: Escolha) {
@@ -89,7 +144,8 @@ class EstadoDados3D {
   }
 
   personalizar(mudar: Partial<Pele>) {
-    this.#p.minha = { ...this.#p.minha, ...mudar }
+    // O som próprio não é da aparência: vale com qualquer uma.
+    this.#p.minha = { ...this.#p.minha, ...mudar, som: undefined }
     this.escolher('minha')
   }
 
@@ -100,6 +156,7 @@ class EstadoDados3D {
 
   reler(texto: string | null) {
     this.#p = lerPreferencias(texto, ligadoPadrao())
+    this.lerSom()
   }
 
   #guardar() {
@@ -134,6 +191,7 @@ class EstadoDados3D {
 }
 
 export const dados3d = new EstadoDados3D()
+dados3d.lerSom()
 
 // Rolagens da ficha: o aviso e a linha no log aparecem quando os dados param.
 usarMostrador((r, aoParar, semAviso) => {

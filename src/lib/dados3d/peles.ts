@@ -22,6 +22,8 @@ export const peleSchema = z.object({
   veio: cor,
   numero: cor,
   acabamento: z.enum(ACABAMENTOS.map((a) => a.chave) as [Acabamento, ...Acabamento[]]),
+  /** Som escolhido pela pessoa, no lugar do que o material faz. O arquivo vai à parte. */
+  som: z.object({ id: z.string().regex(/^[0-9a-f]{64}$/), /** Toca uma vez por jogada, e não a cada batida. */ uma: z.boolean() }).optional(),
 })
 export type Pele = z.infer<typeof peleSchema>
 
@@ -66,6 +68,8 @@ export interface Preferencias {
   volume: number
   escolha: Escolha
   minha: Pele
+  /** Som próprio, com o nome do arquivo (que nunca sai do aparelho). Vale com qualquer aparência. */
+  proprio: (NonNullable<Pele['som']> & { nome: string }) | null
 }
 
 export const ehEscolha = (v: unknown): v is Escolha => v === 'tema' || v === 'minha' || PELES.some((p) => p.chave === v)
@@ -80,16 +84,18 @@ export function lerPreferencias(texto: string | null, ligadoPadrao: boolean): Pr
     // Texto estragado: tudo no padrão.
   }
   const minha = peleSchema.safeParse(v.minha)
+  const proprio = z.object({ ...peleSchema.shape.som.unwrap().shape, nome: z.string() }).safeParse(v.proprio)
   return {
     ligado: typeof v.ligado === 'boolean' ? v.ligado : ligadoPadrao,
     som: typeof v.som === 'boolean' ? v.som : true,
     volume: typeof v.volume === 'number' && v.volume > 0 && v.volume <= 1 ? v.volume : 0.7,
     escolha: ehEscolha(v.escolha) ? v.escolha : 'tema',
     minha: minha.success ? minha.data : { ...DO_TEMA.sangue },
+    proprio: proprio.success ? proprio.data : null,
   }
 }
 
-export function peleEscolhida(p: Pick<Preferencias, 'escolha' | 'minha'>, tema: Tema): Pele {
-  if (p.escolha === 'minha') return p.minha
-  return PELES.find((x) => x.chave === p.escolha)?.pele ?? peleDoTema(tema)
+export function peleEscolhida(p: Pick<Preferencias, 'escolha' | 'minha' | 'proprio'>, tema: Tema): Pele {
+  const pele: Pele = p.escolha === 'minha' ? p.minha : (PELES.find((x) => x.chave === p.escolha)?.pele ?? peleDoTema(tema))
+  return p.proprio ? { ...pele, som: { id: p.proprio.id, uma: p.proprio.uma } } : pele
 }
