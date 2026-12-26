@@ -7,6 +7,7 @@
   import { avisar, enderecoDa, irPara } from '../lib/estado.svelte'
   import { NOME_SITE } from '../lib/marca'
   import { mensagemAmigavel } from '../lib/mensagens'
+  import { nomeCondicao } from '../lib/condicoes'
   import { SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
   import type { Mesa } from '../lib/mesa/sinal'
   import { guardarMesa, mesaGuardada } from '../lib/mesa/semInternet'
@@ -80,6 +81,7 @@
       if (fichas.length) avisar({ tipo: 'info', titulo: 'A internet voltou', texto: `As mudanças foram para a conta: ${nomes(fichas).join(', ')}.` })
       if (recusadas.length) avisar({ tipo: 'erro', titulo: 'Algumas mudanças não foram para a conta', texto: `${nomes(recusadas).join(', ') || 'Uma ficha'}: o dono pode ter apagado a ficha ou deixado de permitir que o mestre a edite.` }, 15_000)
     }
+    sala.aoTerminarVez = (nome, acabaram) => avisar({ tipo: 'info', titulo: `${nome} terminou a vez`, ...(acabaram.length ? { texto: `Acabou: ${acabaram.map((a) => `${nomeCondicao(a.chave)} (${a.nome})`).join('; ')}` } : {}) })
     sala.aoChegarNoPino = (titulo) => avisar({ tipo: 'info', titulo }, 10_000)
     if (saiu) return
     mestre = sala

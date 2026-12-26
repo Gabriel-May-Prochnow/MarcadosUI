@@ -12,7 +12,7 @@
   import SeletorTema from '../componentes/SeletorTema.svelte'
   import { semUso } from '../lib/habilidadesClasse'
   import { nomeTema } from '../lib/temas'
-  import { ABA_PERICIAS, ABAS_FICHA, SECAO_AGENTE, SEM_RECURSOS, type ChaveSecao } from '../ficha/secoes'
+  import { ABA_PERICIAS, ABAS_FICHA, SECAO_AGENTE, SEM_RECURSOS, type ChaveSecao, type PedidoAba } from '../ficha/secoes'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
   import Identificacao from '../ficha/Identificacao.svelte'
@@ -27,10 +27,12 @@
     id: string
     /** Ao lado do mapa, na mesa: uma coluna só, sem os atalhos do site. */
     compacta?: boolean
+    /** Aba para abrir, ao lado do mapa. */
+    pedida?: PedidoAba
     /** De onde ler; sem isto, do modo em uso. */
     origem?: ArmazenamentoAgentes
   }
-  let { id, compacta = false, origem }: Props = $props()
+  let { id, compacta = false, origem, pedida }: Props = $props()
 
   let estado = $state<'carregando' | 'pronto' | 'inexistente'>('carregando')
   let situacaoSalvamento = $state<'salvo' | 'salvando' | 'erro'>('salvo')
@@ -195,7 +197,7 @@
   </p>
   <div class="coluna">
     <Status />
-    <Abas compacta />
+    <Abas compacta {pedida} />
   </div>
 {:else}
   <div class="barra">

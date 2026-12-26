@@ -41,6 +41,8 @@ const doJogador = z.discriminatedUnion('t', [
   /** `junto`: tokens levados no mesmo arrasto, que mandam a própria posição. `n`: número deste movimento. */
   mover.extend({ junto: z.array(id).max(LIMITE_TOKENS).optional(), n: z.number().int().min(0).optional() }),
   z.object({ t: z.literal('tchau') }),
+  /** Terminou a vez deste token, que é de quem manda. */
+  z.object({ t: z.literal('passar'), id }),
   /** Quem este jogador está mirando; null = ninguém. */
   z.object({ t: z.literal('alvo'), id: id.nullable() }),
   z.object({ t: z.literal('apontar'), x: posicao, y: posicao }),

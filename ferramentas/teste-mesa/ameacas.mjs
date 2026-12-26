@@ -83,7 +83,7 @@ await foto(A, 'ordem-jogadora')
 await foto(C, 'ordem-celular')
 await botao('Próximo').click()
 await pausa(500)
-conferir((await C.locator('.faixa [aria-current]').getAttribute('title')) === 'Bia' && (await C.getByText('É a sua vez!').count()) === 1, 'a vez passa no celular')
+conferir((await C.locator('.faixa [aria-current]').getAttribute('title')) === 'Bia' && (await C.getByRole('region', { name: 'Sua vez' }).count()) === 1, 'a vez passa no celular')
 await foto(C, 'ordem-celular-vez')
 
 console.log('Cartão da criatura')

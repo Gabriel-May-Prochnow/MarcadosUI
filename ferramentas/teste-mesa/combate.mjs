@@ -121,7 +121,7 @@ await parte('Iniciativa e condições', async () => {
   conferir((await vez()) === 'z1' && !JSON.stringify(await cena(A)).includes('Vulto'), 'vez do escondido não aparece')
   await botao('Próximo').click()
   await pausa(300)
-  conferir((await vez()) === 'ana' && (await A.getByText('É a sua vez!').count()) === 1, 'vez da jogadora')
+  conferir((await vez()) === 'ana' && (await A.getByRole('region', { name: 'Sua vez' }).count()) === 1, 'vez da jogadora')
   await botao('Próximo').click()
   await P.getByText('Ana: Caído').waitFor()
   await pausa(300)

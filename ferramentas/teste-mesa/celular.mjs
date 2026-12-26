@@ -134,6 +134,7 @@ await parte('Jogador acha o personagem dele', async () => {
   await botao('Achar meu personagem', A).tap()
   conferir(await noMeio(), 'o botão leva até o personagem')
   await botao('Ver o mapa inteiro', A).tap()
+  await botao('Fechar o painel', A).tap()
   await botao('É a sua vez!', A).tap()
   conferir(await noMeio(), 'o aviso da vez também')
   await foto('celular-achar', A)
@@ -146,7 +147,12 @@ await parte('Jogador acha o personagem dele', async () => {
 
 await parte('Jogador', async () => {
   await A.locator('[data-token][aria-label=Delegado]').tap()
-  await botao('Mirar', A).tap()
+  await A.getByText('Alvo: Delegado').waitFor()
+  await foto('celular-vez', A)
+  const daBarra = await ruins(A)
+  conferir(!daBarra.length, `barra da vez ${daBarra}`)
+  await A.locator('[data-token][aria-label=Delegado]').tap()
+  await botao('Deixar de mirar', A).waitFor()
   await pausa(300)
   await foto('celular-mirar', A)
   const r = await ruins(A)

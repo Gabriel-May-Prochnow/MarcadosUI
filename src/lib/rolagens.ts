@@ -1,14 +1,16 @@
 // Ações da ficha aberta: juntam os dados do agente, rolam e registram no log; rituais, habilidades e
 // itens gastam PE; interlúdio e munição mudam o que está guardado. Todo gasto tem "Desfazer".
 
-import type { Ataque, ChaveRecurso, Habilidade, Item, Ritual } from './esquema'
-import { ErroExpressao, rolarAtaque, rolarExpressao, rolarTeste, type Dado, type ResultadoTeste } from './dados'
+import type { Agente, Ataque, ChaveRecurso, Habilidade, Item, Ritual } from './esquema'
+import { ErroExpressao, rolarAtaque, rolarExpressao, rolarTeste, type Dado, type ResultadoAtaque, type ResultadoTeste } from './dados'
 import { confirmar } from './dialogos.svelte'
 import { avisar, ficha, registrarRolagem, type Aviso } from './estado.svelte'
 import { contaDoGasto, custoDaHabilidade, custoDoParanormal, custoDoRitual, dtParaConjurar, recursoDoGasto, type AcaoDoItem, type CustoDoParanormal, type FormaRitual } from './gasto'
 import { NOMES_ATRIBUTOS, nomePericia, type Atributo } from './regras'
 import { contaDoUso, type ContaDoUso, type Uso } from './habilidadesClasse'
-import type { DadoRolado } from './armazenamento'
+import type { DadoRolado, Rolagem } from './armazenamento'
+import { calcular } from './calculos'
+import { escreverTipos } from './mesa/acerto'
 import { BONUS_GUARDADOS, bonusDe, bonusValeEm, ganhosDoInterludio, limiteDoBonus, recuperar, type ChaveBonus, type Interludio } from './interludio'
 import { gastarUma, textoRestante } from './municao'
 
@@ -126,6 +128,41 @@ export function rolarAtributo(atributo: Atributo) {
   }, aoGastarBonus(saida))
 }
 
+/** O teste e o dano de um ataque, ainda sem os bônus que mudam o teste depois de rolado. */
+function rolarOAtaque(agente: Agente, pericia: { valorAtributo: number; bonus: number }, ataque: Ataque, conta?: ContaDoUso) {
+  return rolarAtaque({
+    valorAtributoPericia: pericia.valorAtributo,
+    bonusPericia: pericia.bonus + (conta?.bonusTeste ?? 0),
+    ataqueBonus: ataque.attackBonus,
+    dano: ataque.damage,
+    danoExtra: ataque.extraDamage,
+    // Bônus fixo: não multiplica no crítico, como o do atributo.
+    valorAtributoDano: (ataque.damageAttr ? agente.attributes[ataque.damageAttr] : 0) + (conta?.bonusDano ?? 0),
+    margemCritico: ataque.critMargin,
+    multiplicadorCritico: ataque.critMult,
+    tipoDano: ataque.damageType,
+    danosAdicionais: ataque.additionalDamage.map((d) => ({ expressao: d.value, multiplica: d.multipliesOnCrit, tipo: d.damageType })),
+    dadosAtaque: ataque.attackDice,
+    tabelaDano: ataque.damageTable,
+  })
+}
+
+function doAtaque(ataque: Ataque, r: ResultadoAtaque, teste = r.ataque, conta?: ContaDoUso) {
+  const tabela = r.tabela ? ` (1d${r.tabela.lados} = ${r.tabela.valor}: ${r.tabela.dano})` : ''
+  return {
+    kind: 'attack' as const,
+    label: ataque.name || 'Ataque',
+    // A mesa lê os tipos do fim do detalhe, para descontar as resistências.
+    detail: `Ataque ${teste.detalhe} · Dano${tabela} ${r.dano.detalhe}${r.critico ? ' · CRÍTICO' : ''}${conta ? ` · ${conta.textos.join(' · ')}` : ''}${escreverTipos(r.partes)}`,
+    dice: converter([...teste.dados, ...r.dano.dados]),
+    modifier: teste.bonus,
+    total: teste.total,
+    attack: teste.total,
+    damage: r.dano.total,
+    critical: r.critico,
+  }
+}
+
 /** Rola ataque e dano. `conta` e `pago`: as habilidades de classe usadas nele, já pagas. */
 export function rolarAtaqueDaFicha(ataque: Ataque, conta?: ContaDoUso, pago?: Saida) {
   const agente = ficha.agente
@@ -133,35 +170,22 @@ export function rolarAtaqueDaFicha(ataque: Ataque, conta?: ContaDoUso, pago?: Sa
   if (!agente || !pericia) return
   const { id } = agente
   try {
-    const r = rolarAtaque({
-      valorAtributoPericia: pericia.valorAtributo,
-      bonusPericia: pericia.bonus + (conta?.bonusTeste ?? 0),
-      ataqueBonus: ataque.attackBonus,
-      dano: ataque.damage,
-      danoExtra: ataque.extraDamage,
-      // Bônus fixo: não multiplica no crítico, como o do atributo.
-      valorAtributoDano: (ataque.damageAttr ? agente.attributes[ataque.damageAttr] : 0) + (conta?.bonusDano ?? 0),
-      margemCritico: ataque.critMargin,
-      multiplicadorCritico: ataque.critMult,
-      danosAdicionais: ataque.additionalDamage.map((d) => ({ expressao: d.value, multiplica: d.multipliesOnCrit })),
-      dadosAtaque: ataque.attackDice,
-      tabelaDano: ataque.damageTable,
-    })
+    const r = rolarOAtaque(agente, pericia, ataque, conta)
     const { r: teste, saida } = comBonus(r.ataque, pericia.atributo)
-    const tabela = r.tabela ? ` (1d${r.tabela.lados} = ${r.tabela.valor}: ${r.tabela.dano})` : ''
-    registrarRolagem({
-      kind: 'attack',
-      label: ataque.name || 'Ataque',
-      detail: `Ataque ${teste.detalhe} · Dano${tabela} ${r.dano.detalhe}${r.critico ? ' · CRÍTICO' : ''}${conta ? ` · ${conta.textos.join(' · ')}` : ''}`,
-      dice: converter([...teste.dados, ...r.dano.dados]),
-      modifier: teste.bonus,
-      total: teste.total,
-      attack: teste.total,
-      damage: r.dano.total,
-      critical: r.critico,
-    }, pago ? () => avisoDe(id, [pago, ...(saida ? [saida] : [])]) : aoGastarBonus(saida))
+    registrarRolagem(doAtaque(ataque, r, teste, conta), pago ? () => avisoDe(id, [pago, ...(saida ? [saida] : [])]) : aoGastarBonus(saida))
   } catch (e) {
     erro(e, ataque.name || 'Ataque')
+  }
+}
+
+/** Ataque de uma ficha que não está aberta (a barra "Sua vez" da mesa): só rola, e quem chama manda o resultado. */
+export function rolarAtaqueDe(agente: Agente, ataque: Ataque): Rolagem | null {
+  try {
+    const r = rolarOAtaque(agente, calcular(agente).pericias[ataque.skill], ataque)
+    return { ...doAtaque(ataque, r), sheetId: agente.id, characterName: agente.info.name || 'Agente sem nome', createdAt: new Date().toISOString() }
+  } catch (e) {
+    erro(e, ataque.name || 'Ataque')
+    return null
   }
 }
 

@@ -4,13 +4,15 @@
   // mestre ficam guardadas num botão só, para o mapa aparecer limpo.
   import { confirmar } from '../lib/dialogos.svelte'
   import { avisar } from '../lib/estado.svelte'
-  import { somarVida, type Efeito, type Retangulo } from '../lib/mesa/cena'
+  import { somarVida, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { noAlcance, nomeDoAlcance, raioDoAlcance, type AlcanceVisto } from '../lib/mesa/alcance'
   import { rodadasRestantes } from '../lib/mesa/iniciativa'
   import { dados3d } from '../lib/dados3d.svelte'
   import type { Sala, SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
+  import type { ChaveAba, PedidoAba } from '../ficha/secoes'
   import type { Movimento } from '../lib/mesa/armazenamentoMesa'
   import { mensagemAmigavel } from '../lib/mensagens'
+  import { untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { conta, minhasFichasNaConta } from '../lib/conta.svelte'
   import AlcanceToken from './AlcanceToken.svelte'
@@ -22,6 +24,7 @@
   import type { ModoParede } from './PainelParedes.svelte'
   import Cores from './Cores.svelte'
   import DanoCura from './DanoCura.svelte'
+  import BarraDaVez from './BarraDaVez.svelte'
   import DanoRolado from './DanoRolado.svelte'
   import GrupoDividido from './GrupoDividido.svelte'
   import PainelDiario from './PainelDiario.svelte'
@@ -86,6 +89,12 @@
   $effect(() => localStorage.setItem(CHAVE_VOLUME, String(volume)))
   /** Ficha aberta ao lado do mapa; continua ali enquanto se mexe nele. */
   let fichaAberta = $state<string | null>(null)
+  let abaPedida = $state.raw<PedidoAba>()
+  function abrirFicha(id: string, chave?: ChaveAba) {
+    abaPedida = chave && { chave }
+    fichaAberta = id
+    selecionados = []
+  }
   let ocupado = $state(false)
   /** Ligado pelo painel da grade enquanto o mestre marca os quadrados do mapa. */
   let alinhando = $state(false)
@@ -158,7 +167,32 @@
   }
 
   /** Mirar mostra a todos quem vai ser atacado; o dano rolado já vem com ele escolhido para o mestre. */
-  const podeMirar = $derived(!!jogador && !!doJogador && !doJogador.objeto && !jogador.podeMover(doJogador) && !jogador.olhos.includes(doJogador.id))
+  const miravel = (t: Token) => !!jogador && !t.objeto && !jogador.podeMover(t) && !jogador.olhos.includes(t.id)
+  const podeMirar = $derived(!!doJogador && miravel(doJogador))
+
+  // ---------- A minha vez ----------
+
+  const daVez = $derived(jogador?.suaVez ? jogador.personagens.find((t) => t.id === sala.cena.iniciativa?.vez) : undefined)
+  const estaVez = $derived(`${sala.cena.iniciativa?.rodada} ${daVez?.id}`)
+  /** A vez em que o jogador fechou a barra: a próxima abre de novo. */
+  let vezFechada = $state('')
+  const naMinhaVez = $derived(!!daVez && !!jogador && !jogador.semSinal && !jogador.reconectando && !sala.pausada && estaVez !== vezFechada)
+  /** No celular a barra dá lugar ao que se abre por cima do mapa. */
+  const barraDaVez = $derived(naMinhaVez && !painel && !pinoDoJogador && !(celular.current && (fichaAberta || doJogador)))
+  const meuAlvo = $derived(sala.cena.tokens.find((t) => sala.alvos.some((a) => a.quem === jogador?.nome && a.id === t.id) && tabuleiro?.mostra(t)))
+  const fichaDaVez = $derived(daVez?.fichaId && minhas.includes(daVez.fichaId) ? daVez.fichaId : null)
+
+  // Na minha vez, tocar em quem dá para atacar já mira. Tocar de novo no mesmo abre o cartão dele.
+  $effect(() => {
+    if (selecionados.length !== 1) return
+    const [id] = selecionados
+    untrack(() => {
+      const t = doJogador
+      if (!naMinhaVez || painel || t?.id !== id || !miravel(t) || meuAlvo?.id === id || (alcance && quemAtaca && !alcancados.includes(t))) return
+      jogador!.mirar(id)
+      selecionados = []
+    })
+  })
 
   const podeVirar = $derived(!!jogador && !!doJogador?.imagem && jogador.podeMover(doJogador) && !jogador.semSinal)
 
@@ -206,6 +240,7 @@
     if (jogador?.vendoImagem) return void (jogador.vendoImagem = false)
     if (pista) return void (pista = null)
     if (toque && fichaAberta) return void (fichaAberta = null)
+    if (barraDaVez && !selecionados.length && !alcance) vezFechada = estaVez
     sairDoPainel()
     alcance = null
   }
@@ -213,6 +248,8 @@
   // No Android, o gesto de voltar fecha o que está aberto em vez de sair da mesa. Onde o navegador não
   // tem CloseWatcher (iPhone), sobram o botão de fechar e o toque no mapa.
   let fechados = $state(0)
+  /** Com ele ligado, o Esc do teclado já chega por ele: contar de novo fecharia duas coisas. */
+  let vigiando = false
   // Trocou os dados no meio do jogo: os outros passam a ver os novos.
   $effect(() => {
     if (!dados3d.pele) return
@@ -220,19 +257,23 @@
     if (mestre) dados3d.lerMeus().then(() => mestre.avisarPelesDosDados())
   })
 
-  const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || !!(jogador?.mostrada && jogador.vendoImagem))
+  const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || barraDaVez || !!(jogador?.mostrada && jogador.vendoImagem))
   $effect(() => {
     void fechados
     const { CloseWatcher } = window as { CloseWatcher?: new () => EventTarget & { destroy(): void } }
     if (!toque || !algoAberto || !CloseWatcher) return
     const vigia = new CloseWatcher()
+    vigiando = true
     vigia.addEventListener('close', () => {
       // Um campo de texto só guarda o que foi digitado ao perder o foco.
       ;(document.activeElement as HTMLElement | null)?.blur()
       voltarUm()
       fechados++
     })
-    return () => vigia.destroy()
+    return () => {
+      vigiando = false
+      vigia.destroy()
+    }
   })
 
   /** Com o menu aberto e uma ferramenta na mão, o toque no mapa só fecha o menu: não marca nada. */
@@ -405,7 +446,7 @@
         return controles?.duplicarSelecionado()
       }
     }
-    if (e.key === 'Escape') voltarUm()
+    if (e.key === 'Escape' && !vigiando) voltarUm()
   }
 </script>
 
@@ -540,7 +581,7 @@
     ver={(p) => tabuleiro?.irPara(p)}
     bind:alinhando
     bind:cor
-    abrirFicha={(id) => (fichaAberta = id)}
+    abrirFicha={(id) => ((abaPedida = undefined), (fichaAberta = id))}
     {alcance}
     verAlcance={(v) => (alcance = v)}
     {alcancados}
@@ -644,10 +685,13 @@
   {/if}
   {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
-  {#if jogador?.suaVez}
-    {@const daVez = jogador.personagens.find((t) => t.id === sala.cena.iniciativa?.vez)}
+  {#if jogador?.suaVez && !barraDaVez}
     <div role="status">
-      <button class="preparo sua-vez" onclick={() => daVez && tabuleiro?.acharToken(daVez)} title="Achar meu personagem">É a sua vez!</button>
+      <button class="preparo sua-vez" onclick={() => {
+        vezFechada = ''
+        sairDoPainel()
+        if (daVez) tabuleiro?.acharToken(daVez)
+      }} title="Atacar ou terminar a vez">É a sua vez!</button>
     </div>
   {/if}
   {#if mestre?.mostrada}
@@ -702,7 +746,7 @@
 
 <Atalhos aberto={atalhos} ferramentas={visiveis} mestre={!!mestre} fechar={() => (atalhos = false)} />
 
-{#if fichaAberta}<FichaAoLado id={fichaAberta} noMapa={!!daFichaAberta} vendo={alcance?.ataque?.id} verAlcance={verAlcanceDaFicha} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
+{#if fichaAberta}<FichaAoLado id={fichaAberta} pedida={abaPedida} noMapa={!!daFichaAberta} vendo={alcance?.ataque?.id} verAlcance={verAlcanceDaFicha} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
 
 {#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} verPista={(hash) => (mestre ? tentar('Não foi possível mostrar a imagem', () => mestre.mostrarATodos(hash)) : (pista = hash))} fechar={sairDoPainel} />{/if}
 {#if painel === 'som' && (mestre || sala.sons.length)}<PainelSom {mestre} fechar={sairDoPainel} {ocupado} {tentar} bind:volume />{/if}
@@ -761,9 +805,15 @@
     {#if doJogador.condicoes.length}<Condicoes ativas={doJogador.condicoes} editavel={false} rodadas={(chave) => rodadasRestantes(sala.cena.iniciativa, doJogador, chave)} />{/if}
     {#if doJogador.fichaId && minhas.includes(doJogador.fichaId)}
       {@const id = doJogador.fichaId}
-      <button class="botao-primario" onclick={() => ((fichaAberta = id), (selecionados = []))}>Abrir a minha ficha</button>
+      <button class="botao-primario" onclick={() => abrirFicha(id)}>Abrir a minha ficha</button>
     {/if}
   </section>
+{/if}
+
+{#if barraDaVez && daVez && jogador}
+  {#key estaVez}
+    <BarraDaVez {jogador} token={daVez} ficha={fichaDaVez} aberta={!!fichaAberta} {campanha} alvo={meuAlvo} {abrirFicha} fechar={() => (vezFechada = estaVez)} />
+  {/key}
 {/if}
 
 {#if sala.cena.iniciativa?.ordem.length}
