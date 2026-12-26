@@ -31,6 +31,7 @@
   import ListaCenas from './ListaCenas.svelte'
   import Organizar from './Organizar.svelte'
   import TamanhoToken from './TamanhoToken.svelte'
+  import DanoArea from './DanoArea.svelte'
   import DanoCura from './DanoCura.svelte'
   import { ALCANCES, type AlcanceVisto, type ChaveAlcance } from '../lib/mesa/alcance'
   import AlcanceToken from './AlcanceToken.svelte'
@@ -225,7 +226,11 @@
     sala.alterar((c) => c.desenhos.push({ id: gerarCodigo(12), cor, largura, pontos, autor: null }))
   }
 
+  /** Área com a conta do dano aberta no painel. */
+  let areaDoDano = $state<string | null>(null)
+
   export function criarEfeito(forma: Forma) {
+    areaDoDano = null
     if (sala.cena.efeitos.length >= LIMITE_EFEITOS) {
       avisar({ tipo: 'erro', titulo: 'Muitas áreas', texto: 'Apague algumas para continuar.' })
       return
@@ -1455,8 +1460,12 @@
     </div>
   </section>
 {:else if painel === 'efeito'}
+  {@const area = sala.cena.efeitos.find((e) => e.id === areaDoDano)}
   <section class="painel cartao-mesa" aria-label="Área de efeito">
-    <TopoCartao titulo="Área de efeito" fechar={sair} />
+    <TopoCartao titulo={area ? 'Dano na área' : 'Área de efeito'} fechar={sair} />
+    {#if area}
+      {#key area.id}<DanoArea {sala} {area} voltar={() => (areaDoDano = null)} />{/key}
+    {:else}
     <div class="linha">
       {#each Object.entries(NOMES_EFEITOS) as [tipo, nome] (tipo)}
         <button aria-pressed={tipoEfeito === tipo} onclick={() => (tipoEfeito = tipo as Efeito['tipo'])}>{nome}</button>
@@ -1468,6 +1477,7 @@
       <div class="item">
         <span class="amostra" style:background={e.cor}></span>
         <span class="nome">{NOMES_EFEITOS[e.tipo]}</span>
+        <button class="dano-area" onclick={() => (areaDoDano = e.id)} aria-label="Dano: {NOMES_EFEITOS[e.tipo]}">Dano</button>
         <input
           type="number"
           min="0.1"
@@ -1483,6 +1493,7 @@
     {/each}
     {#if sala.cena.efeitos.length > 1}
       <button onclick={() => sala.alterar((c) => (c.efeitos = []))}>Apagar todas</button>
+    {/if}
     {/if}
   </section>
 {:else if painel === 'iniciativa'}
@@ -1554,7 +1565,7 @@
       {#if !ini.pedida && faltamRolar(sala.cena).length}<button onclick={() => sala.pedirIniciativa([])}>Pedir a quem falta</button>{/if}
       {@render inimigosRolam()}
       <button onclick={() => sala.rolarIniciativas()} disabled={!ini.ordem.some((o) => o.valor === null)}>Rolar os que faltam</button>
-      <p class="fraco">Iniciativa rolada na ficha entra sozinha aqui, até a de pouco antes do combate.</p>
+      <p class="fraco">Iniciativa rolada na ficha entra sozinha aqui, até a de pouco antes do combate. Empates rolam de novo sozinhos.</p>
       {#if caidos.length}
         <button onclick={() => sala.alterar((c) => tirarDaIniciativa(c.iniciativa!, caidos))}>Tirar quem caiu ({caidos.length})</button>
       {/if}

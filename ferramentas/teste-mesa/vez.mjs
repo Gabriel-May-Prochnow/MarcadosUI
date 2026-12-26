@@ -163,7 +163,7 @@ await parte('Terminar a vez', async () => {
   await P.waitForTimeout(500)
   conferir((await vez()) === 'Oliver', 'dois toques passam uma vez só')
   conferir(!(await barra().count()), 'a barra sai da tela de quem terminou')
-  conferir((await barra(O).getByRole('button').allTextContents()).filter((t) => t.trim()).join() === 'Terminar a minha vez', 'sem conta: só o alvo e terminar')
+  conferir((await barra(O).getByRole('button').allTextContents()).filter((t) => t.trim()).join() === 'Esperar…,Terminar a minha vez', 'sem conta: só o alvo, esperar e terminar')
   await foto(O, 'vez-5-sem-conta')
   await barra(O).getByRole('button', { name: 'Terminar a minha vez' }).click()
   await esperar(P, 'a vez do inimigo', () => { const c = window.mesaTeste.cena; return c.tokens.find((t) => t.id === c.iniciativa.vez).nome === 'Zumbi' })

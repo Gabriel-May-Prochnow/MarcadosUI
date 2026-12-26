@@ -185,11 +185,16 @@ const iniciativaSchema = z.object({
   rodada: z.number().int().min(1).max(100_000),
   /** Token da vez; null = ainda não começou. */
   vez: z.string().max(40).nullable(),
-  ordem: z.array(z.object({ id: z.string().min(1).max(40), valor: z.number().min(-9999).max(9999).nullable() })).max(LIMITE_TOKENS),
+  /** `desempate`: quem tem o mesmo valor fica do maior para o menor; nunca vai para os jogadores. */
+  ordem: z.array(z.object({ id: z.string().min(1).max(40), valor: z.number().min(-9999).max(9999).nullable(), desempate: z.number().min(-9999).max(9999).optional() })).max(LIMITE_TOKENS),
   /** O mestre pediu: cada jogador sem valor tem um botão para rolar. */
   pedida: z.boolean().optional(),
   /** Não agem na primeira rodada. */
   surpresos: z.array(z.string().max(40)).max(LIMITE_TOKENS).optional(),
+  /** Deixaram a vez passar para agir depois (atrasar) ou como reação (preparar). */
+  esperando: z.array(z.object({ id: z.string().max(40), como: z.enum(['atrasar', 'preparar']) })).max(LIMITE_TOKENS).optional(),
+  /** Como cada um se defende do próximo ataque e a última rodada em que já se defendeu; nunca vai para os jogadores. */
+  defesas: z.array(z.object({ id: z.string().max(40), como: z.enum(['bloqueio', 'esquiva']).nullable(), usada: z.number().int().min(0).max(100_000) })).max(LIMITE_TOKENS).optional(),
 })
 
 export const cenaSchema = z.object({

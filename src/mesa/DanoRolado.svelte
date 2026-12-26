@@ -37,12 +37,21 @@
     )
   })
   const defesas = (t: Token) => (golpe && catalogo?.find((a) => a.id === t.ameaca)) || SEM_RESISTENCIA
-  const passa = (t: Token, metade = false) => danoQuePassa(dano.valor, golpe?.partes ?? [], defesas(t), metade)
+  /** Bloqueio ou esquiva declarado antes do ataque. */
+  const especial = (t: Token) => (golpe?.defesa?.id === t.id ? golpe.defesa : undefined)
+  function passa(t: Token, metade = false) {
+    const p = danoQuePassa(dano.valor, golpe?.partes ?? [], defesas(t), metade)
+    const bloqueio = especial(t)?.como === 'bloqueio' ? Math.min(p.valor, especial(t)!.valor) : 0
+    return bloqueio ? { valor: p.valor - bloqueio, motivos: [...p.motivos, `−${bloqueio}, bloqueio`] } : p
+  }
   const nome = (t: Token) => t.nome || 'Token sem nome'
 
   function defesa(t: Token) {
     const normal = mestre.defesaDe(t)
-    return normal === null ? null : defesaCom(normal, mestre.condicoesDe(t), dano.alcance ? dano.alcance.chave === 'toque' : null)
+    if (normal === null) return null
+    const d = defesaCom(normal, mestre.condicoesDe(t), dano.alcance ? dano.alcance.chave === 'toque' : null)
+    const esquiva = especial(t)?.como === 'esquiva' ? especial(t)!.valor : 0
+    return esquiva ? { valor: d.valor + esquiva, motivos: [...d.motivos, `+${esquiva}, esquiva`] } : d
   }
 
   /** "Usar como dano", no histórico: o mestre já decidiu que vale. */
@@ -94,6 +103,9 @@
     {:else}
       <span class="quem">{levam.length === 1 ? nome(levam[0]) : `${levam.length} tokens`}</span>
       {#if errados.length}<span class="quem">Com {golpe!.ataque}, errou {errados.map(nome).join(', ')}.</span>{/if}
+    {/if}
+    {#if sozinho && errou && dano.alcance?.chave === 'toque' && mestre.podeContraAtacar(sozinho)}
+      <span class="quem">{nome(sozinho)} pode contra-atacar. <button onclick={() => mestre.gastarDefesa(sozinho)}>Contra-atacou</button></span>
     {/if}
     {#if descontou}
       <ul class="quem">

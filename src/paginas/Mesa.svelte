@@ -81,7 +81,9 @@
       if (fichas.length) avisar({ tipo: 'info', titulo: 'A internet voltou', texto: `As mudanças foram para a conta: ${nomes(fichas).join(', ')}.` })
       if (recusadas.length) avisar({ tipo: 'erro', titulo: 'Algumas mudanças não foram para a conta', texto: `${nomes(recusadas).join(', ') || 'Uma ficha'}: o dono pode ter apagado a ficha ou deixado de permitir que o mestre a edite.` }, 15_000)
     }
-    sala.aoTerminarVez = (nome, acabaram) => avisar({ tipo: 'info', titulo: `${nome} terminou a vez`, ...(acabaram.length ? { texto: `Acabou: ${acabaram.map((a) => `${nomeCondicao(a.chave)} (${a.nome})`).join('; ')}` } : {}) })
+    // Quem espera já aparece em `Esperando.svelte`: outro aviso só cobriria o mapa.
+    sala.aoTerminarVez = (nome, acabaram, espera) => (!espera || acabaram.length) && avisar({ tipo: 'info', titulo: espera ? 'Condição acabou' : `${nome} terminou a vez`, ...(acabaram.length ? { texto: `Acabou: ${acabaram.map((a) => `${nomeCondicao(a.chave)} (${a.nome})`).join('; ')}` } : {}) })
+    sala.aoAgir = (nome, como) => como === 'preparar' && avisar({ tipo: 'info', titulo: `${nome} usa a ação preparada` }, 10_000)
     sala.aoChegarNoPino = (titulo) => avisar({ tipo: 'info', titulo }, 10_000)
     if (saiu) return
     mestre = sala

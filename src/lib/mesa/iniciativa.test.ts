@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Iniciativa } from './cena'
-import { gruposDaIniciativa, iniciativaVista, passarVez, tirarDaIniciativa } from './iniciativa'
+import { agirAgora, defesaEscolhida, definirIniciativa, escolherDefesa, esperarParaAgir, gastarDefesa, gruposDaIniciativa, iniciativaVista, passarVez, tirarDaIniciativa } from './iniciativa'
 
 const ordem = (surpresos: string[], vez: string | null = null): Iniciativa => ({ rodada: 1, vez, ordem: ['a', 'b', 'c'].map((id, i) => ({ id, valor: 20 - i })), surpresos })
 
@@ -45,4 +45,68 @@ describe('quem rola junto', () => {
   it('num grupo de bônus diferentes vale o menor', () => {
     expect(gruposDaIniciativa(todos, 'todos')[0].teste.bonus).toBe(1)
   })
+})
+
+describe('atrasar e preparar', () => {
+  const nomes = (ini: Iniciativa) => ini.ordem.map((o) => o.id).join('')
+  const esperando = (como: 'atrasar' | 'preparar') => {
+    const ini = ordem([], 'a')
+    esperarParaAgir(ini, 'a', como)
+    passarVez(ini, 1)
+    return ini
+  }
+
+  it('a ação atrasada vem logo depois de quem joga, e o lugar novo fica', () => {
+    const ini = esperando('atrasar')
+    agirAgora(ini, 'a')
+    expect([nomes(ini), ini.vez, ini.esperando]).toEqual(['bac', 'b', []])
+    const vezes = Array.from({ length: 5 }, () => (passarVez(ini, 1), `${ini.rodada}${ini.vez}`))
+    expect(vezes).toEqual(['1a', '1c', '2b', '2a', '2c'])
+  })
+
+  it('a ação preparada é uma reação: fica logo acima e a vez não muda', () => {
+    const ini = esperando('preparar')
+    passarVez(ini, 1)
+    agirAgora(ini, 'a')
+    expect([nomes(ini), ini.vez]).toEqual(['bac', 'c'])
+    passarVez(ini, 1)
+    expect([ini.rodada, ini.vez]).toEqual([2, 'b'])
+  })
+
+  it('quem entra na ordem depois não desfaz o lugar novo', () => {
+    const ini = esperando('atrasar')
+    agirAgora(ini, 'a')
+    ini.ordem.push({ id: 'd', valor: null })
+    definirIniciativa(ini, 'd', 19, 5)
+    definirIniciativa(ini, 'c', 25)
+    expect(nomes(ini).replace('d', '')).toBe('cba')
+  })
+
+  it('sem agir até a própria vez, a ação se perde', () => {
+    const ini = esperando('preparar')
+    passarVez(ini, 1)
+    passarVez(ini, 1)
+    expect([ini.vez, ini.esperando]).toEqual(['a', []])
+    agirAgora(ini, 'a')
+    expect(nomes(ini)).toBe('abc')
+  })
+
+  it('empate: vale a nova rolagem, que os jogadores não veem', () => {
+    const ini: Iniciativa = { rodada: 1, vez: null, ordem: ['a', 'b'].map((id) => ({ id, valor: null })) }
+    definirIniciativa(ini, 'a', 15, 8)
+    definirIniciativa(ini, 'b', 15, 12)
+    expect(nomes(ini)).toBe('ba')
+    expect(iniciativaVista(ini, () => true).ordem).toEqual([{ id: 'b', valor: null }, { id: 'a', valor: null }])
+  })
+})
+
+it('bloqueio e esquiva: uma defesa por rodada, a escolha continua', () => {
+  const ini = ordem([], 'c')
+  escolherDefesa(ini, 'a', 'esquiva')
+  expect(defesaEscolhida(ini, 'a')).toEqual({ como: 'esquiva', usada: false })
+  gastarDefesa(ini, 'a')
+  expect(defesaEscolhida(ini, 'a')).toEqual({ como: 'esquiva', usada: true })
+  expect(iniciativaVista(ini, () => true).defesas).toBeUndefined()
+  passarVez(ini, 1)
+  expect(defesaEscolhida(ini, 'a').usada).toBe(false)
 })

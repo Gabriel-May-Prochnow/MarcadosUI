@@ -1,6 +1,6 @@
 // Áreas de efeito: círculo, cone e linha. (x, y) é a origem e (x2, y2) o alcance. Puro, testado no Vitest.
 
-import { centroHexagono, type Cena, type Efeito } from './cena'
+import { centroHexagono, type Cena, type Efeito, type Token } from './cena'
 
 export type Forma = Pick<Efeito, 'tipo' | 'x' | 'y' | 'x2' | 'y2'>
 type Ponto = { x: number; y: number }
@@ -44,7 +44,40 @@ export function efeitoLevado<T extends Forma>(cena: Cena, e: T, para: Ponto, enc
   return { ...e, x, y, x2: x + dx, y2: y + dy }
 }
 
-/** Caminho SVG. O cone tem a largura igual à distância da origem; a linha, um quadrado de largura. */
+/** Cantos do cone (largura igual à distância da origem) e da linha (um quadrado de largura). */
+function cantos(cena: Cena, { tipo, x, y, x2, y2 }: Forma): Ponto[] {
+  const [dx, dy] = [x2 - x, y2 - y]
+  if (tipo === 'cone') return [{ x, y }, { x: x2 - dy / 2, y: y2 + dx / 2 }, { x: x2 + dy / 2, y: y2 - dx / 2 }]
+  const f = cena.grade.tamanho / 2 / (Math.hypot(dx, dy) || 1)
+  const [lx, ly] = [-dy * f, dx * f]
+  return [{ x: x + lx, y: y + ly }, { x: x2 + lx, y: y2 + ly }, { x: x2 - lx, y: y2 - ly }, { x: x - lx, y: y - ly }]
+}
+
+/** Só encostar na borda não conta, como no alcance dos ataques. */
+const FOLGA = 0.01
+
+/** Do ponto ao polígono convexo; 0 = dentro. */
+function distancia(p: Ponto, poligono: Ponto[]): number {
+  let menor = Infinity
+  const lados = poligono.map((a, i) => {
+    const b = poligono[(i + 1) % poligono.length]
+    const [dx, dy] = [b.x - a.x, b.y - a.y]
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)))
+    menor = Math.min(menor, Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y))
+    return Math.sign(dx * (p.y - a.y) - dy * (p.x - a.x))
+  })
+  return lados.every((s) => s >= 0) || lados.every((s) => s <= 0) ? 0 : menor
+}
+
+/** Tokens com alguma parte dentro da área. Objeto do cenário só conta se tiver PV. */
+export function naArea(cena: Cena, e: Forma): Token[] {
+  const lado = cena.grade.tamanho
+  const raio = Math.hypot(e.x2 - e.x, e.y2 - e.y)
+  const poligono = e.tipo === 'circulo' ? null : cantos(cena, e)
+  return cena.tokens.filter((t) => (!t.objeto || t.pv) && (poligono ? distancia(t, poligono) : Math.hypot(t.x - e.x, t.y - e.y) - raio) < (t.tamanho / 2 - FOLGA) * lado)
+}
+
+/** Caminho SVG. */
 export function desenhoDoEfeito(cena: Cena, e: Forma): string {
   const { x, y, x2, y2 } = e
   const [dx, dy] = [x2 - x, y2 - y]
@@ -53,8 +86,5 @@ export function desenhoDoEfeito(cena: Cena, e: Forma): string {
     const r = n(Math.hypot(dx, dy))
     return `M${n(x - r)} ${n(y)} a${r} ${r} 0 1 0 ${2 * r} 0 a${r} ${r} 0 1 0 ${-2 * r} 0Z`
   }
-  if (e.tipo === 'cone') return `M${n(x)} ${n(y)} L${n(x2 - dy / 2)} ${n(y2 + dx / 2)} L${n(x2 + dy / 2)} ${n(y2 - dx / 2)}Z`
-  const f = cena.grade.tamanho / 2 / (Math.hypot(dx, dy) || 1)
-  const [lx, ly] = [-dy * f, dx * f]
-  return `M${n(x + lx)} ${n(y + ly)} L${n(x2 + lx)} ${n(y2 + ly)} L${n(x2 - lx)} ${n(y2 - ly)} L${n(x - lx)} ${n(y - ly)}Z`
+  return `M${cantos(cena, e).map((p) => `${n(p.x)} ${n(p.y)}`).join(' L')}Z`
 }

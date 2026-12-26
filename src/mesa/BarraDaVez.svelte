@@ -8,12 +8,15 @@
   import { mensagemAmigavel } from '../lib/mensagens'
   import { alcanceDoAtaque, noAlcance } from '../lib/mesa/alcance'
   import type { Token } from '../lib/mesa/cena'
+  import type { ModoEspera } from '../lib/mesa/iniciativa'
   import type { SalaJogador } from '../lib/mesa/sala.svelte'
   import { rolarAtaqueDaFicha, rolarAtaqueDe } from '../lib/rolagens'
   import type { ChaveAba } from '../ficha/secoes'
   import Icone from '../componentes/Icone.svelte'
   import BotaoAtaque from './BotaoAtaque.svelte'
   import CartaoDaVez from './CartaoDaVez.svelte'
+  import EscolherDefesa from './EscolherDefesa.svelte'
+  import Esperar from './Esperar.svelte'
 
   let {
     jogador,
@@ -99,6 +102,12 @@
     }
   }
 
+  function esperar(como: ModoEspera) {
+    if (esperando) return
+    pausa()
+    jogador.esperar(token.id, como)
+  }
+
   function terminar() {
     if (esperando) return
     pausa()
@@ -131,5 +140,9 @@
       <button onclick={() => abrirFicha(id, 'combate')}><Icone nome="dossie" tamanho={16} /> Ficha</button>
     </div>
   {/if}
-  <button class="botao-primario terminar" disabled={esperando} onclick={terminar}>Terminar a minha vez</button>
+  <EscolherDefesa {jogador} token={token.id} />
+  <div class="atalhos terminar">
+    <Esperar desligado={esperando} {esperar} />
+    <button class="botao-primario" disabled={esperando} onclick={terminar}>Terminar a minha vez</button>
+  </div>
 </CartaoDaVez>
