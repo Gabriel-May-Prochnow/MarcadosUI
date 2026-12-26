@@ -1,5 +1,6 @@
 // Dados 3D: cada um vê os dados de quem rolou, com a aparência de quem rolou, e o resultado só aparece
-// quando eles param. Quem desliga não baixa nada e vê o resultado na hora.
+// quando eles param. Quem desliga não baixa nada e vê o resultado na hora. O som toca nos dois casos, com
+// o material de quem rolou.
 import { abrirJogador, abrirMestre, esperar, playwright } from './apoio.mjs'
 
 const navegador = await playwright().chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
@@ -14,6 +15,18 @@ const [{ pagina: ana }, { pagina: bia }] = await Promise.all([
   abrirJogador(navegador, codigo, 'Ana', { erros, opcoes: { deviceScaleFactor, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } }),
   abrirJogador(navegador, codigo, 'Bia', { erros }),
 ])
+// Conta as batidas que cada um ouve e quanto dura a mais longa (a de metal continua soando).
+const escutar = (p) =>
+  p.evaluate(() => {
+    window.batidas = []
+    const comecar = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...a) {
+      window.batidas.push(this.buffer.duration)
+      return comecar.apply(this, a)
+    }
+  })
+const ouvidas = (p) => p.evaluate(() => window.batidas.splice(0))
+await Promise.all([mestre, ana, bia].map(escutar))
 const baixados = []
 bia.on('request', (r) => /palco3d/.test(r.url()) && baixados.push(r.url()))
 
@@ -28,11 +41,14 @@ await ana.getByRole('button', { name: /^Dados/ }).first().click()
 await ana.getByLabel('Dados 3D').check()
 await ana.getByRole('button', { name: 'Meus dados' }).click()
 await ana.getByRole('radio', { name: 'Osso' }).click()
+await esperar(ana, 'escolher toca o som do material', () => window.batidas.length > 0)
 if (process.env.FOTOS) await ana.waitForTimeout(700)
 if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/escolher.png` })
 await ana.getByRole('button', { name: 'Pronto' }).click()
 await esperar(mestre, 'a aparência da Ana chega ao mestre', () => [...window.mesaTeste.jogadores.values()].some((j) => j.nome === 'Ana' && j.pele?.corpo === '#e3d5b4'))
 
+await bia.mouse.click(600, 400)
+await Promise.all([mestre, ana, bia].map(ouvidas))
 await ana.getByLabel('Dados para somar').fill('3d6+2')
 await ana.getByRole('button', { name: 'Rolar', exact: true }).click()
 await esperar(bia, 'quem desligou vê o resultado', () => window.mesaTeste.ultimasRolagens.length === 1)
@@ -44,6 +60,7 @@ igual('mesmo resultado para todos', [daAna.resultado, daBia.resultado], [doMestr
 igual('os dados somam o resultado', String(daAna.dados.reduce((s, d) => s + d.value, 2)), daAna.resultado)
 igual('com a aparência da Ana', [doMestre.pele.corpo, daAna.pele.corpo], ['#e3d5b4', '#e3d5b4'])
 if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/no-celular.png` })
+igual('todos ouvem os dados, com o 3D ligado ou não', (await Promise.all([mestre, ana, bia].map(ouvidas))).map((b) => b.length > 1 && b.every((d) => d < 0.3)), [true, true, true])
 igual('quem desligou não baixou nem viu nada', [baixados.length, await dadosNaTela(bia)], [0, false])
 await Promise.all([mestre, ana].map((p) => esperar(p, 'os dados somem', () => document.querySelector('canvas.dados-3d').style.display === 'none')))
 
@@ -67,6 +84,43 @@ await mestre.getByLabel('Dados 3D').uncheck()
 await mestre.getByRole('button', { name: 'd20', exact: true }).click()
 await mestre.waitForTimeout(150)
 igual('desligado, o resultado vem na hora', await quantas(mestre), 4)
+
+// Metal: escolhido pelo mestre, soa por mais tempo também para quem está sem o 3D.
+await Promise.all([mestre, bia].map(ouvidas))
+await mestre.getByLabel('Dados 3D').check()
+await mestre.getByRole('button', { name: 'Meus dados' }).click()
+await mestre.getByRole('radio', { name: 'Ouro' }).click()
+if (process.env.FOTOS) await mestre.waitForTimeout(900)
+if (process.env.FOTOS) await mestre.getByRole('dialog').screenshot({ path: `${process.env.FOTOS}/metais.png` })
+await mestre.getByRole('button', { name: 'Pronto' }).click()
+await mestre.getByRole('button', { name: 'd20', exact: true }).click()
+await esperar(mestre, 'o dado de ouro para', () => window.mesaTeste.ultimasRolagens.length === 5)
+igual('o metal soa para os dois', (await Promise.all([mestre, bia].map(ouvidas))).map((b) => b.length > 1 && b.every((d) => d > 0.5)), [true, true])
+await mestre.getByRole('button', { name: 'Som dos dados' }).click()
+await mestre.getByRole('button', { name: 'd20', exact: true }).click()
+await esperar(mestre, 'mais uma rolagem', () => window.mesaTeste.ultimasRolagens.length === 6)
+igual('som desligado fica quieto', (await ouvidas(mestre)).length, 0)
+
+// Iniciativa: os dados rolam só para o mestre, e os valores entram quando eles param.
+await mestre.evaluate(async () => {
+  const s = window.mesaTeste
+  const ids = [await s.adicionarToken({ nome: 'Um' }, 200, 200), await s.adicionarToken({ nome: 'Dois' }, 300, 200)]
+  s.porNaOrdem(ids)
+  s.rolarIniciativas()
+})
+igual('a iniciativa espera os dados', await mestre.evaluate(() => window.mesaTeste.cena.iniciativa.ordem.map((o) => o.valor)), [null, null])
+await esperar(mestre, 'os dados da iniciativa rolam', () => document.querySelector('canvas.dados-3d').style.display === 'block')
+await esperar(mestre, 'os valores entram', () => window.mesaTeste.cena.iniciativa.ordem.every((o) => o.valor !== null))
+igual('e não viram rolagem para os jogadores', await quantas(bia), 6 - 1)
+
+// No celular do mestre, os dados ficam na barra, fora do menu.
+await mestre.setViewportSize({ width: 360, height: 760 })
+await mestre.getByRole('button', { name: 'Fechar' }).first().click()
+await mestre.locator('.barra.esquerda > button[aria-label="Dados"]').click()
+await mestre.getByRole('region', { name: 'Dados' }).waitFor()
+const [e, d] = await Promise.all(['.barra.esquerda', '.barra.direita'].map((s) => mestre.locator(s).boundingBox()))
+igual('os botões cabem lado a lado em 360 px', e.x + e.width <= d.x, true)
+if (process.env.FOTOS) await mestre.screenshot({ path: `${process.env.FOTOS}/barra-celular.png` })
 
 if (erros.length) throw new Error(erros.join('\n'))
 await navegador.close()

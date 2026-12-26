@@ -62,7 +62,7 @@ precision highp float;
 in vec3 dentro, mundo, n, q;
 in vec3 uvd;
 flat in float celula;
-uniform vec3 camera, corpo, veio, numero;
+uniform vec3 lugar, camera, corpo, veio, numero;
 uniform int tipo;
 uniform float alfa, apagado, brilho, certo, so;
 uniform sampler2D letras;
@@ -111,8 +111,11 @@ void main() {
     c = mix(c, numero, m) * difusa + sala(R) * (.09 + .5 * beira) + ponto * .5;
   } else if (tipo == 2) { // metal
     float risco = ruido(vec3(dentro.xy * 5.0, dentro.z * 60.0)) * .1;
-    float s = sala(normalize(R + risco * .6));
-    vec3 lisa = mix(veio, corpo, clamp(s * 1.15, 0.0, 1.0)) * (.72 + .62 * s) + borda * corpo * .3;
+    // Faces um pouco abauladas: o reflexo corre por elas em vez de pintar cada uma de uma cor só.
+    vec3 Rm = reflect(-V, normalize(N + .55 * normalize(mundo - lugar)));
+    float s = sala(normalize(Rm + risco * .6));
+    float faixa = smoothstep(.12, .0, abs(dot(Rm, normalize(vec3(.35, .75, -.1))) - .32));
+    vec3 lisa = mix(veio, corpo, clamp(s * 1.25, 0.0, 1.0)) * (.72 + .55 * s) + (borda * .35 + faixa * .3) * corpo + vec3(.35) * smoothstep(1.1, 1.6, s);
     c = mix(lisa, numero * (.6 + .4 * difusa), m) + ponto * .6 * (1.0 - m);
   } else if (tipo == 3) { // cristal
     vec3 T = refract(-V, N, .68);

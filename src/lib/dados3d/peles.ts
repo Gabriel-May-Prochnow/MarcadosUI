@@ -48,6 +48,11 @@ export const PELES = [
   { chave: 'ametista', nome: 'Ametista', pele: { corpo: '#7a3fc4', veio: '#efd9ff', numero: '#ffffff', acabamento: 'cristal' } },
   { chave: 'oceano', nome: 'Oceano', pele: { corpo: '#0d4f8b', veio: '#6fd6e8', numero: '#ffffff', acabamento: 'marmore' } },
   { chave: 'toxico', nome: 'Tóxico', pele: { corpo: '#10210a', veio: '#8dff2f', numero: '#d8ff9e', acabamento: 'neon' } },
+  { chave: 'ouro', nome: 'Ouro', pele: { corpo: '#ffe27d', veio: '#9a5a08', numero: '#3a1c00', acabamento: 'metal' } },
+  { chave: 'cobre', nome: 'Cobre', pele: { corpo: '#e98a5b', veio: '#54200f', numero: '#2b0d04', acabamento: 'metal' } },
+  { chave: 'aco-negro', nome: 'Aço negro', pele: { corpo: '#5a616d', veio: '#0c0d11', numero: '#f1f3f7', acabamento: 'metal' } },
+  { chave: 'titanio', nome: 'Titânio', pele: { corpo: '#6fa8ff', veio: '#46208c', numero: '#ffffff', acabamento: 'metal' } },
+  { chave: 'carmesim', nome: 'Carmesim', pele: { corpo: '#f0394a', veio: '#3d0010', numero: '#ffe7c2', acabamento: 'metal' } },
   { chave: 'classico', nome: 'Clássico', pele: { corpo: '#f3f1ea', veio: '#d5d1c4', numero: '#151515', acabamento: 'liso' } },
 ] as const satisfies readonly { chave: string; nome: string; pele: Pele }[]
 
@@ -56,6 +61,9 @@ export type Escolha = 'tema' | 'minha' | (typeof PELES)[number]['chave']
 
 export interface Preferencias {
   ligado: boolean
+  /** Som dos dados, com ou sem o 3D, e o volume dele (0 a 1). */
+  som: boolean
+  volume: number
   escolha: Escolha
   minha: Pele
 }
@@ -74,6 +82,8 @@ export function lerPreferencias(texto: string | null, ligadoPadrao: boolean): Pr
   const minha = peleSchema.safeParse(v.minha)
   return {
     ligado: typeof v.ligado === 'boolean' ? v.ligado : ligadoPadrao,
+    som: typeof v.som === 'boolean' ? v.som : true,
+    volume: typeof v.volume === 'number' && v.volume > 0 && v.volume <= 1 ? v.volume : 0.7,
     escolha: ehEscolha(v.escolha) ? v.escolha : 'tema',
     minha: minha.success ? minha.data : { ...DO_TEMA.sangue },
   }

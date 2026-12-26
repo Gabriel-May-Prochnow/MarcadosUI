@@ -4,6 +4,7 @@
 import { Desenhista, type DadoNaTela } from './desenho'
 import { jogar, QUADROS, type Jogada, type Obstaculo } from './fisica'
 import type { Pele } from './peles'
+import type { Batida } from './som'
 import { giro, multiplicar, NUMERACOES, solido, trocarFace, type Matriz, type Peca } from './solidos'
 
 /** Milissegundos com o resultado à vista e para sumir. */
@@ -54,9 +55,9 @@ function mostrarTela(tela: HTMLCanvasElement, sim: boolean) {
 function medidas(quantos: number) {
   const [l, a] = [innerWidth, innerHeight]
   const raio = Math.max(26, Math.min(46, Math.min(l, a) * 0.078)) * Math.min(1, Math.sqrt(14 / quantos))
-  return { x: l / 2 / raio, y: a / 2 / raio }
+  return { raio, x: l / 2 / raio, y: a / 2 / raio }
 }
-let camera = { x: 10, y: 10, longe: 20 }
+let camera = { raio: 40, x: 10, y: 10, longe: 20 }
 
 const proximo = (j: NoAr, agora: number) => Math.max(0, Math.min(j.jogada.duracao * QUADROS, ((agora - j.inicio) / 1000) * QUADROS))
 
@@ -70,6 +71,8 @@ function pintar(agora: number) {
   }
   const [l, a] = [innerWidth, innerHeight].map((n) => Math.round(n * Math.min(devicePixelRatio || 1, nitidez)))
   if (d.tela.width !== l || d.tela.height !== a) [d.tela.width, d.tela.height] = [l, a]
+  // Virar o aparelho no meio da jogada muda o que cabe, sem esticar os dados.
+  camera = { ...camera, x: innerWidth / 2 / camera.raio, y: innerHeight / 2 / camera.raio }
   const dados = noAr.flatMap((j): DadoNaTela[] => {
     const onde = proximo(j, agora)
     const i = Math.floor(onde)
@@ -99,8 +102,8 @@ function medirRitmo() {
   requestAnimationFrame(ver)
 }
 
-/** Joga as peças; termina quando elas param. */
-export async function jogarPecas(pecas: Peca[], pele: Pele): Promise<void> {
+/** Joga as peças; termina quando elas param. `ouvir` recebe as batidas na hora em que os dados aparecem. */
+export async function jogarPecas(pecas: Peca[], pele: Pele, ouvir?: (batidas: Batida[]) => void): Promise<void> {
   await letra
   const agora = performance.now()
   // O que já parou sai para dar lugar; o que ainda rola fica, e os novos desviam dele.
@@ -122,6 +125,7 @@ export async function jogarPecas(pecas: Peca[], pele: Pele): Promise<void> {
   const inicio = performance.now()
   noAr.push({ pecas, pele, jogada, inicio, some: inicio + jogada.duracao * 1000 + PARADO })
   mostrarTela(tela, true)
+  ouvir?.(jogada.batidas)
   if (!quadro) {
     quadro = requestAnimationFrame(pintar)
     medirRitmo()

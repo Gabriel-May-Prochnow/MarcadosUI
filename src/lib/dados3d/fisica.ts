@@ -21,6 +21,7 @@ import {
   type Solido,
   type Vetor,
 } from './solidos'
+import type { Batida } from './som'
 
 /** Quadros guardados por segundo de jogada. */
 export const QUADROS = 60
@@ -32,6 +33,11 @@ const ATRITO = 0.45
 const DURACAO_MAXIMA = 3
 /** Tempo do fim da jogada em que o dado assenta na posição exata. */
 const ASSENTAR = 0.2
+/** Batida que se ouve: velocidade em que começa, em que chega ao máximo e o tempo entre duas do mesmo dado. */
+const OUVIR = 3
+const OUVIR_TUDO = 22
+const ENTRE_BATIDAS = 0.035
+const MAX_BATIDAS = 60
 
 export interface Quadro {
   lugar: Vetor
@@ -57,6 +63,8 @@ export interface Jogada {
   /** `quadros[peça][quadro]`. */
   quadros: Quadro[][]
   duracao: number
+  /** O que se ouve, na ordem. */
+  batidas: Batida[]
 }
 
 interface Corpo {
@@ -82,9 +90,11 @@ function acertar(m: Matriz): Matriz {
   return [x, y, vetorial(x, y)]
 }
 
-function baterNoChao(c: Corpo) {
+/** Devolve a velocidade da batida; null = não encosta no chão. */
+function baterNoChao(c: Corpo): number | null {
   const pontas = c.s.vertices.map((v) => aplicar(c.m, v)).filter((r) => c.p[2] + r[2] < 0)
-  if (!pontas.length) return false
+  if (!pontas.length) return null
+  const queda = Math.max(0, ...pontas.map((r) => -soma(c.v, vetorial(c.w, r))[2]))
   for (let vez = 0; vez < 4; vez++)
     for (const r of pontas) {
       const vel = soma(c.v, vetorial(c.w, r))
@@ -105,15 +115,15 @@ function baterNoChao(c: Corpo) {
     }
   const fundo = Math.min(...pontas.map((r) => c.p[2] + r[2]))
   c.p = [c.p[0], c.p[1], c.p[2] - fundo * 0.4]
-  return true
+  return queda
 }
 
-/** Diz se ainda estão um dentro do outro. */
-function baterEntreSi(a: Corpo, p: Vetor, raio: number, b?: Corpo): boolean {
+/** Diz a velocidade da batida e se ainda estão um dentro do outro; null = não se tocam. */
+function baterEntreSi(a: Corpo, p: Vetor, raio: number, b?: Corpo): { vel: number; juntos: boolean } | null {
   const d = menos(a.p, p)
   const longe = tamanho(d)
   const falta = a.s.raio + raio - longe
-  if (falta <= 0) return false
+  if (falta <= 0) return null
   const n: Vetor = longe > 1e-6 ? vezes(d, 1 / longe) : [1, 0, 0]
   const parte = b ? 0.5 : 1
   const vel = escalar(menos(a.v, b?.v ?? [0, 0, 0]), n)
@@ -128,7 +138,7 @@ function baterEntreSi(a: Corpo, p: Vetor, raio: number, b?: Corpo): boolean {
   const empurrao = (falta * 0.3 + Math.abs(n[2]) * 0.02) * parte
   a.p = soma(a.p, vezes(lado, empurrao))
   if (b) b.p = soma(b.p, vezes(lado, -empurrao))
-  return falta > 0.15
+  return { vel: -vel, juntos: falta > 0.15 }
 }
 
 function lancar(pecas: Peca[], mesa: Mesa, ao: () => number): Corpo[] {
@@ -169,13 +179,22 @@ const suave = (x: number) => {
 export function jogar(pecas: Peca[], mesa: Mesa, obstaculos: Obstaculo[] = [], ao: () => number = Math.random): Jogada {
   const corpos = lancar(pecas, mesa, ao)
   const crus: Quadro[][] = corpos.map((c) => [{ lugar: c.p, giro: c.m }])
+  const batidas: Batida[] = []
+  const ultima = corpos.map(() => -1)
+  const ouvir = (i: number, quando: number, vel: number) => {
+    if (vel < OUVIR || quando - ultima[i] < ENTRE_BATIDAS) return
+    ultima[i] = quando
+    batidas.push({ quando, forca: Math.min(1, vel / OUVIR_TUDO), lado: corpos[i].p[0] / mesa.telaX })
+  }
   let quietos = 0
   for (let passo = 1; passo * DT < DURACAO_MAXIMA && quietos < 12; passo++) {
     let mexendo = false
-    for (const c of corpos) {
+    for (const [i, c] of corpos.entries()) {
       c.p = [...c.p]
       c.v = [c.v[0], c.v[1], c.v[2] - GRAVIDADE * DT]
-      if (baterNoChao(c)) {
+      const queda = baterNoChao(c)
+      if (queda !== null) {
+        ouvir(i, passo * DT, queda)
         c.w = vezes(c.w, 1 - 2.2 * DT)
         c.v = [c.v[0] * (1 - 1.2 * DT), c.v[1] * (1 - 1.2 * DT), c.v[2]]
       }
@@ -193,8 +212,12 @@ export function jogar(pecas: Peca[], mesa: Mesa, obstaculos: Obstaculo[] = [], a
       if (tamanho(c.v) > 0.5 || tamanho(c.w) > 0.6 || c.p[2] > c.s.raio + 0.1 || Math.abs(c.p[0]) > mesa.x + 0.5 || Math.abs(c.p[1]) > mesa.y + 0.5) mexendo = true
     }
     corpos.forEach((a, i) => {
-      for (const b of corpos.slice(i + 1)) if (baterEntreSi(a, b.p, b.s.raio, b)) mexendo = true
-      for (const o of obstaculos) if (baterEntreSi(a, o.lugar, o.raio)) mexendo = true
+      for (const { p, raio, b } of [...corpos.slice(i + 1).map((b) => ({ p: b.p, raio: b.s.raio, b })), ...obstaculos.map((o) => ({ p: o.lugar, raio: o.raio, b: undefined }))]) {
+        const toque = baterEntreSi(a, p, raio, b)
+        if (!toque) continue
+        ouvir(i, passo * DT, toque.vel)
+        if (toque.juntos) mexendo = true
+      }
     })
     for (const c of corpos) {
       c.p = soma(c.p, vezes(c.v, DT))
@@ -204,7 +227,9 @@ export function jogar(pecas: Peca[], mesa: Mesa, obstaculos: Obstaculo[] = [], a
     quietos = mexendo ? 0 : quietos + 1
   }
   const quadros = crus.map((q, i) => terminar(corpos[i].s, q, pecas[i].face))
-  return { quadros, duracao: (crus[0].length - 1) / QUADROS }
+  // Com muitos dados, as fracas nem se ouviriam.
+  const fortes = [...batidas].sort((a, b) => b.forca - a.forca).slice(0, MAX_BATIDAS)
+  return { quadros, duracao: (crus[0].length - 1) / QUADROS, batidas: fortes.sort((a, b) => a.quando - b.quando) }
 }
 
 /** Assenta o dado na face em que parou e o troca por ele mesmo girado, com o número certo em cima e reto. */
