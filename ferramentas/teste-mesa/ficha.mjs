@@ -76,11 +76,12 @@ async function rodar(aparelho, opcoes) {
     await botao(/^Vida: /).first().click()
     await botao('Vida: tirar 5').click()
     confere(`${aparelho}: Vida muda pela faixa (${antes})`, parseInt(await faixa.locator('strong').first().textContent()) === parseInt(antes) - 5)
-    for (const [nome, tem] of [['Poderes', 1], ['Rituais', 1], ['Itens', 1], ['Notas', 0], ['Perícias', 1], ['Agente', 1]]) {
+    for (const [nome, tem] of [['Poderes', 1], ['Rituais', 1], ['Itens', 1], ['Notas', 0], ['Perícias', 1], ['Agente', 0]]) {
       await secao(nome)
       confere(`${aparelho}: ${nome} ${tem ? 'com' : 'sem'} a faixa`, (await faixa.count()) === tem)
       if (nome === 'Itens' || nome === 'Agente') await cabe(`faixa-${nome}`)
     }
+    await secao('Combate')
     await botao(/^Esconder Vida/).click()
     await secao('Itens')
     await p.reload()
