@@ -107,7 +107,7 @@ export function calcular(agente: Agente): Calculado {
   const limitePe = agente.peLimitOverride ?? nivel
   const dtRituaisCalculada = 10 + limitePe + agente.attributes.PRE
 
-  const san = maximo(base.san + bonusAutomacao(agente, 'san.max', nivel), res.san.maxOverride)
+  const san = maximo(Math.max(0, base.san + bonusAutomacao(agente, 'san.max', nivel) - agente.sanityLost), res.san.maxOverride)
   const pe = maximo(base.pe + bonusAutomacao(agente, 'pe.max', nivel), res.pe.maxOverride)
   const bloqueioCalculado = pericias.fortitude.bonus
   const esquivaCalculada = Math.max(0, pericias.reflexos.bonus)

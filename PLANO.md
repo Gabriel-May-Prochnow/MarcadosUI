@@ -365,5 +365,12 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Sem PE bastante, pergunta antes. Todo gasto tem "Desfazer". Com Determinação, gasta PD.
 - [x] Modo teste, nos três pontos de Rituais e Habilidades: usar sem gastar, até fechar a ficha.
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting).
-- [ ] Decidir as próximas automações (ex.: teste do Custo do Paranormal, descanso, munição, maldições de itens que gastam PE).
+- [x] Publicar (só hosting): no ar em 26/12/2026.
+
+## Etapa 24: teste de Ocultismo ao conjurar (26/12/2026, pedido do usuário)
+
+- [x] Opcional por ficha (aba Rituais) e por campanha: quando o mestre exige, vale para todas as fichas dela.
+- [x] Ao usar um ritual, rola Ocultismo contra DT 20 + o custo; na falha, perde Sanidade igual ao custo, e 1 do máximo se falhar por 5 ou mais. Desfazer devolve tudo.
+- [x] Rituais de Medo não têm teste: a perda é certa, como no livro.
+- As regras do Firestore mudaram (`ritualTest` na campanha): publicar as regras **antes** do site.
+- [ ] Publicar (regras e hosting).

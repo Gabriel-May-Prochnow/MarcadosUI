@@ -251,6 +251,8 @@ export const agenteSchema = z.object({
   resources: z
     .object({ pv: recursoSchema, san: recursoSchema, pe: recursoSchema, pd: recursoSchema })
     .prefault({}),
+  /** Sanidade perdida para sempre: sai do máximo calculado. */
+  sanityLost: z.number().int().min(0).default(0),
   /** Condições: Morrendo / Enlouquecendo, cada uma com 3 marcas. */
   conditions: z
     .object({
@@ -267,6 +269,8 @@ export const agenteSchema = z.object({
     .object({
       /** Jogando sem Sanidade: troca SAN e PE por Determinação (PD). */
       determination: z.boolean().default(false),
+      /** Teste de Ocultismo ao conjurar, com perda de Sanidade. O mestre pode exigir na campanha (`ritualTest`). */
+      ritualTest: z.boolean().default(false),
       /** NEX & Experiência: nível separado do NEX. Por ora só guardado. */
       nexLevel: z.boolean().default(false),
       nexText: texto(),

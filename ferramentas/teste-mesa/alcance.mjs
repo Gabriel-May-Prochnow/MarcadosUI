@@ -187,7 +187,7 @@ await botao('Tirar todos').click()
 await pausa(500)
 conferir(!(await cena()).tokens.length && !(await cena(A)).tokens.length, 'tira de todos, também na tela da jogadora')
 conferir((await cena()).mapa, 'o mapa continua')
-await botao('Desfazer').click()
+await P.getByTitle('Desfazer (Ctrl+Z)').click() // o aviso do gasto de PE também tem um "Desfazer"
 await pausa(500)
 conferir((await cena()).tokens.length === antes, 'Desfazer devolve')
 
