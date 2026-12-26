@@ -163,13 +163,13 @@
     pendente = copia
     situacaoSalvamento = 'salvando'
     clearTimeout(temporizador)
-    temporizador = setTimeout(gravar, 400)
+    temporizador = setTimeout(() => (ficha.gravacao = gravar()), 400)
   })
 
   onDestroy(() => {
     pararDeAcompanhar?.()
     clearTimeout(temporizador)
-    gravar()
+    if (pendente) ficha.gravacao = gravar()
     ficha.agente = null
     ficha.somenteLeitura = false
     ficha.modoTeste = false

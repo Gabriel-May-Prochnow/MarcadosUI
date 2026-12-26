@@ -4,6 +4,7 @@
 import { calcular, type Calculado } from './calculos'
 import { ehPasso, type Passo } from './criacaoPassos'
 import type { Agente } from './esquema'
+import { ehPassoNivel, type PassoNivel } from './nivelPassos'
 import { semUso, type Uso } from './habilidadesClasse'
 import type { ChaveBonus } from './interludio'
 import { adicionarRolagem, limparRolagens, listarRolagens, type Rolagem } from './armazenamento'
@@ -14,6 +15,7 @@ export type Rota =
   | { pagina: 'lista' }
   | { pagina: 'ficha'; id: string }
   | { pagina: 'criar'; passo: Passo }
+  | { pagina: 'nivel'; id: string; passo: PassoNivel }
   | { pagina: 'campanhas' }
   | { pagina: 'campanha'; id: string }
   | { pagina: 'convite'; id: string; codigo: string }
@@ -24,6 +26,8 @@ export function lerRota(hash = location.hash): Rota {
   if (m) return { pagina: 'ficha', id: decodeURIComponent(m[1]) }
   m = hash.match(/^#\/criar(?:\/([^/?#]+))?/)
   if (m) return { pagina: 'criar', passo: ehPasso(m[1]) ? m[1] : 'inicio' }
+  m = hash.match(/^#\/nivel\/([^/?#]+)(?:\/([^/?#]+))?/)
+  if (m) return { pagina: 'nivel', id: decodeURIComponent(m[1]), passo: ehPassoNivel(m[2]) ? m[2] : 'nivel' }
   m = hash.match(/^#\/campanha\/([^/?#]+)/)
   if (m) return { pagina: 'campanha', id: decodeURIComponent(m[1]) }
   m = hash.match(/^#\/convite\/([^/?#]+)\/([^/?#]+)/)
@@ -45,6 +49,8 @@ export function enderecoDa(rota: Rota): string {
       return `#/agente/${encodeURIComponent(rota.id)}`
     case 'criar':
       return `#/criar/${rota.passo}`
+    case 'nivel':
+      return `#/nivel/${encodeURIComponent(rota.id)}/${rota.passo}`
     case 'campanhas':
       return '#/campanhas'
     case 'campanha':
@@ -67,6 +73,8 @@ export function irPara(rota: Rota) {
 class EstadoFicha {
   agente = $state<Agente | null>(null)
   calc = $derived<Calculado | null>(this.agente ? calcular(this.agente) : null)
+  /** Última gravação pedida pela página da ficha: quem lê a ficha logo depois espera por ela. */
+  gravacao: Promise<void> = Promise.resolve()
   /** Quem abriu pode ver, mas não editar: nada do que mudar aqui é gravado. */
   somenteLeitura = $state(false)
   /** Modo teste: usar rituais e habilidades sem gastar. Nunca é gravado; acaba ao fechar a ficha. */

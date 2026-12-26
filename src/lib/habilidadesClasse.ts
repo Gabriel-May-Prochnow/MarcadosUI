@@ -22,8 +22,9 @@ export const LIMITE_PERITO = 2
 
 export const etapaDoNex = (nex: number) => Math.max(1, NEX_MELHORA.filter((n) => nex >= n).length)
 
-const nome = (h: Habilidade) => nomeSimples(h.title).replace(/\s*[(:].*$/, '').trim()
-const achar = (agente: Agente, titulo: string) => agente.abilities.find((h) => nome(h) === titulo)
+/** Nome da habilidade sem o NEX da frente e sem o que vem entre parênteses. */
+export const nomeDaHabilidade = (h: Pick<Habilidade, 'title'>) => nomeSimples(h.title).replace(/\s*[(:].*$/, '').trim()
+const achar = (agente: Agente, titulo: string) => agente.abilities.find((h) => nomeDaHabilidade(h) === titulo)
 
 /** A classe escrita na ficha. A das contas começa em Combatente em toda ficha, então sozinha ela não prova nada. */
 function ehDaClasse(agente: Agente, classe: string): boolean {
@@ -232,5 +233,5 @@ const ONDE: Record<string, 'Combate' | 'Perícias'> = {
   'estudo ampliado': 'Perícias',
   'conhecimento aplicado': 'Perícias',
 }
-export const ondeSeUsa = (h: Habilidade) => ONDE[nome(h)] ?? null
+export const ondeSeUsa = (h: Habilidade) => ONDE[nomeDaHabilidade(h)] ?? null
 
