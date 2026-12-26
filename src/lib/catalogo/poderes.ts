@@ -70,7 +70,7 @@ const PODERES_LIVROS: PoderCatalogo[] = [
   { id: 'combatente-reflexos-defensivos', nome: 'Reflexos Defensivos', tipo: 'classe', classe: 'Combatente', requisitos: 'Agi 2', fonte: ['base', 25] },
   { id: 'combatente-sacrificar-os-joelhos', nome: 'Sacrificar os Joelhos', tipo: 'classe', classe: 'Combatente', requisitos: 'treinado em Atletismo', custo: '2 PE', fonte: ['sah', 15] },
   { id: 'combatente-saque-rapido', nome: 'Saque Rápido', tipo: 'classe', classe: 'Combatente', requisitos: 'treinado em Iniciativa', fonte: ['base', 25] },
-  { id: 'combatente-segurar-o-gatilho', nome: 'Segurar o Gatilho', tipo: 'classe', classe: 'Combatente', fonte: ['base', 25] },
+  { id: 'combatente-segurar-o-gatilho', nome: 'Segurar o Gatilho', tipo: 'classe', classe: 'Combatente', requisitos: 'NEX 60%', fonte: ['base', 25] },
   { id: 'combatente-sem-tempo-irmao', nome: 'Sem Tempo, Irmão', tipo: 'classe', classe: 'Combatente', fonte: ['sah', 15] },
   { id: 'combatente-sentido-tatico', nome: 'Sentido Tático', tipo: 'classe', classe: 'Combatente', requisitos: 'Int 2, treinado em Percepção e Tática', custo: '2 PE', fonte: ['base', 26] },
   { id: 'combatente-tanque-de-guerra', nome: 'Tanque de Guerra', tipo: 'classe', classe: 'Combatente', requisitos: 'Proteção Pesada', fonte: ['base', 26] },

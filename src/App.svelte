@@ -8,6 +8,7 @@
   import Dialogos from './componentes/Dialogos.svelte'
   import LogRolagens from './componentes/LogRolagens.svelte'
   import { MediaQuery } from 'svelte/reactivity'
+  import JanelaDados from './componentes/JanelaDados.svelte'
   import Conta from './componentes/Conta.svelte'
   import MenuConta from './componentes/MenuConta.svelte'
   import Campanhas from './paginas/Campanhas.svelte'
@@ -18,6 +19,7 @@
   import SeletorTema from './componentes/SeletorTema.svelte'
   import Simbolo from './componentes/Simbolo.svelte'
   import { conta } from './lib/conta.svelte'
+  import { dados3d } from './lib/dados3d.svelte'
   import { tema } from './lib/tema.svelte'
   import { nomeTema } from './lib/temas'
 
@@ -29,6 +31,8 @@
     const fundo = getComputedStyle(document.documentElement).getPropertyValue('--bg-elevado').trim()
     if (fundo) document.querySelector('meta[name=theme-color]')?.setAttribute('content', fundo)
   })
+
+  dados3d.adiantar()
 </script>
 
 <header class="topo">
@@ -92,6 +96,7 @@
 <LogRolagens />
 <Avisos />
 <Dialogos />
+<JanelaDados />
 <SeletorTema
   aberto={tema.escolhendo}
   onfechar={() => (tema.escolhendo = false)}

@@ -7,7 +7,7 @@
 import { iniciativaVista } from './iniciativa'
 import { partesDoTraco } from './pincel'
 import { bloqueios, comMemoria, fontesDeLuz, naVista, vistasDe, type Segmento, type Vista } from './visao'
-import { dimensoes, imagensDaCena, tokenSchema, type Area, type Cena, type Parede, type Token } from './cena'
+import { dimensoes, imagensDaCena, tokenSchema, vaiInteiro, type Area, type Cena, type Parede, type Token } from './cena'
 
 export const AMOSTRAS = 4
 const CELULAS_POR_LADO = 128
@@ -475,7 +475,7 @@ export class Recebido {
     if (chave !== this.chave) {
       Object.assign(this, { chave, celulas: new Uint8Array(), enviadas: new Uint8Array(), paredes: new Set(), serie: 0 })
     }
-    if (olhar && cena.mapa && !cena.mapa.video) this.serie ||= novaSerie()
+    if (olhar && cena.mapa && !vaiInteiro(cena.mapa)) this.serie ||= novaSerie()
     let luzes: CenaRecortada['luzes'] = []
     if (olhar) {
       const lado = cena.grade.tamanho

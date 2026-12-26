@@ -156,6 +156,7 @@ describe('regras da criação', () => {
     expect(pede('Vig 4 ou For 3')).toBe('ok')
     expect(pede('NEX 30%')).toBe('falta')
     expect(pede('NEX 30%', v30)).toBe('ok')
+    for (const id of ['combatente-segurar-o-gatilho', 'hb-arcano-segurar-o-gatilho']) expect(conferirRequisito(poderPorId(id)!, e, v30)).toBe('falta')
     expect(pede('Sangue 1')).toBe('falta')
     expect(pede('Proteção Pesada')).toBe('falta')
     expect(pede('ter cicatrizes')).toBe('conferir')

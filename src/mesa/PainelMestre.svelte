@@ -9,7 +9,7 @@
   import { avisar } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
   import VirarImagem from './VirarImagem.svelte'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, virarImagem, type Eixo, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, vaiInteiro, virarImagem, type Eixo, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, encostar, longeDaParede, luzPerto, paredePerto, salaEncostada, semParede, semRepetir, usarPorta as trocarPorta } from '../lib/mesa/visao'
   import { definirIniciativa, encerrarIniciativa, rodadasRestantes, tirarDaIniciativa } from '../lib/mesa/iniciativa'
@@ -998,7 +998,7 @@
       <Icone nome="subir" tamanho={16} /> Abrir imagem do mapa
       <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm,.dd2vtt,.uvtt,.df2vtt" multiple onchange={novoMapa} disabled={ocupado} aria-label="Escolher a imagem do mapa" />
     </label>
-    <p class="fraco">Também serve vídeo (MP4 ou WebM, até 50 MB) e o arquivo do Dungeondraft (.dd2vtt), que já traz grade, paredes, portas e luzes.</p>
+    <p class="fraco">Também serve mapa animado (GIF, ou vídeo MP4 e WebM, até 50 MB; o vídeo pesa bem menos na internet) e o arquivo do Dungeondraft (.dd2vtt), que já traz grade, paredes, portas e luzes.</p>
     {#if sala.guardados('mapa').length}
       <h3>Mapas guardados</h3>
       <ListaBiblioteca {sala} tipo="mapa" {ocupado} {tentar} usar={(g) => usarMapa(g.id)} />
@@ -1411,8 +1411,8 @@
       <p class="fraco">
         {#if formaNevoa === 'poligono'}Clique em cada canto. Para fechar, clique de novo no primeiro.{:else if formaNevoa === 'circulo'}Arraste do centro para a borda.{:else}Arraste no mapa para {modoNevoa === 'revelar' ? 'revelar' : 'cobrir'}.{/if}
       </p>
-      {#if sala.cena.mapa?.video}
-        <p class="fraco">Um mapa em vídeo vai inteiro para os jogadores: o que está coberto só some na tela.</p>
+      {#if vaiInteiro(sala.cena.mapa)}
+        <p class="fraco">Um mapa animado vai inteiro para os jogadores: o que está coberto só some na tela.</p>
       {/if}
       {#if formaNevoa === 'pincel'}
         <div class="linha quebra" role="group" aria-label="Formato do pincel">

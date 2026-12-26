@@ -37,9 +37,16 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return
   if (e.request.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html')) e.respondWith(pagina(e.request))
   else if (url.pathname.startsWith('/assets/') || url.pathname === '/favicon.svg') {
-    e.respondWith(caches.match(e.request, { ignoreSearch: true, ignoreVary: true }).then((r) => r ?? fetch(e.request)))
+    e.respondWith(caches.match(e.request, { ignoreSearch: true, ignoreVary: true }).then((r) => r ?? baixar(e.request)))
   }
 })
+
+async function baixar(pedido) {
+  const r = await fetch(pedido)
+  // Os dados 3D não vêm com o resto: ficam guardados só depois de alguém os ligar.
+  if (r.ok && /\/palco3d-/.test(pedido.url)) (await caches.open(PREFIXO + VERSAO)).put(pedido, r.clone()).catch(() => {})
+  return r
+}
 
 async function pagina(pedido) {
   const guardada = async () => (await caches.open(PREFIXO + VERSAO)).match('/', { ignoreVary: true })

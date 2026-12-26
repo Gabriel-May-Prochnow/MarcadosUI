@@ -189,9 +189,9 @@ describe('grade hexagonal', () => {
 
 describe('dados da mesa', () => {
   it('soma e teste, com o crítico só no teste', () => {
-    expect(rolarNaMesa({ tipo: 'soma', expressao: '2d6+3' }, () => 0.5)).toEqual({ titulo: '2d6+3 [4, 4]+3', resultado: '11', critico: false })
+    expect(rolarNaMesa({ tipo: 'soma', expressao: '2d6+3' }, () => 0.5)).toEqual({ titulo: '2d6+3 [4, 4]+3', resultado: '11', critico: false, dados: [{ value: 4, sides: 6, kept: true }, { value: 4, sides: 6, kept: true }] })
     const seq = [0.1, 0.99, 0.3]
-    expect(rolarNaMesa({ tipo: 'teste', dados: 3, bonus: 5 }, () => seq.shift()!)).toEqual({ titulo: 'Teste [3d, 20, 7d]+5', resultado: '25', critico: true })
+    expect(rolarNaMesa({ tipo: 'teste', dados: 3, bonus: 5 }, () => seq.shift()!)).toMatchObject({ titulo: 'Teste [3d, 20, 7d]+5', resultado: '25', critico: true, dados: [{ value: 3, kept: false }, { value: 20, kept: true }, { value: 7, kept: false }] })
     expect(rolarNaMesa({ tipo: 'soma', expressao: 'abc' })).toBeNull()
   })
   it('pedido fora do limite não passa', () => {
