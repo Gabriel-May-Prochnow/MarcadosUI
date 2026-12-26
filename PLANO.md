@@ -367,3 +367,11 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
 - [ ] Decidir as próximas automações (ex.: teste do Custo do Paranormal, descanso, munição, maldições de itens que gastam PE).
+
+## Etapa 24: som próprio nos dados (26/12/2026, pedido do usuário)
+
+- [x] Em "Meus dados", cada pessoa pode usar um arquivo de som do aparelho, a cada batida ou uma vez por jogada, com o 3D ligado ou não.
+- [x] Na mesa, todos ouvem o som de quem rolou. Vai uma vez só para cada pessoa, com até 110 KB.
+- As regras do Firestore não mudaram.
+- [ ] Skins com imagem: o usuário escolhe o jeito a partir do esboço.
+- [ ] Publicar (só hosting).
