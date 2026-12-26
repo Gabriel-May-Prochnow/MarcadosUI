@@ -340,3 +340,9 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - As regras do Firestore não mudaram.
 - [ ] Enviar as descrições das 28 perícias para a conta (`npm run descricoes:enviar -- pericias`).
 - [ ] Publicar (só hosting).
+
+## Etapa 21: publicar sem o notebook (26/12/2026, pedido do usuário)
+
+- [x] Fluxo "Publicar o site" no GitHub: testa, monta, publica e confere no ar, só quando mandado. Ver `ferramentas/publicar/LEIA-ME.md`.
+- [ ] Ligar o GitHub ao Google (o usuário, uma vez só).
+- [ ] Rodar o ensaio e a primeira publicação por ele.

@@ -37,3 +37,6 @@ ferramentas/pixel/*.txt
 
 # Descrições extraídas dos livros de quem joga (texto dos livros: nunca no git)
 descricoes-livros/
+
+# Login temporário do Google no GitHub Actions
+gha-creds-*.json
