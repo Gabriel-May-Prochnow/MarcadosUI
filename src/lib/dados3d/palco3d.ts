@@ -1,8 +1,11 @@
 // O lugar onde os dados 3D aparecem: uma tela transparente por cima da página, que não segura cliques.
 // Este arquivo (com tudo que ele usa) só é baixado por quem liga os dados 3D.
 
+import { duracaoDe, FRASES, type Animacao, type Lance } from './criticos'
+import { coresDaPele, prepararCritico } from './criticosDesenho'
 import { Desenhista, type DadoNaTela } from './desenho'
 import { jogar, QUADROS, type Jogada, type Obstaculo } from './fisica'
+import { abrirFiguras } from './figuras'
 import type { Pele } from './peles'
 import type { Batida } from './som'
 import { giro, multiplicar, NUMERACOES, solido, trocarFace, type Matriz, type Peca } from './solidos'
@@ -14,6 +17,11 @@ const REALCE = 250
 /** Jogadas ao mesmo tempo; as que passarem disso mostram só o resultado. */
 const MAX_JOGADAS = 5
 
+export interface DoLance {
+  lance: Lance
+  animacao: Animacao
+}
+
 interface NoAr {
   pecas: Peca[]
   pele: Pele
@@ -21,6 +29,8 @@ interface NoAr {
   inicio: number
   /** Quando começa a sumir. */
   some: number
+  /** Animação do d20, que começa quando os dados param. */
+  critico: (DoLance & { pintar?: (t: number) => void }) | null
 }
 
 /** A letra dos números precisa ter chegado antes de desenhá-los; sem ela em pouco tempo, vai a do aparelho. */
@@ -31,9 +41,16 @@ let noAr: NoAr[] = []
 let quadro = 0
 let nitidez = 2
 
+/** Tela das animações do 20 e do 1, logo abaixo da dos dados. */
+let festa: CanvasRenderingContext2D | null = null
+
 function preparar(): Desenhista {
   if (desenhista && !desenhista.perdido) return desenhista
   desenhista?.tela.remove()
+  return (desenhista = new Desenhista(novaTela()))
+}
+
+function novaTela(): HTMLCanvasElement {
   const tela = document.createElement('canvas')
   tela.className = 'dados-3d'
   tela.setAttribute('aria-hidden', 'true')
@@ -41,7 +58,7 @@ function preparar(): Desenhista {
   // Por cima até de uma janela aberta.
   if ('popover' in tela) tela.popover = 'manual'
   document.body.append(tela)
-  return (desenhista = new Desenhista(tela))
+  return tela
 }
 
 function mostrarTela(tela: HTMLCanvasElement, sim: boolean) {
@@ -67,6 +84,7 @@ function pintar(agora: number) {
   if (!d || !noAr.length) {
     quadro = 0
     if (d) mostrarTela(d.tela, false)
+    if (festa) mostrarTela(festa.canvas, false)
     return
   }
   const [l, a] = [innerWidth, innerHeight].map((n) => Math.round(n * Math.min(devicePixelRatio || 1, nitidez)))
@@ -86,7 +104,31 @@ function pintar(agora: number) {
     })
   })
   d.desenhar(dados, camera)
+  pintarCriticos(agora)
   quadro = requestAnimationFrame(pintar)
+}
+
+function pintarCriticos(agora: number) {
+  if (!festa || !noAr.some((j) => j.critico)) return
+  const n = Math.min(devicePixelRatio || 1, 1.5, nitidez)
+  const [l, a] = [Math.round(innerWidth * n), Math.round(innerHeight * n)]
+  if (festa.canvas.width !== l || festa.canvas.height !== a) [festa.canvas.width, festa.canvas.height] = [l, a]
+  festa.setTransform(1, 0, 0, 1, 0, 0)
+  festa.clearRect(0, 0, l, a)
+  festa.setTransform(n, 0, 0, n, 0, 0)
+  for (const { critico, pecas, pele, jogada, inicio } of noAr) {
+    const t = (agora - inicio) / 1000 - jogada.duracao
+    if (!critico || t < 0 || t >= duracaoDe(critico.animacao)) continue
+    if (!critico.pintar) {
+      const { lugar } = jogada.quadros[pecas.findIndex((p) => p.mantido && p.numeracao === 'd20')].at(-1)!
+      // Acima de todos os dados ou, sem lugar ali, abaixo.
+      const alturas = jogada.quadros.map((q) => innerHeight / 2 - q.at(-1)!.lugar[1] * camera.raio)
+      const acima = Math.min(...alturas) - camera.raio * 2.3
+      const fraseY = acima > innerHeight * 0.1 ? acima : Math.min(innerHeight * 0.92, Math.max(...alturas) + camera.raio * 2.3)
+      critico.pintar = prepararCritico(critico.animacao, critico.lance === 'falha', { g: festa, frase: FRASES[critico.lance], fraseY, l: innerWidth, a: innerHeight, x: innerWidth / 2 + lugar[0] * camera.raio, y: innerHeight / 2 - lugar[1] * camera.raio, r: camera.raio, ...coresDaPele(pele) })
+    }
+    critico.pintar(t)
+  }
 }
 
 /** Num aparelho lento, os dados ficam menos nítidos em vez de travar a página. */
@@ -102,9 +144,9 @@ function medirRitmo() {
   requestAnimationFrame(ver)
 }
 
-/** Joga as peças; termina quando elas param. `ouvir` recebe as batidas na hora em que os dados aparecem. */
-export async function jogarPecas(pecas: Peca[], pele: Pele, ouvir?: (batidas: Batida[]) => void): Promise<void> {
-  await letra
+/** Joga as peças; termina quando elas param. `arquivo` acha as imagens próprias, `doLance` é a animação do d20, e `ouvir` recebe as batidas e em quantos segundos tudo para, na hora em que os dados aparecem. */
+export async function jogarPecas(pecas: Peca[], pele: Pele, arquivo: (id: string) => ArrayBuffer | undefined, doLance: DoLance | null, ouvir?: (batidas: Batida[], ate: number) => void): Promise<void> {
+  await Promise.all([letra, abrirFiguras(pele, arquivo)])
   const agora = performance.now()
   // O que já parou sai para dar lugar; o que ainda rola fica, e os novos desviam dele.
   for (const j of noAr) if (agora > j.inicio + j.jogada.duracao * 1000) j.some = Math.min(j.some, agora)
@@ -123,9 +165,16 @@ export async function jogarPecas(pecas: Peca[], pele: Pele, ouvir?: (batidas: Ba
   )
   const jogada = jogar(pecas, mesa, ocupados)
   const inicio = performance.now()
-  noAr.push({ pecas, pele, jogada, inicio, some: inicio + jogada.duracao * 1000 + PARADO })
+  const critico = doLance && { ...doLance }
+  noAr.push({ pecas, pele, jogada, inicio, some: inicio + jogada.duracao * 1000 + (critico ? Math.max(PARADO, duracaoDe(critico.animacao) * 1000 - SUMIR) : PARADO), critico })
+  if (critico) {
+    festa ??= novaTela().getContext('2d')
+    if (festa) festa.canvas.dataset.critico = 'sim'
+    // Mostrada antes da dos dados, fica embaixo dela.
+    if (festa) mostrarTela(festa.canvas, true)
+  }
   mostrarTela(tela, true)
-  ouvir?.(jogada.batidas)
+  ouvir?.(jogada.batidas, jogada.duracao)
   if (!quadro) {
     quadro = requestAnimationFrame(pintar)
     medirRitmo()
@@ -136,7 +185,6 @@ export async function jogarPecas(pecas: Peca[], pele: Pele, ouvir?: (batidas: Ba
 
 // ---------- Retratos para a janela de escolha ----------
 
-const face20 = (): Matriz => trocarFace(solido('d20'), 19, 0)
 /** Giro que deixa a face 0 do d20 de frente para quem olha. */
 function deFrente(): Matriz {
   const f = solido('d20').faces[0]
@@ -154,15 +202,17 @@ export class Retratista {
     return new Retratista()
   }
 
-  /** `tempo` em segundos balança o dado; 0 = parado. */
-  retratar(destino: HTMLCanvasElement, pele: Pele, tempo = 0) {
+  abrirFiguras = abrirFiguras
+
+  /** `tempo` em segundos balança o dado; 0 = parado. `numero`: o que fica de frente. */
+  retratar(destino: HTMLCanvasElement, pele: Pele, tempo = 0, numero = 20) {
     const g = destino.getContext('2d')
     if (!g) return
     const lado = Math.round(destino.clientWidth * Math.min(devicePixelRatio || 1, 2)) || 120
     if (destino.width !== lado) destino.width = destino.height = lado
     if (this.d.tela.width !== lado) this.d.tela.width = this.d.tela.height = lado
     const balanco = multiplicar(giro([1, 0, 0], -0.22 + 0.3 * Math.sin(tempo * 0.9)), giro([0, 1, 0], 0.2 + 0.55 * Math.sin(tempo * 0.6)))
-    this.d.desenhar([{ numeracao: 'd20', lugar: [0, 0.04, 0], giro: multiplicar(balanco, multiplicar(deFrente(), face20())), pele, alfa: 1, apagado: 0, brilho: 0 }], { x: 1.3, y: 1.3, longe: 7 })
+    this.d.desenhar([{ numeracao: 'd20', lugar: [0, 0.04, 0], giro: multiplicar(balanco, multiplicar(deFrente(), trocarFace(solido('d20'), numero - 1, 0))), pele, alfa: 1, apagado: 0, brilho: 0 }], { x: 1.3, y: 1.3, longe: 7 })
     g.clearRect(0, 0, lado, lado)
     g.drawImage(this.d.tela, 0, 0)
   }

@@ -217,7 +217,7 @@
   $effect(() => {
     if (!dados3d.pele) return
     jogador?.avisarPele()
-    if (mestre) dados3d.lerSom().then(() => mestre.avisarSonsDosDados())
+    if (mestre) dados3d.lerMeus().then(() => mestre.avisarPelesDosDados())
   })
 
   const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || !!(jogador?.mostrada && jogador.vendoImagem))
@@ -1215,6 +1215,13 @@
   @media (min-width: 701px) {
     :global(body:has(.cartao-mesa:not(.a-direita))) .rolagens {
       left: 310px;
+    }
+  }
+  /* No celular o cartão ocupa a parte de baixo: elas vão para o alto, senão ficariam atrás dele. */
+  @media (max-width: 700px) {
+    :global(body:has(.cartao-mesa)) .rolagens {
+      top: calc(72px + var(--altura-faixa, 0px));
+      bottom: auto;
     }
   }
   .rolagens li {

@@ -81,8 +81,8 @@ const doMestre = z.discriminatedUnion('t', [
   z.object({ t: z.literal('pistas'), pistas: z.array(hash).max(LIMITE_PISTAS) }),
   /** Sons que o mestre está tocando. `ha`: milissegundos desde que começou; `n` muda quando recomeça. */
   z.object({ t: z.literal('sons'), sons: z.array(z.object({ imagem: hash, n: z.number().int().min(0), repetir: z.boolean(), volume: z.number().min(0).max(1), ha: z.number().min(0) })).max(LIMITE_SONS) }),
-  /** Sons próprios dos dados de quem está na mesa: cada um pede os que ainda não tem. */
-  z.object({ t: z.literal('sonsDosDados'), sons: z.array(hash).max(50) }),
+  /** Aparências com som ou imagem próprios de quem está na mesa: cada um pede os arquivos que ainda não tem. */
+  z.object({ t: z.literal('pelesDosDados'), peles: z.array(peleSchema).max(50) }),
   z.object({ t: z.literal('diario'), texto: z.string().max(LETRAS_DIARIO) }),
   /** Com a mesa pausada, os jogadores não veem o mapa nem recebem o que muda nele. */
   z.object({ t: z.literal('pausa'), ligada: z.boolean() }),
@@ -232,6 +232,8 @@ const cabecalho = z.object({
   imagem: hash,
   tipo: z.enum([...TIPOS_IMAGEM, TIPO_GIF, ...TIPOS_VIDEO, ...TIPOS_SOM]),
   tamanho: z.number().int().min(1).max(LIMITE_VIDEO),
+  /** Som ou imagem dos dados de quem manda. */
+  doDado: z.boolean().optional(),
 })
 export type Cabecalho = z.infer<typeof cabecalho>
 
