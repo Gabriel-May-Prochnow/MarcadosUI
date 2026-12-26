@@ -1,7 +1,31 @@
+<script module lang="ts">
+  const CHAVE = 'ficha-op:faixa'
+  /** Escondida neste aparelho, em todas as abas e fichas, até a pessoa mostrar de novo. */
+  const faixa = $state({ escondida: ler() })
+
+  function ler() {
+    try {
+      return localStorage.getItem(CHAVE) === 'escondida'
+    } catch {
+      return false
+    }
+  }
+  function esconder(sim: boolean) {
+    faixa.escondida = sim
+    try {
+      if (sim) localStorage.setItem(CHAVE, 'escondida')
+      else localStorage.removeItem(CHAVE)
+    } catch {
+      // Sem armazenamento, vale até fechar a página.
+    }
+  }
+</script>
+
 <script lang="ts">
   // Vida, Sanidade e Esforço sempre à vista no celular. Tocar num deles abre os botões de mudar.
   import { ficha } from '../lib/estado.svelte'
   import type { ChaveRecurso } from '../lib/esquema'
+  import Icone from '../componentes/Icone.svelte'
   import BarraRecurso from './BarraRecurso.svelte'
 
   const agente = $derived(ficha.agente!)
@@ -20,27 +44,34 @@
   let escolhido = $state<ChaveRecurso | null>(null)
   const aberto = $derived(recursos.find((r) => r.chave === escolhido))
   const parte = (chave: ChaveRecurso) => Math.min(100, Math.max(0, (agente.resources[chave].current / (calc[chave].max || 1)) * 100))
+  const nomes = $derived(new Intl.ListFormat('pt-BR').format(recursos.map((r) => r.rotulo)))
 </script>
 
-<div class="faixa">
-  <div class="recursos">
-    {#each recursos as r (r.chave)}
-      <button
-        style:--cor={r.cor}
-        aria-expanded={escolhido === r.chave}
-        aria-label="{r.rotulo}: {agente.resources[r.chave].current} de {calc[r.chave].max}. Mudar"
-        onclick={() => (escolhido = escolhido === r.chave ? null : r.chave)}
-      >
-        <span class="cheio" style:width="{parte(r.chave)}%"></span>
-        <small>{r.rotulo}</small>
-        <strong>{agente.resources[r.chave].current}/{calc[r.chave].max}</strong>
-      </button>
-    {/each}
+{#if faixa.escondida}
+  <button class="mostrar" onclick={() => esconder(false)}><Icone nome="olho" tamanho={16} /> Mostrar {nomes}</button>
+{:else}
+  <div class="faixa">
+    <div class="recursos">
+      {#each recursos as r (r.chave)}
+        <button
+          class="recurso"
+          style:--cor={r.cor}
+          aria-expanded={escolhido === r.chave}
+          aria-label="{r.rotulo}: {agente.resources[r.chave].current} de {calc[r.chave].max}. Mudar"
+          onclick={() => (escolhido = escolhido === r.chave ? null : r.chave)}
+        >
+          <span class="cheio" style:width="{parte(r.chave)}%"></span>
+          <small>{r.rotulo}</small>
+          <strong>{agente.resources[r.chave].current}/{calc[r.chave].max}</strong>
+        </button>
+      {/each}
+      <button class="esconder" onclick={() => ((escolhido = null), esconder(true))} aria-label="Esconder {nomes}" title="Esconder"><Icone nome="olho-fechado" /></button>
+    </div>
+    {#if aberto}
+      {#key aberto.chave}<BarraRecurso {...aberto} />{/key}
+    {/if}
   </div>
-  {#if aberto}
-    {#key aberto.chave}<BarraRecurso {...aberto} />{/key}
-  {/if}
-</div>
+{/if}
 
 <style>
   .faixa {
@@ -58,7 +89,24 @@
     display: flex;
     gap: 6px;
   }
-  button {
+  .mostrar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 40px;
+    color: var(--texto-suave);
+    font-size: var(--texto-p);
+  }
+  .esconder {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    padding: 0;
+    color: var(--texto-suave);
+  }
+  .recurso {
     position: relative;
     flex: 1 1 0;
     display: flex;
@@ -76,11 +124,11 @@
     line-height: 1.15;
     text-shadow: 0 1px 2px rgb(0 0 0 / 70%);
   }
-  button:hover:not(:disabled) {
+  .recurso:hover:not(:disabled) {
     background: color-mix(in srgb, var(--cor) 30%, #0c0c10);
     border-color: var(--cor);
   }
-  button[aria-expanded='true'] {
+  .recurso[aria-expanded='true'] {
     outline: 2px solid var(--texto);
     outline-offset: -1px;
   }

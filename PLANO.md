@@ -417,9 +417,10 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
 
-## Etapa 30: nome completo sempre à vista (26/12/2026, pedido do usuário)
+## Etapa 30: nome completo e recursos sempre à vista (26/12/2026, pedido do usuário)
 
 - [x] Itens, ataques, poderes e rituais mostram o nome inteiro. Quando não cabe ao lado, as etiquetas e os botões descem para a linha de baixo.
 - [x] Ao escrever, o nome vai até 60 letras: no máximo 3 linhas num celular de 360 px. Nomes maiores já salvos não são cortados.
+- [x] No celular, Vida, Sanidade e Esforço no alto de todas as partes da ficha, menos Notas, com um botão para esconder e mostrar (fica guardado no aparelho).
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).

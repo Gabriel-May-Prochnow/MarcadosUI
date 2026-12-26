@@ -27,6 +27,8 @@ async function rodar(aparelho, opcoes) {
   await gravar(`campanhas/${campanha}`, { name: 'Teste', gmUid: uid, gmName: 'Mestre', members: [], createdAt: new Date().toISOString() })
   await gravar(`campanhas/${campanha}/privado/convite`, { codigo: 'c'.repeat(24) })
   await gravar(`mestres/${uid}`, { campanhas: [campanha], alterada: campanha })
+  // A página cria esta lista no primeiro acesso; sem ela pronta, disputaria com a ficha gravada logo abaixo.
+  await gravar(`usuarios/${uid}`, { fichas: [], alterada: '' })
   await p.reload()
   await trocarModo(p, 'Na conta')
   const id = await p.evaluate(
@@ -74,10 +76,20 @@ async function rodar(aparelho, opcoes) {
     await botao(/^Vida: /).first().click()
     await botao('Vida: tirar 5').click()
     confere(`${aparelho}: Vida muda pela faixa (${antes})`, parseInt(await faixa.locator('strong').first().textContent()) === parseInt(antes) - 5)
-    for (const [nome, tem] of [['Poderes', 1], ['Rituais', 1], ['Itens', 0], ['Notas', 0], ['Perícias', 0], ['Agente', 0]]) {
+    for (const [nome, tem] of [['Poderes', 1], ['Rituais', 1], ['Itens', 1], ['Notas', 0], ['Perícias', 1], ['Agente', 1]]) {
       await secao(nome)
       confere(`${aparelho}: ${nome} ${tem ? 'com' : 'sem'} a faixa`, (await faixa.count()) === tem)
+      if (nome === 'Itens' || nome === 'Agente') await cabe(`faixa-${nome}`)
     }
+    await botao(/^Esconder Vida/).click()
+    await secao('Itens')
+    await p.reload()
+    await secao('Itens')
+    await botao(/^Mostrar Vida/).waitFor()
+    confere(`${aparelho}: a faixa escondida continua escondida em outra aba e depois de recarregar`, !(await faixa.count()))
+    await cabe('escondida')
+    await botao(/^Mostrar Vida/).click()
+    confere(`${aparelho}: a faixa volta`, (await faixa.count()) === 1)
   }
 
   await secao(/Poderes|Habilidades/)
