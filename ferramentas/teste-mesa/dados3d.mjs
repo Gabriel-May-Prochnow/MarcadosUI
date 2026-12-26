@@ -101,6 +101,50 @@ await mestre.getByRole('button', { name: 'd20', exact: true }).click()
 await esperar(mestre, 'mais uma rolagem', () => window.mesaTeste.ultimasRolagens.length === 6)
 igual('som desligado fica quieto', (await ouvidas(mestre)).length, 0)
 
+// Som próprio: Ana escolhe um arquivo no celular e todos ouvem, sem ele ser baixado duas vezes.
+await mestre.getByRole('button', { name: 'Som dos dados' }).click()
+const n = 8000
+const wav = Buffer.alloc(44 + n)
+wav.write('RIFF', 0)
+wav.writeUInt32LE(36 + n, 4)
+wav.write('WAVEfmt ', 8)
+wav.writeUInt32LE(16, 16)
+wav.writeUInt16LE(1, 20)
+wav.writeUInt16LE(1, 22)
+wav.writeUInt32LE(8000, 24)
+wav.writeUInt32LE(8000, 28)
+wav.writeUInt16LE(1, 32)
+wav.writeUInt16LE(8, 34)
+wav.write('data', 36)
+wav.writeUInt32LE(n, 40)
+for (let i = 0; i < n; i++) wav[44 + i] = 128 + Math.round(90 * Math.sin(i / 3))
+await ana.getByRole('button', { name: 'Meus dados' }).click()
+await ana.getByLabel('Usar um som meu').setInputFiles({ name: 'texto.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('nada') })
+await ana.getByText('Não foi possível usar este som').first().waitFor()
+await ana.getByLabel('Usar um som meu').setInputFiles({ name: 'Martelo.wav', mimeType: 'audio/wav', buffer: wav })
+await ana.getByText('Martelo', { exact: true }).waitFor()
+if (process.env.FOTOS) await ana.waitForTimeout(600)
+if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/som-meu.png` })
+await ana.getByRole('button', { name: 'Pronto' }).click()
+// O som vai direto para o mestre e dele para a Bia, em segundo plano.
+await ana.waitForTimeout(1000)
+await Promise.all([mestre, ana, bia].map(ouvidas))
+const antesDaAna = await quantas(bia)
+await ana.getByRole('button', { name: 'd20', exact: true }).click()
+await esperar(bia, 'a rolagem com o som da Ana', (n) => window.mesaTeste.ultimasRolagens.length === n + 1, antesDaAna)
+await esperar(ana, 'o dado da Ana para', (n) => window.mesaTeste.ultimasRolagens.length === n + 1, antesDaAna)
+igual('os três ouvem o som dela, uma vez', (await Promise.all([mestre, ana, bia].map(ouvidas))).map((b) => b.length === 1 && Math.abs(b[0] - 1) < 0.02), [true, true, true])
+igual('o nome do arquivo não sai do aparelho', JSON.stringify(await ultima(bia)).includes('Martelo'), false)
+await ana.reload()
+igual(
+  'o som continua guardado depois de recarregar',
+  await ana.evaluate(async () => {
+    const { dados3d } = await import('/src/lib/dados3d.svelte.ts')
+    return [dados3d.proprio.nome, (await dados3d.lerSom()).byteLength > 40_000]
+  }),
+  ['Martelo', true],
+)
+
 // Iniciativa: os dados rolam só para o mestre, e os valores entram quando eles param.
 await mestre.evaluate(async () => {
   const s = window.mesaTeste
@@ -111,7 +155,7 @@ await mestre.evaluate(async () => {
 igual('a iniciativa espera os dados', await mestre.evaluate(() => window.mesaTeste.cena.iniciativa.ordem.map((o) => o.valor)), [null, null])
 await esperar(mestre, 'os dados da iniciativa rolam', () => document.querySelector('canvas.dados-3d').style.display === 'block')
 await esperar(mestre, 'os valores entram', () => window.mesaTeste.cena.iniciativa.ordem.every((o) => o.valor !== null))
-igual('e não viram rolagem para os jogadores', await quantas(bia), 6 - 1)
+igual('e não viram rolagem para os jogadores', await quantas(bia), antesDaAna + 1)
 
 // No celular do mestre, os dados ficam na barra, fora do menu.
 await mestre.setViewportSize({ width: 360, height: 760 })

@@ -2,6 +2,7 @@
 // mesa. Nenhum arquivo é baixado. As contas são puras, testadas no Vitest; só `tocar` usa o aparelho.
 
 import type { Acabamento } from './peles'
+import { lerWav, SEGUNDOS_BATIDA } from './somProprio'
 
 /** Um dado batendo na mesa ou em outro dado. */
 export interface Batida {
@@ -75,7 +76,7 @@ let saida: AudioNode | null = null
 let parar = 0
 /** O navegador já deixou tocar uma vez: dali em diante o som volta sem precisar de um toque. */
 let liberado = false
-const prontas = new Map<Acabamento, AudioBuffer>()
+const prontas = new Map<string, AudioBuffer>()
 
 function abrir(): AudioContext {
   if (contexto && contexto.state !== 'closed') return contexto
@@ -106,20 +107,41 @@ function descansarDepois(c: AudioContext, segundos: number) {
   parar = window.setTimeout(() => c.suspend().catch(() => {}), segundos * 1000)
 }
 
-/** Toca as batidas. Sem permissão do navegador, fica quieto em vez de tocar tudo atrasado. */
-export async function tocar(batidas: Batida[], material: Acabamento, volume: number): Promise<boolean> {
+/** Som próprio de alguém, já conferido, com o nome com que fica pronto. */
+export interface SomDeAlguem {
+  id: string
+  bytes: ArrayBuffer
+  uma: boolean
+}
+
+/** Batidas que um som próprio toca: uma só ou, se ele for comprido, só as mais fortes, para não virar barulho. */
+export function batidasDoProprio(batidas: Batida[], uma: boolean, segundos: number): Batida[] {
+  if (uma) return [{ quando: batidas[0].quando, forca: 1, lado: 0 }]
+  if (segundos <= SEGUNDOS_BATIDA) return batidas
+  return [...batidas].sort((a, b) => b.forca - a.forca).slice(0, 6).sort((a, b) => a.quando - b.quando)
+}
+
+function amostraDe(c: AudioContext, chave: string, fazer: () => { onda: Float32Array<ArrayBuffer>; taxa: number } | null): AudioBuffer | null {
+  const pronta = prontas.get(chave)
+  if (pronta) return pronta
+  const som = fazer()
+  if (!som) return null
+  const amostra = c.createBuffer(1, som.onda.length, som.taxa)
+  amostra.copyToChannel(som.onda, 0)
+  prontas.set(chave, amostra)
+  return amostra
+}
+
+/** Toca as batidas com o som próprio ou, sem ele, com o do material. Sem permissão do navegador, fica quieto em vez de tocar tudo atrasado. */
+export async function tocar(batidas: Batida[], material: Acabamento, volume: number, proprio?: SomDeAlguem): Promise<boolean> {
   if (!batidas.length || volume <= 0) return false
   const pedido = performance.now()
   const c = abrir()
   if (c.state !== 'running') await Promise.race([c.resume(), new Promise((ok) => setTimeout(ok, 250))]).catch(() => {})
   if (c.state !== 'running') return false
-  let amostra = prontas.get(material)
-  if (!amostra) {
-    const dados = onda(material, c.sampleRate)
-    amostra = c.createBuffer(1, dados.length, c.sampleRate)
-    amostra.copyToChannel(dados, 0)
-    prontas.set(material, amostra)
-  }
+  const deAlguem = proprio && amostraDe(c, proprio.id, () => lerWav(proprio.bytes))
+  const amostra = deAlguem ?? amostraDe(c, material, () => ({ onda: onda(material, c.sampleRate), taxa: c.sampleRate }))!
+  if (deAlguem) batidas = batidasDoProprio(batidas, proprio.uma, amostra.duration)
   const passou = (performance.now() - pedido) / 1000
   const zero = c.currentTime - passou
   for (const { quando, forca, lado } of batidas) {
@@ -127,7 +149,7 @@ export async function tocar(batidas: Batida[], material: Acabamento, volume: num
     const fonte = c.createBufferSource()
     fonte.buffer = amostra
     // Nunca duas batidas iguais; a fraca soa um pouco mais abafada.
-    fonte.playbackRate.value = 0.88 + Math.random() * 0.2 + forca * 0.06
+    if (!deAlguem || !proprio.uma) fonte.playbackRate.value = 0.88 + Math.random() * 0.2 + forca * 0.06
     const ganho = c.createGain()
     ganho.gain.value = volume * forca ** 1.4 * 0.6
     const lugar = c.createStereoPanner()
