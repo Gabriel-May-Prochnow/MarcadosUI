@@ -1,6 +1,7 @@
 // Dados 3D: cada um vê os dados de quem rolou, com a aparência de quem rolou, e o resultado só aparece
 // quando eles param. Quem desliga não baixa nada e vê o resultado na hora. O som toca nos dois casos, com
-// o material de quem rolou.
+// o material de quem rolou. Imagens próprias chegam a quem usa o 3D, e o d20 tem animações no 20, no 1 e
+// no crítico da arma.
 import { abrirJogador, abrirMestre, esperar, playwright } from './apoio.mjs'
 
 const navegador = await playwright().chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
@@ -19,14 +20,18 @@ const [{ pagina: ana }, { pagina: bia }] = await Promise.all([
 const escutar = (p) =>
   p.evaluate(() => {
     window.batidas = []
+    window.criticas = []
     const comecar = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (...a) {
-      window.batidas.push(this.buffer.duration)
+      // Os sons das animações são mais compridos do que qualquer batida.
+      const { duration } = this.buffer
+      ;(duration > 1.6 ? window.criticas : window.batidas).push(duration)
       return comecar.apply(this, a)
     }
   })
 const ouvidas = (p) => p.evaluate(() => window.batidas.splice(0))
 await Promise.all([mestre, ana, bia].map(escutar))
+for (const p of [mestre, ana, bia]) await p.evaluate(async () => (window.dadosTeste = (await import('/src/lib/dados3d.svelte.ts')).dados3d))
 const baixados = []
 bia.on('request', (r) => /palco3d/.test(r.url()) && baixados.push(r.url()))
 
@@ -56,6 +61,8 @@ await Promise.all([mestre, ana].map((p) => esperar(p, 'os dados rolam', () => do
 igual('com os dados rolando, o resultado espera', await quantas(ana), 0)
 await Promise.all([mestre, ana].map((p) => esperar(p, 'o resultado aparece', () => window.mesaTeste.ultimasRolagens.length === 1)))
 const [doMestre, daAna, daBia] = await Promise.all([mestre, ana, bia].map(ultima))
+const [caixa, cartao] = await Promise.all(['.rolagens li', '.cartao-mesa'].map((c) => ana.locator(c).first().boundingBox()))
+igual('no celular o resultado não fica atrás do painel', caixa.y + caixa.height <= cartao.y, true)
 igual('mesmo resultado para todos', [daAna.resultado, daBia.resultado], [doMestre.resultado, doMestre.resultado])
 igual('os dados somam o resultado', String(daAna.dados.reduce((s, d) => s + d.value, 2)), daAna.resultado)
 igual('com a aparência da Ana', [doMestre.pele.corpo, daAna.pele.corpo], ['#e3d5b4', '#e3d5b4'])
@@ -119,6 +126,10 @@ wav.write('data', 36)
 wav.writeUInt32LE(n, 40)
 for (let i = 0; i < n; i++) wav[44 + i] = 128 + Math.round(90 * Math.sin(i / 3))
 await ana.getByRole('button', { name: 'Meus dados' }).click()
+await ana.getByLabel('Som deste dado', { exact: true }).selectOption('sino')
+await esperar(mestre, 'o som escolhido chega ao mestre', () => [...window.mesaTeste.jogadores.values()].some((j) => j.nome === 'Ana' && j.pele?.timbre === 'sino'))
+await ana.getByLabel('Som deste dado', { exact: true }).selectOption('')
+if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/som-do-dado.png` })
 await ana.getByLabel('Usar um som meu').setInputFiles({ name: 'texto.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('nada') })
 await ana.getByText('Não foi possível usar este som').first().waitFor()
 await ana.getByLabel('Usar um som meu').setInputFiles({ name: 'Martelo.wav', mimeType: 'audio/wav', buffer: wav })
@@ -135,14 +146,102 @@ await esperar(bia, 'a rolagem com o som da Ana', (n) => window.mesaTeste.ultimas
 await esperar(ana, 'o dado da Ana para', (n) => window.mesaTeste.ultimasRolagens.length === n + 1, antesDaAna)
 igual('os três ouvem o som dela, uma vez', (await Promise.all([mestre, ana, bia].map(ouvidas))).map((b) => b.length === 1 && Math.abs(b[0] - 1) < 0.02), [true, true, true])
 igual('o nome do arquivo não sai do aparelho', JSON.stringify(await ultima(bia)).includes('Martelo'), false)
+
+// Imagens próprias: uma no dado, uma no 1 e uma no 20.
+const desenhar = (texto, fundo) =>
+  mestre.evaluate(async ([texto, fundo]) => {
+    const c = document.createElement('canvas')
+    ;[c.width, c.height] = [600, 400]
+    const g = c.getContext('2d')
+    if (fundo) {
+      const d = g.createLinearGradient(0, 0, 600, 400)
+      fundo.forEach((cor, i) => d.addColorStop(i / (fundo.length - 1), cor))
+      g.fillStyle = d
+      g.fillRect(0, 0, 600, 400)
+    }
+    g.font = '260px sans-serif'
+    g.textAlign = 'center'
+    g.fillStyle = '#ffd447'
+    g.fillText(texto, 300, 290)
+    return c.toDataURL('image/png').split(',')[1]
+  }, [texto, fundo])
+const imagem = async (nome, ...a) => ({ name: `${nome}.png`, mimeType: 'image/png', buffer: Buffer.from(await desenhar(...a), 'base64') })
+await ana.getByRole('button', { name: 'Meus dados' }).click()
+await ana.getByLabel('Adicionar imagem: No lugar do 20').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nada') })
+await ana.getByText('Não foi possível usar esta imagem').first().waitFor()
+await ana.getByLabel('Adicionar imagem: No dado', { exact: true }).setInputFiles(await imagem('segredo', '', ['#10307a', '#c02a7a', '#ff9d2e']))
+await ana.getByRole('radio', { name: 'No dado inteiro' }).click()
+await ana.getByLabel('Adicionar imagem: No lugar do 1', { exact: true }).setInputFiles(await imagem('um', '✖'))
+await ana.getByLabel('Trocar imagem: No lugar do 1', { exact: true }).waitFor({ state: 'attached' })
+if (process.env.FOTOS) await ana.waitForTimeout(700)
+if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/imagem-no-1.png` })
+await ana.getByLabel('Adicionar imagem: No lugar do 20').setInputFiles(await imagem('vinte', '★'))
+await ana.getByLabel('Trocar imagem: No lugar do 20').waitFor({ state: 'attached' })
+await ana.getByLabel('Quando cai 20', { exact: true }).selectOption('ouro')
+if (process.env.FOTOS) await ana.waitForTimeout(3000)
+if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/imagens.png` })
+await ana.getByRole('button', { name: 'Pronto' }).click()
+const peleDaAna = () => [...window.mesaTeste.jogadores.values()].find((j) => j.nome === 'Ana')?.pele
+await esperar(mestre, 'as imagens da Ana chegam ao mestre', () => {
+  const p = [...window.mesaTeste.jogadores.values()].find((j) => j.nome === 'Ana')?.pele
+  return p?.vinte && [p.imagem.id, p.um, p.vinte].every((id) => window.dadosTeste.arquivo(id))
+})
+const daAnaAgora = await mestre.evaluate(peleDaAna)
+igual('com o modo e a animação que ela escolheu', [daAnaAgora.imagem.modo, daAnaAgora.vitoria], ['inteiro', 'ouro'])
+igual('o nome da imagem não sai do aparelho', JSON.stringify(daAnaAgora).includes('segredo'), false)
+const naBia = (ids) => ids.map((id) => !!window.dadosTeste.arquivo(id))
+const ids = [daAnaAgora.imagem.id, daAnaAgora.um, daAnaAgora.vinte]
+await bia.waitForTimeout(500)
+igual('quem está sem o 3D não baixa as imagens', await bia.evaluate(naBia, ids), [false, false, false])
+await bia.getByRole('button', { name: /^Dados/ }).first().click()
+await bia.getByLabel('Dados 3D').check()
+
+// O lance é dado aqui, como se viesse da ficha: o sorteio não ajudaria a testar.
+const lancar = (valor, critical, descartados = []) =>
+  mestre.evaluate(
+    ([valor, critical, descartados, pele]) => {
+      const s = window.mesaTeste
+      s.peleDe = () => pele
+      const dice = [{ value: valor, sides: 20, kept: true }, ...descartados.map((value) => ({ value, sides: 20, kept: false }))]
+      s.receberRolagem({ id: 'x', uid: 'u', kind: 'attack', characterName: 'Ana', label: 'Espada', detail: '', dice, modifier: 0, total: valor, attack: valor, damage: 5, critical, sheetId: null, createdAt: new Date().toISOString() })
+    },
+    [valor, critical, descartados, daAnaAgora],
+  )
+const festa = (p) => p.evaluate(() => [...document.querySelectorAll('canvas.dados-3d')].some((c) => c.dataset.critico && c.style.display === 'block'))
+const todos = [mestre, ana, bia]
+const criticas = async () => (await Promise.all(todos.map((p) => p.evaluate(() => window.criticas.splice(0).map((d) => Math.round(d * 10) / 10)))))
+const parar = async () => {
+  const n = await quantas(bia)
+  return async () => {
+    await Promise.all(todos.map((p) => esperar(p, 'os dados param', (n) => window.mesaTeste.ultimasRolagens.length > n, n)))
+  }
+}
+await criticas()
+for (const [nome, valor, critical, descartados, som] of [
+  ['20', 20, true, [3, 1], 2.6],
+  ['1', 1, false, [], 2.6],
+  ['18 da arma', 18, true, [1], 1.7],
+  ['15 comum', 15, false, [1], null],
+]) {
+  await Promise.all(todos.map((p) => esperar(p, 'a tela fica livre', () => [...document.querySelectorAll('canvas.dados-3d')].every((c) => c.style.display === 'none'))))
+  const pararam = await parar()
+  await lancar(valor, critical, descartados)
+  await pararam()
+  igual(`animação no ${nome}`, await Promise.all(todos.map(festa)), todos.map(() => som !== null))
+  if (process.env.FOTOS) await ana.waitForTimeout(300)
+  if (process.env.FOTOS) await ana.screenshot({ path: `${process.env.FOTOS}/lance-${valor}.png` })
+  igual(`som no ${nome}`, await criticas(), todos.map(() => (som ? [som] : [])))
+}
+igual('quem ligou o 3D passou a ter as imagens', await bia.evaluate(naBia, ids), [true, true, true])
+
 await ana.reload()
 igual(
-  'o som continua guardado depois de recarregar',
+  'o som e as imagens continuam guardados depois de recarregar',
   await ana.evaluate(async () => {
     const { dados3d } = await import('/src/lib/dados3d.svelte.ts')
-    return [dados3d.proprio.nome, (await dados3d.lerSom()).byteLength > 40_000]
+    return [dados3d.proprio.nome, (await dados3d.lerMeus()) ?? null, dados3d.arquivo(dados3d.proprio.id).byteLength > 40_000, !!dados3d.arquivo(dados3d.minha.vinte)]
   }),
-  ['Martelo', true],
+  ['Martelo', null, true, true],
 )
 
 // Iniciativa: os dados rolam só para o mestre, e os valores entram quando eles param.
@@ -155,7 +254,7 @@ await mestre.evaluate(async () => {
 igual('a iniciativa espera os dados', await mestre.evaluate(() => window.mesaTeste.cena.iniciativa.ordem.map((o) => o.valor)), [null, null])
 await esperar(mestre, 'os dados da iniciativa rolam', () => document.querySelector('canvas.dados-3d').style.display === 'block')
 await esperar(mestre, 'os valores entram', () => window.mesaTeste.cena.iniciativa.ordem.every((o) => o.valor !== null))
-igual('e não viram rolagem para os jogadores', await quantas(bia), antesDaAna + 1)
+igual('e não viram rolagem para os jogadores', await quantas(bia), antesDaAna + 5)
 
 // No celular do mestre, os dados ficam na barra, fora do menu.
 await mestre.setViewportSize({ width: 360, height: 760 })

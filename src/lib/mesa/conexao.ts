@@ -94,8 +94,8 @@ export class Ligacao {
   }
 
   /** Põe a imagem na fila (uma por vez), respeitando o ritmo da conexão. */
-  enviarImagem(imagem: string, blob: Blob) {
-    this.enfileirar(async () => [{ imagem, tipo: blob.type as Cabecalho['tipo'], tamanho: blob.size }, blob])
+  enviarImagem(imagem: string, blob: Blob, doDado?: true) {
+    this.enfileirar(async () => [{ imagem, tipo: blob.type as Cabecalho['tipo'], tamanho: blob.size, doDado }, blob])
   }
 
   /** O mesmo com o que ainda vai ser preparado, só na vez dele; null = não precisa mais. */

@@ -1,6 +1,7 @@
-// Desenha os dados com WebGL, sem biblioteca e sem imagens: a forma vem de `solidos.ts` e o material é
-// calculado na placa de vídeo a partir das três cores e do acabamento de cada aparência.
+// Desenha os dados com WebGL, sem biblioteca: a forma vem de `solidos.ts` e o material é calculado na
+// placa de vídeo a partir das três cores, do acabamento e das imagens próprias de cada aparência.
 
+import { figura } from './figuras'
 import { ACABAMENTOS, type Pele } from './peles'
 import { escalar, menos, NUMERACOES, soma, solido, tamanho, unitario, vetorial, vezes, type Matriz, type Numeracao, type Vetor } from './solidos'
 
@@ -62,10 +63,12 @@ precision highp float;
 in vec3 dentro, mundo, n, q;
 in vec3 uvd;
 flat in float celula;
-uniform vec3 lugar, camera, corpo, veio, numero;
+uniform vec3 lugar, camera, cheio, detalhe, numero;
 uniform int tipo;
 uniform float alfa, apagado, brilho, certo, so;
-uniform sampler2D letras;
+uniform sampler2D letras, imagem, um, vinte;
+uniform int modo; // 0 = sem imagem, 1 = em cada face, 2 = no dado inteiro
+uniform bool temUm, temVinte;
 out vec4 cor;
 
 float acaso(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
@@ -102,6 +105,25 @@ void main() {
   float m = letra(uvd.xy) * vale;
   // Número em baixo-relevo: uma sombra fina do lado da luz.
   float fundo = clamp(m - letra(uvd.xy + vec2(.018, -.018)) * vale, 0.0, 1.0);
+  // Imagem no lugar do 1 ou do 20.
+  vec4 simbolo = vec4(0.0);
+  bool trocado = (temUm && abs(celula - 1.0) < .5) || (temVinte && abs(celula - 20.0) < .5);
+  if (trocado) {
+    vec2 s = vec2(uvd.x - .5, .5 - uvd.y) * .92 + .5;
+    vec4 a = texture(um, s), b = texture(vinte, s);
+    if (min(s.x, s.y) > 0.0 && max(s.x, s.y) < 1.0) simbolo = (celula < 2.0 ? a : b) * vale;
+    m = fundo = 0.0;
+  }
+  // Imagem que cobre o dado: entra no lugar das cores, e o material continua valendo por cima dela.
+  vec3 corpo = cheio, veio = detalhe;
+  if (modo > 0) {
+    vec2 onde = modo == 1 ? vec2(uvd.x - .5, .38 - uvd.y) * .47 : vec2(dentro.x, -dentro.y) * .42;
+    corpo = texture(imagem, onde + .5).rgb;
+    float volta = max(max(letra(uvd.xy + vec2(.03, 0.0)), letra(uvd.xy - vec2(.03, 0.0))), max(letra(uvd.xy + vec2(0.0, .03)), letra(uvd.xy - vec2(0.0, .03))));
+    // Contorno escuro no número claro e claro no escuro, para dar para ler em qualquer imagem.
+    if (!trocado) corpo = mix(corpo, vec3(dot(numero, vec3(.3, .59, .11)) > .45 ? .03 : .95), volta * vale * .8);
+    if (tipo != 4) veio = tipo == 2 ? corpo * .4 : corpo;
+  }
   float ruga = nuvem(dentro * 2.3 + 5.0);
   vec3 c;
   if (tipo == 1) { // mármore
@@ -137,6 +159,7 @@ void main() {
     c = mix(corpo, veio, smoothstep(.35, .7, ruga) * .45);
     c = mix(c, numero, m) * difusa + sala(R) * (.08 + .45 * beira) + ponto * .55;
   }
+  c = c * (1.0 - simbolo.a) + simbolo.rgb * (difusa + .2);
   if (tipo != 4) c *= 1.0 - fundo * .4;
   c += brilho * (vec3(1.0, .93, .75) * (beira * .35 + borda * .32));
   c = mix(c, vec3(dot(c, vec3(.3, .59, .11))) * .55, apagado * .75);
@@ -298,6 +321,31 @@ export class Desenhista {
     return m
   }
 
+  private texturas = new Map<string, WebGLTexture>()
+
+  /** Liga uma imagem própria nesta posição; false = ela não chegou. */
+  private usarImagem(campo: 'imagem' | 'um' | 'vinte', posicao: number, id?: string): boolean {
+    const { gl } = this
+    const bitmap = id ? figura(id) : undefined
+    gl.uniform1i(this.dado.campo(campo), bitmap ? posicao : 0)
+    if (!id || !bitmap) return false
+    gl.activeTexture(gl.TEXTURE0 + posicao)
+    const pronta = this.texturas.get(id)
+    if (pronta) gl.bindTexture(gl.TEXTURE_2D, pronta)
+    else {
+      const nova = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, nova)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
+      gl.generateMipmap(gl.TEXTURE_2D)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT)
+      this.texturas.set(id, nova)
+    }
+    gl.activeTexture(gl.TEXTURE0)
+    return true
+  }
+
   get perdido() {
     return this.gl.isContextLost()
   }
@@ -328,10 +376,15 @@ export class Desenhista {
       gl.bindVertexArray(vao)
       gl.uniformMatrix3fv(dado.campo('giro'), true, d.giro.flat())
       gl.uniform3fv(dado.campo('lugar'), d.lugar)
-      gl.uniform3fv(dado.campo('corpo'), rgb(d.pele.corpo))
-      gl.uniform3fv(dado.campo('veio'), rgb(d.pele.veio))
+      gl.uniform3fv(dado.campo('cheio'), rgb(d.pele.corpo))
+      gl.uniform3fv(dado.campo('detalhe'), rgb(d.pele.veio))
       gl.uniform3fv(dado.campo('numero'), rgb(d.pele.numero))
       gl.uniform1i(dado.campo('tipo'), ACABAMENTOS.findIndex((a) => a.chave === d.pele.acabamento))
+      const { imagem, um, vinte } = d.pele
+      const d20 = d.numeracao === 'd20'
+      gl.uniform1i(dado.campo('modo'), this.usarImagem('imagem', 1, imagem?.id) ? (imagem!.modo === 'faces' ? 1 : 2) : 0)
+      gl.uniform1i(dado.campo('temUm'), Number(this.usarImagem('um', 2, d20 ? um : undefined)))
+      gl.uniform1i(dado.campo('temVinte'), Number(this.usarImagem('vinte', 3, d20 ? vinte : undefined)))
       gl.uniform1f(dado.campo('alfa'), d.alfa)
       gl.uniform1f(dado.campo('apagado'), d.apagado)
       gl.uniform1f(dado.campo('brilho'), d.brilho)

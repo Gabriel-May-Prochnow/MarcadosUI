@@ -1,7 +1,8 @@
 <script lang="ts">
   // Escolha dos dados 3D: ligar ou não, som, aparência pronta ou cores próprias, e uma jogada de teste.
   import type { Retratista } from '../lib/dados3d/palco3d'
-  import { ACABAMENTOS, PELES, peleDoTema, type Escolha, type Pele } from '../lib/dados3d/peles'
+  import { FALHAS, VITORIAS, type Critico, type Falha, type Vitoria } from '../lib/dados3d/criticos'
+  import { ACABAMENTOS, PELES, peleDoTema, TIMBRES, type Escolha, type Pele, type Timbre } from '../lib/dados3d/peles'
   import { rolarDado } from '../lib/dados'
   import { dados3d } from '../lib/dados3d.svelte'
   import { avisar } from '../lib/estado.svelte'
@@ -56,9 +57,22 @@
     }
   })
 
+  /** Muda quando imagens próprias acabam de abrir, para os retratos saírem com elas. */
+  let abertas = $state(0)
+  $effect(() => {
+    const [r, pele] = [retratista, $state.snapshot(dados3d.minha)]
+    if (r) dados3d.lerMeus().then(() => r.abrirFiguras(pele, dados3d.arquivo)).then(() => abertas++)
+  })
+
   function retrato(tela: HTMLCanvasElement, pele: () => Pele) {
-    $effect(() => retratista?.retratar(tela, pele()))
+    $effect(() => {
+      void abertas
+      retratista?.retratar(tela, pele())
+    })
   }
+
+  /** Número de frente no dado grande: o que a pessoa acabou de mudar. */
+  let frente = $state(20)
 
   function balancando(tela: HTMLCanvasElement) {
     $effect(() => {
@@ -68,12 +82,65 @@
       const parado = matchMedia('(prefers-reduced-motion: reduce)').matches
       let quadro = 0
       const pintar = (agora: number) => {
-        r.retratar(tela, pele, agora / 1000)
+        r.retratar(tela, pele, agora / 1000, frente)
         if (!parado) quadro = requestAnimationFrame(pintar)
       }
       quadro = requestAnimationFrame(pintar)
       return () => cancelAnimationFrame(quadro)
     })
+  }
+
+  const IMAGENS = [
+    { onde: 'imagem', nome: 'No dado', numero: 20 },
+    { onde: 'um', nome: 'No lugar do 1', numero: 1 },
+    { onde: 'vinte', nome: 'No lugar do 20', numero: 20 },
+  ] as const
+  type Onde = (typeof IMAGENS)[number]['onde']
+  const idDa = (onde: Onde) => (onde === 'imagem' ? dados3d.pele.imagem?.id : dados3d.pele[onde])
+
+  function miniatura(img: HTMLImageElement, id: string) {
+    let url = ''
+    const mostrar = (id: string) => {
+      URL.revokeObjectURL(url)
+      dados3d.lerMeus().then(() => {
+        const bytes = dados3d.arquivo(id)
+        if (bytes) img.src = url = URL.createObjectURL(new Blob([bytes]))
+      })
+    }
+    mostrar(id)
+    return { update: mostrar, destroy: () => URL.revokeObjectURL(url) }
+  }
+
+  let abrindoImagem = $state(false)
+  async function escolherImagem(e: Event & { currentTarget: HTMLInputElement }, onde: Onde, numero: number) {
+    const campo = e.currentTarget
+    const arquivo = campo.files?.[0]
+    if (!arquivo) return
+    abrindoImagem = true
+    try {
+      await dados3d.usarImagem(onde, arquivo)
+      frente = numero
+    } catch (erro) {
+      avisar({ tipo: 'erro', titulo: 'Não foi possível usar esta imagem', texto: erro instanceof Error ? erro.message : undefined })
+    } finally {
+      abrindoImagem = false
+      campo.value = ''
+    }
+  }
+
+  const ANIMACOES = [
+    { critico: 'vitoria', nome: 'Quando cai 20', opcoes: VITORIAS, valor: 20 },
+    { critico: 'falha', nome: 'Quando cai 1', opcoes: FALHAS, valor: 1 },
+  ] as const
+  const nomeDaAnimacao = (c: Critico) => [...VITORIAS, ...FALHAS].find((o) => o.chave === dados3d.animacaoDoDado(c))!.nome
+  /** Um d20 com este valor, só para ver a animação. */
+  function verLance(value: number) {
+    experimentando = true
+    dados3d.jogar([{ value, sides: 20, kept: true }], dados3d.pele, false, () => (experimentando = false))
+  }
+  function trocarAnimacao(c: Critico, escolha: string, valor: number) {
+    dados3d.trocar(c, (escolha || undefined) as (Vitoria & Falha) | undefined)
+    if (escolha !== 'nenhuma') verLance(valor)
   }
 
   let abrindoSom = $state(false)
@@ -96,7 +163,7 @@
   function experimentar() {
     experimentando = true
     const dados = [20, 20, 12, 8, 6, 4].map((sides) => ({ value: rolarDado(sides), sides, kept: true }))
-    dados3d.jogar(dados, dados3d.pele, () => (experimentando = false))
+    dados3d.jogar(dados, dados3d.pele, false, () => (experimentando = false))
   }
 </script>
 
@@ -109,7 +176,7 @@
   <div class="ligar som">
     <label>
       <input type="checkbox" checked={dados3d.som} onchange={(e) => dados3d.ligarSom(e.currentTarget.checked)} />
-      <span><strong>Som dos dados</strong><small>Toca com os dados 3D ligados ou não. Cada material tem o seu.</small></span>
+      <span><strong>Som dos dados</strong><small>Toca com os dados 3D ligados ou não. Cada tipo de dado tem o seu.</small></span>
     </label>
     {#if dados3d.som}<input type="range" min="0.05" max="1" step="0.05" value={dados3d.volume} oninput={(e) => dados3d.mudarVolume(e.currentTarget.valueAsNumber)} onchange={() => dados3d.ouvir()} aria-label="Volume dos dados" title="Volume dos dados" />{/if}
   </div>
@@ -120,6 +187,17 @@
         <div class="acabamentos" role="radiogroup" aria-label="Quando o som toca">
           <button role="radio" aria-checked={!dados3d.proprio.uma} onclick={() => dados3d.tocarUmaVez(false)}>A cada batida</button>
           <button role="radio" aria-checked={dados3d.proprio.uma} onclick={() => dados3d.tocarUmaVez(true)}>Uma vez por jogada</button>
+        </div>
+      {:else}
+        <div class="animacoes">
+          <div>
+            <label for="timbre">Som deste dado</label>
+            <select id="timbre" value={dados3d.trocado('timbre') ?? ''} onchange={(e) => (dados3d.trocar('timbre', (e.currentTarget.value || undefined) as Timbre | undefined), dados3d.ouvir())}>
+              <option value="">O de sempre ({TIMBRES.find((t) => t.chave === dados3d.timbreDoDado())!.nome})</option>
+              {#each TIMBRES as t (t.chave)}<option value={t.chave}>{t.nome}</option>{/each}
+            </select>
+            <button onclick={() => dados3d.ouvir()} aria-label="Ouvir o som deste dado"><Icone nome="tocar" tamanho={16} /> Ouvir</button>
+          </div>
         </div>
       {/if}
       <div class="botoes">
@@ -144,7 +222,7 @@
         <small>Na mesa, todos veem os seus dados com esta aparência.</small>
         <div class="botoes">
           <button class="botao-primario" onclick={experimentar} disabled={experimentando || falhou}><Icone nome="d20" tamanho={16} /> Jogar para ver</button>
-          {#if dados3d.escolha !== 'minha'}<button onclick={() => dados3d.personalizar(dados3d.pele)}><Icone nome="paleta" tamanho={16} /> Mudar as cores</button>{/if}
+          {#if dados3d.escolha !== 'minha'}<button onclick={() => dados3d.personalizar({})}><Icone nome="paleta" tamanho={16} /> Personalizar</button>{/if}
         </div>
       </div>
     </div>
@@ -159,11 +237,54 @@
         </div>
         <div class="acabamentos" role="radiogroup" aria-label="Material">
           {#each ACABAMENTOS as a (a.chave)}
-            <button role="radio" aria-checked={dados3d.minha.acabamento === a.chave} onclick={() => (dados3d.personalizar({ acabamento: a.chave }), dados3d.ouvir())}>{a.nome}</button>
+            <button role="radio" aria-checked={dados3d.minha.acabamento === a.chave} onclick={() => (dados3d.personalizar({ acabamento: a.chave, timbre: undefined }), dados3d.ouvir())}>{a.nome}</button>
           {/each}
         </div>
       </fieldset>
     {/if}
+
+    <fieldset>
+      <legend>Imagens</legend>
+      <div class="imagens">
+        {#each IMAGENS as { onde, nome, numero } (onde)}
+          {@const id = idDa(onde)}
+          <div class="imagem">
+            <strong>{nome}</strong>
+            <label class="arquivo" class:cheia={id} title={id ? 'Trocar a imagem' : 'Adicionar uma imagem'}>
+              {#if id}<img use:miniatura={id} alt="" />{:else}<Icone nome="mais" tamanho={20} />{/if}
+              <span class="sr-only">{id ? 'Trocar' : 'Adicionar'} imagem: {nome}</span>
+              <input class="sr-only" type="file" accept="image/*" onchange={(e) => escolherImagem(e, onde, numero)} disabled={abrindoImagem} />
+            </label>
+            {#if id}<button onclick={() => dados3d.tirarImagem(onde)} aria-label="Tirar a imagem: {nome}"><Icone nome="lixeira" tamanho={16} /> Tirar</button>{/if}
+          </div>
+        {/each}
+      </div>
+      {#if dados3d.pele.imagem}
+        {@const { id, modo } = dados3d.pele.imagem}
+        <div class="acabamentos" role="radiogroup" aria-label="Como a imagem cobre o dado">
+          <button role="radio" aria-checked={modo === 'faces'} onclick={() => dados3d.personalizar({ imagem: { id, modo: 'faces' } })}>Em cada face</button>
+          <button role="radio" aria-checked={modo === 'inteiro'} onclick={() => dados3d.personalizar({ imagem: { id, modo: 'inteiro' } })}>No dado inteiro</button>
+        </div>
+      {/if}
+      <small>O 1 e o 20 mudam só no d20. Na mesa, todos veem as suas imagens.</small>
+    </fieldset>
+
+    <fieldset>
+      <legend>Animações do d20</legend>
+      <div class="animacoes">
+        {#each ANIMACOES as { critico, nome, opcoes, valor } (critico)}
+          <div>
+            <label for="animacao-{critico}">{nome}</label>
+            <select id="animacao-{critico}" value={dados3d.trocado(critico) ?? ''} onchange={(e) => trocarAnimacao(critico, e.currentTarget.value, valor)}>
+              <option value="">A deste dado ({nomeDaAnimacao(critico)})</option>
+              {#each opcoes as o (o.chave)}<option value={o.chave}>{o.nome}</option>{/each}
+            </select>
+            <button onclick={() => verLance(valor)} disabled={experimentando || falhou} aria-label="Ver a animação: {nome}"><Icone nome="tocar" tamanho={16} /> Ver</button>
+          </div>
+        {/each}
+      </div>
+      <small>Cada dado guarda as suas. Arma que dá crítico com menos de 20 mostra uma versão mais simples.</small>
+    </fieldset>
 
     <div class="opcoes" role="radiogroup" aria-label="Aparência dos dados">
       {#each grupos as g (g.nome)}
@@ -212,8 +333,8 @@
     border: 1px solid var(--borda);
     border-radius: var(--raio);
   }
-  .meu-som :is(.acabamentos, .botoes) {
-    margin-top: 0;
+  .meu-som :is(.acabamentos, .botoes, .animacoes) {
+    margin: 0;
   }
   .meu-som button {
     min-height: 40px;
@@ -316,6 +437,58 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+  }
+  .imagens,
+  .animacoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-2);
+  }
+  fieldset .acabamentos + small {
+    display: block;
+    margin-top: var(--space-2);
+  }
+  .imagem {
+    display: flex;
+    flex: 1 1 84px;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--texto-p);
+    text-align: center;
+  }
+  .imagem .arquivo {
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    padding: 0;
+    overflow: hidden;
+    border-style: dashed;
+  }
+  .imagem .cheia {
+    border-style: solid;
+  }
+  .imagem img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .imagem button,
+  .animacoes button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 40px;
+  }
+  .animacoes > div {
+    display: grid;
+    flex: 1 1 260px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-2);
+  }
+  .animacoes label {
+    grid-column: 1 / -1;
   }
   .cores input {
     width: 44px;

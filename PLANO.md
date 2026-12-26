@@ -372,8 +372,8 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Em "Meus dados", cada pessoa pode usar um arquivo de som do aparelho, a cada batida ou uma vez por jogada, com o 3D ligado ou não.
 - [x] Na mesa, todos ouvem o som de quem rolou. Vai uma vez só para cada pessoa, com até 110 KB.
 - As regras do Firestore não mudaram.
-- [ ] Skins com imagem: o usuário escolhe o jeito a partir do esboço.
-- [ ] Publicar (só hosting).
+- [x] Skins com imagem: ver a Etapa 27.
+- [ ] Publicar, junto com a Etapa 27 (pedido do usuário).
 
 ## Etapa 25: teste de Ocultismo ao conjurar (26/12/2026, pedido do usuário)
 
@@ -389,5 +389,15 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Bônus de Exercitar-se e Ler guardados em Status; "Usar" soma +1d6 ao próximo teste em que valem.
 - [x] Maldições, modificações e itens amaldiçoados gastam o PE por um botão, no item e no ataque da arma.
 - [x] Botão "Gastar munição", por cena, em Combate e Inventário.
+- As regras do Firestore não mudaram nesta etapa.
+- [ ] Publicar.
+
+## Etapa 27: imagens nos dados e animações do d20 (26/12/2026, pedido do usuário)
+
+- [x] Imagem em cada face ou no dado inteiro, à escolha, e uma imagem no lugar do 1 e outra no lugar do 20. Na mesa, todos veem.
+- [x] No 20, "SUCESSO CRÍTICO!" (nove animações); no 1, "FALHA CRÍTICA..." (seis), cada uma com som. Cada dado tem as que combinam com ele, e dá para trocar por dado.
+- [x] Arma que dá crítico com menos de 20: "CRÍTICO!", numa versão mais simples.
+- [x] Um som para cada tipo de dado (15: sangue, osso, tumba, sino antigo, sussurro, água, ácido, moedas...), e qualquer um pode ser escolhido para qualquer dado.
+- [x] No celular, o resultado da mesa aparece no alto quando um painel está aberto (ficava atrás dele).
 - As regras do Firestore não mudaram nesta etapa.
 - [ ] Publicar.

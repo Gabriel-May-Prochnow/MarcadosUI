@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { lerDoJogador, lerDoMestre } from './mesa/protocolo'
 import { jogar, lerPeca, type Mesa } from './dados3d/fisica'
-import { ACABAMENTOS, lerPreferencias, PELES, peleDoTema, peleEscolhida, peleSchema } from './dados3d/peles'
+import { duracaoDe, FALHAS, lanceDe, ondaDoCritico, VITORIAS } from './dados3d/criticos'
+import { arquivosDaPele, lerPreferencias, PELES, peleDoTema, peleEscolhida, peleSchema, TIMBRES, type Escolha, type Timbre } from './dados3d/peles'
 import { batidasDoProprio, batidasSimples, onda } from './dados3d/som'
-import { aparar, lerWav, LIMITE_SOM_DADO, paraWav, SEGUNDOS_SOM } from './dados3d/somProprio'
+import { aparar, lerWav, LIMITE_IMAGEM_DADO, LIMITE_SOM_DADO, paraWav, SEGUNDOS_SOM, tipoDoArquivo } from './dados3d/arquivos'
 import { aplicar, escalar, MAX_PECAS, NUMERACOES, pecasDe, solido, tamanho, menos, type Forma, type Numeracao, type Peca } from './dados3d/solidos'
 
 /** Sorteio que se repete, para uma falha poder ser vista de novo. */
@@ -108,7 +109,7 @@ describe('aparência', () => {
   it('todas as prontas são válidas', () => PELES.forEach((p) => expect(peleSchema.safeParse(p.pele).success).toBe(true)))
   it('o que está estragado no aparelho volta ao padrão', () => {
     for (const texto of [null, '{', '3', '{"escolha":"x","minha":{"corpo":"red"},"ligado":1}']) {
-      expect(lerPreferencias(texto, true)).toEqual({ ligado: true, som: true, volume: 0.7, escolha: 'tema', minha: peleDoTema('sangue'), proprio: null })
+      expect(lerPreferencias(texto, true)).toEqual({ ligado: true, som: true, volume: 0.7, escolha: 'tema', minha: peleDoTema('sangue'), trocas: {}, proprio: null })
     }
     expect(lerPreferencias('{"ligado":false,"volume":7}', true)).toMatchObject({ ligado: false, som: true, volume: 0.7 })
     expect(lerPreferencias('{"som":false,"volume":0.2}', true)).toMatchObject({ som: false, volume: 0.2 })
@@ -126,17 +127,49 @@ describe('som', () => {
     const parte = o.subarray(de * 48000, ate * 48000)
     return Math.sqrt(parte.reduce((s, v) => s + v * v, 0) / parte.length)
   }
-  it('cada material tem a sua batida, sem estourar nem começar ou acabar num degrau', () => {
-    for (const { chave } of ACABAMENTOS) {
+  it('cada tipo de dado tem a sua batida, sem estourar nem começar ou acabar num degrau', () => {
+    for (const { chave } of TIMBRES) {
       const o = onda(chave, 48000, semente(1))
       expect(Math.max(...o.map(Math.abs))).toBeCloseTo(1, 5)
       expect(Math.abs(o[0])).toBeLessThan(0.01)
       expect(Math.abs(o.at(-1)!)).toBeLessThan(0.01)
     }
   })
-  it('só o metal continua soando depois da batida', () => {
-    const resto = (chave: (typeof ACABAMENTOS)[number]['chave']) => forca(onda(chave, 48000, semente(1)), 0.09, 0.11)
-    for (const { chave } of ACABAMENTOS) if (chave !== 'metal') expect(resto('metal')).toBeGreaterThan(resto(chave) * 4)
+  it('nenhum som se parece demais com outro', () => {
+    // Quanto soa em cada faixa de altura e em cada momento, sem depender do volume.
+    const retrato = (chave: Timbre) => {
+      const o = onda(chave, 24000, semente(1))
+      const partes = [0, 0.02, 0.06, 0.15].flatMap((de, i) =>
+        [90, 180, 350, 700, 1400, 2800, 5600].map((hz) => {
+          const [a, b] = [de * 24000, [0.02, 0.06, 0.15, 0.4][i] * 24000]
+          let soma = 0
+          for (let f = hz; f < hz * 2; f *= 1.12) {
+            let [x, y] = [0, 0]
+            for (let n = a; n < Math.min(b, o.length); n++) {
+              x += o[n] * Math.cos((2 * Math.PI * f * n) / 24000)
+              y += o[n] * Math.sin((2 * Math.PI * f * n) / 24000)
+            }
+            soma += x * x + y * y
+          }
+          // O ouvido percebe pouco os graves.
+          return Math.sqrt(soma) * Math.min(1, hz / 700)
+        }),
+      )
+      const tamanho = Math.hypot(...partes)
+      return partes.map((v) => v / tamanho)
+    }
+    const todos = TIMBRES.map((t) => ({ nome: t.nome, r: retrato(t.chave) }))
+    const parecidos = todos.flatMap((a, i) => todos.slice(i + 1).map((b) => ({ par: `${a.nome} e ${b.nome}`, quanto: a.r.reduce((s, v, n) => s + v * b.r[n], 0) })))
+    expect(parecidos.filter((p) => p.quanto > 0.95)).toEqual([])
+  })
+  it('cada dado pronto soa como o que é, e a troca vale só para ele', () => {
+    const p = lerPreferencias(JSON.stringify({ escolha: 'osso', trocas: { osso: { timbre: 'agua' } } }), true)
+    expect(peleEscolhida(p, 'medo').timbre).toBe('agua')
+    expect(['ouro', 'osso', 'energia', 'sangue'].map((escolha) => peleEscolhida({ ...p, trocas: {}, escolha: escolha as Escolha }, 'medo').timbre)).toEqual(['moedas', 'osso', 'neon', 'sangue'])
+  })
+  it('o metal continua soando depois da batida, e a resina, a pedra e o osso não', () => {
+    const resto = (chave: Timbre) => forca(onda(chave, 48000, semente(1)), 0.09, 0.11)
+    for (const chave of ['liso', 'marmore', 'fosco', 'osso'] as const) expect(resto('metal')).toBeGreaterThan(resto(chave) * 4)
   })
   it('a jogada diz quando cada dado bateu, e a mais forte não é no fim', () => {
     const ao = semente(11)
@@ -174,6 +207,21 @@ describe('som', () => {
     expect(lerWav(new ArrayBuffer(LIMITE_SOM_DADO + 2))).toBeNull()
     expect(lerWav(paraWav(new Float32Array(100)).slice(0, 180))).toBeNull()
   })
+  it('o tipo do arquivo vem do conteúdo e tem limite', () => {
+    const png = (n: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, ...new Array(n)]).buffer
+    expect(tipoDoArquivo(png(20))).toBe('image/png')
+    expect(tipoDoArquivo(png(LIMITE_IMAGEM_DADO))).toBeNull()
+    expect(tipoDoArquivo(paraWav(new Float32Array(9)))).toBe('audio/wav')
+    expect(tipoDoArquivo(new TextEncoder().encode('<svg onload="x">').buffer)).toBeNull()
+  })
+  it('a aparência diz que arquivos usa, e as imagens ficam só na personalizada', () => {
+    const [a, b, c] = ['a', 'b', 'c'].map((l) => l.repeat(64))
+    const minha = { ...peleDoTema('medo'), imagem: { id: a, modo: 'faces' as const }, um: b, vinte: c }
+    const p = lerPreferencias(JSON.stringify({ escolha: 'minha', minha }), true)
+    expect(arquivosDaPele(peleEscolhida(p, 'medo'))).toEqual([a, b, c])
+    expect(arquivosDaPele(peleEscolhida({ ...p, escolha: 'ouro' }, 'medo'))).toEqual([])
+    expect(peleSchema.safeParse({ ...minha, um: '../x' }).success).toBe(false)
+  })
   it('som comprido toca uma vez, ou só nas batidas mais fortes', () => {
     const b = batidasSimples(5, semente(3))
     expect(batidasDoProprio(b, true, 2)).toHaveLength(1)
@@ -190,6 +238,43 @@ describe('som', () => {
       const b = batidasSimples(n, semente(n + 1))
       expect(b.length).toBeGreaterThan(1)
       expect(b.at(-1)!.quando).toBeLessThan(0.6)
+    }
+  })
+})
+
+describe('animações do d20', () => {
+  const d20 = (value: number, kept = true) => ({ value, sides: 20, kept })
+  it('segue o dado que vale', () => {
+    expect(lanceDe([d20(20), d20(1, false)], true)).toBe('vitoria')
+    expect(lanceDe([d20(1), d20(20, false)], false)).toBe('falha')
+    expect(lanceDe([d20(12), d20(20, false), d20(1, false)], false)).toBeNull()
+  })
+  it('a margem da arma dá a versão simples, e os dados do dano não atrapalham', () => {
+    expect(lanceDe([d20(18), { value: 1, sides: 6, kept: true }], true)).toBe('critico')
+    expect(lanceDe([d20(18)], false)).toBeNull()
+  })
+  it('só vale para um teste de d20', () => {
+    expect(lanceDe([{ value: 1, sides: 12, kept: true }], false)).toBeNull()
+    expect(lanceDe([d20(20), d20(1)], false)).toBeNull()
+    expect(lanceDe(undefined, true)).toBeNull()
+  })
+  it('cada aparência tem as suas, e a troca vale só para ela', () => {
+    const p = lerPreferencias(JSON.stringify({ escolha: 'ouro', trocas: { ouro: { vitoria: 'raios' }, prata: { falha: 'inventada' }, x: {} } }), true)
+    expect(peleEscolhida(p, 'medo')).toMatchObject({ vitoria: 'raios', falha: 'rachadura' })
+    expect(peleEscolhida({ ...p, escolha: 'prata' }, 'medo')).toMatchObject({ vitoria: 'luz', falha: 'rachadura' })
+    expect(p.trocas).not.toHaveProperty('x')
+    for (const { pele } of PELES) expect(peleSchema.parse(pele)).toEqual(pele)
+  })
+  it('a aparência de uma versão mais nova continua valendo sem a animação desconhecida', () => {
+    expect(peleSchema.parse({ ...peleDoTema('medo'), vitoria: 'inventada' }).vitoria).toBeUndefined()
+  })
+  it('todo som tem corpo, não estoura e acaba em silêncio', () => {
+    for (const { chave } of [...VITORIAS, ...FALHAS, { chave: 'critico' as const }]) {
+      if (chave === 'nenhuma') continue
+      const o = ondaDoCritico(chave, 8000)
+      expect(o.length).toBe(Math.ceil(duracaoDe(chave) * 8000))
+      const media = Math.sqrt(o.reduce((s, v) => s + v * v, 0) / o.length)
+      expect([chave, o.every((v) => Math.abs(v) <= 1), media > 0.03, Math.abs(o.at(-1)!) < 0.01]).toEqual([chave, true, true, true])
     }
   })
 })

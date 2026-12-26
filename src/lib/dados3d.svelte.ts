@@ -2,10 +2,11 @@
 // os dados só o mostram. Desligados, nada deles é baixado e o resultado aparece na hora. O som (som.ts)
 // toca nos dois casos, com o material dos dados de quem rolou.
 
-import { lerPreferencias, peleEscolhida, type Escolha, type Pele } from './dados3d/peles'
+import { lanceDe, type Critico } from './dados3d/criticos'
+import { animacaoDe, arquivosDaPele, imagensDaPele, lerPreferencias, peleEscolhida, peleSemTrocas, timbreDe, type Escolha, type Pele, type Trocavel } from './dados3d/peles'
 import { pecasDe, type DadoJogado } from './dados3d/solidos'
-import { apagarSom, guardarSom, LIMITE_SOM_DADO, prepararSomProprio, resumirSom, SEGUNDOS_BATIDA, somGuardado } from './dados3d/somProprio'
-import { acordar, batidasSimples, tocar, type Batida } from './dados3d/som'
+import { arquivoGuardado, guardarArquivo, manterArquivos, prepararImagemDoDado, prepararSomProprio, resumirBytes, SEGUNDOS_BATIDA, tipoDoArquivo } from './dados3d/arquivos'
+import { acordar, batidasSimples, tocar, tocarCritico, type Batida } from './dados3d/som'
 import { avisar, usarMostrador } from './estado.svelte'
 import { tema } from './tema.svelte'
 
@@ -16,8 +17,8 @@ const ESPERA = 1500
 const ESPERA_DA_MESA = 2500
 const AVISO_COM_BOTAO = 10_000
 
-/** Sons de outras pessoas guardados na memória enquanto a página está aberta. */
-const MAX_SONS = 40
+/** Sons e imagens de todos, na memória enquanto a página está aberta. */
+const MAX_ARQUIVOS = 80
 
 const baixar = () => import('./dados3d/palco3d')
 
@@ -87,33 +88,61 @@ class EstadoDados3D {
 
   #tocar(batidas: Batida[], pele: Pele) {
     if (!this.som || document.hidden) return
-    const bytes = pele.som && this.#sons.get(pele.som.id)
-    tocar(batidas, pele.acabamento, this.volume, bytes && { ...pele.som!, bytes }).catch((e) => console.warn('Som dos dados indisponível', e))
+    const bytes = pele.som && this.#arquivos.get(pele.som.id)
+    tocar(batidas, timbreDe(pele), this.volume, bytes && { ...pele.som!, bytes }).catch((e) => console.warn('Som dos dados indisponível', e))
   }
 
-  // Sons próprios: o desta pessoa e os que chegaram pela mesa. Enquanto um não chega, toca o do material.
-  #sons = new Map<string, ArrayBuffer>()
+  // Som e imagens próprios: os desta pessoa e os que chegaram pela mesa. Enquanto um não chega, vale o
+  // som do material, e o dado aparece só com as cores.
+  #arquivos = new Map<string, ArrayBuffer>()
 
-  temSom = (id: string) => this.#sons.has(id)
-  somDe = (id: string) => this.#sons.get(id)
+  arquivo = (id: string) => this.#arquivos.get(id)
+  /** O que falta para mostrar esta aparência aqui; o que está desligado não gasta internet. */
+  faltam = (p: Pele) => [...(this.som && p.som ? [p.som.id] : []), ...(this.ligado ? imagensDaPele(p) : [])].filter((id) => !this.#arquivos.has(id))
 
-  /** Som que veio de outra pessoa: só entra se for mesmo o que o nome diz. */
-  async receberSom(id: string, bytes: ArrayBuffer): Promise<boolean> {
-    if (bytes.byteLength > LIMITE_SOM_DADO || (await resumirSom(bytes)) !== id) return false
-    this.#sons.delete(id)
-    this.#sons.set(id, bytes)
-    for (const velho of this.#sons.keys()) if (this.#sons.size > MAX_SONS && velho !== this.proprio?.id) this.#sons.delete(velho)
+  /** Arquivo que veio de outra pessoa: só entra se for mesmo o que o nome diz e de um tipo que serve. */
+  async receberArquivo(id: string, bytes: ArrayBuffer): Promise<boolean> {
+    if (!tipoDoArquivo(bytes) || (await resumirBytes(bytes)) !== id) return false
+    this.#arquivos.delete(id)
+    this.#arquivos.set(id, bytes)
+    const meus = this.#emUso()
+    for (const velho of this.#arquivos.keys()) if (this.#arquivos.size > MAX_ARQUIVOS && !meus.includes(velho)) this.#arquivos.delete(velho)
     return true
+  }
+
+  /** Os desta pessoa, também os da aparência personalizada quando ela está usando outra. */
+  #emUso = () => [...(this.#p.proprio ? [this.#p.proprio.id] : []), ...arquivosDaPele(this.#p.minha)]
+
+  async #guardarArquivo(id: string, bytes: ArrayBuffer) {
+    this.#arquivos.set(id, bytes)
+    // Sem espaço ou em janela privada, vale até fechar a página.
+    await guardarArquivo(id, bytes).catch((e) => console.warn('O arquivo dos dados não ficou guardado', e))
+  }
+
+  #limparArquivos() {
+    manterArquivos($state.snapshot(this.#emUso())).catch(() => {})
   }
 
   async usarSom(arquivo: File) {
     const { id, bytes, segundos } = await prepararSomProprio(arquivo)
-    // Sem espaço ou em janela privada, vale até fechar a página.
-    await guardarSom(id, bytes).catch((e) => console.warn('O som dos dados não ficou guardado', e))
-    this.#sons.set(id, bytes)
+    await this.#guardarArquivo(id, bytes)
     this.#p.proprio = { id, uma: segundos > SEGUNDOS_BATIDA, nome: arquivo.name.replace(/\.[^.]+$/, '') }
     this.#guardar()
+    this.#limparArquivos()
     this.ouvir()
+  }
+
+  /** Imagem no dado ou no lugar de um número: a aparência em uso vira a personalizada, com ela. */
+  async usarImagem(onde: 'imagem' | 'um' | 'vinte', arquivo: File) {
+    const { id, bytes } = await prepararImagemDoDado(arquivo, onde !== 'imagem')
+    await this.#guardarArquivo(id, bytes)
+    this.personalizar({ [onde]: onde === 'imagem' ? { id, modo: this.pele.imagem?.modo ?? 'faces' } : id })
+    this.#limparArquivos()
+  }
+
+  tirarImagem(onde: 'imagem' | 'um' | 'vinte') {
+    this.personalizar({ [onde]: undefined })
+    this.#limparArquivos()
   }
 
   tocarUmaVez(uma: boolean) {
@@ -125,17 +154,18 @@ class EstadoDados3D {
   tirarSom() {
     this.#p.proprio = null
     this.#guardar()
-    apagarSom().catch(() => {})
+    this.#limparArquivos()
     this.ouvir()
   }
 
-  /** Lê o som próprio guardado; se sumiu do aparelho, volta o do material. */
-  async lerSom(): Promise<ArrayBuffer | undefined> {
-    const id = this.#p.proprio?.id
-    if (!id) return
-    const bytes = this.#sons.get(id) ?? (await somGuardado(id).catch(() => undefined))
-    if (bytes) this.#sons.set(id, bytes)
-    return bytes
+  /** Lê o que esta pessoa guardou; o que sumiu do aparelho fica de fora. */
+  async lerMeus(): Promise<void> {
+    await Promise.all(
+      this.#emUso().map(async (id) => {
+        const bytes = this.#arquivos.get(id) ?? (await arquivoGuardado(id).catch(() => undefined))
+        if (bytes) this.#arquivos.set(id, bytes)
+      }),
+    )
   }
 
   escolher(e: Escolha) {
@@ -144,9 +174,20 @@ class EstadoDados3D {
   }
 
   personalizar(mudar: Partial<Pele>) {
-    // O som próprio não é da aparência: vale com qualquer uma.
-    this.#p.minha = { ...this.#p.minha, ...mudar, som: undefined }
+    // Parte do dado em uso. O som próprio não é da aparência: vale com qualquer uma.
+    this.#p.minha = { ...this.pele, ...mudar, som: undefined }
     this.escolher('minha')
+  }
+
+  /** A animação que o dado em uso tem de fábrica. */
+  animacaoDoDado = (c: Critico) => animacaoDe(peleSemTrocas(this.#p, tema.atual), c)
+  timbreDoDado = () => timbreDe(peleSemTrocas(this.#p, tema.atual))
+  /** O escolhido no lugar para este dado, se houver. */
+  trocado = <C extends Trocavel>(c: C): Pick<Pele, Trocavel>[C] | undefined => this.#p.trocas[this.#p.escolha]?.[c]
+
+  trocar<C extends Trocavel>(c: C, qual: Pele[C]) {
+    this.#p.trocas[this.#p.escolha] = { ...this.#p.trocas[this.#p.escolha], [c]: qual }
+    this.#guardar()
   }
 
   /** Baixa os dados antes da primeira rolagem, para ela não esperar (e para funcionarem sem internet). */
@@ -156,7 +197,7 @@ class EstadoDados3D {
 
   reler(texto: string | null) {
     this.#p = lerPreferencias(texto, ligadoPadrao())
-    this.lerSom()
+    this.lerMeus()
   }
 
   #guardar() {
@@ -170,10 +211,19 @@ class EstadoDados3D {
   /**
    * Joga os dados desta rolagem e chama `mostrar` quando eles param. Sem dados 3D (desligados, página
    * escondida, dado sem forma, aparelho sem WebGL, internet lenta), chama na hora ou assim que der.
+   * `critico`: a rolagem foi um acerto crítico, também pela margem da arma.
    */
-  jogar(dados: DadoJogado[] | undefined, pele: Pele, mostrar: () => void) {
+  jogar(dados: DadoJogado[] | undefined, pele: Pele, critico: boolean, mostrar: () => void) {
     const pecas = this.ligado && dados && !document.hidden ? pecasDe(dados) : null
-    const semVer = () => this.#tocar(batidasSimples(dados?.length ?? 3), pele)
+    const lance = lanceDe(dados, critico)
+    // A da margem da arma é uma só, e sai junto com a do 20 para quem não quer nenhuma.
+    const doDado = lance && animacaoDe(pele, lance === 'falha' ? 'falha' : 'vitoria')
+    const animacao = lance === 'critico' && doDado !== 'nenhuma' ? 'critico' : doDado
+    const tocarTudo = (batidas: Batida[], ate: number) => {
+      this.#tocar(batidas, pele)
+      if (animacao && animacao !== 'nenhuma' && this.som && !document.hidden) tocarCritico(animacao, ate, this.volume).catch((e) => console.warn('Som dos dados indisponível', e))
+    }
+    const semVer = () => tocarTudo(batidasSimples(dados?.length ?? 3), 0.3)
     if (!pecas) {
       semVer()
       return mostrar()
@@ -181,7 +231,7 @@ class EstadoDados3D {
     let ouvido = false
     const desistir = new Promise<null>((ok) => setTimeout(() => ok(null), ESPERA))
     Promise.race([baixar(), desistir])
-      .then((palco) => palco?.jogarPecas(pecas, $state.snapshot(pele), (batidas) => ((ouvido = true), this.#tocar(batidas, pele))))
+      .then((palco) => palco?.jogarPecas(pecas, $state.snapshot(pele), this.arquivo, lance && animacao && animacao !== 'nenhuma' ? { lance, animacao } : null, (batidas, ate) => ((ouvido = true), tocarTudo(batidas, ate))))
       .catch((e) => console.warn('Dados 3D indisponíveis', e))
       .then(() => {
         if (!ouvido) semVer()
@@ -191,7 +241,7 @@ class EstadoDados3D {
 }
 
 export const dados3d = new EstadoDados3D()
-dados3d.lerSom()
+dados3d.lerMeus()
 
 // Rolagens da ficha: o aviso e a linha no log aparecem quando os dados param.
 usarMostrador((r, aoParar, semAviso) => {
@@ -201,7 +251,7 @@ usarMostrador((r, aoParar, semAviso) => {
     return
   }
   dados3d.rolando = [...dados3d.rolando, r.createdAt]
-  dados3d.jogar(r.dice, dados3d.pele, () => {
+  dados3d.jogar(r.dice, dados3d.pele, r.critical, () => {
     dados3d.rolando = dados3d.rolando.filter((d) => d !== r.createdAt)
     avisar({ tipo: 'rolagem', titulo: r.label, rolagem: r, ...aoParar?.() }, aoParar && AVISO_COM_BOTAO)
   })

@@ -12,7 +12,8 @@ import type { Agente, ChaveRecurso } from '../esquema'
 import { ajustarAtual, resumoEscudo, type RecursoEscudo } from '../escudo'
 import { rolarTeste } from '../dados'
 import { dados3d } from '../dados3d.svelte'
-import { peleDoTema, type Pele } from '../dados3d/peles'
+import { tipoDoArquivo } from '../dados3d/arquivos'
+import { arquivosDaPele, peleDoTema, type Pele } from '../dados3d/peles'
 import { aoMudarInternet, comInternet, ehFaltaDeInternet, ErroSemInternet, internet } from '../internet.svelte'
 import { nomePericia } from '../regras'
 import { agenteParaDocumento, documentoParaAgente, PREFIXO_IMAGEM, type DocumentoFicha } from '../nuvemMapeamento'
@@ -123,7 +124,8 @@ const TENTATIVAS = 3
 /** Depois das tentativas seguidas, continua tentando com calma, cada vez mais espaçado. */
 const ESPERA_LONGA = [30_000, 60_000, 120_000]
 const INTERVALO_FIGURA = 2000
-const INTERVALO_SOM_DADO = 500
+/** Sons e imagens de dados que cada jogador pode mandar numa ligação: ninguém troca tanto numa sessão. */
+const LIMITE_ARQUIVOS_DADO = 60
 const DURACAO_ROLAGEM = 9000
 /** Por quanto tempo vale a iniciativa rolada antes de entrar na ordem. */
 const VALE_INICIATIVA = 15 * 60_000
@@ -420,7 +422,7 @@ export abstract class Sala {
   /** Mostra a rolagem por alguns segundos, depois de os dados 3D (se ligados) pararem; `junto` acontece com ela. */
   protected mostrarRolagem(rolagem: RolagemMesa & { dano?: number; alcance?: AlcanceDoDano }, junto?: () => void) {
     const id = ++this.ultimoId
-    dados3d.jogar(rolagem.dados, rolagem.pele ?? peleDoTema('sangue'), () => {
+    dados3d.jogar(rolagem.dados, rolagem.pele ?? peleDoTema('sangue'), rolagem.critico, () => {
       this.rolagens = [...this.rolagens.slice(-3), { ...rolagem, id }]
       this.ultimasRolagens = [{ ...rolagem, id }, ...this.ultimasRolagens.slice(0, 29)]
       setTimeout(() => (this.rolagens = this.rolagens.filter((x) => x.id !== id)), DURACAO_ROLAGEM)
@@ -448,9 +450,9 @@ interface Jogador {
   ultimoSinal: number
   ultimaFigura: number
   ultimaRolagem: number
-  /** Aparência dos dados 3D dele e quando mandou o último som próprio. */
+  /** Aparência dos dados 3D dele e quantos arquivos já mandou para ela. */
   pele?: Pele
-  ultimoSomDado: number
+  arquivosDoDado: number
   ultimoTrecho: number
   /** Pedido de troca de figura e a imagem dele: chegam por canais diferentes, em qualquer ordem. */
   pedidoFigura?: { id: string; imagem: string }
@@ -2195,7 +2197,7 @@ export class SalaMestre extends Sala {
     // Os dados só aparecem para o mestre: a ordem dos escondidos não pode vazar. Enquanto rolam, ele pode
     // ter trocado de cena, acabado a contagem ou digitado um valor.
     const dados = testes.flatMap((t) => t.dados.map((d) => ({ value: d.valor, sides: d.lados, kept: d.mantido })))
-    dados3d.jogar(dados, $state.snapshot(dados3d.pele), () => {
+    dados3d.jogar(dados, $state.snapshot(dados3d.pele), false, () => {
       if (cenaId !== this.cenaId && !this.salvas.has(cenaId)) return
       this.mudarEm(cenaId, ({ iniciativa }) => {
         for (const { id, total } of testes) if (iniciativa?.ordem.some((o) => o.id === id && o.valor === null)) definirIniciativa(iniciativa, id, total)
@@ -2364,26 +2366,26 @@ export class SalaMestre extends Sala {
     return [...this.jogadores.values()].find((j) => j.uid === uid && j.pele)?.pele
   }
 
-  /** Sons próprios de quem está na mesa que já estão aqui, prontos para os outros pedirem. */
-  private sonsDosDados() {
-    const ids = [dados3d.pele, ...[...this.jogadores.values()].map((j) => j.pele)].flatMap((p) => (p?.som && dados3d.temSom(p.som.id) ? p.som.id : []))
-    return { t: 'sonsDosDados', sons: [...new Set(ids)].slice(0, 50) } satisfies MensagemMestre
+  /** Aparências com som ou imagem próprios que já estão inteiras aqui, para os outros pedirem os arquivos. */
+  private pelesDosDados() {
+    const peles = [$state.snapshot(dados3d.pele), ...[...this.jogadores.values()].map((j) => j.pele)].filter((p) => p && arquivosDaPele(p).length && arquivosDaPele(p).every(dados3d.arquivo)) as Pele[]
+    return { t: 'pelesDosDados', peles: peles.slice(0, 50) } satisfies MensagemMestre
   }
 
-  private sonsAvisados = ''
+  private pelesAvisadas = ''
 
-  /** Conta aos jogadores que sons há, se mudaram. */
-  avisarSonsDosDados() {
-    const m = this.sonsDosDados()
-    if (this.sonsAvisados === m.sons.join()) return
-    this.sonsAvisados = m.sons.join()
+  /** Conta aos jogadores que arquivos há, se mudaram. */
+  avisarPelesDosDados() {
+    const m = this.pelesDosDados()
+    const ids = m.peles.flatMap(arquivosDaPele).join()
+    if (this.pelesAvisadas === ids) return
+    this.pelesAvisadas = ids
     this.repassar(m)
   }
 
-  private async receberSomDado(jogador: Jogador, id: string, bytes: ArrayBuffer[]) {
-    if (Date.now() - jogador.ultimoSomDado < INTERVALO_SOM_DADO) return
-    jogador.ultimoSomDado = Date.now()
-    if (await dados3d.receberSom(id, await new Blob(bytes).arrayBuffer())) this.avisarSonsDosDados()
+  private async receberArquivoDado(jogador: Jogador, id: string, bytes: ArrayBuffer[]) {
+    if (++jogador.arquivosDoDado > LIMITE_ARQUIVOS_DADO) return
+    if (await dados3d.receberArquivo(id, await new Blob(bytes).arrayBuffer())) this.avisarPelesDosDados()
   }
 
   /** Iniciativa rolada na ficha com a contagem aberta: entra sozinha na ordem. */
@@ -2535,7 +2537,7 @@ export class SalaMestre extends Sala {
       nome: null,
       ultimoSinal: 0,
       ultimaFigura: 0,
-      ultimoSomDado: 0,
+      arquivosDoDado: 0,
       ultimaRolagem: 0,
       ultimoTrecho: 0,
       recebido: new Recebido(),
@@ -2566,7 +2568,7 @@ export class SalaMestre extends Sala {
       }),
     }
     const receptor = new ReceptorImagens((c, bytes) => {
-      if (c.tipo === 'audio/wav') return void this.receberSomDado(jogador, c.imagem, bytes)
+      if (c.doDado) return void this.receberArquivoDado(jogador, c.imagem, bytes)
       if (!this.jogadoresTrocamFigura || !c.tipo.startsWith('image/')) return
       jogador.figura = { imagem: c.imagem, blob: new Blob(bytes, { type: c.tipo }) }
       this.receberFigura(jogador)
@@ -2599,7 +2601,7 @@ export class SalaMestre extends Sala {
       if (this.pausada) jogador.ligacao.enviar({ t: 'pausa', ligada: true } satisfies MensagemMestre)
       if (this.mostrada) jogador.ligacao.enviar({ t: 'mostrar', imagem: this.mostrada, video: this.mostradaVideo } satisfies MensagemMestre)
       jogador.ligacao.enviar(this.mensagemSons())
-      jogador.ligacao.enviar(this.sonsDosDados())
+      jogador.ligacao.enviar(this.pelesDosDados())
       jogador.ligacao.enviar({ t: 'pistas', pistas: this.pistas } satisfies MensagemMestre)
       // Página aberta desde antes dos mapas em pedaços: não sabe montar mapas com névoa.
       if (!m.janela) {
@@ -2610,8 +2612,8 @@ export class SalaMestre extends Sala {
     } else if (m.t === 'tchau') {
       jogador.ligacao.fechar()
     } else if (m.t === 'pedir') {
-      const doDado = this.sonsDosDados().sons.includes(m.imagem) && dados3d.somDe(m.imagem)
-      if (doDado) return jogador.ligacao.enviarImagem(m.imagem, new Blob([doDado], { type: 'audio/wav' }))
+      const doDado = this.pelesDosDados().peles.some((p) => arquivosDaPele(p).includes(m.imagem)) && dados3d.arquivo(m.imagem)
+      if (doDado) return jogador.ligacao.enviarImagem(m.imagem, new Blob([doDado], { type: tipoDoArquivo(doDado)! }), true)
       if (m.imagem !== this.mostrada && !this.pistas.includes(m.imagem) && !this.sons.some((s) => s.hash === m.imagem) && !jogador.recebido.imagens.has(m.imagem)) return
       const img = await guarda.obterImagem(m.imagem)
       if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob)
@@ -2621,7 +2623,7 @@ export class SalaMestre extends Sala {
       this.rolarPor(jogador.nome, m.pedido, false, '', [], false, undefined, undefined, jogador.pele ?? peleDoTema('sangue'))
     } else if (m.t === 'pele') {
       jogador.pele = m.pele
-      this.avisarSonsDosDados()
+      this.avisarPelesDosDados()
     } else if (m.t === 'escrever') {
       if (!jogador.nome || Date.now() - jogador.ultimoTrecho < INTERVALO_SINAL) return
       jogador.ultimoTrecho = Date.now()
@@ -2970,7 +2972,7 @@ export class SalaJogador extends Sala {
     const receptor = new ReceptorImagens((c, bytes) => {
       if (!vale()) return
       const blob = new Blob(bytes, { type: c.tipo })
-      if (this.sonsPedidos.delete(c.imagem)) blob.arrayBuffer().then((b) => dados3d.receberSom(c.imagem, b)).catch((e) => console.warn('Som dos dados recusado', e))
+      if (c.doDado) blob.arrayBuffer().then((b) => dados3d.receberArquivo(c.imagem, b)).catch((e) => console.warn('Arquivo dos dados recusado', e))
       else this.mostrarImagem(c.imagem, blob)
     })
     const comPedacos = new ReceptorPedacos((c, blob) => vale() && this.pedacos.receber(c, blob), receptor)
@@ -2982,7 +2984,7 @@ export class SalaJogador extends Sala {
         this.pararResposta?.()
         this.pararResposta = undefined
         this.pedacos.limpar()
-        this.sonsPedidos.clear()
+        this.arquivosPedidos.clear()
         ligacao.enviar({ t: 'ola', nome: this.nome, uid: this.uid, janela: this.janela } satisfies MensagemJogador)
         this.avisarPele(ligacao)
       },
@@ -3062,10 +3064,10 @@ export class SalaJogador extends Sala {
     } else if (m.t === 'mover') {
       const token = this.cena.tokens.find((t) => t.id === m.id)
       if (token && !this.arrastando.includes(m.id)) Object.assign(token, { x: m.x, y: m.y })
-    } else if (m.t === 'sonsDosDados') {
-      this.pedirSons(m.sons)
+    } else if (m.t === 'pelesDosDados') {
+      m.peles.forEach((p) => this.pedirArquivos(p))
     } else if (m.t === 'rolagem') {
-      if (m.rolagem.pele?.som) this.pedirSons([m.rolagem.pele.som.id])
+      if (m.rolagem.pele) this.pedirArquivos(m.rolagem.pele)
       this.mostrarRolagem(m.rolagem)
     } else if (m.t === 'apontar') {
       this.mostrarSinal(m)
@@ -3098,15 +3100,13 @@ export class SalaJogador extends Sala {
     }
   }
 
-  /** Sons dos dados pedidos ao mestre que ainda não chegaram. */
-  private sonsPedidos = new Set<string>()
+  /** Sons e imagens dos dados já pedidos ao mestre nesta ligação. */
+  private arquivosPedidos = new Set<string>()
 
-  /** Quem está com o som dos dados desligado não gasta internet com eles. */
-  private pedirSons(ids: string[]) {
-    if (!dados3d.som) return
-    for (const imagem of ids) {
-      if (dados3d.temSom(imagem) || this.sonsPedidos.has(imagem)) continue
-      this.sonsPedidos.add(imagem)
+  private pedirArquivos(pele: Pele) {
+    for (const imagem of dados3d.faltam(pele)) {
+      if (this.arquivosPedidos.has(imagem)) continue
+      this.arquivosPedidos.add(imagem)
       this.ligacao?.enviar({ t: 'pedir', imagem } satisfies MensagemJogador)
     }
   }
@@ -3158,17 +3158,24 @@ export class SalaJogador extends Sala {
     this.ligacao?.enviar({ t: 'escrever', texto } satisfies MensagemJogador)
   }
 
-  /** O último som próprio mandado, e por qual ligação. */
-  private somMandado: { id: string; por: Ligacao } | null = null
+  /** Sons e imagens próprios já mandados, por ligação. */
+  private mandados = new WeakMap<Ligacao, Set<string>>()
 
-  /** Conta ao mestre a aparência dos dados daqui, para todos os verem assim; o som próprio vai uma vez só. */
+  /** Conta ao mestre a aparência dos dados daqui, para todos os verem assim; cada arquivo vai uma vez só. */
   avisarPele(ligacao = this.ligacao) {
+    if (!ligacao) return
     const pele = $state.snapshot(dados3d.pele)
-    ligacao?.enviar({ t: 'pele', pele } satisfies MensagemJogador)
-    const id = pele.som?.id
-    if (!id || !ligacao || (this.somMandado?.id === id && this.somMandado.por === ligacao)) return
-    this.somMandado = { id, por: ligacao }
-    dados3d.lerSom().then((bytes) => bytes && ligacao.enviarImagem(id, new Blob([bytes], { type: 'audio/wav' })), () => {})
+    ligacao.enviar({ t: 'pele', pele } satisfies MensagemJogador)
+    const mandados = this.mandados.get(ligacao) ?? new Set()
+    this.mandados.set(ligacao, mandados)
+    dados3d.lerMeus().then(() => {
+      for (const id of arquivosDaPele(pele)) {
+        const bytes = dados3d.arquivo(id)
+        if (!bytes || mandados.has(id)) continue
+        mandados.add(id)
+        ligacao.enviarImagem(id, new Blob([bytes], { type: tipoDoArquivo(bytes)! }), true)
+      }
+    })
   }
 
   rolar(pedido: PedidoRolagem) {
