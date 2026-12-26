@@ -2,6 +2,7 @@
   // A ordem de iniciativa no alto do mapa: uma figura para cada um, com a de quem é a vez maior e
   // apontada. O mestre passa a vez por aqui.
   import { iniciais, type Token } from '../lib/mesa/cena'
+  import { faltamRolar, surpreso } from '../lib/mesa/iniciativa'
   import { nomeCondicao } from '../lib/condicoes'
   import { avisar } from '../lib/estado.svelte'
   import type { Sala, SalaMestre } from '../lib/mesa/sala.svelte'
@@ -23,7 +24,10 @@
   })
   const fora = $derived(mestre ? sala.cena.tokens.filter((t) => !t.objeto && !ini.ordem.some((o) => o.id === t.id)).length : 0)
 
-  function passar(sentido: 1 | -1) {
+  /** Quem ainda não rolou, enquanto o combate não começa. */
+  const faltam = $derived(mestre && !ini.vez && ini.pedida ? faltamRolar(sala.cena).map((t) => t.nome || 'token sem nome') : [])
+
+  export function passar(sentido: 1 | -1) {
     const acabaram = mestre?.passarVez(sentido) ?? []
     if (acabaram.length) avisar({ tipo: 'info', titulo: 'Condição acabou', texto: acabaram.map((a) => `${a.nome}: ${nomeCondicao(a.chave)}`).join('; ') })
   }
@@ -36,15 +40,16 @@
         <button
           class="figura"
           class:oculto={t.oculto}
-          class:agiu={i < daVez}
+          class:agiu={i < daVez || surpreso(ini, t.id)}
           class:caido={mestre ? !!t.pv && t.pv.atual <= 0 : sala.semPv(t)}
           aria-current={i === daVez || undefined}
           style:--cor={t.cor}
           onclick={() => ver(t)}
-          title={t.nome}
-          aria-label="Ver {t.nome || 'token sem nome'}"
+          title={surpreso(ini, t.id) ? `${t.nome} (surpreendido)` : t.nome}
+          aria-label="Ver {t.nome || 'token sem nome'}{surpreso(ini, t.id) ? ', surpreendido' : ''}"
         >
           {#if t.imagem && sala.imagens[t.imagem]}<img src={sala.imagens[t.imagem]} alt="" />{:else}<span class="letras">{iniciais(t.nome)}</span>{/if}
+          {#if surpreso(ini, t.id)}<span class="surpresa" aria-hidden="true">!</span>{/if}
           {#if t.pv}<span class="vida"><span style:width="{Math.max(0, Math.min(1, t.pv.atual / t.pv.max)) * 100}%"></span></span>{/if}
         </button>
       </li>
@@ -56,7 +61,7 @@
     {/if}
     <span class="texto" aria-live="polite">
       <small>Rodada {ini.rodada}</small>
-      <strong>{daVez >= 0 ? `Vez de ${fila[daVez].nome || 'token sem nome'}` : 'Ninguém agiu ainda'}</strong>
+      <strong>{daVez >= 0 ? `Vez de ${fila[daVez].nome || 'token sem nome'}` : faltam.length ? `Falta rolar: ${faltam.join(', ')}` : 'Ninguém agiu ainda'}</strong>
     </span>
     {#if mestre}
       {#if fora}
@@ -98,6 +103,18 @@
     list-style: none;
     scrollbar-width: none;
     pointer-events: auto;
+  }
+  .surpresa {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 16px;
+    border-radius: 50%;
+    background: var(--aviso);
+    color: var(--bg);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 16px;
   }
   li {
     flex: none;

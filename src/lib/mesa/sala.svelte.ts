@@ -10,7 +10,7 @@ import { alterarFicha, observarFichasDaCampanha, observarLog, registrarNoLog, ty
 import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
 import type { Agente, ChaveRecurso } from '../esquema'
 import { ajustarAtual, resumoEscudo, type RecursoEscudo } from '../escudo'
-import { rolarTeste } from '../dados'
+import { expressaoValida, rolarExpressao, rolarTeste } from '../dados'
 import { dados3d } from '../dados3d.svelte'
 import { tipoDoArquivo } from '../dados3d/arquivos'
 import { arquivosDaPele, peleDoTema, type Pele } from '../dados3d/peles'
@@ -49,6 +49,7 @@ import {
   type Cena,
   type Modelo,
   type Pino,
+  type TesteMesa,
   type Token,
   type Eixo,
   virarImagem,
@@ -60,7 +61,7 @@ import { acharParedes } from './acharParedes'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { lerTipos, type Golpe } from './acerto'
-import { definirIniciativa, fimDoPrazo, passarVez, porNaIniciativa, prazosVencidos } from './iniciativa'
+import { definirIniciativa, deJogador, fimDoPrazo, gruposDaIniciativa, MODOS_INIMIGOS, passarVez, porNaIniciativa, prazosVencidos, surpreso, type ModoInimigos } from './iniciativa'
 import { fazerMiniatura, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
 import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
@@ -128,6 +129,7 @@ const INTERVALO_FIGURA = 2000
 /** Sons e imagens de dados que cada jogador pode mandar numa ligação: ninguém troca tanto numa sessão. */
 const LIMITE_ARQUIVOS_DADO = 60
 const DURACAO_ROLAGEM = 9000
+const CHAVE_INIMIGOS = 'mesa-inimigos'
 /** Por quanto tempo vale a iniciativa rolada antes de entrar na ordem. */
 const VALE_INICIATIVA = 15 * 60_000
 const DURACAO_SINAL = 3000
@@ -1453,6 +1455,13 @@ export class SalaMestre extends Sala {
     return !this.pausada && !!token && !token.oculto && !!jogador.nome && ehDono(token, { nome: jogador.nome, uid: jogador.uid }, this.fichaDo(token)?.dono ?? undefined)
   }
 
+  /** Tokens dele que ainda não rolaram a iniciativa pedida. */
+  private faltaRolar(jogador: Jogador, cena: Cena): string[] {
+    const { iniciativa } = cena
+    if (this.pausada || !jogador.nome || !iniciativa?.pedida) return []
+    return cena.tokens.filter((t) => !t.oculto && iniciativa.ordem.some((o) => o.id === t.id && o.valor === null) && ehDono(t, { nome: jogador.nome!, uid: jogador.uid }, this.fichaDo(t)?.dono ?? undefined)).map((t) => t.id)
+  }
+
   /** Os PV deste token são do jogador? Os de uma ficha, só pela conta de quem é dono dela: o nome qualquer um digita. */
   private pvDoJogador(jogador: Jogador, token: Token): boolean {
     if (!jogador.nome || !token.pv || token.oculto || !token.pvVisivel) return false
@@ -1506,7 +1515,7 @@ export class SalaMestre extends Sala {
     if (vista.mapa) vista.mapa = { ...vista.mapa, recortado: recebido.serie || undefined }
     const tem = (ids: string[]) => ids.filter((id) => recebido.tokens.has(id))
     if (!seMudou || resumo !== recebido.resumo || serie !== recebido.serie)
-      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, seus: tem(seusTokens), suaVez: this.vezDe(jogador, vista), desenhar: this.jogadoresDesenham, parados: this.movimento === 'parado', alvos: this.alvosEm(onde).filter((a) => recebido.tokens.has(a.id)), movido: jogador.movido ?? 0 } satisfies MensagemMestre)
+      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, seus: tem(seusTokens), suaVez: this.vezDe(jogador, vista), rolar: tem(this.faltaRolar(jogador, cena)), desenhar: this.jogadoresDesenham, parados: this.movimento === 'parado', alvos: this.alvosEm(onde).filter((a) => recebido.tokens.has(a.id)), movido: jogador.movido ?? 0 } satisfies MensagemMestre)
     this.mandarPedacos(jogador, cena, cortador)
   }
 
@@ -1585,6 +1594,29 @@ export class SalaMestre extends Sala {
     const pedido: PedidoRolagem = parte === 'teste' ? { tipo: 'teste', ...acao.teste! } : { tipo: 'soma', expressao: acao.dano }
     const rotulo = parte === 'dano' && acao.teste ? `${acao.nome || 'Ação'} (dano)` : acao.nome || 'Ação'
     this.rolarPor(token.nome || 'Token', pedido, secreta || token.oculto || this.preparando, rotulo, [token.id], parte === 'dano', this.cenaId, acao.alcance ? { tokens: [token.id], chave: acao.alcance } : undefined)
+  }
+
+  /** Ataque do inimigo num alvo: teste e dano de uma vez, já comparados com a Defesa. */
+  atacarCom(token: Token, acao: Acao, alvo: Token) {
+    const nome = token.nome || 'Token'
+    const teste = acao.teste && rolarTeste(acao.teste.dados, acao.teste.bonus)
+    const dano = expressaoValida(acao.dano) ? rolarExpressao(acao.dano) : null
+    if (!teste && !dano) return
+    const secreta = token.oculto || this.preparando
+    const rolagem: RolagemMesa = {
+      nome,
+      titulo: `${acao.nome || 'Ataque'} em ${alvo.nome || 'alguém'}`.slice(0, 200),
+      resultado: resultadoCurto({ total: 0, attack: teste ? teste.total : null, damage: dano ? dano.total : null }),
+      critico: teste?.natural === 20,
+      tokens: [token.id],
+      dados: dadosDaMesa([...(teste?.dados ?? []), ...(dano?.dados ?? [])].map((d) => ({ value: d.valor, sides: d.lados, kept: d.mantido }))),
+      pele: $state.snapshot(dados3d.pele),
+    }
+    const alcance = acao.alcance ? { tokens: [token.id], chave: acao.alcance } : undefined
+    const golpe = teste ? { ataque: teste.total, partes: [] } : undefined
+    const separado = this.danoDe({ ...rolagem, alcance, golpe }, dano?.total)
+    this.mostrarRolagem({ ...rolagem, dano: dano?.total, alcance, golpe, ...(secreta ? { nome: `${nome} (só você vê)` } : {}) }, () => separado && (this.danoRolado = { ...separado, alvos: [alvo.id] }))
+    if (!secreta) this.repassar({ t: 'rolagem', rolagem }, { cena: this.cenaId })
   }
 
   private rolarPor(nome: string, pedido: PedidoRolagem, secreta = false, rotulo = '', tokens: string[] = [], ehDano = false, so?: string, alcance?: AlcanceDoDano, pele: Pele = $state.snapshot(dados3d.pele)) {
@@ -2013,6 +2045,11 @@ export class SalaMestre extends Sala {
     return token.fichaId ? this.fichas.find((f) => f.id === token.fichaId) : undefined
   }
 
+  /** Condições que contam agora, com a surpresa da primeira rodada. */
+  condicoesDe(token: Token): string[] {
+    return surpreso(this.cena.iniciativa, token.id) ? [...token.condicoes, 'surpreendido'] : token.condicoes
+  }
+
   defesaDe(token: Token): number | null {
     return this.fichaDo(token)?.defesa ?? token.defesa
   }
@@ -2155,10 +2192,24 @@ export class SalaMestre extends Sala {
   /** Iniciativas roladas na ficha antes de o token entrar na ordem. */
   private roladasAntes = new Map<string, { total: number; quando: number }>()
 
+  /** Como os inimigos rolam, neste aparelho. */
+  inimigosRolam = $state<ModoInimigos>(MODOS_INIMIGOS.find((m) => m === localStorage.getItem(CHAVE_INIMIGOS)) ?? 'iguais')
+  mudarInimigosRolam(modo: ModoInimigos) {
+    this.inimigosRolam = modo
+    localStorage.setItem(CHAVE_INIMIGOS, modo)
+  }
+
+  /** Cada jogador recebe um botão para rolar; os inimigos rolam sozinhos. */
+  pedirIniciativa(ids: string[]) {
+    this.porNaOrdem(ids, true)
+    this.rolarIniciativas(this.cena.tokens.filter((t) => !deJogador(t)).map((t) => t.id))
+  }
+
   /** Põe na ordem; quem rolou a iniciativa na ficha há pouco já entra com o valor. */
-  porNaOrdem(ids: string[]) {
+  porNaOrdem(ids: string[], pedir = false) {
     this.alterar((c) => {
       porNaIniciativa(c, ids)
+      if (pedir) c.iniciativa!.pedida = true
       for (const t of c.tokens) {
         const rolada = ids.includes(t.id) && t.fichaId && this.roladasAntes.get(t.fichaId)
         if (!rolada || Date.now() - rolada.quando > VALE_INICIATIVA || c.iniciativa!.ordem.some((o) => o.id === t.id && o.valor !== null)) continue
@@ -2199,15 +2250,40 @@ export class SalaMestre extends Sala {
     return saem.map(({ token, chave }) => ({ nome: token.nome || 'Token', chave }))
   }
 
+  private testeDeIniciativa(token: Token): TesteMesa {
+    const daFicha = this.fichaDo(token)?.iniciativa
+    return daFicha ? { dados: daFicha.valorAtributo, bonus: daFicha.bonus } : (token.iniciativa ?? { dados: 1, bonus: 0 })
+  }
+
+  /** Tokens com os dados da iniciativa ainda rolando. */
+  private rolandoIniciativa = new Set<string>()
+
+  /** O jogador tocou em "Rolar iniciativa": quem rola é o mestre, pela ficha ou pelo teste do token. */
+  private rolarIniciativaDe(jogador: Jogador, id: string) {
+    const onde = this.cenaDe(jogador.nome)
+    const token = this.viva(onde).tokens.find((t) => t.id === id)
+    if (!token || this.rolandoIniciativa.has(id) || !this.faltaRolar(jogador, this.viva(onde)).includes(id)) return
+    const r = rolarNaMesa({ tipo: 'teste', ...this.testeDeIniciativa(token) })!
+    const rolagem: RolagemMesa = { nome: token.nome || jogador.nome!, ...r, titulo: r.titulo.replace('Teste', 'Iniciativa'), tokens: [id], pele: jogador.pele }
+    this.rolandoIniciativa.add(id)
+    this.mostrarRolagem(rolagem, () => {
+      this.rolandoIniciativa.delete(id)
+      if (onde !== this.cenaId && !this.salvas.has(onde)) return
+      this.mudarEm(onde, ({ iniciativa }) => {
+        if (iniciativa?.ordem.some((o) => o.id === id && o.valor === null)) definirIniciativa(iniciativa, id, Number(r.resultado))
+      })
+    })
+    this.repassar({ t: 'rolagem', rolagem }, { cena: onde })
+  }
+
   /** Rola para quem está sem valor (ou só para estes): pela perícia da ficha, pelo teste do token ou, sem os dois, 1d20. */
   rolarIniciativas(so?: string[]) {
     const { cena, cenaId } = this
-    const testes = (cena.iniciativa?.ordem ?? []).flatMap(({ id, valor }) => {
+    const quem = (cena.iniciativa?.ordem ?? []).flatMap(({ id, valor }) => {
       const token = cena.tokens.find((t) => t.id === id)
-      if (valor !== null || !token || (so && !so.includes(id))) return []
-      const { valorAtributo, bonus } = this.fichaDo(token)?.iniciativa ?? { valorAtributo: token.iniciativa?.dados ?? 1, bonus: token.iniciativa?.bonus ?? 0 }
-      return { id, ...rolarTeste(valorAtributo, bonus) }
+      return valor !== null || !token || (so && !so.includes(id)) ? [] : { token, teste: this.testeDeIniciativa(token) }
     })
+    const testes = gruposDaIniciativa(quem, this.inimigosRolam).map(({ ids, teste }) => ({ ids, ...rolarTeste(teste.dados, teste.bonus) }))
     if (!testes.length) return
     // Os dados só aparecem para o mestre: a ordem dos escondidos não pode vazar. Enquanto rolam, ele pode
     // ter trocado de cena, acabado a contagem ou digitado um valor.
@@ -2215,7 +2291,7 @@ export class SalaMestre extends Sala {
     dados3d.jogar(dados, $state.snapshot(dados3d.pele), false, () => {
       if (cenaId !== this.cenaId && !this.salvas.has(cenaId)) return
       this.mudarEm(cenaId, ({ iniciativa }) => {
-        for (const { id, total } of testes) if (iniciativa?.ordem.some((o) => o.id === id && o.valor === null)) definirIniciativa(iniciativa, id, total)
+        for (const { ids, total } of testes) for (const id of ids) if (iniciativa?.ordem.some((o) => o.id === id && o.valor === null)) definirIniciativa(iniciativa, id, total)
       })
     })
   }
@@ -2674,6 +2750,8 @@ export class SalaMestre extends Sala {
       }
       // Recusado: a tela dele volta ao valor certo.
       else this.enviarCenaPara(jogador)
+    } else if (m.t === 'iniciativa') {
+      this.rolarIniciativaDe(jogador, m.id)
     } else if (m.t === 'passar') {
       const onde = this.cenaDe(jogador.nome)
       const { iniciativa } = this.viva(onde)
@@ -2838,6 +2916,8 @@ export class SalaJogador extends Sala {
   pvs = $state.raw<string[]>([])
   /** Na iniciativa, é a vez de um token deste jogador. */
   suaVez = $state(false)
+  /** Tokens deste jogador à espera da iniciativa. */
+  rolarIniciativa = $state.raw<string[]>([])
   /** O mestre segurou os tokens de todos os jogadores. */
   parados = $state(false)
 
@@ -3055,6 +3135,7 @@ export class SalaJogador extends Sala {
       this.olhos = m.olhos
       this.seus = m.seus
       this.suaVez = m.suaVez
+      this.rolarIniciativa = m.rolar
       this.parados = m.parados
       this.alvos = m.alvos
       this.pvs = m.pvs
@@ -3144,6 +3225,10 @@ export class SalaJogador extends Sala {
   }
 
   /** Mira neste token, ou deixa de mirar. */
+  pedirMinhaIniciativa(id: string) {
+    this.ligacao?.enviar({ t: 'iniciativa', id } satisfies MensagemJogador)
+  }
+
   /** Terminou a vez deste token. */
   terminarVez(id: string) {
     this.ligacao?.enviar({ t: 'passar', id } satisfies MensagemJogador)
