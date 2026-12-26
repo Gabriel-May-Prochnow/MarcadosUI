@@ -22,6 +22,7 @@ npm run descricoes:extrair -- <livro.txt> <chave>   # descrições do catálogo 
 npm run descricoes:enviar -- <chave> [--confirmar]   # manda descricoes-livros/<chave>.json para descricoes/<chave> na conta
 npm run auditar   # só leitura: regras publicadas = firestore.rules? e quem vê cada ficha na conta
 npm run build; npx firebase deploy --only hosting   # publica o site em https://marcadosui.web.app (build com o .env.local na pasta; confirmar com o usuário)
+# sem o notebook: fluxo "Publicar o site" do GitHub, só mandado à mão e com o ok do usuário (ver ferramentas/publicar/LEIA-ME.md); não publica regras
 npm run check    # svelte-check + tsc (inclui ferramentas/pixel)
 npm run test:backup  # backup do Pixel: ida e volta nos emuladores (gera antes o pixel:build)
 npm run build

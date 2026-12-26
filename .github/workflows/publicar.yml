@@ -1,0 +1,91 @@
+# Publica o site no Firebase Hosting sem o notebook. Só roda quando alguém com acesso ao
+# repositório manda (botão "Run workflow"), nunca sozinho. Ver ferramentas/publicar/LEIA-ME.md.
+name: Publicar o site
+
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'publicar = põe no ar; ensaio = testa tudo e não muda o site'
+        type: choice
+        options: [publicar, ensaio]
+        default: publicar
+
+permissions: {}
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  montar:
+    name: Testar e montar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      projeto: ${{ steps.config.outputs.projeto }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - name: Configuração pública do Firebase
+        id: config
+        run: node ferramentas/publicar/configuracao.mjs
+      - run: npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  # Trabalho à parte: só ele pode pedir acesso ao Google, e nele não roda nenhuma dependência do site.
+  publicar:
+    name: Publicar
+    needs: montar
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Entrar no Google (sem chave guardada)
+        id: google
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: marcadosui
+          workload_identity_provider: projects/${{ needs.montar.outputs.projeto }}/locations/global/workloadIdentityPools/github/providers/publicar-site
+          service_account: publicar-site@marcadosui.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Conferir se as regras do Firestore no ar são as deste código
+        env:
+          TOKEN: ${{ steps.google.outputs.access_token }}
+        run: node ferramentas/publicar/conferir-regras.mjs
+      - name: Publicar no Firebase Hosting
+        env:
+          ENSAIO: ${{ inputs.modo == 'ensaio' && '--dry-run' || '' }}
+        run: npx -y firebase-tools@15.40.0 deploy --only hosting --project marcadosui --non-interactive $ENSAIO
+      - name: Conferir os arquivos no ar
+        if: inputs.modo == 'publicar'
+        run: node ferramentas/publicar/conferir-no-ar.mjs
