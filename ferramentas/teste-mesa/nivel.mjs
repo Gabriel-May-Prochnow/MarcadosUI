@@ -31,8 +31,19 @@ async function rodar(aparelho, opcoes) {
       return a.id
     }, dados)
     await p.goto(`${SITE}/#/agente/${id}`)
-    await p.getByRole('link', { name: 'Passar de nível' }).waitFor()
+    await mostrarSubir()
     return id
+  }
+  const subir = p.getByRole('link', { name: 'Passar de nível' })
+  /** No celular o botão fica guardado com os dados do agente (Jogador, Trilha...). */
+  const mostrarSubir = async () => {
+    const dados = p.locator('.ver-dados')
+    await p.locator('.identificacao').waitFor()
+    if (await dados.isVisible() && (await dados.getAttribute('aria-expanded')) === 'false') {
+      confere('fechado, o botão fica escondido', !(await subir.isVisible()))
+      await dados.click()
+    }
+    await subir.waitFor()
   }
   const seguir = async (passo) => {
     await p.locator('footer a.botao-primario').click()
@@ -58,9 +69,9 @@ async function rodar(aparelho, opcoes) {
   })
   // Uma mudança de última hora na ficha não pode se perder.
   await botao('Vida: tirar 5').click()
-  await p.getByRole('link', { name: 'Passar de nível' }).scrollIntoViewIfNeeded()
+  await subir.scrollIntoViewIfNeeded()
   await foto('ficha')
-  await p.getByRole('link', { name: 'Passar de nível' }).click()
+  await subir.click()
   await p.getByRole('radio', { name: /^70%/ }).waitFor()
   confere('já vem no próximo NEX', (await p.getByRole('radio', { name: /^70%/ }).getAttribute('aria-checked')) === 'true')
   confere('a classe vem da ficha', (await p.getByLabel('Classe para as contas').inputValue()) === 'Arcano')
@@ -85,7 +96,7 @@ async function rodar(aparelho, opcoes) {
   await foto('revisao')
   await botao('Subir para 70%').click()
   await p.waitForURL(`**/agente/${id}`)
-  await p.getByRole('link', { name: 'Passar de nível' }).waitFor()
+  await mostrarSubir()
   let a = await lerFicha(id)
   confere('NEX, números e escolhas entraram', a.nex === 70 && a.resources.pv.maxOverride === 147 && a.resources.san.maxOverride === 48 && a.skills.ocultismo.training === 15 && a.skills.luta.training === 10 && a.rituals.list.length === 2)
   confere('a Vida de última hora contou', a.resources.pv.current === 142)
@@ -97,7 +108,7 @@ async function rodar(aparelho, opcoes) {
 
   // ---------- Vários NEX de uma vez, com tudo para escolher ----------
   id = await abrir({ info: { name: 'Duda', class: 'Combatente' }, nex: 5, attributes: { AGI: 2, FOR: 3, INT: 1, PRE: 1, VIG: 2 }, skills: { luta: { training: 5 } }, abilities: [{ title: 'Ataque Especial' }] })
-  await p.getByRole('link', { name: 'Passar de nível' }).click()
+  await subir.click()
   await p.getByRole('radio', { name: /^50%/ }).click()
   await p.getByLabel('Escolher isso também agora').check()
   await foto('varios')
