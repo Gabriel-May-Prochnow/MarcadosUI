@@ -2,7 +2,8 @@
 // vista. Cada animação prepara as peças dela uma vez e depois só pinta. Nada pisca: clarões seguidos
 // fazem mal a algumas pessoas.
 
-import { SIMBOLOS } from '../simbolos'
+import { CIRCULO_RITUAL, SIMBOLOS_PEQUENOS } from '../simbolos'
+import { CHAVES_TEMAS, type Tema } from '../temas'
 import { duracaoDe, type Animacao } from './criticos'
 import type { Pele } from './peles'
 
@@ -31,6 +32,15 @@ const lista = <T>(n: number, f: (i: number) => T): T[] => Array.from({ length: n
 const limitar = (v: number) => Math.max(0, Math.min(1, v))
 /** Começa depressa e vai parando. */
 const suave = (v: number) => 1 - (1 - limitar(v)) ** 3
+/** Cor de cada elemento no círculo ritual (as mesmas do tema padrão). */
+const COR_ELEMENTO: Record<Tema, Cor> = {
+  sangue: [255, 70, 65],
+  morte: [165, 160, 156],
+  conhecimento: [242, 195, 61],
+  energia: [200, 107, 255],
+  medo: [255, 255, 255],
+}
+
 const rgba = (c: Cor, alfa: number) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${limitar(alfa).toFixed(3)})`
 const misturar = (a: Cor, b: Cor, q: number) => a.map((v, i) => v + (b[i] - v) * q) as Cor
 
@@ -199,7 +209,8 @@ const ANIMACOES: Record<Animacao, (c: Cena) => (t: number) => void> = {
     }
   },
   ritual(c) {
-    const simbolos = Object.values(SIMBOLOS).map((d) => new Path2D(d))
+    const simbolos = CHAVES_TEMAS.map((e) => ({ cor: COR_ELEMENTO[e], desenho: new Path2D(SIMBOLOS_PEQUENOS[e]) }))
+    const circulo = new Path2D(CIRCULO_RITUAL)
     const soltas = faiscas(c, 40, c.r * 6, -c.r * 2, 0.6)
     return (t) => {
       const { g, x, y, r } = c
@@ -214,27 +225,41 @@ const ANIMACOES: Record<Animacao, (c: Cena) => (t: number) => void> = {
         g.stroke()
       }
       arco(r * 2.1, t * 0.5, 2)
-      arco(r * 4.1, -t * 0.4, 3)
-      arco(r * 4.35, -t * 0.4, 1.2)
+      // O anel de letras aparece como um leque que se fecha.
+      g.save()
+      g.translate(x, y)
+      g.rotate(-Math.PI / 2 - t * 0.2)
+      if (abre < 1) {
+        g.beginPath()
+        g.moveTo(0, 0)
+        g.arc(0, 0, r * 5, 0, TAU * abre)
+        g.clip()
+      }
+      g.rotate(Math.PI / 2)
+      g.scale((r * 4.5) / 54, (r * 4.5) / 54)
+      g.translate(-32, -32)
+      g.fillStyle = rgba(c.claro, 0.95)
+      g.fill(circulo, 'evenodd')
+      g.restore()
       // Estrela de cinco pontas, uma para cada elemento.
       const ponta = (i: number, raio: number): [number, number] => {
         const ang = -Math.PI / 2 + (i / 5) * TAU + t * 0.25
         return [x + Math.cos(ang) * raio, y + Math.sin(ang) * raio]
       }
       linha(g, ate(lista(41, (i) => {
-        const [de, para] = [ponta((Math.floor(i / 8) * 2) % 5, r * 4.1), ponta((Math.floor(i / 8) * 2 + 2) % 5, r * 4.1)]
+        const [de, para] = [ponta((Math.floor(i / 8) * 2) % 5, r * 3.05), ponta((Math.floor(i / 8) * 2 + 2) % 5, r * 3.05)]
         return [de[0] + (para[0] - de[0]) * ((i % 8) / 8), de[1] + (para[1] - de[1]) * ((i % 8) / 8)] as [number, number]
       }), t / 0.9), rgba(c.vivo, 0.9), 2)
-      simbolos.forEach((s, i) => {
+      simbolos.forEach(({ cor, desenho }, i) => {
         const p = suave((t - 0.15 - i * 0.16) / 0.35)
         const [sx, sy] = ponta(i, r * 5.4)
         const e = (r * 1.5 * p) / 64
-        brilho(g, sx, sy, r * 1.4 * p, c.vivo, 0.7)
+        brilho(g, sx, sy, r * 1.4 * p, cor, 0.45)
         g.save()
         g.translate(sx - 32 * e, sy - 32 * e)
         g.scale(e, e)
-        g.fillStyle = rgba(c.claro, p)
-        g.fill(s, 'evenodd')
+        g.fillStyle = rgba(cor, p)
+        g.fill(desenho, 'evenodd')
         g.restore()
       })
       soltas(t)
