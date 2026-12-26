@@ -10,6 +10,7 @@
   import { ATRIBUTOS, GRAUS_TREINO, PERICIAS } from '../lib/regras'
   import Icone from '../componentes/Icone.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
+  import BonusGuardados from './BonusGuardados.svelte'
 
   const agente = $derived(ficha.agente!)
   const calc = $derived(ficha.calc!)
@@ -43,6 +44,7 @@
       <Icone nome={editando ? 'check' : 'lapis'} />
     </button>
   </div>
+  <BonusGuardados />
   {#if calc.sobrecarregado}
     <p class="aviso-carga">Sobrecarregado: perícias marcadas com + sofrem penalidade de carga.</p>
   {/if}

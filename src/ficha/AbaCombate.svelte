@@ -8,11 +8,17 @@
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { expressaoValida } from '../lib/dados'
   import { ALCANCES_ATAQUE, ATRIBUTOS, NOMES_ATRIBUTOS, PERICIAS, TIPOS_DANO, nomePericia } from '../lib/regras'
+  import { acoesDoItem, recursoDoGasto } from '../lib/gasto'
+  import { ehMunicao } from '../lib/municao'
   import { dados3d } from '../lib/dados3d.svelte'
   import Card from '../componentes/Card.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
+  import AcoesItem from './AcoesItem.svelte'
+  import BonusGuardados from './BonusGuardados.svelte'
+  import GastarMunicao from './GastarMunicao.svelte'
+  import ModoTeste from './ModoTeste.svelte'
 
   const agente = $derived(ficha.agente!)
   /** Só existe com a ficha aberta ao lado do mapa. */
@@ -26,6 +32,8 @@
       (a) => a.name,
     ),
   )
+
+  const municoes = $derived(ordenarPorNome(agente.inventory.items.filter(ehMunicao), (i) => i.name))
 
   function rolarExpressaoLivre(e: SubmitEvent) {
     e.preventDefault()
@@ -96,9 +104,15 @@
   <button class="botao-primario" onclick={abrirNovo}><Icone nome="mais" tamanho={14} /> Novo ataque</button>
 </div>
 
+<ModoTeste sigla={recursoDoGasto(agente).sigla} />
+<BonusGuardados />
+
 <div class="lista">
   {#each ataques as ataque (ataque.id)}
-    <Card titulo={ataque.name} resumo="Dano {textoDano(ataque)} · Crítico {ataque.critMargin < 20 ? `${ataque.critMargin}/` : ''}x{ataque.critMult}">
+    {@const arma = ataque.itemId ? agente.inventory.items.find((i) => i.id === ataque.itemId) : undefined}
+    {@const acoesDaArma = arma ? acoesDoItem(arma) : []}
+    {#snippet maldicoes()}<AcoesItem item={arma!} acoes={acoesDaArma} />{/snippet}
+    <Card uso={acoesDaArma.length ? maldicoes : undefined} titulo={ataque.name} resumo="Dano {textoDano(ataque)} · Crítico {ataque.critMargin < 20 ? `${ataque.critMargin}/` : ''}x{ataque.critMult}">
       {#snippet cabecalho()}
         {@const alcance = alcanceDoAtaque(ataque)}
         {#if mesa?.noMapa && alcance}
@@ -138,6 +152,13 @@
     <p class="vazio">{filtro ? 'Nenhum ataque encontrado.' : 'Nenhum ataque. Crie um ou equipe uma arma no inventário.'}</p>
   {/each}
 </div>
+
+{#if municoes.length}
+  <section class="municoes">
+    <h3 class="titulo-secao">Munição</h3>
+    {#each municoes as m (m.id)}<GastarMunicao item={m} comNome />{/each}
+  </section>
+{/if}
 
 <Modal aberto={rascunho !== null} titulo={editandoId ? 'Editar ataque' : 'Novo ataque'} onfechar={() => (rascunho = null)}>
   {#if rascunho}
@@ -272,6 +293,12 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+  }
+  .municoes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
   }
   .rolar-ataque {
     display: inline-flex;

@@ -170,6 +170,7 @@
     ficha.agente = null
     ficha.somenteLeitura = false
     ficha.modoTeste = false
+    ficha.bonusArmado = null
   })
 
   const textoSalvamento = { salvo: 'Salvo', salvando: 'Salvando…', erro: 'Erro ao salvar' }

@@ -1,6 +1,7 @@
 // Valores derivados da ficha. Funções puras: recebem o agente e devolvem números.
 // Nada daqui é salvo; tudo é recalculado a cada mudança.
 
+import { pacotesCheios } from './municao'
 import type { Agente, ChaveRecurso } from './esquema'
 import { CLASSES, LIMITES_PATENTE, PERICIAS, type AlvoAutomacao, type Atributo } from './regras'
 
@@ -99,7 +100,7 @@ export function calcular(agente: Agente): Calculado {
   const itensPorCategoria: [number, number, number, number] = [0, 0, 0, 0]
   let cargaAtual = 0
   for (const item of agente.inventory.items) {
-    cargaAtual += item.spaces * item.qty
+    cargaAtual += item.spaces * pacotesCheios(item)
     if (item.category >= 1) itensPorCategoria[item.category - 1] += item.qty
   }
   const cargaMax = agente.inventory.maxLoadOverride ?? cargaMaxima(agente.attributes.FOR)

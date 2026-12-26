@@ -374,3 +374,12 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Rituais de Medo não têm teste: a perda é certa, como no livro.
 - As regras do Firestore mudaram (`ritualTest` na campanha): publicar as regras **antes** do site.
 - [ ] Publicar (regras e hosting).
+
+## Etapa 26: interlúdio, maldições e munição (26/12/2026, pedido do usuário)
+
+- [x] Botão "Interlúdio" em Status: qualidade do descanso, ações, pratos e quanto recupera.
+- [x] Bônus de Exercitar-se e Ler guardados em Status; "Usar" soma +1d6 ao próximo teste em que valem.
+- [x] Maldições, modificações e itens amaldiçoados gastam o PE por um botão, no item e no ataque da arma.
+- [x] Botão "Gastar munição", por cena, em Combate e Inventário.
+- As regras do Firestore não mudaram nesta etapa.
+- [ ] Publicar.

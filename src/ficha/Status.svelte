@@ -7,9 +7,13 @@
   import { ELEMENTOS_AFINIDADE, NEX_AFINIDADE, nomeTema, temaDaAfinidade, type Afinidade } from '../lib/temas'
   import Condicoes from '../componentes/Condicoes.svelte'
   import BarraRecurso from './BarraRecurso.svelte'
+  import BonusGuardados from './BonusGuardados.svelte'
+  import Interludio from './Interludio.svelte'
+  import Icone from '../componentes/Icone.svelte'
 
   const agente = $derived(ficha.agente!)
   const calc = $derived(ficha.calc!)
+  let interludio = $state(false)
 
   function definirLimitePe(valor: number) {
     if (!Number.isFinite(valor)) return
@@ -86,6 +90,14 @@
       <BarraRecurso chave="pe" icone="esforco" rotulo="Esforço" cor="var(--pe)" />
     {/if}
   </div>
+
+  <div class="descanso">
+    {#if !ficha.somenteLeitura}
+      <button class="interludio" onclick={() => (interludio = true)}><Icone nome="descanso" tamanho={18} /> Interlúdio</button>
+    {/if}
+    <BonusGuardados status />
+  </div>
+  <Interludio aberto={interludio} onfechar={() => (interludio = false)} />
 
   <div class="condicoes">
     {#each [{ modo: 'dying', marcas: 'deathMarks', nome: 'Morrendo', cor: 'var(--pv)' }, { modo: 'maddening', marcas: 'madnessMarks', nome: 'Enlouquecendo', cor: 'var(--san)' }] as const as c (c.modo)}
@@ -166,6 +178,19 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+  }
+  .descanso {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+  .interludio {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 44px;
   }
   .condicoes {
     display: grid;

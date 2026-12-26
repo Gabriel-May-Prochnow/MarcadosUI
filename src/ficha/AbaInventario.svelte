@@ -29,6 +29,12 @@
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import CampoImagem from '../componentes/CampoImagem.svelte'
   import Catalogo, { type AbaCatalogo } from '../componentes/Catalogo.svelte'
+  import AcoesItem from './AcoesItem.svelte'
+  import GastarMunicao from './GastarMunicao.svelte'
+  import ModoTeste from './ModoTeste.svelte'
+  import MenuTeste from './MenuTeste.svelte'
+  import { acoesDoItem, custoSugeridoDaModificacao, custoSugeridoDoItem, recursoDoGasto } from '../lib/gasto'
+  import { duracaoDoPacote, ehMunicao } from '../lib/municao'
   import CatalogoItens from '../componentes/CatalogoItens.svelte'
   import {
     ALVOS_MODIFICACAO,
@@ -271,7 +277,9 @@
   {#each TIPOS_ITEM as t (t.chave)}
     <button onclick={() => abrirNovo(t.chave)}><Icone nome="mais" tamanho={12} /> {t.nome}</button>
   {/each}
+  <MenuTeste />
 </div>
+<ModoTeste sigla={recursoDoGasto(agente).sigla} />
 
 <CatalogoItens aberto={catalogoAberto} onfechar={() => (catalogoAberto = false)} jaAdicionados={naFicha} onadicionar={usarDoCatalogo} />
 
@@ -279,7 +287,14 @@
 
 <div class="lista">
   {#each itens as item (item.id)}
-    <Card titulo={item.qty > 1 ? `${item.name} (x${item.qty})` : item.name}>
+    {@const acoesDele = acoesDoItem(item)}
+    {#snippet usoDoItem()}
+      <div class="uso-item">
+        {#if ehMunicao(item)}<GastarMunicao {item} />{/if}
+        {#if acoesDele.length}<AcoesItem {item} acoes={acoesDele} />{/if}
+      </div>
+    {/snippet}
+    <Card uso={ehMunicao(item) || acoesDele.length ? usoDoItem : undefined} titulo={item.qty > 1 ? `${item.name} (x${item.qty})` : item.name}>
       {#snippet cabecalho()}
         {#if item.weapon}
           <span class="resumo">{item.weapon.damage} · x{item.weapon.critMult}</span>
@@ -385,6 +400,18 @@
       </label>
       <label><span class="rotulo">Grupo</span><input bind:value={rascunho.group} placeholder="Ex.: Armas simples" /></label>
       <label><span class="rotulo">Subtipo</span><input bind:value={rascunho.type} /></label>
+      {#if ehMunicao(rascunho)}
+        <label>
+          <span class="rotulo">Cenas por pacote</span>
+          <CampoNumero bind:valor={rascunho.packUses} nulo min={1} max={99} placeholder="{duracaoDoPacote({ ...rascunho, packUses: null }).vezes} (pelo livro)" />
+        </label>
+      {/if}
+      {#if rascunho.kind === 'amaldicoado'}
+        <label>
+          <span class="rotulo">Custo para usar (PE)</span>
+          <CampoNumero bind:valor={rascunho.cost} nulo min={0} max={99} placeholder={custoSugeridoDoItem(rascunho) ? `${custoSugeridoDoItem(rascunho)} (do catálogo ou da descrição)` : 'Não gasta'} />
+        </label>
+      {/if}
       {#if rascunho.kind === 'protecao'}
         <label>
           <span class="rotulo">Bônus na Defesa</span>
@@ -536,6 +563,10 @@
               <p class="info-mod">{c.resumo}{c.restricao ? ` · ${c.restricao}` : ''} · {m.reference}</p>
             {/if}
             <textarea rows="2" bind:value={m.description} placeholder="Efeito (com suas palavras)" aria-label="Efeito da modificação {i + 1}"></textarea>
+            <label class="custo-mod">
+              PE para usar
+              <CampoNumero bind:valor={m.cost} nulo min={0} max={99} placeholder={custoSugeridoDaModificacao(m) ? String(custoSugeridoDaModificacao(m)) : 'Não gasta'} />
+            </label>
           </div>
         {/each}
         <div class="botoes-mods">
@@ -610,6 +641,23 @@
   }
   .carga input {
     width: 3.5em;
+  }
+  .uso-item {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .custo-mod {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    grid-column: 1 / -1;
+    font-size: var(--texto-p);
+  }
+  .custo-mod :global(input) {
+    width: 7em;
   }
   .excesso,
   .excesso strong {
