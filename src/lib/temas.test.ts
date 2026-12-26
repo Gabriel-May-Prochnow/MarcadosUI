@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { criarAgente } from './agentes'
 import { agenteSchema } from './esquema'
 import { gerarJsonExportacao, lerJson } from './importacao'
-import { SIMBOLOS } from './simbolos'
+import { SIMBOLOS, SIMBOLOS_PEQUENOS } from './simbolos'
 import { CHAVES_TEMAS, elementoDe } from './temas'
 
 const css = readFileSync(new URL('../temas.css', import.meta.url), 'utf8')
@@ -35,7 +35,10 @@ describe.each(CHAVES_TEMAS)('tema %s', (tema) => {
   it.each(pares)('%s sobre %s dá para ler (%d)', (texto, fundo, minimo) => {
     expect(contraste(c[texto], c[fundo])).toBeGreaterThanOrEqual(minimo)
   })
-  it('tem símbolo', () => expect(SIMBOLOS[tema]).toMatch(/^M/))
+  it('tem símbolo, grande e pequeno', () => {
+    expect(SIMBOLOS[tema]).toMatch(/^M/)
+    expect(SIMBOLOS_PEQUENOS[tema]).toMatch(/^M/)
+  })
 })
 
 describe('tema da ficha', () => {

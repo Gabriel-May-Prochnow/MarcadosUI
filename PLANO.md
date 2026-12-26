@@ -381,7 +381,7 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Ao usar um ritual, rola Ocultismo contra DT 20 + o custo; na falha, perde Sanidade igual ao custo, e 1 do máximo se falhar por 5 ou mais. Desfazer devolve tudo.
 - [x] Rituais de Medo não têm teste: a perda é certa, como no livro.
 - As regras do Firestore mudaram (`ritualTest` na campanha): publicar as regras **antes** do site.
-- [ ] Publicar (regras e hosting).
+- [x] Publicar (regras e hosting): no ar em 26/12/2026.
 
 ## Etapa 26: interlúdio, maldições e munição (26/12/2026, pedido do usuário)
 
@@ -390,7 +390,7 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] Maldições, modificações e itens amaldiçoados gastam o PE por um botão, no item e no ataque da arma.
 - [x] Botão "Gastar munição", por cena, em Combate e Inventário.
 - As regras do Firestore não mudaram nesta etapa.
-- [ ] Publicar.
+- [x] Publicar (só hosting): no ar em 26/12/2026.
 
 ## Etapa 27: imagens nos dados e animações do d20 (26/12/2026, pedido do usuário)
 
@@ -401,3 +401,10 @@ O usuário não sabia dizer se paredes, luzes e sombras funcionavam: "ficou pouc
 - [x] No celular, o resultado da mesa aparece no alto quando um painel está aberto (ficava atrás dele).
 - As regras do Firestore não mudaram nesta etapa.
 - [ ] Publicar.
+
+## Etapa 28: símbolos originais dos elementos (26/12/2026, pedido do usuário)
+
+- Os desenhos próprios dos cinco elementos deram lugar aos símbolos originais de Ordem Paranormal, das imagens que o usuário mandou, em todo o site: temas, fichas, rituais, poderes, catálogo, ameaças, afinidade, campanhas, mesa, avisos, ícone da aba e a animação "Círculo ritual" dos dados.
+- O círculo em volta dos símbolos grandes também é o original, com as letras. Nos tamanhos pequenos o traço é mais grosso e Conhecimento tem menos letras.
+- Medo passou a branco e Morte a cinza (no tema Medo, que é claro, Medo continua azul).
+- [ ] Publicar (só hosting), junto com as Etapas 24 e 27.
