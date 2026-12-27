@@ -4,6 +4,8 @@
   import { noAlcance } from '../lib/mesa/alcance'
   import { noChao } from '../lib/mesa/chao'
   import type { Acao, Token } from '../lib/mesa/cena'
+  import { expressaoValida } from '../lib/dados'
+  import { porTipo, soAtaques } from '../lib/mesa/criatura'
   import { defesaEscolhida, deJogador, type ModoEspera } from '../lib/mesa/iniciativa'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import BotaoAtaque from './BotaoAtaque.svelte'
@@ -39,6 +41,10 @@
   let trocada = $state<{ alvo: string; como: string } | null>(null)
   const defesa = $derived((trocada && trocada.alvo === alvo?.id ? defesas.find((d) => d.como === trocada!.como)?.como : defesas.find((d) => d.como === doJogador)?.como) ?? '')
 
+  const rola = (a: Acao) => !!a.teste || expressaoValida(a.dano)
+  const rolaveis = $derived(token.acoes.some(rola))
+  const simples = $derived(soAtaques(token.acoes))
+
   function atacar(acao: Acao) {
     if (esperando || !alvo) return
     esperando = true
@@ -52,7 +58,7 @@
 
 <CartaoDaVez nome="Vez do inimigo" titulo="Vez de {token.nome || 'token sem nome'}" {fechar}>
   {#if token.pv}<p class="sem">PV {token.pv.atual} de {token.pv.max}{#if token.oculto}{' · '}Escondido: só você vê o que ele faz{/if}</p>{/if}
-  {#if token.acoes.length && alvo}
+  {#if rolaveis && alvo}
     <div class="alvo">
       <label>
         Alvo
@@ -71,14 +77,26 @@
         </select>
       </label>
     {/if}
-    <ul>
-      {#each token.acoes as a (a.id)}
-        <li><BotaoAtaque nome={a.nome || 'Ação'} dano={a.dano} alcance={a.alcance} chega={chega(a)} desligado={esperando} usar={() => atacar(a)} /></li>
-      {/each}
-    </ul>
-  {:else if !token.acoes.length}
-    <p class="sem">Sem ataques prontos. Dá para adicionar no cartão do token.</p>
   {/if}
+  {#each porTipo(token.acoes) as g (g.chave)}
+    {@const comRolagem = alvo ? g.acoes.filter(rola) : []}
+    {#if !simples}<strong class="grupo">{g.nome}</strong>{/if}
+    {#if comRolagem.length}
+      <ul>
+        {#each comRolagem as a (a.id)}
+          <li><BotaoAtaque nome={a.nome || 'Ação'} dano={a.dano} alcance={a.alcance} chega={chega(a)} desligado={esperando} usar={() => atacar(a)} /></li>
+        {/each}
+      </ul>
+    {/if}
+    {#each g.acoes.filter((a) => a.texto || !comRolagem.includes(a)) as a (a.id)}
+      <!-- O nome já está no botão: aqui fica o que a ação faz. -->
+      {#if a.texto}
+        <details><summary>{comRolagem.includes(a) ? 'Sobre ' : ''}{a.nome || 'Ação'}</summary><p>{a.texto}</p></details>
+      {:else}<p>{a.nome || 'Ação'}</p>{/if}
+    {/each}
+  {:else}
+    <p class="sem">Sem ataques prontos. Dá para adicionar no cartão do token.</p>
+  {/each}
   <!-- Lado a lado: o cartão fica baixo e não cobre quem está lutando. -->
   <div class="atalhos">
     <button onclick={abrir}>Cartão completo</button>
@@ -107,5 +125,25 @@
   }
   .alvo button {
     min-height: 40px;
+  }
+  /* Criatura com muita coisa: terminar a vez continua à vista. */
+  .atalhos {
+    position: sticky;
+    bottom: calc(-1 * var(--space-3));
+    margin-bottom: calc(-1 * var(--space-3));
+    padding-block: var(--space-2) var(--space-3);
+    background: var(--bg-elevado);
+  }
+  .grupo {
+    color: var(--texto-suave);
+    font-size: 14px;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  details p {
+    white-space: pre-line;
   }
 </style>

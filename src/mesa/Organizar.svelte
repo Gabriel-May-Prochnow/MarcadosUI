@@ -312,7 +312,7 @@
                 <span class="nome" title={g.nome}>{g.nome || 'Sem nome'}</span>
                 {#if aba.tipo === 'cena' && sala.cenasNoAr.includes(g.id)}<small class="aqui">Jogadores aqui</small>
                 {:else if aba.tipo === 'cena' && g.id === sala.cenaId}<small>Aberta para você</small>
-                {:else if g.modelo}<small>Modelo{g.modelo.pv ? `, ${g.modelo.pv.max} PV` : ''}</small>
+                {:else if g.modelo}<small>{g.modelo.criatura ? 'Criatura' : 'Modelo'}{g.modelo.pv ? `, ${g.modelo.pv.max} PV` : ''}</small>
                 {/if}
                 {#if onde}<small>{onde}</small>{/if}
               </label>

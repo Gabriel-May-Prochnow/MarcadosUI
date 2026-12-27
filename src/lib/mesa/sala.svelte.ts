@@ -19,7 +19,8 @@ import { aoMudarInternet, comInternet, ehFaltaDeInternet, ErroSemInternet, inter
 import { nomePericia } from '../regras'
 import { agenteParaDocumento, documentoParaAgente, PREFIXO_IMAGEM, type DocumentoFicha } from '../nuvemMapeamento'
 import type { AmeacaCatalogo } from '../catalogo/tipos'
-import { tokenDaAmeaca } from './ameacas'
+import { atualizarToken, tokenDaAmeaca } from './ameacas'
+import { LIMITE_CRIATURAS } from './criatura'
 import * as guarda from './armazenamentoMesa'
 import {
   somarVida,
@@ -629,7 +630,7 @@ export class SalaMestre extends Sala {
   jogadoresTrocamFigura = $state(false)
   /** Quando os jogadores movem os tokens. */
   movimento = $state<guarda.Movimento>('livre')
-  /** Tokens guardados para usar de novo, em qualquer cena da campanha. */
+  /** Tokens guardados para usar de novo: os modelos desta campanha e as criaturas do mestre, que servem em todas. */
   modelos = $state.raw<Modelo[]>([])
   /** Pastas de cada lista, com as vazias. */
   pastas = $state.raw<Pastas>(semPastas())
@@ -791,7 +792,7 @@ export class SalaMestre extends Sala {
     this.notas = opcoes?.notas ?? ''
     this.pistas = opcoes?.pistas ?? []
     this.copia = { copiaEm: opcoes?.copiaEm, copiaAdiadaEm: opcoes?.copiaAdiadaEm }
-    this.modelos = (opcoes?.modelos ?? []).flatMap((t) => consertar(modeloSchema, t) ?? [])
+    this.modelos = porNome([...(opcoes?.modelos ?? []), ...(await guarda.listarCriaturas())].flatMap((t) => consertar(modeloSchema, t) ?? []))
     // Antes do resto: abrir a cena já grava as opções, e as pastas vazias se perderiam.
     this.pastas = await guarda.lerPastas(campanhaId)
     const comDefeito = lista.filter((c) => c.original !== undefined && !c.avisada)
@@ -897,7 +898,7 @@ export class SalaMestre extends Sala {
   }
 
   private salvarOpcoes() {
-    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, lugares: this.lugares, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, movimento: this.movimento, pausada: this.pausada, diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: $state.snapshot(this.modelos) as Modelo[], pastas: { cena: this.pastas.cena }, ...this.copia })
+    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, lugares: this.lugares, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, movimento: this.movimento, pausada: this.pausada, diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos.filter((m) => !m.criatura), pastas: { cena: this.pastas.cena }, ...this.copia })
   }
 
   /** Mostra ou esconde os PV para os jogadores, em todas as cenas da campanha. */
@@ -1175,8 +1176,7 @@ export class SalaMestre extends Sala {
       return this.listarNomes()
     }
     if (tipo === 'token' && this.modelos.some((m) => ids.includes(m.id))) {
-      this.modelos = this.modelos.map((m) => (ids.includes(m.id) ? { ...m, pasta } : m))
-      await this.salvarOpcoes()
+      await this.trocarModelos(this.modelos.map((m) => (ids.includes(m.id) ? { ...m, pasta } : m)))
     }
     await this.mudarItens(ids, (b) => ({ pastas: { ...b.pastas, [tipo]: pasta } }))
   }
@@ -1836,15 +1836,13 @@ export class SalaMestre extends Sala {
     const nome = texto.trim().slice(0, 80)
     if (!nome) return
     if (!this.modelos.some((m) => m.id === id)) return this.mudarItens([id], () => ({ nome }))
-    this.modelos = porNome(this.modelos.map((m) => (m.id === id ? { ...m, nome: nome.slice(0, 60) } : m)))
-    await this.salvarOpcoes()
+    await this.trocarModelos(this.modelos.map((m) => (m.id === id ? { ...m, nome: nome.slice(0, 60) } : m)))
   }
 
   /** Tamanho com que os tokens entram no mapa, em quadrados. Os que já estão nele não mudam. */
   async mudarLado(ids: string[], lado: number) {
     if (this.modelos.some((m) => ids.includes(m.id))) {
-      this.modelos = this.modelos.map((m) => (ids.includes(m.id) ? { ...m, tamanho: lado } : m))
-      await this.salvarOpcoes()
+      await this.trocarModelos(this.modelos.map((m) => (ids.includes(m.id) ? { ...m, tamanho: lado } : m)))
     }
     await this.mudarItens(ids, () => ({ lado }))
   }
@@ -2020,22 +2018,61 @@ export class SalaMestre extends Sala {
   async guardarModelo(id: string) {
     const token = $state.snapshot(this.cena.tokens).find((t) => t.id === id)
     if (!token) return
-    if (this.modelos.length >= LIMITE_MODELOS) throw new Error(`Dá para guardar até ${LIMITE_MODELOS} modelos.`)
+    if (this.modelos.filter((m) => !m.criatura).length >= LIMITE_MODELOS) throw new Error(`Dá para guardar até ${LIMITE_MODELOS} modelos.`)
     const figura = this.biblioteca.find((b) => b.hash === token.imagem)?.pastas?.token ?? ''
     const tipo = token.ameaca ? 'inimigo' : token.fichaId || token.dono ? 'player' : lerPasta(figura).tipo
-    this.modelos = porNome([...this.modelos, { ...modeloDe(token), id: gerarCodigo(12), pasta: pastaDoTipo(tipo) }])
+    await this.trocarModelos([...this.modelos, { ...modeloDe(token), id: gerarCodigo(12), pasta: pastaDoTipo(tipo) }])
+  }
+
+  /** Grava os modelos na campanha e, à parte, só as criaturas que mudaram. */
+  private async trocarModelos(lista: Modelo[]) {
+    const antes = this.modelos
+    const mudadas = lista.filter((m) => m.criatura && !antes.includes(m))
+    const tiradas = antes.filter((m) => m.criatura && !lista.some((n) => n.id === m.id)).map((m) => m.id)
+    // Primeiro no aparelho: se não couber, a lista continua dizendo a verdade.
+    if (mudadas.length || tiradas.length) await guarda.mudarCriaturas(mudadas, tiradas)
+    this.modelos = porNome([...lista])
     await this.salvarOpcoes()
+  }
+
+  /** Tokens desta cena que vieram desta criatura. */
+  doModelo(id: string): Token[] {
+    return this.cena.tokens.filter((t) => t.criatura?.modelo === id)
+  }
+
+  /** Salva a criatura (nova, se ainda não está na lista); `noMapa`: os tokens dela nesta cena mudam junto. */
+  async salvarCriatura(rascunho: Modelo, { noMapa = false } = {}): Promise<Modelo> {
+    const antes = this.modelos.find((m) => m.id === rascunho.id && m.criatura)
+    if (!antes && this.modelos.filter((m) => m.criatura).length >= LIMITE_CRIATURAS) throw new Error(`Dá para salvar até ${LIMITE_CRIATURAS} criaturas.`)
+    const livre = !!rascunho.imagem && (await this.transparente(rascunho.imagem))
+    const pronta = modeloSchema.parse({
+      ...rascunho,
+      id: antes?.id ?? gerarCodigo(12),
+      nome: rascunho.nome.trim() || 'Criatura',
+      criatura: { ...rascunho.criatura, modelo: undefined },
+      ...(rascunho.formatoEscolhido ? {} : { formato: livre ? 'livre' : 'circulo' }),
+    })
+    await this.trocarModelos([...this.modelos.filter((m) => m.id !== pronta.id), pronta])
+    guarda.pedirPersistencia()
+    if (noMapa && this.doModelo(pronta.id).length)
+      this.alterar((c) => {
+        for (const t of c.tokens) if (t.criatura?.modelo === pronta.id) atualizarToken(t, antes, pronta)
+      })
+    return pronta
   }
 
   async apagarModelo(id: string) {
-    this.modelos = this.modelos.filter((t) => t.id !== id)
-    await this.salvarOpcoes()
+    await this.trocarModelos(this.modelos.filter((t) => t.id !== id))
   }
 
-  async usarModelo({ pasta: _, ...modelo }: Modelo, x: number, y: number) {
+  async usarModelo({ pasta: _, ...modelo }: Modelo, x: number, y: number, { oculto = modelo.oculto, naOrdem = false } = {}) {
     if (modelo.imagem) await this.carregarImagens([modelo.imagem])
     const [t] = this.copias([modelo])
-    this.alterar((c) => c.tokens.push({ ...this.semFiguraApagada(t), nome: nomeNumerado(c, t.nome), ...lugarLivre(c, t, x, y) }))
+    const criatura = modelo.criatura ? { criatura: { ...structuredClone(modelo.criatura), modelo: modelo.id } } : {}
+    this.alterar((c) => c.tokens.push({ ...this.semFiguraApagada(t), ...criatura, acoes: structuredClone(t.acoes), oculto, nome: nomeNumerado(c, t.nome), ...lugarLivre(c, t, x, y) }))
+    if (!naOrdem) return
+    this.porNaOrdem([t.id])
+    this.rolarIniciativas([t.id])
   }
 
   /** Guarda os tokens para colar depois, nesta cena ou em outra. */
@@ -2687,7 +2724,10 @@ export class SalaMestre extends Sala {
     this.mudarDiario(juntar(this.diario, diario))
     this.mudarNotas(juntar(this.notas, notas))
     const igual = (a: Modelo, b: Modelo) => JSON.stringify({ ...a, id: '', pasta: '' }) === JSON.stringify({ ...b, id: '', pasta: '' })
-    this.modelos = [...this.modelos, ...modelos.filter((t) => !this.modelos.some((m) => igual(m, t))).map((t) => ({ ...t, id: gerarCodigo(12) }))].slice(0, LIMITE_MODELOS)
+    // A criatura fica com o próprio id, se estiver livre: é por ele que os tokens das cenas a acham.
+    const novos = modelos.filter((t) => !this.modelos.some((m) => igual(m, t))).map((t) => ({ ...t, id: t.criatura && !this.modelos.some((m) => m.id === t.id) ? t.id : gerarCodigo(12) }))
+    const todos = [...this.modelos, ...novos]
+    await this.trocarModelos([...todos.filter((m) => !m.criatura).slice(0, LIMITE_MODELOS), ...todos.filter((m) => m.criatura).slice(0, LIMITE_CRIATURAS)])
     this.biblioteca = await guarda.listarBiblioteca()
     this.completarPastas(pastas)
     await guarda.salvarPastasDaBiblioteca(this.pastas)
