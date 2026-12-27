@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { juntarPastas, lerTamanho, nomeDePasta, nomeDoTamanho, semPastas } from './biblioteca'
+import { juntarPastas, lerPasta, lerTamanho, nomeDePasta, nomeDoTamanho, pastaDoTipo, pastaPorExtenso, semPastas } from './biblioteca'
 import { cenaVazia, consertar, modeloSchema } from './cena'
 import { lerCopia, montarCopia } from './copia'
 
@@ -13,6 +13,24 @@ describe('pastas', () => {
     expect(nomeDePasta('Mansão   velha', ['Porão'])).toBe('Mansão velha')
     expect(nomeDePasta('   ', ['Porão'])).toBe('')
     expect(nomeDePasta('x'.repeat(80), [])).toHaveLength(60)
+  })
+})
+
+describe('tipos de token', () => {
+  it('a pasta guarda o tipo e o nome; a de antes dos tipos continua sem tipo', () => {
+    expect(lerPasta(pastaDoTipo('inimigo', 'Mortos'))).toEqual({ tipo: 'inimigo', nome: 'Mortos' })
+    expect(lerPasta(pastaDoTipo('npc'))).toEqual({ tipo: 'npc', nome: '' })
+    expect(lerPasta('Mortos')).toEqual({ tipo: '', nome: 'Mortos' })
+    expect(lerPasta('')).toEqual({ tipo: '', nome: '' })
+    expect(['Mortos', pastaDoTipo('player'), pastaDoTipo('inimigo', 'Mortos')].map(pastaPorExtenso)).toEqual(['Mortos', 'Players', 'Inimigos: Mortos'])
+  })
+
+  it('tipos diferentes podem ter pastas de mesmo nome, e o tipo sozinho não é pasta', () => {
+    const existentes = [pastaDoTipo('npc', 'Sessão 1'), 'Porão']
+    expect(nomeDePasta(pastaDoTipo('npc', ' sessao 1 '), existentes)).toBe(existentes[0])
+    expect(nomeDePasta(pastaDoTipo('inimigo', 'Sessão 1'), existentes)).toBe(pastaDoTipo('inimigo', 'Sessão 1'))
+    expect(nomeDePasta(pastaDoTipo('inimigo', 'Porão'), existentes)).toBe(pastaDoTipo('inimigo', 'Porão'))
+    expect(juntarPastas(existentes, [pastaDoTipo('npc'), pastaDoTipo('inimigo', 'Sessão 1')])).toEqual(['Porão', pastaDoTipo('npc', 'Sessão 1'), pastaDoTipo('inimigo', 'Sessão 1')])
   })
 })
 
@@ -31,7 +49,7 @@ describe('cópia de segurança', () => {
   const token = { id: 't', nome: 'Zumbi', imagem: null, cor: '#ffffff', x: 0, y: 0, tamanho: 2, jogadorMove: true }
 
   it('leva as pastas, também as vazias, e o tamanho de cada token', async () => {
-    const pastas = { cena: ['Vazia'], mapa: ['Casas'], token: ['Mortos'] }
+    const pastas = { cena: ['Vazia'], mapa: ['Casas'], token: ['Mortos', pastaDoTipo('inimigo', 'x'.repeat(60))], imagem: ['Cartas'] }
     const imagem = { hash: 'a'.repeat(64), nome: 'Zumbi', tipo: 'token' as const, largura: 5, altura: 5, lado: 3, pastas: { token: 'Mortos' }, blob: new Blob(['abc'], { type: 'image/png' }) }
     const modelo = consertar(modeloSchema, { ...token, pasta: 'Mortos' })!
     const lida = await lerCopia(montarCopia({ pastas, cenas: [{ nome: 'a', pasta: 'Casa', cena: cenaVazia() }], imagens: [imagem], modelos: [modelo] }))

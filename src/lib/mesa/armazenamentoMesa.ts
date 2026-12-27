@@ -39,7 +39,7 @@ export interface ItemBiblioteca {
   /** Do som, em segundos. */
   duracao?: number
   /** Pasta em cada lista em que aparece. */
-  pastas?: { mapa?: string; token?: string }
+  pastas?: { mapa?: string; token?: string; imagem?: string }
   /** Tamanho com que o token entra no mapa, em quadrados; sem isso, 1. */
   lado?: number
 }
@@ -189,8 +189,8 @@ export async function lerPastas(campanhaId: string): Promise<Pastas> {
   return { ...semPastas(), ...geral?.pastas, cena: daqui?.pastas?.cena ?? [] }
 }
 
-export function salvarPastasDaBiblioteca({ mapa, token }: Pastas) {
-  return salvarOpcoes({ campanhaId: DA_BIBLIOTECA, cenaId: '', mostrarPv: false, pastas: { mapa, token } })
+export function salvarPastasDaBiblioteca({ mapa, token, imagem }: Pastas) {
+  return salvarOpcoes({ campanhaId: DA_BIBLIOTECA, cenaId: '', mostrarPv: false, pastas: { mapa, token, imagem } })
 }
 
 /** Nome de uma cena ou de um modelo (de qualquer campanha) que usa a imagem, ou null se ela pode ser apagada. */

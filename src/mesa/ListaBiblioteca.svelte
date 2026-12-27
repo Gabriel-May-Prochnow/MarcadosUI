@@ -1,8 +1,9 @@
 <script lang="ts">
-  // Mapas, tokens ou pistas guardados, dentro do painel: um clique usa. As pastas são as da janela Organizar.
+  // Mapas, tokens ou pistas guardados, dentro do painel: um clique usa. As pastas são as da janela Organizar;
+  // os tokens vêm primeiro pelo tipo (NPCs, Players, Inimigos).
   import { contemTexto } from '../lib/agentes'
   import { confirmar } from '../lib/dialogos.svelte'
-  import { ARRASTO } from '../lib/mesa/biblioteca'
+  import { ARRASTO, lerPasta, pastaPorExtenso, TIPOS_TOKEN, type TipoToken } from '../lib/mesa/biblioteca'
   import type { Guardado, SalaMestre } from '../lib/mesa/sala.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Miniatura from './Miniatura.svelte'
@@ -22,7 +23,13 @@
 
   const itens = $derived(sala.guardados(tipo))
   const achados = $derived(busca ? itens.filter((g) => contemTexto(g.nome, busca)) : [])
-  const pastas = $derived(tipo === 'imagem' ? [] : sala.pastas[tipo].map((nome) => ({ nome, itens: itens.filter((g) => g.pasta === nome) })).filter((p) => p.itens.length))
+  const grupo = (qual: TipoToken) => {
+    const dele = itens.filter((g) => lerPasta(g.pasta).tipo === qual)
+    const pastas = sala.pastas[tipo].filter((p) => lerPasta(p).tipo === qual).map((p) => ({ nome: lerPasta(p).nome, itens: dele.filter((g) => g.pasta === p) }))
+    return { total: dele.length, pastas: pastas.filter((p) => p.itens.length), soltos: dele.filter((g) => !lerPasta(g.pasta).nome) }
+  }
+  const tipos = $derived(tipo === 'token' ? TIPOS_TOKEN.map((t) => ({ ...t, ...grupo(t.id) })).filter((t) => t.total) : [])
+  const outros = $derived(grupo(''))
 
   // As miniaturas só são lidas quando o painel abre.
   $effect(() => sala.pedirMiniaturasDe(itens))
@@ -36,9 +43,10 @@
 {#snippet linhas(lista: Guardado[])}
   <ul>
     {#each lista as g (g.id)}
+      {@const onde = busca && pastaPorExtenso(g.pasta)}
       <li draggable={tipo === 'token'} ondragstart={(e) => e.dataTransfer?.setData(ARRASTO, g.id)}>
         <button class="miniatura" onclick={() => usar(g)} disabled={ocupado} title={g.nome} aria-label="Usar {g.nome || 'token sem nome'}"><Miniatura {sala} item={g} inteira={tipo === 'token'} /></button>
-        <span class="nome" title={g.nome}>{g.nome || 'Sem nome'}{#if g.modelo}<small>{g.modelo.pv ? `${g.modelo.pv.max} PV` : 'Modelo'}</small>{/if}</span>
+        <span class="nome" title={g.nome}>{g.nome || 'Sem nome'}{#if g.modelo}<small>{g.modelo.pv ? `${g.modelo.pv.max} PV` : 'Modelo'}</small>{/if}{#if onde}<small>{onde}</small>{/if}</span>
         {#if tipo === 'token'}
           <TamanhoToken valor={g.lado} rotulo="Tamanho de {g.nome || 'token sem nome'} ao entrar no mapa" desligado={ocupado} mudar={(n) => tentar('Não foi possível mudar o tamanho', () => sala.mudarLado([g.id], n))} />
         {/if}
@@ -48,18 +56,28 @@
   </ul>
 {/snippet}
 
-{#if itens.length > MUITOS}<input type="search" bind:value={busca} placeholder="Procurar pelo nome" aria-label="Procurar na biblioteca" />{/if}
-{#if busca}
-  {@render linhas(achados)}
-  {#if !achados.length}<p>Nada com esse nome.</p>{/if}
-{:else}
+{#snippet conteudo({ pastas, soltos }: { pastas: { nome: string; itens: Guardado[] }[]; soltos: Guardado[] })}
   {#each pastas as p (p.nome)}
     <details>
       <summary>{p.nome} <small>{p.itens.length}</small></summary>
       {@render linhas(p.itens)}
     </details>
   {/each}
-  {@render linhas(itens.filter((g) => tipo === 'imagem' || !g.pasta))}
+  {@render linhas(soltos)}
+{/snippet}
+
+{#if itens.length > MUITOS}<input type="search" bind:value={busca} placeholder="Procurar pelo nome" aria-label="Procurar na biblioteca" />{/if}
+{#if busca}
+  {@render linhas(achados)}
+  {#if !achados.length}<p>Nada com esse nome.</p>{/if}
+{:else}
+  {#each tipos as t (t.id)}
+    <details class="tipo">
+      <summary>{t.nome} <small>{t.total}</small></summary>
+      <div>{@render conteudo(t)}</div>
+    </details>
+  {/each}
+  {@render conteudo(outros)}
 {/if}
 
 <style>
@@ -77,6 +95,19 @@
   details ul {
     margin-top: var(--space-2);
     padding-left: var(--space-2);
+  }
+  .tipo > div {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    padding-left: var(--space-2);
+    border-left: 2px solid var(--borda);
+  }
+  /* Os soltos do tipo ficam fora do recuo das pastas. */
+  .tipo > div > ul {
+    margin-top: 0;
+    padding-left: 0;
   }
   summary {
     cursor: pointer;

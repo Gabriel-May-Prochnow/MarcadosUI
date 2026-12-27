@@ -3,17 +3,17 @@
 
 import { z } from 'zod'
 import type { ImagemSalva } from './armazenamentoMesa'
-import { LETRAS_PASTA, semPastas, type Pastas } from './biblioteca'
-import { consertar, lerCena, modeloSchema, TOKEN_MAX, TOKEN_MIN, type Cena, type Modelo } from './cena'
+import { semPastas, type Pastas } from './biblioteca'
+import { consertar, LETRAS_PASTA_TIPO, lerCena, modeloSchema, TOKEN_MAX, TOKEN_MIN, type Cena, type Modelo } from './cena'
 import { LETRAS_DIARIO, LIMITE_PISTAS, LIMITE_VIDEO, TIPO_GIF, TIPOS_IMAGEM, TIPOS_SOM, TIPOS_VIDEO } from './protocolo'
 
 const MARCA = 'MARCADOS-MESA-1\n'
 
-const nomePasta = z.string().max(LETRAS_PASTA)
+const nomePasta = z.string().max(LETRAS_PASTA_TIPO)
 const nomesPastas = z.array(nomePasta).max(5000).default([])
 
 const indice = z.object({
-  pastas: z.object({ cena: nomesPastas, mapa: nomesPastas, token: nomesPastas }).default(semPastas),
+  pastas: z.object({ cena: nomesPastas, mapa: nomesPastas, token: nomesPastas, imagem: nomesPastas }).default(semPastas),
   diario: z.string().max(LETRAS_DIARIO).default(''),
   notas: z.string().max(LETRAS_DIARIO).default(''),
   pistas: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(LIMITE_PISTAS).default([]),
@@ -29,7 +29,7 @@ const indice = z.object({
         video: z.boolean().optional(),
         animada: z.boolean().optional(),
         duracao: z.number().min(0).optional(),
-        pastas: z.object({ mapa: nomePasta.optional(), token: nomePasta.optional() }).optional(),
+        pastas: z.object({ mapa: nomePasta.optional(), token: nomePasta.optional(), imagem: nomePasta.optional() }).optional(),
         lado: z.number().min(TOKEN_MIN).max(TOKEN_MAX).optional(),
         largura: z.number().int().min(1),
         altura: z.number().int().min(1),

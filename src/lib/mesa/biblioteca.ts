@@ -1,25 +1,55 @@
-// Pastas e tamanhos do que o mestre guarda: cenas, mapas e tokens. Partes puras, testadas no Vitest.
+// Pastas e tamanhos do que o mestre guarda: cenas, mapas, tokens e documentos. Partes puras, testadas no Vitest.
 
-import { TOKEN_MAX, TOKEN_MIN } from './cena'
+import { LETRAS_PASTA, TOKEN_MAX, TOKEN_MIN } from './cena'
 
-/** O que se guarda em pastas; cada um tem as suas. */
-export type TipoPasta = 'cena' | 'mapa' | 'token'
+/** O que se guarda em pastas; cada um tem as suas. `imagem` = pista, foto ou documento. */
+export type TipoPasta = 'cena' | 'mapa' | 'token' | 'imagem'
 export type Pastas = Record<TipoPasta, string[]>
 
-export const LETRAS_PASTA = 60
-export const semPastas = (): Pastas => ({ cena: [], mapa: [], token: [] })
+export const semPastas = (): Pastas => ({ cena: [], mapa: [], token: [], imagem: [] })
+
+/** Os três tipos de token. O que não tem tipo (props, o que ainda não foi separado) fica em "Outros". */
+export const TIPOS_TOKEN = [
+  { id: 'npc', nome: 'NPCs' },
+  { id: 'player', nome: 'Players' },
+  { id: 'inimigo', nome: 'Inimigos' },
+] as const
+export type TipoToken = (typeof TIPOS_TOKEN)[number]['id'] | ''
+export const SEM_TIPO = 'Outros'
+
+/** Separa o tipo do nome da pasta. Não dá para digitar, então nenhum nome de pasta o tem. */
+const SEPARADOR = '\u001f'
+
+/** Como a pasta de um token é guardada: "Mortos" (sem tipo), "inimigo" + separador + "Mortos" ou só o tipo. */
+export const pastaDoTipo = (tipo: TipoToken, nome = ''): string => (tipo ? tipo + SEPARADOR + nome : nome)
+
+export function lerPasta(pasta: string): { tipo: TipoToken; nome: string } {
+  const [antes, ...resto] = pasta.split(SEPARADOR)
+  const tipo = TIPOS_TOKEN.find((t) => t.id === antes)?.id
+  return resto.length && tipo ? { tipo, nome: resto.join('') } : { tipo: '', nome: pasta }
+}
+
+export const nomeDoTipo = (tipo: TipoToken): string => TIPOS_TOKEN.find((t) => t.id === tipo)?.nome ?? SEM_TIPO
+
+/** Para mostrar: "Inimigos: Mortos", "Inimigos" ou "Mortos". */
+export function pastaPorExtenso(pasta: string): string {
+  const { tipo, nome } = lerPasta(pasta)
+  return tipo ? [nomeDoTipo(tipo), nome].filter(Boolean).join(': ') : nome
+}
 
 const comparar = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { numeric: true })
 
-/** Pastas sem repetir e em ordem alfabética; '' não é pasta. */
+/** Pastas sem repetir e em ordem alfabética; '' e o tipo sozinho não são pastas. */
 export function juntarPastas(...listas: (string | undefined)[][]): string[] {
-  return [...new Set(listas.flat().filter((p): p is string => !!p))].sort(comparar)
+  return [...new Set(listas.flat().filter((p): p is string => !!p && !!lerPasta(p).nome))].sort((a, b) => comparar(lerPasta(a).nome, lerPasta(b).nome))
 }
 
-/** Nome pronto para guardar. Se já existe uma pasta igual, mudando só maiúsculas ou acentos, é ela que vale. */
+/** Nome pronto para guardar. Se já existe uma pasta igual no mesmo tipo, mudando só maiúsculas ou acentos, é ela que vale. */
 export function nomeDePasta(texto: string, existentes: string[]): string {
-  const nome = texto.trim().replace(/\s+/g, ' ').slice(0, LETRAS_PASTA)
-  return existentes.find((p) => p.localeCompare(nome, 'pt-BR', { sensitivity: 'base' }) === 0) ?? nome
+  const { tipo, nome: digitado } = lerPasta(texto)
+  const nome = digitado.trim().replace(/\s+/g, ' ').slice(0, LETRAS_PASTA)
+  const igual = existentes.map(lerPasta).find((p) => p.tipo === tipo && p.nome.localeCompare(nome, 'pt-BR', { sensitivity: 'base' }) === 0)
+  return pastaDoTipo(tipo, igual?.nome ?? nome)
 }
 
 /** O que se arrasta da biblioteca para o mapa. */

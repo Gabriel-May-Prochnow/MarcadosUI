@@ -1,10 +1,10 @@
 <script lang="ts">
-  // Janela do mestre para arrumar cenas, mapas e tokens: pastas, nomes, tamanho dos tokens e apagar,
-  // um ou vários de uma vez.
+  // Janela do mestre para arrumar cenas, mapas, tokens e documentos: pastas, nomes, tamanho dos
+  // tokens e apagar, um ou vários de uma vez. Os tokens têm três tipos, cada um com as suas pastas.
   import { contemTexto } from '../lib/agentes'
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
   import { mensagemAmigavel } from '../lib/mensagens'
-  import type { TipoPasta } from '../lib/mesa/biblioteca'
+  import { lerPasta, nomeDoTipo, pastaDoTipo, pastaPorExtenso, SEM_TIPO, TIPOS_TOKEN, type TipoPasta, type TipoToken } from '../lib/mesa/biblioteca'
   import type { Guardado, SalaMestre } from '../lib/mesa/sala.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
@@ -18,6 +18,7 @@
     abrirCena,
     usarMapa,
     porNoMapa,
+    mostrar,
   }: {
     sala: SalaMestre
     tipo: TipoPasta | null
@@ -25,17 +26,20 @@
     abrirCena: (id: string) => void
     usarMapa: (hash: string) => void
     porNoMapa: (lista: Guardado[]) => void
+    mostrar: (hash: string) => void
   } = $props()
 
   const ABAS = [
     { tipo: 'cena', nome: 'Cenas', um: 'cena' },
     { tipo: 'mapa', nome: 'Mapas', um: 'mapa' },
     { tipo: 'token', nome: 'Tokens', um: 'token' },
+    { tipo: 'imagem', nome: 'Documentos', um: 'documento' },
   ] as const
   const NOVA = '\u0000'
+  const TIPOS: { id: TipoToken; nome: string }[] = [...TIPOS_TOKEN, { id: '', nome: SEM_TIPO }]
 
   const aba = $derived(ABAS.find((a) => a.tipo === tipo) ?? ABAS[0])
-  /** null = tudo; '' = o que está fora das pastas. */
+  /** null = tudo; '' = o que está fora das pastas. Nos tokens, o tipo sozinho mostra tudo o que é dele. */
   let pasta = $state<string | null>(null)
   let busca = $state('')
   let escolhidos = $state.raw<string[]>([])
@@ -47,10 +51,15 @@
 
   const todos = $derived(sala.guardados(aba.tipo))
   const pastas = $derived(sala.pastas[aba.tipo])
-  const naPasta = $derived(pasta === null ? todos : todos.filter((g) => g.pasta === pasta))
+  const naPasta = $derived(pasta === null ? todos : todos.filter((g) => estaEm(g, pasta!)))
+  /** Nome da pasta aberta; vazio se for "Tudo", "Sem pasta" ou um tipo inteiro. */
+  const nomeAberta = $derived(pasta === null ? '' : lerPasta(pasta).nome)
   const itens = $derived(busca ? naPasta.filter((g) => contemTexto(g.nome, busca)) : naPasta)
   const marcados = $derived(todos.filter((g) => escolhidos.includes(g.id)))
   const ladoDosMarcados = $derived(marcados.length && marcados.every((g) => g.lado === marcados[0].lado) ? marcados[0].lado : null)
+
+  const estaEm = (g: Guardado, onde: string) => (aba.tipo === 'token' && !lerPasta(onde).nome ? lerPasta(g.pasta).tipo === lerPasta(onde).tipo : g.pasta === onde)
+  const rotulo = (onde: string) => pastaPorExtenso(onde) || (aba.tipo === 'token' ? SEM_TIPO : 'Sem pasta')
 
   $effect(() => sala.pedirMiniaturasDe(itens))
 
@@ -83,29 +92,42 @@
   const marcar = (id: string) => (escolhidos = escolhidos.includes(id) ? escolhidos.filter((i) => i !== id) : [...escolhidos, id])
   const quantos = (n: number) => `${n} ${aba.um}${n === 1 ? '' : 's'}`
 
-  async function novaPasta(): Promise<string> {
-    const nome = (await perguntar('Nome da pasta', '', { botao: 'Criar' }))?.trim()
+  async function novaPasta(tipo: TipoToken = ''): Promise<string> {
+    const nome = (await perguntar(aba.tipo === 'token' ? `Nome da pasta em ${nomeDoTipo(tipo)}` : 'Nome da pasta', '', { botao: 'Criar' }))?.trim()
     let criada = ''
-    if (nome) await fazer(async () => (criada = await sala.criarPasta(aba.tipo, nome)))
+    if (nome) await fazer(async () => (criada = await sala.criarPasta(aba.tipo, pastaDoTipo(tipo, nome))))
     return criada
   }
 
+  async function criarEAbrir(tipo?: TipoToken) {
+    const criada = await novaPasta(tipo)
+    if (criada) irPara(criada)
+  }
+
   async function renomearPasta(de: string) {
-    const nome = (await perguntar('Novo nome da pasta', de))?.trim()
-    if (nome) await fazer(async () => (pasta = await sala.renomearPasta(aba.tipo, de, nome)))
+    const { tipo, nome: atual } = lerPasta(de)
+    const nome = (await perguntar('Novo nome da pasta', atual))?.trim()
+    if (nome) await fazer(async () => (pasta = await sala.renomearPasta(aba.tipo, de, pastaDoTipo(tipo, nome))))
+  }
+
+  /** A pasta vai inteira para outro tipo; se lá já houver uma com o mesmo nome, as duas viram uma. */
+  async function mudarTipo(e: Event & { currentTarget: HTMLSelectElement }, de: string) {
+    const para = e.currentTarget.value as TipoToken
+    await fazer(async () => (pasta = await sala.renomearPasta('token', de, pastaDoTipo(para, lerPasta(de).nome))))
+    if (!recado) recado = { texto: `Pasta em "${nomeDoTipo(para)}".` }
   }
 
   async function apagarPasta(nome: string) {
     const dentro = todos.filter((g) => g.pasta === nome).length
-    if (dentro && !(await confirmar(`Apagar a pasta "${nome}"? Nada do que está nela é apagado: ${dentro === 1 ? 'fica' : 'ficam'} em "Sem pasta" ${quantos(dentro)}.`, { botao: 'Apagar pasta' }))) return
+    if (dentro && !(await confirmar(`Apagar a pasta "${lerPasta(nome).nome}"? Nada do que está nela é apagado: ${dentro === 1 ? 'fica' : 'ficam'} em "${rotulo(pastaDoTipo(lerPasta(nome).tipo))}" ${quantos(dentro)}.`, { botao: 'Apagar pasta' }))) return
     await fazer(() => sala.apagarPasta(aba.tipo, nome))
-    irPara(null)
+    irPara(aba.tipo === 'token' ? pastaDoTipo(lerPasta(nome).tipo) : null)
   }
 
   async function levar(ids: string[], destino: string) {
     await fazer(() => sala.porNaPasta(aba.tipo, ids, destino))
     if (recado) return
-    recado = { texto: `${quantos(ids.length)} em "${destino || 'Sem pasta'}".` }
+    recado = { texto: `${quantos(ids.length)} em "${rotulo(destino)}".` }
     escolhidos = []
   }
 
@@ -114,7 +136,7 @@
     const ids = escolhidos
     let destino = campo.value.slice(1)
     campo.value = ''
-    if (destino === NOVA && !(destino = await novaPasta())) return
+    if (destino.startsWith(NOVA) && !(destino = await novaPasta(destino.slice(1) as TipoToken))) return
     await levar(ids, destino)
   }
 
@@ -182,7 +204,8 @@
     if (ocupado) return
     if (aba.tipo === 'cena') abrirCena(g.id)
     else if (aba.tipo === 'mapa') usarMapa(g.id)
-    else porNoMapa([g])
+    else if (aba.tipo === 'token') porNoMapa([g])
+    else mostrar(g.id)
   }
 
   function soltar(e: DragEvent, destino: string) {
@@ -194,9 +217,9 @@
   }
 </script>
 
-{#snippet botaoPasta(nome: string, valor: string | null, n: number)}
+{#snippet botaoPasta(nome: string, valor: string | null, n: number, jeito = '')}
   <button
-    class="pasta"
+    class="pasta {jeito}"
     class:sobre={levando.length && valor !== null && sobre === valor}
     aria-pressed={pasta === valor}
     onclick={() => irPara(valor)}
@@ -208,7 +231,7 @@
     ondragleave={() => sobre === valor && (sobre = null)}
     ondrop={(e) => valor !== null && soltar(e, valor)}
   >
-    {#if valor}<Icone nome="dossie" tamanho={16} />{/if}<span>{nome}</span> <small>{n}</small>
+    {#if valor && lerPasta(valor).nome}<Icone nome="dossie" tamanho={16} />{/if}<span>{nome}</span> <small>{n}</small>
   </button>
 {/snippet}
 
@@ -224,33 +247,41 @@
       {:else}
         <label class="abrir botao-primario">
           <Icone nome="subir" tamanho={16} /> Abrir {aba.nome.toLowerCase()}
-          <input class="sr-only" type="file" multiple accept={aba.tipo === 'mapa' ? 'image/*,video/mp4,video/webm' : 'image/*'} onchange={abrirArquivos} disabled={ocupado} aria-label="Abrir imagens de {aba.nome.toLowerCase()}" />
+          <input class="sr-only" type="file" multiple accept={aba.tipo === 'token' ? 'image/*' : 'image/*,video/mp4,video/webm'} onchange={abrirArquivos} disabled={ocupado} aria-label="Abrir imagens de {aba.nome.toLowerCase()}" />
         </label>
       {/if}
     </div>
 
     <nav class="pastas" aria-label="Pastas">
       {@render botaoPasta('Tudo', null, todos.length)}
-      {#each pastas as p (p)}{@render botaoPasta(p, p, todos.filter((g) => g.pasta === p).length)}{/each}
-      {#if pastas.length}{@render botaoPasta('Sem pasta', '', todos.filter((g) => !g.pasta).length)}{/if}
-      <button
-        class="pasta nova"
-        disabled={ocupado}
-        onclick={async () => {
-          const criada = await novaPasta()
-          if (criada) irPara(criada)
-        }}><Icone nome="mais" tamanho={16} /><span>Nova pasta</span></button
-      >
+      {#if aba.tipo === 'token'}
+        {#each TIPOS as t (t.id)}
+          {@const valor = pastaDoTipo(t.id)}
+          {@const aqui = pasta !== null && lerPasta(pasta).tipo === t.id}
+          <div class="tipo" class:aqui>
+            {@render botaoPasta(t.nome, valor, todos.filter((g) => estaEm(g, valor)).length, 'nome-tipo')}
+            <button class="botao-icone mais" onclick={() => criarEAbrir(t.id)} disabled={ocupado} aria-label="Nova pasta em {t.nome}" title="Nova pasta em {t.nome}"><Icone nome="mais" tamanho={16} /></button>
+          </div>
+          {#each pastas.filter((p) => lerPasta(p).tipo === t.id) as p (p)}{@render botaoPasta(lerPasta(p).nome, p, todos.filter((g) => g.pasta === p).length, aqui ? 'dentro' : 'dentro longe')}{/each}
+        {/each}
+      {:else}
+        {#each pastas as p (p)}{@render botaoPasta(p, p, todos.filter((g) => g.pasta === p).length)}{/each}
+        {#if pastas.length}{@render botaoPasta('Sem pasta', '', todos.filter((g) => !g.pasta).length)}{/if}
+        <button class="pasta nova" disabled={ocupado} onclick={() => criarEAbrir()}><Icone nome="mais" tamanho={16} /><span>Nova pasta</span></button>
+      {/if}
     </nav>
 
-    <section class="itens" aria-label={pasta === null ? aba.nome : pasta || 'Sem pasta'}>
-      {#if pasta || itens.length > 1}
+    <section class="itens" aria-label={pasta === null ? aba.nome : rotulo(pasta)}>
+      {#if nomeAberta || itens.length > 1}
         <div class="titulo">
-          <strong>{pasta === null ? 'Tudo' : pasta || 'Sem pasta'}</strong>
-          {#if pasta}
+          <strong>{pasta === null ? 'Tudo' : rotulo(pasta)}</strong>
+          {#if pasta && nomeAberta}
             {@const p = pasta}
             <button onclick={() => renomearPasta(p)} disabled={ocupado}>Renomear pasta</button>
             <button onclick={() => apagarPasta(p)} disabled={ocupado}>Apagar pasta</button>
+            {#if aba.tipo === 'token'}
+              <label class="campo">Tipo <select value={lerPasta(p).tipo} onchange={(e) => mudarTipo(e, p)} disabled={ocupado} aria-label="Tipo da pasta">{#each TIPOS as t (t.id)}<option value={t.id}>{t.nome}</option>{/each}</select></label>
+            {/if}
           {/if}
           {#if itens.length > 1}
             {@const cheio = itens.every((g) => escolhidos.includes(g.id))}
@@ -261,6 +292,7 @@
       {#if itens.length}
         <ul>
           {#each itens as g (g.id)}
+            {@const onde = pasta === null ? pastaPorExtenso(g.pasta) : nomeAberta ? '' : lerPasta(g.pasta).nome}
             <li
               class:marcado={escolhidos.includes(g.id)}
               draggable="true"
@@ -281,7 +313,8 @@
                 {#if aba.tipo === 'cena' && sala.cenasNoAr.includes(g.id)}<small class="aqui">Jogadores aqui</small>
                 {:else if aba.tipo === 'cena' && g.id === sala.cenaId}<small>Aberta para você</small>
                 {:else if g.modelo}<small>Modelo{g.modelo.pv ? `, ${g.modelo.pv.max} PV` : ''}</small>
-                {:else if pasta === null && g.pasta}<small>{g.pasta}</small>{/if}
+                {/if}
+                {#if onde}<small>{onde}</small>{/if}
               </label>
               {#if aba.tipo === 'token'}
                 <TamanhoToken valor={g.lado} rotulo="Tamanho de {g.nome || 'token sem nome'} ao entrar no mapa" desligado={ocupado} mudar={(n) => fazer(() => sala.mudarLado([g.id], n))} />
@@ -292,9 +325,11 @@
       {:else}
         <p class="vazio">
           {#if busca}Nada com esse nome{pasta === null ? '' : ' nesta pasta'}.
-          {:else if pasta}Pasta vazia. Arraste para cá ou use "Mover para".
+          {:else if nomeAberta}Pasta vazia. Arraste para cá ou use "Mover para".
+          {:else if pasta !== null && aba.tipo === 'token'}Nada em {rotulo(pasta)}. Abra tokens aqui, arraste para cá ou use "Mover para".
           {:else if aba.tipo === 'token'}Nenhum token guardado. Abra as imagens e dê o tamanho de cada um antes de adicionar ao mapa.
           {:else if aba.tipo === 'mapa'}Nenhum mapa guardado. Dá para abrir vários de uma vez.
+          {:else if aba.tipo === 'imagem'}Nenhum documento guardado. Servem pistas, fotos, cartas e vídeos curtos.
           {:else}Todas as cenas estão em pastas.{/if}
         </p>
       {/if}
@@ -314,9 +349,19 @@
       <select value="" onchange={moverPara} disabled={ocupado} aria-label="Mover os escolhidos para uma pasta">
         <option value="" disabled>Mover para…</option>
         <!-- O sinal na frente separa "Sem pasta" de nada escolhido. -->
-        {#each pastas as p (p)}<option value="/{p}">{p}</option>{/each}
-        {#if marcados.some((g) => g.pasta)}<option value="/">Sem pasta</option>{/if}
-        <option value="/{NOVA}">Nova pasta…</option>
+        {#if aba.tipo === 'token'}
+          {#each TIPOS as t (t.id)}
+            <optgroup label={t.nome}>
+              <option value="/{pastaDoTipo(t.id)}">{t.nome}, sem pasta</option>
+              {#each pastas.filter((p) => lerPasta(p).tipo === t.id) as p (p)}<option value="/{p}">{lerPasta(p).nome}</option>{/each}
+              <option value="/{NOVA}{t.id}">Nova pasta em {t.nome}…</option>
+            </optgroup>
+          {/each}
+        {:else}
+          {#each pastas as p (p)}<option value="/{p}">{p}</option>{/each}
+          {#if marcados.some((g) => g.pasta)}<option value="/">Sem pasta</option>{/if}
+          <option value="/{NOVA}">Nova pasta…</option>
+        {/if}
       </select>
       {#if unico}<button onclick={() => renomear(unico)} disabled={ocupado}>Renomear</button>{/if}
       <button class="botao-perigo" onclick={() => apagar(marcados)} disabled={ocupado}>Apagar</button>
@@ -325,6 +370,8 @@
         {#if unico}<button class="botao-primario" onclick={() => usarMapa(unico.id)} disabled={ocupado}>Usar na cena aberta</button>{/if}
       {:else if aba.tipo === 'token'}
         <button class="botao-primario" onclick={() => porNoMapa(marcados)} disabled={ocupado}>Adicionar ao mapa</button>
+      {:else if aba.tipo === 'imagem'}
+        {#if unico}<button class="botao-primario" onclick={() => mostrar(unico.id)} disabled={ocupado}>Mostrar a todos</button>{/if}
       {:else if unico}
         <button class="botao-primario" onclick={() => abrirCena(unico.id)} disabled={ocupado}>Abrir</button>
       {/if}
@@ -406,6 +453,19 @@
   .pasta.sobre {
     border-color: var(--destaque);
     background: var(--destaque-fundo);
+  }
+  .tipo {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+  .nome-tipo {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+  }
+  .dentro {
+    margin-left: var(--space-3);
   }
   .nova {
     color: var(--texto-suave);
@@ -541,6 +601,14 @@
     .pasta {
       max-width: 180px;
       border-color: var(--borda);
+    }
+    /* Numa linha só: aparecem as pastas do tipo aberto. */
+    .longe,
+    .tipo:not(.aqui) .mais {
+      display: none;
+    }
+    .dentro {
+      margin-left: 0;
     }
     ul {
       grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
