@@ -13,7 +13,8 @@
     agente,
     jogador,
     editavel,
-  }: { agente: Agente; jogador: string; editavel: boolean } = $props()
+    presenca = null,
+  }: { agente: Agente; jogador: string; editavel: boolean; /** Último teste de Presença Perturbadora feito na mesa. */ presenca?: { passou: boolean; texto: string } | null } = $props()
 
   const r = $derived(resumoEscudo(agente))
   const CORES: Record<ChaveRecurso, string> = { pv: 'var(--pv)', san: 'var(--san)', pe: 'var(--pe)', pd: 'var(--pd)' }
@@ -89,6 +90,8 @@
       </div>
     {/each}
   </div>
+
+  {#if presenca}<p class="presenca">Presença Perturbadora: <strong class:falhou={!presenca.passou}>{presenca.texto}</strong></p>{/if}
 
   <dl class="defesas">
     <div><dt>Defesa</dt><dd>{r.defesa}</dd></div>
@@ -240,6 +243,17 @@
     padding: 0;
     color: var(--texto-suave);
     font-weight: 650;
+  }
+  .presenca {
+    margin: 0;
+    font-size: var(--texto-p);
+    color: var(--texto-suave);
+  }
+  .presenca strong {
+    color: var(--sucesso);
+  }
+  .presenca .falhou {
+    color: var(--perigo);
   }
   .defesas {
     display: grid;

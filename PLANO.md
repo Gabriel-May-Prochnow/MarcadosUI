@@ -483,6 +483,16 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] Salvas no aparelho do mestre, servem em todas as campanhas e entram na cópia de segurança. Mudar a salva muda também as que estão na cena.
 - [x] O combate usa os testes e as resistências dela, como nas ameaças dos livros. Nada disso vai para os jogadores.
 - As regras do Firestore não mudaram.
+- [x] Publicar (só hosting): no ar em 26/12/2026, 22:28 (1924a94).
+
+## Etapa 37: teste de Presença Perturbadora (27/12/2026, pedido do usuário)
+
+- [x] Ao adicionar ou revelar uma criatura, o mestre decide se pede o teste e a quem, com a DT e o dano dela já preenchidos.
+- [x] Cada jogador recebe um botão com a DT e rola com os dados 3D só na tela dele; o resultado aparece para o mestre, na mesa e no Escudo.
+- [x] Quem falha vê uma animação e perde tudo; quem passa perde metade. Sai da Sanidade ou, com Determinação, dos PD. O mestre pode devolver.
+- [x] A resistência mental da ficha desconta da perda, também a que vem de um item com maldição (Escudo Mental).
+- As regras do Firestore não mudaram.
+- [ ] Conferir a regra de PD quando houver o PDF do Sobrevivendo ao Horror.
 - [ ] Publicar (só hosting).
 
 ## Etapa 37: vários mapas na mesma cena e mapas de até 100 MB (27/12/2026, pedido do usuário)

@@ -14,6 +14,7 @@
   import { avisar, enderecoDa, irPara, log } from '../lib/estado.svelte'
   import { comInternet, conferirInternet, ehFaltaDeInternet, internet } from '../lib/internet.svelte'
   import { mensagemAmigavel } from '../lib/mensagens'
+  import { ultimaPresenca } from '../lib/mesa/presenca'
   import { mesaGuardadaDaCampanha } from '../lib/mesa/semInternet'
   import FraseSemInternet from '../mesa/FraseSemInternet.svelte'
   import { documentoParaAgente, metaDoAgente, type DocumentoFicha } from '../lib/nuvemMapeamento'
@@ -360,6 +361,7 @@
                 <CartaoEscudo
                   agente={f.agente}
                   jogador={nomeDoJogador(f.doc.ownerId, f.doc.ownerName)}
+                  presenca={ultimaPresenca(log.campanha?.rolagens ?? [], f.agente.id)}
                   editavel={podeEditar(metaDoAgente(f.agente), usuarioAcesso())}
                 />
               {/each}
