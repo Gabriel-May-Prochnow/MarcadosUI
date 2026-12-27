@@ -483,7 +483,7 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] Salvas no aparelho do mestre, servem em todas as campanhas e entram na cópia de segurança. Mudar a salva muda também as que estão na cena.
 - [x] O combate usa os testes e as resistências dela, como nas ameaças dos livros. Nada disso vai para os jogadores.
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 26/12/2026, 22:28 (1924a94).
 
 ## Etapa 37: teste de Presença Perturbadora (27/12/2026, pedido do usuário)
 
