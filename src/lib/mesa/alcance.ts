@@ -1,6 +1,7 @@
 // Até onde um ataque do token chega e quem está nesse círculo. Puro, testado no Vitest.
 
 import type { Cena, Token } from './cena'
+import { noChao } from './chao'
 
 /** Distâncias do Livro de Regras; toque = o quadrado vizinho. */
 export const ALCANCES = [
@@ -63,7 +64,7 @@ export interface MesaDaFicha {
 /** Só encostar na borda não conta: senão, o alcance de 6 quadrados pegaria também o sétimo. */
 const FOLGA = 0.01
 
-/** Em pixels do mapa, a partir do centro. Conta da borda do token; quem é menor que um quadrado ocupa um inteiro. */
+/** Em pixels do mapa (na grade isométrica, os da largura), a partir do centro. Conta da borda do token; quem é menor que um quadrado ocupa um inteiro. */
 export function raioDoAlcance(cena: Cena, token: Token, chave: ChaveAlcance): number {
   const { metros } = ALCANCES.find((a) => a.chave === chave)!
   return (Math.max(1, token.tamanho) / 2 + metros / cena.grade.metros) * cena.grade.tamanho
@@ -75,7 +76,7 @@ export function noAlcance(cena: Cena, token: Token, chave: ChaveAlcance): Token[
   const raio = raioDoAlcance(cena, token, chave) - FOLGA * lado
   return cena.tokens
     .filter((t) => t.id !== token.id && (!t.objeto || t.pv))
-    .map((t) => ({ t, falta: Math.hypot(t.x - token.x, t.y - token.y) - (t.tamanho * lado) / 2 }))
+    .map((t) => ({ t, falta: noChao(cena.grade, t.x - token.x, t.y - token.y) - (t.tamanho * lado) / 2 }))
     .filter(({ falta }) => falta < raio)
     .sort((a, b) => a.falta - b.falta)
     .map(({ t }) => t)

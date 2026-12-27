@@ -3,6 +3,7 @@
 
 import { conferirNevoa, tokenCoberto } from '../../mesa/nevoa'
 import { cenaParaJogador, cenaSchema, cenaVazia, tokenSchema, type Cena, type Parede, type Token } from './cena'
+import { achatamento } from './chao'
 import { comLuzes, Observador, Recebido, type Olhar } from './recorte'
 import { naVista, vistasDe, type Segmento } from './visao'
 
@@ -84,7 +85,7 @@ export function telaDe(c: Cena, olhos: string[], recebido = new Recebido(), obse
     olhar,
     cena: chegou,
     mostra: (p) => !coberto(p.x, p.y) && (!vistas || vistas.some((v) => naVista(v, p, 0))),
-    tokens: chegou.tokens.filter((t) => olhos.includes(t.id) || (vistas && !t.objeto ? vistas.some((v) => naVista(v, t, meio(t), (p) => !coberto(p.x, p.y))) : !tokenCoberto(coberto, t, meio(t)))).map((t) => t.id),
+    tokens: chegou.tokens.filter((t) => olhos.includes(t.id) || (vistas && !t.objeto ? vistas.some((v) => naVista(v, t, meio(t), (p) => !coberto(p.x, p.y))) : !tokenCoberto(coberto, t, meio(t), achatamento(c.grade)))).map((t) => t.id),
   }
 }
 
