@@ -5,6 +5,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { semPastas, type Pastas } from './biblioteca'
 import { imagensDaCena, lerCena, type Cena, type Modelo } from './cena'
 import type { Lugar } from './divisao'
+import type { PedidoPresenca } from './presenca'
 
 export interface CenaSalva {
   id: string
@@ -79,6 +80,9 @@ export interface OpcoesMesa {
   modelos?: Modelo[]
   /** Pastas criadas, para as vazias não sumirem. */
   pastas?: Partial<Pastas>
+  /** Testes de Presença Perturbadora pedidos, e as criaturas (cena e token) para as quais o mestre já foi avisado. */
+  presencas?: PedidoPresenca[]
+  presencasVistas?: string[]
   /** Última cópia de segurança e última vez que o mestre deixou para depois. */
   copiaEm?: string
   copiaAdiadaEm?: string
