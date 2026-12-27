@@ -1187,7 +1187,7 @@
     gap: var(--space-1);
     overflow-wrap: anywhere;
   }
-  .cartao-mesa input:not(.sr-only) {
+  .cartao-mesa input:not(.sr-only, [type='checkbox']) {
     width: 100%;
   }
   .comeco {
@@ -1449,14 +1449,12 @@
       min-width: 32px;
     }
   }
-  .painel .opcao {
+  .opcao {
     display: flex;
-    flex-direction: row;
     align-items: center;
     gap: var(--space-2);
   }
   .opcao input {
     flex: none;
-    width: auto;
   }
 </style>
