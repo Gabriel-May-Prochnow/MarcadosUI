@@ -15,8 +15,9 @@
     sala,
     ocupado,
     usar,
+    copiar,
     fechar,
-  }: { sala: SalaMestre; ocupado: boolean; usar: (a: AmeacaCatalogo, como: { oculto: boolean; naOrdem: boolean }) => void; fechar: () => void } = $props()
+  }: { sala: SalaMestre; ocupado: boolean; usar: (a: AmeacaCatalogo, como: { oculto: boolean; naOrdem: boolean }) => void; /** Abre uma cópia para o mestre mudar e salvar. */ copiar: (a: AmeacaCatalogo) => void; fechar: () => void } = $props()
 
   const GRUPOS = [
     ...[...new Set(AMEACAS.flatMap((a) => a.elementos))].sort((a, b) => a.localeCompare(b, 'pt-BR')).map((nome) => ({ nome, tem: (a: AmeacaCatalogo) => a.elementos.includes(nome) })),
@@ -71,7 +72,10 @@
               <Icone nome="mais" tamanho={14} /> <span class="nome">Adicionar</span>{#if quantas}<small>({quantas})</small>{/if}
             </button>
           </div>
-          {#if aberta === a.id}<FichaAmeaca ameaca={a} />{/if}
+          {#if aberta === a.id}
+            <FichaAmeaca ameaca={a} />
+            <button class="copiar" onclick={() => copiar(a)}><Icone nome="copiar" tamanho={14} /> Copiar para Minhas criaturas e mudar</button>
+          {/if}
         </li>
       {:else}
         <li>Nenhuma ameaça com esse nome.</li>
@@ -148,6 +152,13 @@
     display: inline-flex;
     flex: none;
     align-items: center;
+    gap: var(--space-1);
+    min-height: 40px;
+  }
+  .copiar {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
     gap: var(--space-1);
     min-height: 40px;
   }

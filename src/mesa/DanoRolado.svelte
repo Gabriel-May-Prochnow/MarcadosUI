@@ -3,6 +3,7 @@
   // espera o mestre confirmar. Só ele vê.
   import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
   import { acertou, danoQuePassa, defesaCom, faltaTipo } from '../lib/mesa/acerto'
+  import { numerosDoToken } from '../lib/mesa/ameacas'
   import type { Token } from '../lib/mesa/cena'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { nomeDoAlcance } from '../lib/mesa/alcance'
@@ -36,7 +37,7 @@
       () => (catalogo = []),
     )
   })
-  const defesas = (t: Token) => (golpe && catalogo?.find((a) => a.id === t.ameaca)) || SEM_RESISTENCIA
+  const defesas = (t: Token) => (golpe && numerosDoToken(t, catalogo)) || SEM_RESISTENCIA
   /** Bloqueio ou esquiva declarado antes do ataque. */
   const especial = (t: Token) => (golpe?.defesa?.id === t.id ? golpe.defesa : undefined)
   function passa(t: Token, metade = false) {

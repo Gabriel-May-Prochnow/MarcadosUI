@@ -1,18 +1,17 @@
 <script lang="ts">
-  // Os números de uma ameaça do catálogo, para consulta. Com `rolar`, os testes viram botões.
+  // Os números de uma ameaça do catálogo ou de uma criatura do mestre, para consulta. Com `rolar`, os testes viram botões.
   import { textoFonte } from '../lib/catalogo'
-  import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
-  import { lerTesteAmeaca, SEM_TESTE_DE_ATAQUE } from '../lib/mesa/ameacas'
+  import { lerTesteAmeaca, SEM_TESTE_DE_ATAQUE, type NumerosAmeaca } from '../lib/mesa/ameacas'
   import type { TesteMesa } from '../lib/mesa/cena'
 
-  let { ameaca: a, rolar }: { ameaca: AmeacaCatalogo; rolar?: (nome: string, teste: TesteMesa) => void } = $props()
+  let { ameaca: a, rolar }: { ameaca: NumerosAmeaca; rolar?: (nome: string, teste: TesteMesa) => void } = $props()
 
   const testes = $derived(
     ([['Fortitude', a.fortitude], ['Reflexos', a.reflexos], ['Vontade', a.vontade], ['Percepção', a.percepcao]] as const).flatMap(([nome, teste]) => (teste ? [{ nome, teste }] : [])),
   )
   const linhas = $derived(
     [
-      ['Atributos', Object.entries(a.atributos).map(([k, v]) => `${k} ${v ?? '–'}`).join(', ')],
+      ['Atributos', Object.values(a.atributos).some((v) => v !== null) && Object.entries(a.atributos).map(([k, v]) => `${k} ${v ?? '–'}`).join(', ')],
       ['Deslocamento', a.deslocamento],
       ['Presença', a.presenca && `DT ${a.presenca.dt}, ${a.presenca.dano} mental; imune com NEX ${a.presenca.nexImune}%`],
       ['Resistências', a.resistencias.join(', ')],
@@ -44,7 +43,7 @@
       <div><dt>{x.nome}{x.quantidade > 1 ? ` ×${x.quantidade}` : ''}</dt><dd>{x.teste}, {x.dano} ({x.alcance.toLowerCase()})</dd></div>
     {/each}
   </dl>
-  <p>{semAtaques}{textoFonte(a.fonte)}.</p>
+  {#if a.fonte}<p>{semAtaques}{textoFonte(a.fonte)}.</p>{/if}
 </div>
 
 <style>

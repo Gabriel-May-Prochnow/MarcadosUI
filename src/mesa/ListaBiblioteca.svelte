@@ -35,7 +35,7 @@
   $effect(() => sala.pedirMiniaturasDe(itens))
 
   async function apagar(g: Guardado) {
-    if (!(await confirmar(`Apagar "${g.nome || 'Sem nome'}" ${g.modelo ? 'dos modelos' : 'da biblioteca deste aparelho'}?`, { botao: 'Apagar', perigo: true }))) return
+    if (!(await confirmar(`Apagar "${g.nome || 'Sem nome'}" ${g.modelo?.criatura ? 'das suas criaturas' : g.modelo ? 'dos modelos' : 'da biblioteca deste aparelho'}?`, { botao: 'Apagar', perigo: true }))) return
     tentar('Não foi possível apagar', () => (g.modelo ? sala.apagarModelo(g.id) : sala.apagarDaBiblioteca(g.id)))
   }
 </script>

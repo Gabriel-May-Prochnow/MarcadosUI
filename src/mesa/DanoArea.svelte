@@ -11,7 +11,7 @@
   import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
   import { expressaoValida } from '../lib/dados'
   import { danoQuePassa } from '../lib/mesa/acerto'
-  import { lerTesteAmeaca } from '../lib/mesa/ameacas'
+  import { lerTesteAmeaca, numerosDoToken } from '../lib/mesa/ameacas'
   import type { Efeito, Token } from '../lib/mesa/cena'
   import { naArea } from '../lib/mesa/efeitos'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
@@ -31,7 +31,7 @@
     (m) => (catalogo = m.AMEACAS),
     () => (catalogo = []),
   )
-  const ameaca = (t: Token) => catalogo?.find((a) => a.id === t.ameaca)
+  const ameaca = (t: Token) => numerosDoToken(t, catalogo)
 
   const nome = (t: Token) => t.nome || 'Token sem nome'
   const dentro = $derived(naArea(sala.cena, area).filter((t) => t.pv))
