@@ -2,6 +2,7 @@
   // A vez de um token do mestre: em quem ele ataca (o personagem mais perto já vem escolhido), os ataques
   // num toque e o fim da vez.
   import { noAlcance } from '../lib/mesa/alcance'
+  import { noChao } from '../lib/mesa/chao'
   import type { Acao, Token } from '../lib/mesa/cena'
   import { expressaoValida } from '../lib/dados'
   import { porTipo, soAtaques } from '../lib/mesa/criatura'
@@ -20,7 +21,7 @@
 
   const metros = (t: Token) => {
     const { tamanho, metros } = mestre.cena.grade
-    return Math.max(0, Math.hypot(t.x - token.x, t.y - token.y) / tamanho - (t.tamanho + Math.max(1, token.tamanho)) / 2) * metros
+    return Math.max(0, noChao(mestre.cena.grade, t.x - token.x, t.y - token.y) / tamanho - (t.tamanho + Math.max(1, token.tamanho)) / 2) * metros
   }
   const emPe = (t: Token) => !t.pv || t.pv.atual > 0
   /** Do mais perto ao mais longe, com os personagens de pé primeiro. */
