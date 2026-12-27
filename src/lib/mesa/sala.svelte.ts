@@ -55,7 +55,7 @@ import {
   virarImagem,
   vaiInteiro,
 } from './cena'
-import { juntarPastas, nomeDePasta, semPastas, type Pastas, type TipoPasta } from './biblioteca'
+import { juntarPastas, lerPasta, nomeDePasta, pastaDoTipo, semPastas, type Pastas, type TipoPasta } from './biblioteca'
 import { acharGrade } from './acharGrade'
 import { acharParedes } from './acharParedes'
 import { Ligacao } from './conexao'
@@ -1140,11 +1140,12 @@ export class SalaMestre extends Sala {
 
   /** Junta às pastas criadas as que têm alguma coisa dentro. */
   private completarPastas(outras = semPastas()) {
-    const da = (tipo: 'mapa' | 'token') => this.biblioteca.map((b) => b.pastas?.[tipo])
+    const da = (tipo: 'mapa' | 'token' | 'imagem') => this.biblioteca.map((b) => b.pastas?.[tipo])
     this.pastas = {
       cena: juntarPastas(this.pastas.cena, outras.cena, [...this.salvas.values()].map((c) => c.pasta)),
       mapa: juntarPastas(this.pastas.mapa, outras.mapa, da('mapa')),
       token: juntarPastas(this.pastas.token, outras.token, da('token'), this.modelos.map((m) => m.pasta)),
+      imagem: juntarPastas(this.pastas.imagem, outras.imagem, da('imagem')),
     }
   }
 
@@ -1156,11 +1157,11 @@ export class SalaMestre extends Sala {
   /** Devolve o nome com que ela ficou: o de uma pasta que já existia, se for igual. */
   async criarPasta(tipo: TipoPasta, texto: string): Promise<string> {
     const nome = nomeDePasta(texto, this.pastas[tipo])
-    if (nome && !this.pastas[tipo].includes(nome)) await this.mudarPastas(tipo, [...this.pastas[tipo], nome])
+    if (lerPasta(nome).nome && !this.pastas[tipo].includes(nome)) await this.mudarPastas(tipo, [...this.pastas[tipo], nome])
     return nome
   }
 
-  /** Cenas pelo id; mapas e tokens pelo hash da imagem ou pelo id do modelo. Pasta vazia = fora delas. */
+  /** Cenas pelo id; o resto pelo hash da imagem ou pelo id do modelo. Pasta vazia = fora delas; só o tipo = solto nele. */
   async porNaPasta(tipo: TipoPasta, ids: string[], pasta: string) {
     if (pasta) pasta = await this.criarPasta(tipo, pasta)
     if (tipo === 'cena') {
@@ -1180,12 +1181,12 @@ export class SalaMestre extends Sala {
   }
 
   /** O que há em cada lista. Nos tokens, os modelos vêm antes das figuras. */
-  guardados(tipo: TipoPasta | 'imagem'): Guardado[] {
+  guardados(tipo: TipoPasta): Guardado[] {
     // O mapa da cena aberta pode ter acabado de mudar.
     if (tipo === 'cena') return this.cenas.map(({ id, nome, pasta, mapa }) => ({ id, nome, pasta, imagem: id === this.cenaId ? (this.cena.mapa?.imagem ?? null) : mapa, lado: 1 }))
     const itens = this.biblioteca
       .filter((b) => b.tipo === tipo || b.tambem?.includes(tipo))
-      .map((b) => ({ id: b.hash, nome: b.nome, pasta: (tipo !== 'imagem' && b.pastas?.[tipo]) || '', imagem: b.hash, video: b.video, lado: b.lado ?? 1 }))
+      .map((b) => ({ id: b.hash, nome: b.nome, pasta: b.pastas?.[tipo] ?? '', imagem: b.hash, video: b.video, lado: b.lado ?? 1 }))
     if (tipo !== 'token') return itens
     return [...this.modelos.map((m) => ({ id: m.id, nome: m.nome, pasta: m.pasta, imagem: m.imagem, lado: m.tamanho, modelo: m })), ...itens]
   }
@@ -1197,15 +1198,15 @@ export class SalaMestre extends Sala {
   /** Com o nome de outra pasta, as duas viram uma. Devolve o nome com que ficou. */
   async renomearPasta(tipo: TipoPasta, de: string, texto: string): Promise<string> {
     const para = nomeDePasta(texto, this.pastas[tipo].filter((p) => p !== de))
-    if (!para || para === de) return de
+    if (!lerPasta(para).nome || para === de) return de
     await this.porNaPasta(tipo, this.naPasta(tipo, de), para)
     await this.mudarPastas(tipo, [...this.pastas[tipo].filter((p) => p !== de), para])
     return para
   }
 
-  /** Apaga só a pasta: o que está nela fica fora das pastas. */
+  /** Apaga só a pasta: o que está nela fica fora das pastas, no mesmo tipo. */
   async apagarPasta(tipo: TipoPasta, pasta: string) {
-    await this.porNaPasta(tipo, this.naPasta(tipo, pasta), '')
+    await this.porNaPasta(tipo, this.naPasta(tipo, pasta), pastaDoTipo(lerPasta(pasta).tipo))
     await this.mudarPastas(tipo, this.pastas[tipo].filter((p) => p !== pasta))
   }
 
@@ -1518,7 +1519,7 @@ export class SalaMestre extends Sala {
     if (!token || !this.figuraDoJogador(jogador, token)) return
     try {
       // O nome da imagem é o que o navegador do mestre calcula, não o que o jogador mandou.
-      const { hash } = await this.guardarNaBiblioteca(figura.blob, `${token.nome || 'Token'} (${jogador.nome})`, 'token')
+      const { hash } = await this.guardarNaBiblioteca(figura.blob, `${token.nome || 'Token'} (${jogador.nome})`, 'token', { sugerida: pastaDoTipo('player') })
       await this.trocarFigura(token.id, hash, (mudar) => this.mudarEm(onde, mudar))
     } catch (e) {
       console.warn('Figura de jogador recusada', e)
@@ -1796,7 +1797,7 @@ export class SalaMestre extends Sala {
   // ---------- Biblioteca ----------
 
   /** `pasta` e `lado` (tamanho do token) valem também para uma imagem que já estava na biblioteca. */
-  async guardarNaBiblioteca(arquivo: Blob, nome: string, tipo: guarda.ItemBiblioteca['tipo'], { pasta, lado }: { pasta?: string; lado?: number } = {}): Promise<guarda.ItemBiblioteca> {
+  async guardarNaBiblioteca(arquivo: Blob, nome: string, tipo: guarda.ItemBiblioteca['tipo'], { pasta, sugerida, lado }: { pasta?: string; /** Só para o que ainda não está em nenhuma. */ sugerida?: string; lado?: number } = {}): Promise<guarda.ItemBiblioteca> {
     const animado = arquivo.type.startsWith('video/')
     if (animado && tipo === 'token') throw new Error('Vídeo não serve como token.')
     const { hash, blob, largura, altura, video, animada, duracao } =
@@ -1810,12 +1811,13 @@ export class SalaMestre extends Sala {
       }
       // Guardada antes como token, ou por uma versão que ainda não reconhecia imagem animada.
       if (animada && !jaTem.animada) await this.mudarItens([hash], () => ({ animada }))
-      if (pasta && (tipo === 'mapa' || tipo === 'token')) await this.porNaPasta(tipo, [hash], pasta)
+      const destino = pasta || (tipo !== 'som' && !jaTem.pastas?.[tipo] && sugerida)
+      if (destino && tipo !== 'som') await this.porNaPasta(tipo, [hash], destino)
       if (lado) await this.mudarItens([hash], () => ({ lado }))
       await this.carregarImagens([hash])
       return this.biblioteca.find((b) => b.hash === hash) ?? jaTem
     }
-    const item = { hash, nome: nome.trim().slice(0, 80) || 'Sem nome', tipo, largura, altura, ...(video ? { video } : {}), ...(animada ? { animada } : {}), ...(duracao ? { duracao } : {}), ...(pasta ? { pastas: { [tipo]: pasta } } : {}), ...(lado ? { lado } : {}) }
+    const item = { hash, nome: nome.trim().slice(0, 80) || 'Sem nome', tipo, largura, altura, ...(video ? { video } : {}), ...(animada ? { animada } : {}), ...(duracao ? { duracao } : {}), ...(pasta || sugerida ? { pastas: { [tipo]: pasta || sugerida } } : {}), ...(lado ? { lado } : {}) }
     await guarda.salvarImagem({ ...item, blob })
     guarda.pedirPersistencia()
     this.mostrarImagem(hash, blob)
@@ -1975,7 +1977,7 @@ export class SalaMestre extends Sala {
     if (ficha.foto) {
       try {
         const blob = await (await fetch(ficha.foto)).blob()
-        imagem = (await this.guardarNaBiblioteca(blob, ficha.nome, 'token')).hash
+        imagem = (await this.guardarNaBiblioteca(blob, ficha.nome, 'token', { sugerida: pastaDoTipo('player') })).hash
       } catch (e) {
         console.warn('Foto da ficha indisponível para o token', e)
       }
@@ -2017,7 +2019,9 @@ export class SalaMestre extends Sala {
     const token = $state.snapshot(this.cena.tokens).find((t) => t.id === id)
     if (!token) return
     if (this.modelos.length >= LIMITE_MODELOS) throw new Error(`Dá para guardar até ${LIMITE_MODELOS} modelos.`)
-    this.modelos = porNome([...this.modelos, { ...modeloDe(token), id: gerarCodigo(12), pasta: '' }])
+    const figura = this.biblioteca.find((b) => b.hash === token.imagem)?.pastas?.token ?? ''
+    const tipo = token.ameaca ? 'inimigo' : token.fichaId || token.dono ? 'player' : lerPasta(figura).tipo
+    this.modelos = porNome([...this.modelos, { ...modeloDe(token), id: gerarCodigo(12), pasta: pastaDoTipo(tipo) }])
     await this.salvarOpcoes()
   }
 

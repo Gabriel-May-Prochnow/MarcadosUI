@@ -458,4 +458,12 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - As regras do Firestore não mudaram.
 - [x] Publicar (só hosting): no ar em 26/12/2026.
 - [x] O botão foi para junto dos dados do agente (Jogador, Trilha...): no celular, só aparece com eles abertos.
-- [ ] Publicar o botão no lugar novo (só hosting).
+- [x] Publicar o botão no lugar novo (só hosting): no ar em 26/12/2026.
+
+## Etapa 34: tipos de token e pastas dos documentos (27/12/2026, pedido do usuário)
+
+- [x] Tokens separados em NPCs, Players e Inimigos, com pastas do mestre dentro de cada tipo; props e o que não tem tipo ficam em "Outros".
+- [x] Pasta inteira muda de tipo; imagem de ficha entra em Players e modelo de ameaça em Inimigos.
+- [x] Pastas também para os documentos (pistas, fotos, cartas).
+- Tudo fica no aparelho do mestre e entra na cópia de segurança. As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).

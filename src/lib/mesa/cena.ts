@@ -15,6 +15,9 @@ export const LIMITE_LUZES = 100
 export const LIMITE_ACOES = 20
 export const LIMITE_MODELOS = 200
 export const LIMITE_PINOS = 100
+export const LETRAS_PASTA = 60
+/** A pasta de um token leva o tipo na frente (`biblioteca.ts`). */
+export const LETRAS_PASTA_TIPO = LETRAS_PASTA + 10
 export const LETRAS_PINO = 5000
 /** Números por traço (x e y alternados). */
 export const LIMITE_PONTOS = 1200
@@ -250,7 +253,7 @@ export const cenaSchema = z.object({
 
 export type Token = z.infer<typeof tokenSchema>
 /** Token guardado para usar de novo. */
-export const modeloSchema = tokenSchema.extend({ pasta: z.string().max(60).default('') })
+export const modeloSchema = tokenSchema.extend({ pasta: z.string().max(LETRAS_PASTA_TIPO).default('') })
 export type Modelo = z.infer<typeof modeloSchema>
 export type Acao = z.infer<typeof acaoSchema>
 export type Cena = z.infer<typeof cenaSchema>

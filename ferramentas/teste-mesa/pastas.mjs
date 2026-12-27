@@ -78,10 +78,10 @@ await parte('Mapas', async () => {
 
 await parte('Tokens: tamanho antes do mapa', async () => {
   await P.keyboard.press('t')
-  await botao('Organizar tokens em pastas').click()
+  await botao('Organizar tokens').click()
   await janela.getByLabel('Abrir imagens de tokens').setInputFiles([await figura('Zumbi', '#4a7'), await figura('Ogro', '#a54'), await figura('Rato', '#888')])
   await janela.getByText('3 tokens', { exact: true }).waitFor()
-  await janela.getByLabel('Mover os escolhidos para uma pasta').selectOption({ label: 'Nova pasta…' })
+  await janela.getByLabel('Mover os escolhidos para uma pasta').selectOption({ label: 'Nova pasta em Outros…' })
   await responder('Monstros', 'Criar')
   await janela.getByText('3 tokens em "Monstros".').waitFor()
   await cartao('Ogro').locator('select').selectOption({ label: '3 × 3' })
@@ -104,8 +104,8 @@ await parte('Tokens: tamanho antes do mapa', async () => {
 await parte('Pastas: renomear, juntar, arrastar e apagar', async () => {
   await P.keyboard.press('Escape')
   await P.keyboard.press('t')
-  await botao('Organizar tokens em pastas').click()
-  await nela('Nova pasta').click()
+  await botao('Organizar tokens').click()
+  await nela('Nova pasta em Outros').click()
   await responder('Bichos', 'Criar')
   await pasta('Tudo').click()
   await cartao('Rato').dragTo(pasta('Bichos'))
@@ -187,7 +187,7 @@ await parte('Celular', async () => {
   await P.getByRole('button', { name: 'Ferramentas' }).click()
   await botao('Token').click()
   await foto('celular-painel')
-  await botao('Organizar tokens em pastas').click()
+  await botao('Organizar tokens').click()
   await cartao('Ogro').getByText('Ogro').click()
   await foto('celular')
   const largura = await janela.evaluate((d) => [d.scrollWidth, d.clientWidth])

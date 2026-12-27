@@ -18,7 +18,7 @@
   import { expressaoValida } from '../lib/dados'
   import type { Ponta } from '../lib/mesa/pincel'
   import { FORMAS_NEVOA, PONTAS, type FormaNevoa, type PontaNevoa } from './nevoa'
-  import type { TipoPasta } from '../lib/mesa/biblioteca'
+  import { pastaDoTipo, SEM_TIPO, TIPOS_TOKEN, type TipoPasta, type TipoToken } from '../lib/mesa/biblioteca'
   import type { Guardado, SalaMestre } from '../lib/mesa/sala.svelte'
   import { gerarCodigo } from '../lib/campanhaMapeamento'
   import Condicoes from '../componentes/Condicoes.svelte'
@@ -376,6 +376,7 @@
   let vendoAmeacas = $state(false)
   /** Tamanho com que entram as próximas imagens abertas como token. */
   let ladoNovo = $state(1)
+  let tipoNovo = $state<TipoToken>('')
   /** Rolar as ações dos tokens sem os jogadores verem. */
   let acaoSecreta = $state(false)
 
@@ -435,12 +436,13 @@
   function novasFiguras(e: Event) {
     const lista = arquivos(e)
     const lado = ladoNovo
+    const sugerida = pastaDoTipo(tipoNovo)
     ladoNovo = 1
     fechar()
     tentar('Não foi possível adicionar o token', async () => {
       const c = centro()
       for (const [i, f] of lista.entries()) {
-        const item = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'token', { lado: lado === 1 ? undefined : lado })
+        const item = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'token', { sugerida, lado: lado === 1 ? undefined : lado })
         await sala.adicionarToken({ nome: nomeDoArquivo(f), imagem: item.hash }, c.x + i * lado * sala.cena.grade.tamanho, c.y)
       }
     })
@@ -1083,6 +1085,13 @@
       <span>Tamanho ao entrar, em quadrados</span>
       <TamanhoToken valor={ladoNovo} rotulo="Tamanho das imagens que você abrir" mudar={(n) => (ladoNovo = n)} />
     </div>
+    <div class="tamanho-novo">
+      <span>Guardar em</span>
+      <select bind:value={tipoNovo} aria-label="Guardar em">
+        {#each TIPOS_TOKEN as t (t.id)}<option value={t.id}>{t.nome}</option>{/each}
+        <option value="">{SEM_TIPO}</option>
+      </select>
+    </div>
     <button onclick={tokenSemImagem}>Só com nome</button>
     {#if sala.copiados.length}
       <button onclick={colar} disabled={ocupado}>Colar {sala.copiados.length === 1 ? sala.copiados[0].nome || 'token copiado' : `${sala.copiados.length} tokens copiados`}</button>
@@ -1092,7 +1101,7 @@
       <ListaBiblioteca {sala} tipo="token" {ocupado} {tentar} usar={(g) => (g.modelo ? porGuardado(g, centro()) : por((x, y) => porToken(g, x, y)))} />
       <p class="fraco so-mouse">Também dá para arrastar da lista até o mapa.</p>
     {/if}
-    <button class="organizar" onclick={() => (organizando = 'token')}><Icone nome="dossie" tamanho={16} /> Organizar tokens em pastas</button>
+    <button class="organizar" onclick={() => (organizando = 'token')}><Icone nome="dossie" tamanho={16} /> Organizar tokens</button>
     <label class="opcao">
       <input
         type="checkbox"
@@ -1307,6 +1316,7 @@
     </label>
     <p class="fraco">Pista, foto, documento ou vídeo curto: aparece por cima do mapa de todos. Várias de uma vez só ficam guardadas aqui, para mostrar depois. O que você mostra, menos vídeo, fica nas pistas do Diário para o grupo rever.</p>
     <ListaBiblioteca {sala} tipo="imagem" {ocupado} {tentar} usar={(g) => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(g.id))} />
+    <button class="organizar" onclick={() => (organizando = 'imagem')}><Icone nome="dossie" tamanho={16} /> Organizar documentos em pastas</button>
   </section>
 {:else if painel === 'grade'}
   <section class="painel cartao-mesa" aria-label="Grade">
@@ -1609,6 +1619,10 @@
       por(async (x, y) => {
         for (const g of lista) await porToken(g, x, y)
       })
+    }}
+    mostrar={(hash) => {
+      organizando = null
+      tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(hash))
     }}
   />
 {/if}
