@@ -3,6 +3,7 @@
 
 import type { Rolagem } from '../armazenamento'
 import type { AmeacaCatalogo } from '../catalogo/tipos'
+import { semAcento } from '../agentes'
 import type { Agente } from '../esquema'
 import { numerosDoToken } from './ameacas'
 import type { Token } from './cena'
@@ -29,13 +30,29 @@ export function juntarPresencas(lista: Presenca[]): (Omit<Presenca, 'vd'> & { qu
   return { dt, dano: lista.length > 1 ? `${dano}+${lista.length - 1}d6` : dano, nexImune, qual }
 }
 
-/** O que a ficha desconta do dano mental: imune = Infinity. */
-export function resistenciaMental(agente: Pick<Agente, 'extras' | 'resistances'>): number {
+/** Resistência mental escrita num texto. Frase que fala em PE não conta: só vale para quem gasta. */
+function mentalNoTexto(texto: string): number {
+  const frases = semAcento(texto).split(/[.;\n]/).filter((f) => !/\bpe\b/i.test(f))
+  return Math.max(0, ...frases.map((f) => Number((/\bmental\D{0,6}?(\d+)/i.exec(f) ?? /(\d+)\D{0,25}\bmental/i.exec(f))?.[1] ?? 0)))
+}
+
+/** O que um item protege: a maldição Escudo Mental (10, Livro de Regras, p. 147) ou o número escrito nele. */
+function mentalDoItem(item: Agente['inventory']['items'][number]): number {
+  const soResistencia = (texto: string) => (/resist[^.;\n]*\bmental/i.test(semAcento(texto)) ? mentalNoTexto(texto) : 0)
+  const dasMaldicoes = item.mods.map((m) => {
+    const escudo = m.catalogId === 'acessorio-escudo-mental' || /escudo mental|resist.*\bmental/i.test(semAcento(m.name))
+    return (escudo ? mentalNoTexto(m.name) || mentalNoTexto(m.description) || 10 : 0) || soResistencia(m.description)
+  })
+  return Math.max(0, soResistencia(item.name), soResistencia(item.description), ...dasMaldicoes)
+}
+
+/** O que a ficha desconta do dano mental: imune = Infinity. Vale a maior das fontes, porque a mesma costuma estar escrita em dois lugares. */
+export function resistenciaMental(agente: Pick<Agente, 'extras' | 'resistances' | 'inventory'>): number {
   const { imunidades, resistencias } = agente.extras
-  if (Array.isArray(imunidades) && imunidades.some((x) => /mental/i.test(String(x)))) return Infinity
-  const daLista = resistencias && typeof resistencias === 'object' ? Object.entries(resistencias).flatMap(([tipo, v]) => (/mental/i.test(tipo) ? [Number(v) || 0] : [])) : []
-  const doTexto = Number(/mental\s*:?\s*(\d+)/i.exec(agente.resistances)?.[1] ?? 0)
-  return Math.max(0, doTexto, ...daLista)
+  if (Array.isArray(imunidades) && imunidades.some((x) => /\bmental/i.test(String(x)))) return Infinity
+  const daLista = resistencias && typeof resistencias === 'object' ? Object.entries(resistencias).flatMap(([tipo, v]) => (/\bmental/i.test(tipo) ? [Number(v) || 0] : [])) : []
+  const doTexto = Number(/\bmental\s*:?\s*(\d+)/i.exec(agente.resistances)?.[1] ?? 0)
+  return Math.max(0, doTexto, ...daLista, ...agente.inventory.items.map(mentalDoItem))
 }
 
 /** Quem falha perde tudo; quem passa, metade, arredondada para baixo. A resistência vale depois, como no livro. */
@@ -53,6 +70,8 @@ export interface LinhaPresenca {
   passou: boolean
   /** O que ele perde pela regra. */
   perda: number
+  /** O que a resistência mental segurou. */
+  resistiu?: number
   /** De onde sai: Sanidade ou, jogando com Determinação, PD. */
   chave: 'san' | 'pd'
   /** À espera de os dados pararem para sair da ficha. */
@@ -77,8 +96,8 @@ export const SIGLA_PERDA = { san: 'SAN', pd: 'PD' } as const
 const MARCA = 'Presença Perturbadora'
 
 /** Como o resultado fica no registro secreto da campanha, de onde o Escudo o lê. */
-export function rotuloDaPresenca(dt: number, l: Pick<LinhaPresenca, 'passou' | 'perda' | 'chave'>): string {
-  return `${MARCA} (DT ${dt}): ${l.passou ? 'passou' : 'falhou'}, −${l.perda} ${SIGLA_PERDA[l.chave]}`
+export function rotuloDaPresenca(dt: number, l: Pick<LinhaPresenca, 'passou' | 'perda' | 'chave' | 'resistiu'>): string {
+  return `${MARCA} (DT ${dt}): ${l.passou ? 'passou' : 'falhou'}, −${l.perda} ${SIGLA_PERDA[l.chave]}${l.resistiu ? ` (resistiu a ${l.resistiu})` : ''}`
 }
 
 /** Por quanto tempo o resultado fica no cartão da ficha. */

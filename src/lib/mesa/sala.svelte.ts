@@ -2454,10 +2454,11 @@ export class SalaMestre extends Sala {
     const dados = r.dados.map((d) => ({ value: d.valor, sides: d.lados, kept: d.mantido }))
     const passou = r.total >= pedido.dt
     const perda = perdaMental(pedido.dano, passou, ficha.mental)
-    Object.assign(linha, { total: r.total, passou, perda, falta: ficha.editavel ? perda : 0 })
+    const resistiu = perdaMental(pedido.dano, passou) - perda
+    Object.assign(linha, { total: r.total, passou, perda, resistiu, falta: ficha.editavel ? perda : 0 })
     if (jogador) {
       const pele = jogador.pele ?? peleDoTema('sangue')
-      jogador.ligacao.enviar({ t: 'presenca', pedido: pedidoId, id: tokenId, nome: linha.nome, dt: pedido.dt, total: r.total, passou, perda, sigla: SIGLA_PERDA[linha.chave], aMao: !ficha.editavel, dados: dadosDaMesa(dados), pele } satisfies MensagemMestre)
+      jogador.ligacao.enviar({ t: 'presenca', pedido: pedidoId, id: tokenId, nome: linha.nome, dt: pedido.dt, total: r.total, passou, perda, resistiu, sigla: SIGLA_PERDA[linha.chave], aMao: !ficha.editavel, dados: dadosDaMesa(dados), pele } satisfies MensagemMestre)
     } else dados3d.jogar(dadosDaMesa(dados), $state.snapshot(dados3d.pele), false, () => {})
     setTimeout(() => void this.descontarPresenca(linha), ESPERA_DOS_DADOS)
     this.agendarEnvio(pedido.cena)

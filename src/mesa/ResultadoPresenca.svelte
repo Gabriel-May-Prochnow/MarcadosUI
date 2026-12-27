@@ -18,6 +18,7 @@
       <div class="linha">
         <span class="nome">
           {l.nome}
+          {#if l.resistiu}<small class="sem">A resistência mental segurou {l.resistiu}</small>{/if}
           {#if l.total !== null && l.perda && ficha && !ficha.editavel}<small class="sem">Não saiu da ficha: ela não deixa o mestre mudar</small>
           {:else if l.tirado && ficha?.recursos.find((r) => r.chave === l.chave)?.atual === 0}<small class="zerou">Ficou com 0 {SIGLA_PERDA[l.chave]}</small>{/if}
         </span>

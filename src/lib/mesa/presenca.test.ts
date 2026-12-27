@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Rolagem } from '../armazenamento'
 import { AMEACAS } from '../catalogo/ameacas'
 import { expressaoValida } from '../dados'
+import { agenteSchema } from '../esquema'
 import { criaturaVazia } from './criatura'
 import { juntarPresencas, perdaMental, presencaDoToken, resistenciaMental, rotuloDaPresenca, ultimaPresenca } from './presenca'
 
@@ -39,10 +40,28 @@ describe('Presença Perturbadora', () => {
   })
 
   it('lê a resistência a dano mental da ficha', () => {
-    expect(resistenciaMental({ extras: {}, resistances: '' })).toBe(0)
-    expect(resistenciaMental({ extras: { resistencias: { mental: 5, fogo: 10 } }, resistances: '' })).toBe(5)
-    expect(resistenciaMental({ extras: {}, resistances: 'Balístico 2, Mental 10' })).toBe(10)
-    expect(resistenciaMental({ extras: { imunidades: ['Mental'] }, resistances: '' })).toBe(Infinity)
+    const de = (a: object) => resistenciaMental({ extras: {}, resistances: '', inventory: agenteSchema.parse({}).inventory, ...a })
+    expect(de({})).toBe(0)
+    expect(de({ extras: { resistencias: { mental: 5, fogo: 10 } } })).toBe(5)
+    expect(de({ resistances: 'Balístico 2, Mental 10' })).toBe(10)
+    expect(de({ resistances: 'Elemental 10' })).toBe(0)
+    expect(de({ extras: { imunidades: ['Mental'] } })).toBe(Infinity)
+  })
+
+  it('conta a resistência mental dos itens, sem somar a mesma duas vezes', () => {
+    const com = (item: object, resistances = '') => resistenciaMental(agenteSchema.parse({ resistances, inventory: { items: [{ name: 'Vestimenta', ...item }] } }))
+    const maldicao = (m: object) => com({ mods: [{ kind: 'maldicao', ...m }] })
+    expect(maldicao({ name: 'Escudo Mental', catalogId: 'acessorio-escudo-mental', description: 'Resistência mental 10' })).toBe(10)
+    expect(maldicao({ name: 'escudo mental' })).toBe(10)
+    expect(maldicao({ name: 'Resistência Mental' })).toBe(10)
+    expect(maldicao({ name: 'Resistência Mental 5' })).toBe(5)
+    expect(maldicao({ name: 'Outra', description: 'Você recebe resistência a dano mental 15.' })).toBe(15)
+    expect(maldicao({ name: 'Outra', description: 'Dá 5 de resistência mental.' })).toBe(5)
+    expect(com({ description: 'Resistência Mental: 10' }, 'Mental 10')).toBe(10)
+    // Nada disto é resistência mental de quem usa.
+    expect(maldicao({ name: 'Proteção Elemental', description: 'Resistência 10 contra um elemento' })).toBe(0)
+    expect(maldicao({ name: 'Outra', description: 'Causa 10 de dano mental.' })).toBe(0)
+    expect(maldicao({ name: 'Outra', description: 'Gaste 2 PE para receber resistência mental 10.' })).toBe(0)
   })
 
   it('o Escudo lê do registro o último resultado de cada ficha', () => {

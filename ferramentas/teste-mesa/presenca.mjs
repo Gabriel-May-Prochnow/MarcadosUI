@@ -30,6 +30,8 @@ async function jogadora(nome, personagem, bonus, { pd = false, nex = 15, opcoes 
   agente.info.name = personagem
   // O bônus deixa o resultado certo.
   agente.skills.vontade = { ...agente.skills.vontade, other: bonus }
+  // A vestimenta da Bia segura 1 do dano mental.
+  if (!pd) agente.inventory.items.push({ name: 'Vestimenta', mods: [{ name: 'Resistência Mental 1', kind: 'maldicao' }] })
   agente.optionalRules = { ...agente.optionalRules, determination: pd }
   agente.resources = { ...agente.resources, san: { current: 40, maxOverride: 40 }, pd: { current: 30, maxOverride: 30 } }
   await gravar(`agentes/${id}`, { json: JSON.stringify(agente), name: personagem, ownerName: nome, updatedAt: agora(), version: 1, ownerId: uid, campaignId: m.campanha, private: false, gmCanEdit: true, anyoneCanEdit: false })
@@ -93,6 +95,7 @@ await parte('O aviso ao revelar', async () => {
   await P.evaluate(() => window.mesaTeste.alterar((c) => (c.tokens.find((t) => t.ameaca).oculto = false)))
   await pedir.waitFor()
   conferir((await pedir.getByLabel('DT de Vontade').inputValue()) === '15' && (await pedir.getByLabel('Dano mental').inputValue()) === '2d6', 'DT e dano da criatura')
+  conferir((await pedir.getByText('Resistência mental 1').count()) === 1, 'o mestre vê a resistência mental antes de pedir')
   await criatura('aberracao-de-carne', 11, 5)
   await esperar(P, 'a segunda criatura', () => document.querySelector('[aria-label="Pedir teste de presença"]')?.textContent.includes('Aberração'))
   conferir((await pedir.getByLabel('Dano mental').inputValue()) === '3d6+1d6', 'com duas, vale a de VD mais alto e +1d6')
@@ -118,7 +121,8 @@ await parte('Os testes', async () => {
   await B.waitForTimeout(700)
   await foto(B, 'presenca-3-falhou')
   conferir(!(await L.locator('.falha').count()) && !(await L.evaluate(() => window.mesaTeste.ultimasRolagens.length)) && !/falhou/.test(await teste(L).textContent()), 'a outra jogadora não vê os dados nem o resultado')
-  await ate(`quem falhou perde tudo (${dano} de Sanidade), uma vez só`, async () => (await naFicha(bia, 'san')) === 40 - dano)
+  await ate(`quem falhou perde tudo (${dano}), menos o que a vestimenta segura, uma vez só`, async () => (await naFicha(bia, 'san')) === 41 - dano)
+  conferir((await teste(B).textContent()).includes('A resistência mental segurou 1'), 'e a pessoa vê o que foi segurado')
   await B.locator('.falha').waitFor({ state: 'detached' })
   await teste(L).getByRole('button', { name: 'Rolar Vontade' }).click()
   await teste(L).getByText('Celeste passou').waitFor()
@@ -134,7 +138,7 @@ await parte('O mestre', async () => {
   await E.goto(`${SITE}/#/campanha/${m.campanha}`)
   await E.locator('.presenca').nth(1).waitFor({ timeout: 15_000 })
   const texto = (await E.locator('.presenca').allTextContents()).join(' | ')
-  conferir(texto.includes(`−${dano} SAN`) && texto.includes('passou') && texto.includes('contra DT 15'), `e no Escudo: ${texto}`)
+  conferir(texto.includes(`−${dano - 1} SAN (resistiu a 1)`) && texto.includes('passou') && texto.includes('contra DT 15'), `e no Escudo: ${texto}`)
   await E.locator('.grade-escudo').scrollIntoViewIfNeeded()
   await foto(E, 'presenca-5-escudo')
   await E.close()

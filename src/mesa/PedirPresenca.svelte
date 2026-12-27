@@ -31,7 +31,7 @@
       {#each quem as q (q.token.id)}
         <label>
           <input type="checkbox" checked={testa(q)} onchange={(e) => (trocados[q.token.id] = e.currentTarget.checked)} />
-          <span>{q.token.nome || q.ficha.nome}{#if q.imune}<small class="sem">Imune, NEX {q.ficha.nex}%</small>{:else if q.naoVe}<small class="sem">Ainda não vê a criatura</small>{/if}{#if !q.ficha.editavel}<small class="sem">A ficha não deixa o mestre mudar: a perda fica para a pessoa anotar</small>{/if}</span>
+          <span>{q.token.nome || q.ficha.nome}{#if q.imune}<small class="sem">Imune, NEX {q.ficha.nex}%</small>{:else if q.naoVe}<small class="sem">Ainda não vê a criatura</small>{/if}{#if q.ficha.mental}<small class="sem">{q.ficha.mental === Infinity ? 'Imune a dano mental' : `Resistência mental ${q.ficha.mental}`}</small>{/if}{#if !q.ficha.editavel}<small class="sem">A ficha não deixa o mestre mudar: a perda fica para a pessoa anotar</small>{/if}</span>
         </label>
       {:else}
         <p class="sem">Nenhum personagem com ficha nesta cena.</p>

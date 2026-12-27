@@ -99,6 +99,8 @@ const doMestre = z.discriminatedUnion('t', [
     total: z.number().int().min(-9999).max(9999),
     passou: z.boolean(),
     perda: z.number().int().min(0).max(9999),
+    /** O que a resistência mental segurou. */
+    resistiu: z.number().int().min(0).max(9999).default(0),
     sigla: z.enum(['SAN', 'PD']),
     /** O dono da ficha não deixa o mestre mudar: a pessoa desconta à mão. */
     aMao: z.boolean(),
