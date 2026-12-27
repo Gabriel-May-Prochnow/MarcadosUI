@@ -1,6 +1,7 @@
 // Áreas de efeito: círculo, cone e linha. (x, y) é a origem e (x2, y2) o alcance. Puro, testado no Vitest.
 
 import { centroHexagono, type Cena, type Efeito, type Token } from './cena'
+import { achatamento, deCasas, emCasas, noChao } from './chao'
 
 export type Forma = Pick<Efeito, 'tipo' | 'x' | 'y' | 'x2' | 'y2'>
 type Ponto = { x: number; y: number }
@@ -9,12 +10,12 @@ export const NOMES_EFEITOS: Record<Efeito['tipo'], string> = { circulo: 'Círcul
 
 /** Raio do círculo ou comprimento do cone e da linha, em metros. */
 export function metrosDoEfeito(cena: Cena, e: Forma): number {
-  return (Math.hypot(e.x2 - e.x, e.y2 - e.y) / cena.grade.tamanho) * cena.grade.metros
+  return (noChao(cena.grade, e.x2 - e.x, e.y2 - e.y) / cena.grade.tamanho) * cena.grade.metros
 }
 
 /** Muda o alcance mantendo a origem e a direção. */
 export function comMetros<T extends Forma>(cena: Cena, e: T, metros: number): T {
-  const atual = Math.hypot(e.x2 - e.x, e.y2 - e.y)
+  const atual = noChao(cena.grade, e.x2 - e.x, e.y2 - e.y)
   // O teto mantém a ponta dentro do que a cena aceita.
   const novo = Math.min(75_000, (metros / cena.grade.metros) * cena.grade.tamanho)
   const [dx, dy] = atual > 0 ? [(e.x2 - e.x) / atual, (e.y2 - e.y) / atual] : [1, 0]
@@ -28,12 +29,13 @@ export function comMetros<T extends Forma>(cena: Cena, e: T, metros: number): T 
 export function efeitoArrastado(cena: Cena, tipo: Efeito['tipo'], de: Ponto, ate: Ponto, encaixar = cena.grade.encaixar): Forma {
   if (!encaixar) return { tipo, x: de.x, y: de.y, x2: ate.x, y2: ate.y }
   const { tamanho, x: gx, y: gy, metros } = cena.grade
-  const meio = tamanho / 2
-  const { x, y } =
-    cena.grade.tipo === 'hexagonal'
-      ? centroHexagono(cena, de.x, de.y)
-      : { x: Math.round((de.x - gx) / meio) * meio + gx, y: Math.round((de.y - gy) / meio) * meio + gy }
-  const quadrados = Math.max(1, Math.round(Math.hypot(ate.x - x, ate.y - y) / tamanho))
+  const naGrade = () => {
+    const { i, j } = emCasas(cena.grade, de.x - gx, de.y - gy)
+    const p = deCasas(cena.grade, Math.round(i * 2) / 2, Math.round(j * 2) / 2)
+    return { x: p.x + gx, y: p.y + gy }
+  }
+  const { x, y } = cena.grade.tipo === 'hexagonal' ? centroHexagono(cena, de.x, de.y) : naGrade()
+  const quadrados = Math.max(1, Math.round(noChao(cena.grade, ate.x - x, ate.y - y) / tamanho))
   return comMetros(cena, { tipo, x, y, x2: ate.x, y2: ate.y }, quadrados * metros)
 }
 
@@ -44,8 +46,15 @@ export function efeitoLevado<T extends Forma>(cena: Cena, e: T, para: Ponto, enc
   return { ...e, x, y, x2: x + dx, y2: y + dy }
 }
 
-/** Cantos do cone (largura igual à distância da origem) e da linha (um quadrado de largura). */
-function cantos(cena: Cena, { tipo, x, y, x2, y2 }: Forma): Ponto[] {
+/** A forma nas medidas do chão: na grade isométrica, com a altura esticada de volta. */
+function esticada(cena: Cena, { tipo, x, y, x2, y2 }: Forma): Forma {
+  const k = achatamento(cena.grade)
+  return { tipo, x, y: y * k, x2, y2: y2 * k }
+}
+
+/** Cantos, no chão, do cone (largura igual à distância da origem) e da linha (um quadrado de largura). */
+function cantos(cena: Cena, forma: Forma): Ponto[] {
+  const { tipo, x, y, x2, y2 } = esticada(cena, forma)
   const [dx, dy] = [x2 - x, y2 - y]
   if (tipo === 'cone') return [{ x, y }, { x: x2 - dy / 2, y: y2 + dx / 2 }, { x: x2 + dy / 2, y: y2 - dx / 2 }]
   const f = cena.grade.tamanho / 2 / (Math.hypot(dx, dy) || 1)
@@ -72,19 +81,22 @@ function distancia(p: Ponto, poligono: Ponto[]): number {
 /** Tokens com alguma parte dentro da área. Objeto do cenário só conta se tiver PV. */
 export function naArea(cena: Cena, e: Forma): Token[] {
   const lado = cena.grade.tamanho
-  const raio = Math.hypot(e.x2 - e.x, e.y2 - e.y)
+  const k = achatamento(cena.grade)
+  const raio = noChao(cena.grade, e.x2 - e.x, e.y2 - e.y)
   const poligono = e.tipo === 'circulo' ? null : cantos(cena, e)
-  return cena.tokens.filter((t) => (!t.objeto || t.pv) && (poligono ? distancia(t, poligono) : Math.hypot(t.x - e.x, t.y - e.y) - raio) < (t.tamanho / 2 - FOLGA) * lado)
+  return cena.tokens.filter((t) => (!t.objeto || t.pv) && (poligono ? distancia({ x: t.x, y: t.y * k }, poligono) : noChao(cena.grade, t.x - e.x, t.y - e.y) - raio) < (t.tamanho / 2 - FOLGA) * lado)
 }
 
 /** Caminho SVG. */
 export function desenhoDoEfeito(cena: Cena, e: Forma): string {
   const { x, y, x2, y2 } = e
   const [dx, dy] = [x2 - x, y2 - y]
+  const k = achatamento(cena.grade)
   const n = (v: number) => Math.round(v * 100) / 100
   if (e.tipo === 'circulo') {
-    const r = n(Math.hypot(dx, dy))
-    return `M${n(x - r)} ${n(y)} a${r} ${r} 0 1 0 ${2 * r} 0 a${r} ${r} 0 1 0 ${-2 * r} 0Z`
+    const r = n(noChao(cena.grade, dx, dy))
+    const alto = n(r / k)
+    return `M${n(x - r)} ${n(y)} a${r} ${alto} 0 1 0 ${2 * r} 0 a${r} ${alto} 0 1 0 ${-2 * r} 0Z`
   }
-  return `M${cantos(cena, e).map((p) => `${n(p.x)} ${n(p.y)}`).join(' L')}Z`
+  return `M${cantos(cena, e).map((p) => `${n(p.x)} ${n(p.y / k)}`).join(' L')}Z`
 }

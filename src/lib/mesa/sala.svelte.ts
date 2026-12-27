@@ -4,6 +4,7 @@
 import type { Firestore, Unsubscribe } from 'firebase/firestore'
 import type { ArmazenamentoAgentes, Rolagem } from '../armazenamento'
 import { alcancesDaFicha, noAlcance, type ChaveAlcance } from './alcance'
+import { deCasas, noChao } from './chao'
 import { gerarCodigo } from '../campanhaMapeamento'
 import { calcular } from '../calculos'
 import { alterarFicha, observarFichasDaCampanha, observarLog, registrarNoLog, type QuemSou } from '../campanhas'
@@ -309,16 +310,16 @@ export abstract class Sala {
     tokens.forEach((t) => this.avisarMovimento(t, tokens))
   }
 
-  /** Anda um quadrado (setas do teclado). */
+  /** Anda um quadrado (setas do teclado). Nos losangos: direita e baixo descem, esquerda e cima sobem. */
   passo(id: string, dx: number, dy: number, grupo: string[] = [id]) {
     const token = this.achar(id)
     if (!token) return
     this.antesDeMover('passo')
-    const lado = this.cena.grade.tamanho
+    const casa = deCasas(this.cena.grade, dx, dy)
     const juntos = [id, ...grupo.filter((g) => g !== id && this.achar(g))]
     const levados = acompanhantes(this.cena, juntos)
     const tokens = [token, ...this.cena.tokens.filter((t) => t !== token && (juntos.includes(t.id) || levados.includes(t.id)))]
-    this.levarAte(tokens, token, posicaoFinal(this.cena, token, token.x + dx * lado, token.y + dy * lado))
+    this.levarAte(tokens, token, posicaoFinal(this.cena, token, token.x + casa.x, token.y + casa.y))
   }
 
   /** Mostra aos outros a régua daqui (ou o arrasto), no máximo 20 vezes por segundo; null apaga. */
@@ -1453,7 +1454,7 @@ export class SalaMestre extends Sala {
       for (const p of cena.pinos) {
         const chave = `${cenaId} ${p.id} ${t.id}`
         const alcance = p.avisar === null ? -1 : (p.avisar / cena.grade.metros + t.tamanho / 2) * cena.grade.tamanho
-        if (Math.hypot(p.x - t.x, p.y - t.y) > alcance) this.perto.delete(chave)
+        if (noChao(cena.grade, p.x - t.x, p.y - t.y) > alcance) this.perto.delete(chave)
         else if (!this.perto.has(chave)) {
           this.perto.add(chave)
           if (aqui) this.mostrarSinal({ x: p.x, y: p.y, nome: t.nome })
@@ -1974,6 +1975,7 @@ export class SalaMestre extends Sala {
         fixo: false,
         presoA: null,
         objeto: false,
+        deitado: false,
         aura: null,
         ...dados.mais,
       }

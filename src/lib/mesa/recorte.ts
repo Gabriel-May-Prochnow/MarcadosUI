@@ -8,6 +8,7 @@ import { iniciativaVista } from './iniciativa'
 import { partesDoTraco } from './pincel'
 import { bloqueios, comMemoria, fontesDeLuz, naVista, vistasDe, type Segmento, type Vista } from './visao'
 import { dimensoes, imagensDaCena, tokenSchema, vaiInteiro, type Area, type Cena, type Parede, type Token } from './cena'
+import { achatamento, noChao } from './chao'
 
 export const AMOSTRAS = 4
 const CELULAS_POR_LADO = 128
@@ -136,7 +137,7 @@ function pintarVista(m: Malha, a: Amostras, v: Vista) {
     pintarPoligono(m, b, w.area.length, (i) => w.area[i].x, (i) => w.area[i].y, 1)
     if (w.raio !== null) {
       for (let j = 0, i = 0; j < alto(m); j++) {
-        const dy = (j + 0.5) * m.py - w.de.y
+        const dy = ((j + 0.5) * m.py - w.de.y) * w.achatado
         for (let k = 0; k < largo(m); k++, i++) if (b[i] && ((k + 0.5) * m.px - w.de.x) ** 2 + dy * dy > w.raio * w.raio) b[i] = 0
       }
     }
@@ -165,6 +166,8 @@ export class Olhar {
     /** null = visão por personagem desligada. */
     readonly vistas: Vista[] | null,
     readonly luzes: Token[],
+    /** Quanto a altura do chão aparece encolhida (`chao.ts`). */
+    private achatado = 1,
   ) {}
 
   private algum(a: Amostras, x: number, y: number, l: number, h: number): boolean {
@@ -192,7 +195,7 @@ export class Olhar {
   /** Alguma parte do token está fora da névoa? */
   foraDaNevoa(t: Token, lado: number): boolean {
     const meio = (t.tamanho * lado) / 2
-    return !this.nevoa || this.algum(this.nevoa, t.x - meio, t.y - meio, meio * 2, meio * 2)
+    return !this.nevoa || this.algum(this.nevoa, t.x - meio, t.y - meio / this.achatado, meio * 2, (meio * 2) / this.achatado)
   }
 
   get temNevoa(): boolean {
@@ -228,12 +231,12 @@ export class Observador {
     if (!cena.nevoa.ligada && !cena.visaoLigada) return null
     const m = malhaDe(cena, imagem)
     const nevoa = cena.nevoa.ligada ? this.nevoa.calcular(m, cena.nevoa.areas) : null
-    if (!cena.visaoLigada) return new Olhar(m, nevoa!, nevoa, null, [])
+    if (!cena.visaoLigada) return new Olhar(m, nevoa!, nevoa, null, [], achatamento(cena.grade))
     const amostras = new Uint8Array(largo(m) * alto(m))
     const prontos = olhos.flatMap((id) => this.olho(cena, m, id, de) ?? [])
     for (const o of prontos) for (let i = 0; i < amostras.length; i++) amostras[i] |= o.amostras[i]
     if (nevoa) for (let i = 0; i < amostras.length; i++) amostras[i] &= nevoa[i]
-    return new Olhar(m, amostras, nevoa, prontos.flatMap((o) => o.vistas), [...new Map(prontos.flatMap((o) => o.luzes).map((l) => [l.id, l])).values()])
+    return new Olhar(m, amostras, nevoa, prontos.flatMap((o) => o.vistas), [...new Map(prontos.flatMap((o) => o.luzes).map((l) => [l.id, l])).values()], achatamento(cena.grade))
   }
 
   private olho(cena: Cena, m: Malha, id: string, de: (t: Token) => Ponto): OlhoPronto | undefined {
@@ -247,7 +250,7 @@ export class Observador {
     const luzes = fontesDeLuz(cena)
     // Sem limite de alcance, as luzes não mudam nada.
     const contam = t.alcance !== null || cena.escuro ? luzes : []
-    const chave = JSON.stringify([m, cena.grade.metros, cena.grade.tamanho, cena.escuro, lugar(t), contam.map(lugar), this.paredes.versao])
+    const chave = JSON.stringify([m, cena.grade.tipo, cena.grade.metros, cena.grade.tamanho, cena.escuro, lugar(t), contam.map(lugar), this.paredes.versao])
     this.usados.add(chave)
     let pronto = this.olhos.get(chave)
     if (!pronto) {
@@ -304,6 +307,7 @@ export function paredesDaSombra(cena: Cena, olhar: Olhar, luzes: { x: number; y:
   if (!faltam.length) return []
   const metro = cena.grade.tamanho / cena.grade.metros
   const claros = luzes.map((l) => ({ x: l.x, y: l.y, raio: l.luz! * metro + (l.tamanho * cena.grade.tamanho) / 2 }))
+  const noClaro = (c: { x: number; y: number; raio: number }, p: Ponto) => noChao(cena.grade, p.x - c.x, p.y - c.y) <= c.raio
   const pintada = (area: Ponto[]) => {
     const a = new Uint8Array(largo(m) * alto(m))
     pintarPoligono(m, a, area.length, (i) => area[i].x, (i) => area[i].y, 1)
@@ -353,13 +357,13 @@ export function paredesDaSombra(cena: Cena, olhar: Olhar, luzes: { x: number; y:
   for (const v of proprias) {
     const raio = v.raio ?? Infinity
     const ate = Math.max(raio, ...(claros.length && vistas.some((w) => w.luz && w.de.x === v.de.x && w.de.y === v.de.y) ? claros.map((c) => Math.hypot(c.x - v.de.x, c.y - v.de.y) + c.raio) : []))
-    juntar(que(v.de, v.area, ate, (p) => Math.hypot(p.x - v.de.x, p.y - v.de.y) <= raio || claros.some((c) => Math.hypot(p.x - c.x, p.y - c.y) <= c.raio)))
+    juntar(que(v.de, v.area, ate, (p) => noChao(cena.grade, p.x - v.de.x, p.y - v.de.y) <= raio || claros.some((c) => noClaro(c, p))))
   }
   if (claros.length && vistas.some((v) => v.luz)) {
     const alcance = new Uint8Array(largo(m) * alto(m))
     for (const v of proprias) pintada(v.area).forEach((sim, i) => sim && (alcance[i] = 1))
     const areaDe = comMemoria(bloqueios(cena), dimensoes(cena))
-    for (const c of claros) juntar(que(c, areaDe(c), c.raio, (_, i) => !!alcance[i]))
+    for (const c of claros) juntar(que(c, areaDe(c), c.raio, (p, i) => !!alcance[i] && noClaro(c, p)))
   }
   return [...achadas]
 }
@@ -495,8 +499,9 @@ export class Recebido {
         paredes: cena.visaoLigada ? emendar(bloqueios(cena).filter((p) => this.paredes.has(p.id))) : [],
         desenhos: enviada.desenhos.filter((d) => d.autor === dele.nome || d.pontos.some((x, i) => !(i % 2) && this.viu({ x, y: d.pontos[i + 1] }, olhar))),
         efeitos: enviada.efeitos.filter((e) => {
-          const r = Math.hypot(e.x2 - e.x, e.y2 - e.y)
-          return e.tipo === 'circulo' ? veArea([e.x - r, e.x + r], [e.y - r, e.y + r]) : veArea([e.x, e.x2], [e.y, e.y2])
+          const r = noChao(cena.grade, e.x2 - e.x, e.y2 - e.y)
+          const alto = r / achatamento(cena.grade)
+          return e.tipo === 'circulo' ? veArea([e.x - r, e.x + r], [e.y - alto, e.y + alto]) : veArea([e.x, e.x2], [e.y, e.y2])
         }),
       }
     } else enviada = { ...enviada, paredes: cena.paredesSeguram ? emendar(bloqueios(cena)) : [] }
