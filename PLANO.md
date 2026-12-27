@@ -474,7 +474,7 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] Tokens em pé sobre o losango, com os da frente tapando os de trás; opção "Deitado no chão" em cada um.
 - [x] Encaixe, setas, régua, alcance dos ataques, áreas, auras, luz, visão, salas e pincel da névoa seguem os losangos.
 - Tudo fica no aparelho do mestre. As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 26/12/2026, 22:25 (bb23314).
 
 ## Etapa 36: criaturas homebrew do mestre (27/12/2026, pedido do usuário)
 
