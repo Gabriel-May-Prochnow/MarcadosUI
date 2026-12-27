@@ -7,10 +7,13 @@
 import { iniciativaVista } from './iniciativa'
 import { partesDoTraco } from './pincel'
 import { bloqueios, comMemoria, fontesDeLuz, naVista, vistasDe, type Segmento, type Vista } from './visao'
-import { dimensoes, imagensDaCena, tokenSchema, vaiInteiro, type Area, type Cena, type Parede, type Token } from './cena'
+import { arrumacao, ondeEstava } from './mapas'
+import { dimensoes, imagensDaCena, mapasDa, soInteiros, tokenSchema, vaiInteiro, type Area, type Cena, type MapaNaCena, type Parede, type Token } from './cena'
 
 export const AMOSTRAS = 4
 const CELULAS_POR_LADO = 128
+/** Com vários mapas o conjunto é maior; sem mais células, elas passariam do tamanho de um quadrado. */
+const CELULAS_COM_VARIOS = 192
 const CELULA_MIN = 8
 /** Células por lado de um pedaço, no máximo. */
 export const LADO_PEDACO = 16
@@ -34,7 +37,7 @@ export interface Malha {
 export function malhaDe(cena: Cena, imagem: { largura: number; altura: number } = dimensoes(cena)): Malha {
   const { largura, altura } = imagem
   const mapa = dimensoes(cena)
-  const celula = Math.max(CELULA_MIN, Math.ceil(Math.max(largura, altura) / CELULAS_POR_LADO))
+  const celula = Math.max(CELULA_MIN, Math.ceil(Math.max(largura, altura) / (cena.mapas.length ? CELULAS_COM_VARIOS : CELULAS_POR_LADO)))
   return {
     largura,
     altura,
@@ -448,6 +451,8 @@ export class Recebido {
   private celulas = new Uint8Array()
   private enviadas = new Uint8Array()
   private paredes = new Set<string>()
+  /** Como os mapas estavam quando `celulas` foi feita. */
+  private feita: { cenaId: string; mapas: MapaNaCena[]; malha: Malha } | null = null
   /** Número da leva de pedaços; 0 = o mapa vai inteiro. */
   serie = 0
   olhar: Olhar | null = null
@@ -460,8 +465,8 @@ export class Recebido {
   resumo = ''
 
   /** O jogador caiu e voltou: lembra o que ele já tinha visto, mas os pedaços vão de novo. */
-  continuar({ chave, celulas, paredes }: Recebido) {
-    Object.assign(this, { chave, celulas, paredes })
+  continuar({ chave, celulas, paredes, feita }: Recebido) {
+    Object.assign(this, { chave, celulas, paredes, feita })
   }
 
   /**
@@ -471,11 +476,14 @@ export class Recebido {
   recortar(cena: Cena, enviada: Cena, cenaId: string, olhar: Olhar | null, dele: { seus: string[]; move: string[]; nome: string }, novaSerie: () => number): CenaRecortada {
     this.olhar = olhar
     this.seus = new Set(dele.seus)
-    const chave = olhar ? `${cenaId}|${cena.mapa?.imagem}` : ''
+    const chave = olhar ? `${cenaId}|${cena.mapas.length ? arrumacao(cena) : `${cena.mapa?.imagem}${cena.mapa?.giro || ''}`}` : ''
     if (chave !== this.chave) {
-      Object.assign(this, { chave, celulas: new Uint8Array(), enviadas: new Uint8Array(), paredes: new Set(), serie: 0 })
+      const mesma = olhar && this.feita?.cenaId === cenaId && this.celulas.length ? this.feita : null
+      const celulas = mesma ? this.mudarDeLugar(mesma, mapasDa(cena), olhar!.malha) : new Uint8Array()
+      Object.assign(this, { chave, celulas, enviadas: new Uint8Array(), paredes: celulas.some(Boolean) ? this.paredes : new Set(), serie: 0 })
     }
-    if (olhar && cena.mapa && !vaiInteiro(cena.mapa)) this.serie ||= novaSerie()
+    this.feita = olhar && { cenaId, mapas: mapasDa(cena), malha: olhar.malha }
+    if (olhar && mapasDa(cena).some((m) => !vaiInteiro(m))) this.serie ||= novaSerie()
     let luzes: CenaRecortada['luzes'] = []
     if (olhar) {
       const lado = cena.grade.tamanho
@@ -501,9 +509,20 @@ export class Recebido {
       }
     } else enviada = { ...enviada, paredes: cena.paredesSeguram ? emendar(bloqueios(cena)) : [] }
     this.tokens = new Set(enviada.tokens.map((t) => t.id))
-    this.imagens = new Set(imagensDaCena(this.serie ? { ...enviada, mapa: null } : enviada))
+    this.imagens = new Set(imagensDaCena(this.serie ? soInteiros(enviada) : enviada))
     this.resumo = JSON.stringify([[...this.tokens], enviada.paredes, luzes, enviada.efeitos.length, enviada.desenhos.length])
     return { cena: enviada, luzes }
+  }
+
+  /** O mestre mudou os mapas: o que já foi visto acompanha cada um deles. */
+  private mudarDeLugar(antes: { mapas: MapaNaCena[]; malha: Malha }, mapas: MapaNaCena[], m: Malha): Uint8Array {
+    const r = new Uint8Array(m.colunas * m.linhas)
+    for (let i = 0; i < r.length; i++) {
+      const p = { x: ((i % m.colunas) + 0.5) * m.px * AMOSTRAS, y: (Math.floor(i / m.colunas) + 0.5) * m.py * AMOSTRAS }
+      const q = ondeEstava(antes.mapas, mapas, p)
+      if (q && this.jaViu(q, antes.malha)) r[i] = 1
+    }
+    return r
   }
 
   /** Objetos do cenário continuam aparecendo onde já se viu, como na tela. */

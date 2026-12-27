@@ -106,16 +106,19 @@ function paredesDe(contornos: Ponto[][], limite: number): Segmento[] {
   return paredes.sort((a, b) => Math.hypot(b.x2 - b.x1, b.y2 - b.y1) - Math.hypot(a.x2 - a.x1, a.y2 - a.y1)).slice(0, limite)
 }
 
-/** Põe na cena, que já está com a imagem do mapa, a grade, as paredes e as luzes do arquivo. */
-export function aplicarMapaPronto(cena: Cena, m: MapaPronto, novoId: () => string) {
-  const { largura, altura } = cena.mapa!
+/** Põe na cena, que já está com a imagem do mapa, a grade, as paredes e as luzes do arquivo. Com `lugar`, o mapa entrou ao lado de outros: a grade não muda e o resto se soma ao que já havia. */
+export function aplicarMapaPronto(cena: Cena, m: MapaPronto, novoId: () => string, lugar?: { x: number; y: number; largura: number; altura: number }) {
+  const { largura, altura } = lugar ?? cena.mapa!
   const [px, py] = [largura / m.colunas, altura / m.linhas]
   const dentro = (n: number, limite: number) => Math.round(Math.max(0, Math.min(limite, n)) * 10) / 10
-  const s = (p: Segmento) => ({ x1: dentro(p.x1 * px, largura), y1: dentro(p.y1 * py, altura), x2: dentro(p.x2 * px, largura), y2: dentro(p.y2 * py, altura) })
-  Object.assign(cena.grade, { tipo: 'quadrada', tamanho: Math.max(10, Math.min(1000, px)), x: 0, y: 0 })
-  cena.paredes = [
+  const [ox, oy] = [lugar?.x ?? 0, lugar?.y ?? 0]
+  const s = (p: Segmento) => ({ x1: ox + dentro(p.x1 * px, largura), y1: oy + dentro(p.y1 * py, altura), x2: ox + dentro(p.x2 * px, largura), y2: oy + dentro(p.y2 * py, altura) })
+  if (!lugar) Object.assign(cena.grade, { tipo: 'quadrada', tamanho: Math.max(10, Math.min(1000, px)), x: 0, y: 0 })
+  const paredes = [
     ...m.paredes.map((p) => ({ id: novoId(), ...s(p), porta: null })),
     ...m.portas.map(({ aberta, ...p }) => ({ id: novoId(), ...s(p), porta: aberta ? ('aberta' as const) : ('fechada' as const) })),
   ].filter((p) => p.x1 !== p.x2 || p.y1 !== p.y2)
-  cena.luzes = m.luzes.map((l) => ({ id: novoId(), x: dentro(l.x * px, largura), y: dentro(l.y * py, altura), metros: Math.max(0.1, Math.min(100_000, l.raio * cena.grade.metros)) }))
+  const luzes = m.luzes.map((l) => ({ id: novoId(), x: ox + dentro(l.x * px, largura), y: oy + dentro(l.y * py, altura), metros: Math.max(0.1, Math.min(100_000, l.raio * cena.grade.metros)) }))
+  cena.paredes = [...(lugar ? cena.paredes : []), ...paredes].slice(0, LIMITE_PAREDES)
+  cena.luzes = [...(lugar ? cena.luzes : []), ...luzes].slice(0, LIMITE_LUZES)
 }

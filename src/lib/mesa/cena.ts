@@ -15,6 +15,8 @@ export const LIMITE_LUZES = 100
 export const LIMITE_ACOES = 20
 export const LIMITE_MODELOS = 200
 export const LIMITE_PINOS = 100
+/** Mapas numa cena só. */
+export const LIMITE_MAPAS = 16
 export const LETRAS_PASTA = 60
 /** A pasta de um token leva o tipo na frente (`biblioteca.ts`). */
 export const LETRAS_PASTA_TIPO = LETRAS_PASTA + 10
@@ -25,7 +27,7 @@ export const LIMITE_PONTOS = 1200
 export const METROS_POR_QUADRADO = 1.5
 export const TOKEN_MIN = 0.1
 export const TOKEN_MAX = 50
-const LADO_MAXIMO = 20_000
+export const LADO_MAXIMO = 20_000
 /** Tabuleiro usado enquanto não há mapa. */
 export const TABULEIRO_VAZIO = { largura: 2100, altura: 1400 }
 
@@ -200,21 +202,32 @@ const iniciativaSchema = z.object({
   defesas: z.array(z.object({ id: z.string().max(40), como: z.enum(['bloqueio', 'esquiva']).nullable(), usada: z.number().int().min(0).max(100_000) })).max(LIMITE_TOKENS).optional(),
 })
 
+/** Um mapa na cena. Tamanho e lugar são os de como ele aparece, já girado. */
+const mapaSchema = z.object({
+  /** Só quando há mais de um. */
+  id: z.string().min(1).max(40).optional(),
+  imagem: hash,
+  /** Tamanho em que o mapa aparece; pode ser diferente do tamanho da imagem. */
+  largura: z.number().int().min(1).max(LADO_MAXIMO),
+  altura: z.number().int().min(1).max(LADO_MAXIMO),
+  /** Canto de cima, à esquerda; sem isto, 0. */
+  x: posicao.optional(),
+  y: posicao.optional(),
+  /** Quartos de volta, no sentido do relógio. */
+  giro: z.number().int().min(0).max(3).optional(),
+  /** Mapa animado: a imagem é um vídeo. */
+  video: z.boolean().default(false),
+  /** Mapa animado: a imagem é um GIF, WebP ou PNG que se mexe. */
+  animada: z.boolean().optional(),
+})
+
 export const cenaSchema = z.object({
-  mapa: z
-    .object({
-      imagem: hash,
-      /** Tamanho em que o mapa aparece; pode ser diferente do tamanho da imagem. */
-      largura: z.number().int().min(1).max(LADO_MAXIMO),
-      altura: z.number().int().min(1).max(LADO_MAXIMO),
-      /** Mapa animado: a imagem é um vídeo. */
-      video: z.boolean().default(false),
-      /** Mapa animado: a imagem é um GIF, WebP ou PNG que se mexe. */
-      animada: z.boolean().optional(),
-      /** Só no que vai para os jogadores: o mapa chega em pedaços (`pedacos.ts`), desta leva; sem isto, inteiro. */
-      recortado: z.number().int().min(1).optional(),
-    })
-    .nullable(),
+  /** O mapa de baixo. `recortado`, só no que vai para os jogadores: os mapas parados chegam em pedaços (`pedacos.ts`), desta leva; sem isto, inteiros. */
+  mapa: mapaSchema.extend({ recortado: z.number().int().min(1).optional() }).nullable(),
+  /** Os outros mapas, de baixo para cima. Mudar sempre por `mapas.ts`: o canto do conjunto fica em 0, 0. */
+  mapas: z.array(mapaSchema.extend({ id: z.string().min(1).max(40) })).max(LIMITE_MAPAS - 1).default([]),
+  /** Quanto as posições da cena já andaram porque entrou mapa à esquerda ou em cima; a vista de cada um acompanha. */
+  origem: z.object({ x: z.number(), y: z.number() }).optional(),
   grade: z.object({
     visivel: z.boolean(),
     encaixar: z.boolean(),
@@ -271,7 +284,7 @@ export interface Retangulo {
 }
 
 export function cenaVazia(): Cena {
-  return { mapa: null, grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, tipo: 'quadrada', metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], paredesSeguram: false, luzes: [], visaoLigada: false, escuro: false, lembrarVisto: true, clima: null, pinos: [] }
+  return { mapa: null, mapas: [], grade: { visivel: true, encaixar: true, tamanho: 70, x: 0, y: 0, tipo: 'quadrada', metros: METROS_POR_QUADRADO, opacidade: 1 }, tokens: [], nevoa: { ligada: false, areas: [] }, desenhos: [], efeitos: [], iniciativa: null, paredes: [], paredesSeguram: false, luzes: [], visaoLigada: false, escuro: false, lembrarVisto: true, clima: null, pinos: [] }
 }
 
 /**
@@ -361,7 +374,19 @@ export function segurarEfeitos(cena: Cena) {
 }
 
 export function dimensoes(cena: Cena): { largura: number; altura: number } {
-  return cena.mapa ?? TABULEIRO_VAZIO
+  if (!cena.mapa) return TABULEIRO_VAZIO
+  if (!cena.mapas.length) return { largura: cena.mapa.largura, altura: cena.mapa.altura }
+  const mapas = mapasDa(cena)
+  return { largura: Math.max(...mapas.map((m) => m.x + m.largura)), altura: Math.max(...mapas.map((m) => m.y + m.altura)) }
+}
+
+export type MapaNaCena = z.infer<typeof mapaSchema> & { id: string; x: number; y: number; giro: number }
+
+/** Todos os mapas da cena, de baixo para cima. */
+export function mapasDa(cena: Pick<Cena, 'mapa' | 'mapas'>): MapaNaCena[] {
+  if (!cena.mapa) return []
+  const { recortado: _, ...baixo } = cena.mapa
+  return [baixo, ...cena.mapas].map((m) => ({ ...m, id: m.id ?? 'mapa', x: m.x ?? 0, y: m.y ?? 0, giro: m.giro ?? 0 }))
 }
 
 /** O token como modelo para usar de novo: sem dono, ficha, companhia e com os PV cheios. */
@@ -380,15 +405,18 @@ export function nomeNumerado(cena: Cena, nome: string): string {
 }
 
 /** Mapa animado não dá para cortar em pedaços: cada jogador recebe o arquivo inteiro. */
-export const vaiInteiro = (mapa: Cena['mapa']): boolean => !!mapa && (mapa.video || !!mapa.animada)
+export const vaiInteiro = (mapa: Pick<MapaNaCena, 'video' | 'animada'> | null): boolean => !!mapa && (mapa.video || !!mapa.animada)
+
+/** A cena sem os mapas que chegam em pedaços: só os animados vão como arquivo. */
+export const soInteiros = (cena: Cena): Cena => ({ ...cena, mapa: vaiInteiro(cena.mapa) ? cena.mapa : null, mapas: cena.mapas.filter(vaiInteiro) })
 
 /** Hashes de todas as imagens usadas na cena, sem repetir; o mapa vem primeiro. */
 export function imagensDaCena(cena: Cena): string[] {
-  const lista = [cena.mapa?.imagem, ...cena.tokens.map((t) => t.imagem), ...cena.pinos.map((p) => p.imagem)]
+  const lista = [cena.mapa?.imagem, ...cena.mapas.map((m) => m.imagem), ...cena.tokens.map((t) => t.imagem), ...cena.pinos.map((p) => p.imagem)]
   return [...new Set(lista.filter((h): h is string => !!h))]
 }
 
-const limitar = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
+export const limitar = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
 /** Mantém o centro do token dentro do mapa. */
 export function dentroDoMapa(cena: Cena, x: number, y: number): { x: number; y: number } {
@@ -591,24 +619,68 @@ export function redimensionarMapa(cena: Cena, largura: number, altura: number) {
   if (!cena.mapa) return
   const l = Math.round(limitar(largura, 10, LADO_MAXIMO))
   const a = Math.round(limitar(altura, 10, LADO_MAXIMO))
-  const fx = l / cena.mapa.largura
-  const fy = a / cena.mapa.altura
+  const [fx, fy] = [l / cena.mapa.largura, a / cena.mapa.altura]
   Object.assign(cena.mapa, { largura: l, altura: a })
-  for (const t of [...cena.tokens, ...cena.pinos, ...cena.luzes]) Object.assign(t, dentroDoMapa(cena, t.x * fx, t.y * fy))
+  transformar(cena, { ponto: (x, y) => ({ x: x * fx, y: y * fy }), fx, fy })
+  paraDentro(cena)
+}
+
+export interface Transformacao {
+  ponto(x: number, y: number): { x: number; y: number }
+  /** Quanto cresce na largura e na altura, já depois do giro. */
+  fx: number
+  fy: number
+  /** Quartos de volta. */
+  giro?: number
+}
+
+/** Leva o que está na cena para outro lugar: tudo ou só o que `vai` (a caixa de cada coisa, em pixels do mapa). */
+export function transformar(cena: Cena, { ponto, fx, fy, giro = 0 }: Transformacao, vai: (r: Retangulo) => boolean = () => true) {
   const lim = (n: number) => limitar(n, -100_000, 100_000)
-  const pontos = (lista: number[]) => lista.map((n, i) => lim(Math.round(n * (i % 2 ? fy : fx) * 10) / 10))
+  const em = (x: number, y: number) => {
+    const p = ponto(x, y)
+    return { x: lim(p.x), y: lim(p.y) }
+  }
+  const caixa = (xs: number[], ys: number[]) => ({ x: Math.min(...xs), y: Math.min(...ys), l: Math.max(...xs) - Math.min(...xs), a: Math.max(...ys) - Math.min(...ys) })
+  const caixaDe = (p: number[]) => caixa(p.filter((_, i) => !(i % 2)), p.filter((_, i) => i % 2))
+  const pontos = (lista: number[]) => lista.flatMap((_, i) => (i % 2 ? [] : Object.values(em(lista[i], lista[i + 1])).map((n) => Math.round(n * 10) / 10)))
+  const grossura = Math.sqrt(fx * fy)
+  for (const t of [...cena.tokens, ...cena.pinos, ...cena.luzes]) {
+    if (!vai({ x: t.x, y: t.y, l: 0, a: 0 })) continue
+    Object.assign(t, em(t.x, t.y))
+    if (giro && 'objeto' in t && t.objeto) t.angulo = (t.angulo + giro * 90) % 360
+  }
   for (const r of cena.nevoa.areas) {
+    if (!vai('pontos' in r ? caixaDe(r.pontos) : r)) continue
     if ('pontos' in r) {
       r.pontos = pontos(r.pontos)
-      if (r.largura) r.largura = limitar(r.largura * Math.sqrt(fx * fy), 0.5, 20_000)
-    } else Object.assign(r, { x: lim(r.x * fx), y: lim(r.y * fy), l: lim(r.l * fx), a: lim(r.a * fy) })
+      if (r.largura) r.largura = limitar(r.largura * grossura, 0.5, 20_000)
+    } else {
+      const [p, q] = [ponto(r.x, r.y), ponto(r.x + r.l, r.y + r.a)]
+      const [l, a] = giro % 2 ? [r.a, r.l] : [r.l, r.a]
+      Object.assign(r, { x: lim(Math.min(p.x, q.x)), y: lim(Math.min(p.y, q.y)), l: lim(l * fx), a: lim(a * fy) })
+    }
   }
-  for (const e of cena.efeitos) Object.assign(e, { x: lim(e.x * fx), y: lim(e.y * fy), x2: lim(e.x2 * fx), y2: lim(e.y2 * fy) })
-  for (const p of cena.paredes) Object.assign(p, { x1: lim(p.x1 * fx), y1: lim(p.y1 * fy), x2: lim(p.x2 * fx), y2: lim(p.y2 * fy) })
+  for (const e of cena.efeitos) {
+    if (!vai({ x: e.x, y: e.y, l: 0, a: 0 })) continue
+    const q = em(e.x2, e.y2)
+    Object.assign(e, em(e.x, e.y), { x2: q.x, y2: q.y })
+  }
+  for (const p of cena.paredes) {
+    if (!vai(caixa([p.x1, p.x2], [p.y1, p.y2]))) continue
+    const [a, b] = [em(p.x1, p.y1), em(p.x2, p.y2)]
+    Object.assign(p, { x1: a.x, y1: a.y, x2: b.x, y2: b.y })
+  }
   for (const d of cena.desenhos) {
+    if (!vai(caixaDe(d.pontos))) continue
     d.pontos = pontos(d.pontos)
-    d.largura = limitar(d.largura * Math.sqrt(fx * fy), 0.5, 200)
+    d.largura = limitar(d.largura * grossura, 0.5, 200)
   }
+}
+
+/** Ninguém fica fora do mapa, onde não daria para alcançar. */
+export function paraDentro(cena: Cena) {
+  for (const t of [...cena.tokens, ...cena.pinos, ...cena.luzes]) Object.assign(t, dentroDoMapa(cena, t.x, t.y))
 }
 
 /** Tamanho do token puxado pela alça: de meio em meio quadrado com o encaixe ligado, livre sem ele. */

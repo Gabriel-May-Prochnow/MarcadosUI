@@ -69,7 +69,7 @@ async function resumir(blob: Blob): Promise<string> {
 export async function prepararVideo(arquivo: Blob): Promise<ImagemPronta> {
   const tipo = arquivo.type.split(';')[0]
   if (!(TIPOS_VIDEO as readonly string[]).includes(tipo)) throw new Error('Use um vídeo MP4 ou WebM.')
-  if (arquivo.size > LIMITE_VIDEO) throw new Error('O vídeo é grande demais. Use um de até 50 MB.')
+  if (arquivo.size > LIMITE_VIDEO) throw new Error('O vídeo é grande demais. Use um de até 100 MB.')
   const blob = arquivo.slice(0, arquivo.size, tipo)
   const url = URL.createObjectURL(blob)
   try {
@@ -99,7 +99,7 @@ export async function prepararMapa(arquivo: Blob): Promise<ImagemPronta> {
 
 /** GIF, WebP ou PNG animado: vai como está, porque reduzir deixaria só o primeiro quadro. */
 async function prepararAnimada(arquivo: Blob, tipo: TipoAnimado): Promise<ImagemPronta> {
-  if (arquivo.size > LIMITE_VIDEO) throw new Error('A imagem animada é grande demais. Use uma de até 50 MB ou o mesmo mapa em vídeo (MP4 ou WebM), que pesa bem menos.')
+  if (arquivo.size > LIMITE_VIDEO) throw new Error('A imagem animada é grande demais. Use uma de até 100 MB ou o mesmo mapa em vídeo (MP4 ou WebM), que pesa bem menos.')
   const blob = arquivo.slice(0, arquivo.size, tipo)
   let bitmap: ImageBitmap
   try {
@@ -137,6 +137,21 @@ export async function prepararSom(arquivo: Blob): Promise<ImagemPronta> {
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+/** A imagem girada em quartos de volta. */
+export async function girarImagem(blob: Blob, giro: number): Promise<Blob> {
+  const bitmap = await createImageBitmap(blob)
+  const { width: l, height: a } = bitmap
+  const canvas = Object.assign(document.createElement('canvas'), giro % 2 ? { width: a, height: l } : { width: l, height: a })
+  const g = canvas.getContext('2d')!
+  g.translate(canvas.width / 2, canvas.height / 2)
+  g.rotate((giro * Math.PI) / 2)
+  g.drawImage(bitmap, -l / 2, -a / 2)
+  bitmap.close()
+  const girada = await new Promise<Blob | null>((ok) => canvas.toBlob(ok))
+  if (!girada) throw new Error('Não foi possível ler o mapa girado.')
+  return girada
 }
 
 /** A imagem tem fundo transparente? Olha uma versão pequena; cantos só arredondados não contam. */

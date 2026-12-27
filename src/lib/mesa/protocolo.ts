@@ -226,7 +226,7 @@ export function lerDoMestre(texto: unknown): MensagemMestre | null {
 export const TAMANHO_PEDACO = 16 * 1024
 export const LIMITE_IMAGEM = 25 * 1024 * 1024
 /** Mapa animado: vai inteiro para cada jogador, direto do mestre. */
-export const LIMITE_VIDEO = 50 * 1024 * 1024
+export const LIMITE_VIDEO = 100 * 1024 * 1024
 /** Figura de token mandada por um jogador ao mestre. */
 export const LIMITE_FIGURA = 2 * 1024 * 1024
 export const LIMITE_SOM = 25 * 1024 * 1024
@@ -255,6 +255,8 @@ export class ReceptorImagens {
   constructor(
     private aoCompletar: (c: Cabecalho, bytes: ArrayBuffer[]) => void,
     private limite = LIMITE_VIDEO,
+    /** Quanto já chegou, de 0 a 1; só avisa quando muda de um em um por cento. */
+    private aoAndar: (c: Cabecalho, parte: number) => void = () => {},
   ) {}
 
   receber(dado: unknown) {
@@ -273,6 +275,8 @@ export class ReceptorImagens {
       return
     }
     this.pedacos.push(dado)
+    const cem = (n: number) => Math.floor((n * 100) / this.atual!.tamanho)
+    if (cem(this.recebido) !== cem(this.recebido - dado.byteLength)) this.aoAndar(this.atual, this.recebido / this.atual.tamanho)
     if (this.recebido === this.atual.tamanho) {
       const [c, bytes] = [this.atual, this.pedacos]
       this.atual = null

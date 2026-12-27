@@ -1,4 +1,4 @@
-import type { Area } from '../lib/mesa/cena'
+import type { Area, MapaNaCena } from '../lib/mesa/cena'
 import { imagemDaTela } from '../lib/mesa/pedacos'
 import { partesDoTraco } from '../lib/mesa/pincel'
 import type { Vista } from '../lib/mesa/visao'
@@ -142,12 +142,30 @@ export class Lembranca {
   readonly tela = document.createElement('canvas')
   private g: Pincel | null = null
   private mapa = ''
+  private mapas: MapaNaCena[] = []
 
-  /** Outro mapa (ou outro tamanho) começa do zero. */
-  usar(mapa: string, largura: number, altura: number) {
+  /** Outro mapa (ou outro tamanho) começa do zero; quando a cena ganha, perde ou muda mapas de lugar, o que já foi visto acompanha cada um. */
+  usar(mapa: string, largura: number, altura: number, mapas: MapaNaCena[]) {
     if (mapa === this.mapa) return
+    const ficaram = Math.max(mapas.length, this.mapas.length) > 1 ? mapas.map((m) => ({ m, velho: this.mapas.find((o) => o.id === m.id && o.imagem === m.imagem) })) : []
+    const copia = ficaram.some((f) => f.velho) && this.g ? { tela: Object.assign(document.createElement('canvas'), { width: this.tela.width, height: this.tela.height }), matriz: this.g.getTransform() } : null
+    copia?.tela.getContext('2d')!.drawImage(this.tela, 0, 0)
     this.mapa = mapa
-    this.g = preparar(this.tela, largura, altura)
+    this.mapas = mapas
+    const g = (this.g = preparar(this.tela, largura, altura))
+    if (!copia) return
+    for (const { m, velho } of ficaram) {
+      // O que se via do mapa de baixo não conta para o que ficou por cima dele.
+      g.clearRect(m.x, m.y, m.largura, m.altura)
+      if (!velho) continue
+      const [l, a] = (m.giro - velho.giro) % 2 ? [m.altura, m.largura] : [m.largura, m.altura]
+      const { a: ex, d: ey, e, f } = copia.matriz
+      g.save()
+      g.translate(m.x + m.largura / 2, m.y + m.altura / 2)
+      g.rotate(((m.giro - velho.giro) * Math.PI) / 2)
+      g.drawImage(copia.tela, velho.x * ex + e, velho.y * ey + f, velho.largura * ex, velho.altura * ey, -l / 2, -a / 2, l, a)
+      g.restore()
+    }
   }
 
   guardar(vistas: Vista[]) {

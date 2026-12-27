@@ -467,3 +467,14 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] Pastas também para os documentos (pistas, fotos, cartas).
 - Tudo fica no aparelho do mestre e entra na cópia de segurança. As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
+
+## Etapa 37: vários mapas na mesma cena e mapas de até 100 MB (27/12/2026, pedido do usuário)
+
+- [x] "Adicionar ao lado" junta mapas (até 16) na mesma cena; cada um pode ser movido, girado, empilhado, mudado de tamanho ou tirado, levando junto tokens, paredes e o resto que está em cima dele.
+- [x] Névoa, visão, luz e paredes valem no conjunto. Cenas e cópias antigas abrem como antes.
+- [x] Mapa animado de até 100 MB (eram 50). Os jogadores veem quanto já chegou.
+- Medido em rede local, com o navegador de teste: 100 MB chegam em 3 a 8 s e se mexem a 60 quadros por segundo. Pela internet quem manda é o envio do mestre: a 10 Mbps, uns 80 s por jogador.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).
+- [ ] Testar um mapa pesado num celular de verdade e no iPhone.
+- [ ] Guardar o mapa no aparelho do jogador, para não baixar de novo a cada vez que ele abre a mesa.

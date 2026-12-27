@@ -93,17 +93,17 @@ export class Ligacao {
     }
   }
 
-  /** Põe a imagem na fila (uma por vez), respeitando o ritmo da conexão. */
-  enviarImagem(imagem: string, blob: Blob, doDado?: true) {
-    this.enfileirar(async () => [{ imagem, tipo: blob.type as Cabecalho['tipo'], tamanho: blob.size, doDado }, blob])
+  /** Põe a imagem na fila (uma por vez), respeitando o ritmo da conexão. Para no meio se `precisa` disser que não. */
+  enviarImagem(imagem: string, blob: Blob, doDado?: true, precisa?: () => boolean) {
+    this.enfileirar(async () => [{ imagem, tipo: blob.type as Cabecalho['tipo'], tamanho: blob.size, doDado }, blob], precisa)
   }
 
   /** O mesmo com o que ainda vai ser preparado, só na vez dele; null = não precisa mais. */
-  enfileirar(preparar: () => Promise<[Cabecalho | CabecalhoPedaco, Blob] | null>) {
+  enfileirar(preparar: () => Promise<[Cabecalho | CabecalhoPedaco, Blob] | null>, precisa: () => boolean = () => true) {
     this.filaImagens = this.filaImagens
       .then(async () => {
         const canal = this.imagens
-        if (canal?.readyState !== 'open') return
+        if (canal?.readyState !== 'open' || !precisa()) return
         const pronto = await preparar()
         if (!pronto || canal.readyState !== 'open') return
         const [cabecalho, blob] = pronto
@@ -112,7 +112,8 @@ export class Ligacao {
           const bytes = await blob.slice(inicio, inicio + FATIA).arrayBuffer()
           for (let i = 0; i < bytes.byteLength; i += TAMANHO_PEDACO) {
             if (canal.bufferedAmount > FILA_MAXIMA) await this.esperarFila(canal)
-            if (canal.readyState !== 'open') return
+            // O próximo cabeçalho faz o outro lado largar o que ficou pela metade.
+            if (canal.readyState !== 'open' || !precisa()) return
             canal.send(bytes.slice(i, i + TAMANHO_PEDACO))
           }
         }

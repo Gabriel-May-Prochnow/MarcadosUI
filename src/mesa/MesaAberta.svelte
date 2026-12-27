@@ -67,6 +67,8 @@
   let ponta = $state<PontaNevoa>('redonda')
   let luz = $state<string | null>(null)
   let pino = $state<string | null>(null)
+  /** Mapa que o mestre está arrumando, com o painel Mapa aberto. */
+  let mapaEscolhido = $state<string | null>(null)
   let modoParede = $state<ModoParede>('parede')
   let comoJogador = $state(false)
   /** Fichas do próprio jogador, quando ele está com a conta aberta. */
@@ -243,7 +245,7 @@
 
   function abrir(p: typeof painel) {
     selecionados = []
-    pino = null
+    pino = mapaEscolhido = null
     alinhando = false
     menu = false
     painel = painel === p ? null : p
@@ -512,7 +514,8 @@
   aoDesenhar={(pontos, largura) => (jogador ? jogador.desenhar(pontos, largura, cor) : controles?.desenhar(pontos, largura))}
   aoMudarEfeito={mestre ? (id, forma, ponta) => mestre.alterar((c) => Object.assign(c.efeitos.find((e) => e.id === id)!, forma), `efeito-${id}-${ponta}`) : undefined}
   aoMudarToken={mestre && !painelMestre ? (id, tamanho) => controles?.mudarToken(id, tamanho) : undefined}
-  aoMudarMapa={mestre && painel === 'mapa' ? (l, a) => controles?.mudarMapa(l, a) : undefined}
+  aoMudarMapa={mestre && painel === 'mapa' ? (id, lugar) => controles?.mudarMapa(id, lugar) : undefined}
+  bind:mapaEscolhido
 />
 
 {#snippet botaoFerramenta(f: Ferramenta)}
@@ -601,6 +604,7 @@
     bind:ponta
     bind:luz
     bind:pino
+    bind:mapa={mapaEscolhido}
     bind:modoParede
     {jogadores}
     verTela={verTelaDasParedes}

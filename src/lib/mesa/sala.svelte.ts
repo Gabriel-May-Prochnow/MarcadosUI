@@ -53,8 +53,13 @@ import {
   type Token,
   type Eixo,
   virarImagem,
+  LIMITE_MAPAS,
+  mapasDa,
+  soInteiros,
   vaiInteiro,
+  type MapaNaCena,
 } from './cena'
+import { arrumacao, cabem, guardarMapas, imagemDoConjunto, lugarDoMapaNovo, mapaEm } from './mapas'
 import { juntarPastas, lerPasta, nomeDePasta, pastaDoTipo, semPastas, type Pastas, type TipoPasta } from './biblioteca'
 import { acharGrade } from './acharGrade'
 import { acharParedes } from './acharParedes'
@@ -62,7 +67,7 @@ import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { lerTipos, type Golpe } from './acerto'
 import { agirAgora, defesaEscolhida, definirIniciativa, deJogador, escolherDefesa, esperarParaAgir, fimDoPrazo, gastarDefesa, gruposDaIniciativa, MODOS_INIMIGOS, passarVez, porNaIniciativa, prazosVencidos, surpreso, type DefesaEspecial, type ModoEspera, type ModoInimigos } from './iniciativa'
-import { fazerMiniatura, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
+import { fazerMiniatura, girarImagem, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
 import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
 import { acrescentar } from './diario'
@@ -76,6 +81,7 @@ import {
   LIMITE_PISTAS,
   LIMITE_RASTRO,
   LIMITE_SONS,
+  LIMITE_VIDEO,
   ReceptorImagens,
   resultadoCurto,
   dadosDaMesa,
@@ -91,7 +97,7 @@ import {
   type RolagemMesa,
 } from './protocolo'
 import { aplicarMapaPronto, lerMapaPronto, type MapaPronto } from './mapaPronto'
-import { atravessa, bloqueios } from './visao'
+import { atravessa, bloqueios, type Segmento } from './visao'
 import { comPontos, sumiu, type Rastro } from './rastro'
 import { Pendencias, type Envio } from './pendencias'
 import { Cortador, MapaEmPedacos, ReceptorPedacos } from './pedacos'
@@ -575,6 +581,8 @@ export interface Guardado {
 
 function mapaNaCena(c: Cena, item: guarda.ItemBiblioteca) {
   c.mapa = { imagem: item.hash, largura: item.largura, altura: item.altura, video: !!item.video, ...(item.animada ? { animada: true } : {}) }
+  c.mapas = []
+  delete c.origem
   Object.assign(c.grade, { tamanho: tamanhoGradeInicial(item.largura, item.altura), x: 0, y: 0 })
 }
 
@@ -1447,8 +1455,7 @@ export class SalaMestre extends Sala {
     const { serie } = recebido
     const faltam = recebido.faltam()
     if (!faltam.length) return
-    const { imagem } = cena.mapa!
-    cortador.usar(imagem, async () => (await guarda.obterImagem(imagem))?.blob)
+    cortador.usar(mapasDa(cena), dimensoes(cena), async (hash) => (await guarda.obterImagem(hash))?.blob)
     for (const pedaco of faltam) {
       ligacao.enfileirar(async () => {
         const blob = recebido.serie === serie ? await cortador.cortar(pedaco) : null
@@ -1542,7 +1549,7 @@ export class SalaMestre extends Sala {
     for (const t of seus) Object.assign(enviada.tokens.find((x) => x.id === t.id)!, { pv: t.pv, temporarios: t.temporarios })
     const pvs = seus.filter((t) => this.podeMudarFicha(t)).map((t) => t.id)
     const olhos = this.olhosEm(cena, jogador)
-    const mapa = cena.mapa && !vaiInteiro(cena.mapa) ? this.biblioteca.find((b) => b.hash === cena.mapa!.imagem) : undefined
+    const mapa = imagemDoConjunto(cena, (hash) => this.biblioteca.find((b) => b.hash === hash), vaiInteiro)
     const olhar = observador.olhar(cena, olhos, mapa, (t) => this.parados.get(this.chaveParado(onde, t.id)) ?? t)
     const { recebido } = jogador
     const { resumo, serie } = recebido
@@ -1864,30 +1871,86 @@ export class SalaMestre extends Sala {
     this.biblioteca = await guarda.listarBiblioteca()
   }
 
-  /** Procura a grade desenhada no mapa. Devolve se achou. */
+  /** A imagem de um mapa parado como ele aparece na cena, já girada. */
+  private async mapaVirado(m: MapaNaCena): Promise<Blob | null> {
+    const img = m.video ? null : await guarda.obterImagem(m.imagem)
+    return img && (m.giro ? girarImagem(img.blob, m.giro) : img.blob)
+  }
+
+  private async acharGradeEm(m: MapaNaCena) {
+    const blob = await this.mapaVirado(m)
+    return blob && acharGrade(blob, m)
+  }
+
+  /** Procura a grade desenhada no mapa de baixo. Devolve se achou. */
   async acharGradeDoMapa(): Promise<boolean> {
-    const mapa = this.cena.mapa
-    const img = mapa && !mapa.video ? await guarda.obterImagem(mapa.imagem) : null
-    const grade = img && (await acharGrade(img.blob, mapa!))
-    if (!grade || this.cena.mapa?.imagem !== mapa?.imagem) return false
-    this.alterar((c) => Object.assign(c.grade, grade, { visivel: true, tipo: 'quadrada' }))
+    const antes = arrumacao(this.cena)
+    const [mapa] = mapasDa(this.cena)
+    const grade = mapa && (await this.acharGradeEm(mapa))
+    if (!grade || arrumacao(this.cena) !== antes) return false
+    const { tamanho } = grade
+    this.alterar((c) => Object.assign(c.grade, { tamanho, x: (grade.x + mapa.x) % tamanho, y: (grade.y + mapa.y) % tamanho, visivel: true, tipo: 'quadrada' }))
     return true
   }
 
-  /** Põe paredes onde o desenho do mapa é escuro. Devolve quantas; 0 = não achou. */
+  /** Põe paredes onde o desenho dos mapas é escuro: nos que ainda não têm nenhuma ou, se todos têm, em todos. Devolve quantas; 0 = não achou. */
   async acharParedesDoMapa(): Promise<number> {
-    const mapa = this.cena.mapa
-    const img = mapa && !mapa.video ? await guarda.obterImagem(mapa.imagem) : null
-    const novas = img && (await acharParedes(img.blob, mapa!, this.cena.grade.tamanho, LIMITE_PAREDES - this.cena.paredes.length))
-    if (!novas || this.cena.mapa?.imagem !== mapa?.imagem) return 0
+    const antes = arrumacao(this.cena)
+    const mapas = mapasDa(this.cena)
+    const sem = mapas.filter((m) => !this.cena.paredes.some((p) => mapaEm(mapas, { x: (p.x1 + p.x2) / 2, y: (p.y1 + p.y2) / 2 }) === m))
+    const novas: Segmento[] = []
+    for (const m of sem.length ? sem : mapas) {
+      const blob = await this.mapaVirado(m)
+      const cabe = LIMITE_PAREDES - this.cena.paredes.length - novas.length
+      const achadas = blob && cabe > 0 ? await acharParedes(blob, m, this.cena.grade.tamanho, cabe) : null
+      novas.push(...(achadas ?? []).map((s) => ({ x1: s.x1 + m.x, y1: s.y1 + m.y, x2: s.x2 + m.x, y2: s.y2 + m.y })))
+    }
+    if (!novas.length || arrumacao(this.cena) !== antes) return 0
     this.alterar((c) => c.paredes.push(...novas.map((s) => ({ id: gerarCodigo(12), ...s, porta: null }))))
     return novas.length
+  }
+
+  /**
+   * Põe mais um mapa na cena, à direita dos outros e com quadrados do mesmo tamanho. `pronto` = o arquivo de
+   * onde ele veio, com paredes e luzes. Devolve o id.
+   */
+  async adicionarMapa(item: guarda.ItemBiblioteca, pronto?: MapaPronto): Promise<string> {
+    if (!this.cena.mapa) {
+      await this.usarMapa(item)
+      if (pronto) this.alterar((c) => aplicarMapaPronto(c, pronto, () => gerarCodigo(12)))
+      return 'mapa'
+    }
+    if (this.cena.mapas.length + 1 >= LIMITE_MAPAS) throw new Error(`Uma cena aceita até ${LIMITE_MAPAS} mapas.`)
+    await this.carregarImagens([item.hash])
+    const [baixo] = mapasDa(this.cena)
+    const doBaixo = this.biblioteca.find((b) => b.hash === baixo.imagem)
+    // Mapas da mesma coleção costumam ter quadrados com os mesmos pixels.
+    let escala = doBaixo ? baixo.largura / (baixo.giro % 2 ? doBaixo.altura : doBaixo.largura) : 1
+    let grade: { x: number; y: number } | undefined
+    const { tamanho, tipo } = this.cena.grade
+    if (pronto) [escala, grade] = [(pronto.colunas * tamanho) / item.largura, { x: 0, y: 0 }]
+    else if (tipo === 'quadrada' && !item.video) {
+      const inteiro = { ...baixo, id: 'novo', imagem: item.hash, largura: item.largura, altura: item.altura, x: 0, y: 0, giro: 0, video: false }
+      const [doNovo, daCena] = [await this.acharGradeEm(inteiro), await this.acharGradeEm(baixo)]
+      // A grade da cena que não casa com o próprio mapa não serve de medida para o outro.
+      const casada = !daCena || Math.abs(daCena.tamanho / tamanho - 1) < 0.03
+      if (doNovo && casada) [escala, grade] = [tamanho / doNovo.tamanho, doNovo]
+    }
+    const id = gerarCodigo(12)
+    const lugar = lugarDoMapaNovo(this.cena, item, escala, grade)
+    const lista = [...mapasDa(this.cena), { id, imagem: item.hash, ...lugar, video: !!item.video, ...(item.animada ? { animada: true } : {}) }]
+    if (!cabem(lista)) throw new Error('Os mapas juntos ficariam grandes demais. Diminua um deles antes, ou use outra cena.')
+    this.alterar((c) => {
+      guardarMapas(c, lista)
+      if (pronto) aplicarMapaPronto(c, pronto, () => gerarCodigo(12), mapasDa(c).find((m) => m.id === id)!)
+    })
+    return id
   }
 
   async usarMapa(item: guarda.ItemBiblioteca) {
     await this.carregarImagens([item.hash])
     this.alterar((c) => {
-      if (c.mapa?.imagem === item.hash) {
+      if (c.mapa?.imagem === item.hash && !c.mapas.length) {
         if (item.animada) c.mapa.animada = true
         return
       }
@@ -1904,9 +1967,14 @@ export class SalaMestre extends Sala {
   }
 
   /** Arquivo de mapa com paredes, portas e luzes. */
-  async usarMapaPronto(texto: string, nome: string): Promise<MapaPronto> {
+  async usarMapaPronto(texto: string, nome: string, juntar = false): Promise<MapaPronto> {
     const pronto = lerMapaPronto(texto)
-    await this.usarMapa(await this.guardarNaBiblioteca(pronto.imagem, nome, 'mapa'))
+    const item = await this.guardarNaBiblioteca(pronto.imagem, nome, 'mapa')
+    if (juntar) {
+      await this.adicionarMapa(item, pronto)
+      return pronto
+    }
+    await this.usarMapa(item)
     this.alterar((c) => aplicarMapaPronto(c, pronto, () => gerarCodigo(12)))
     return pronto
   }
@@ -2817,9 +2885,11 @@ export class SalaMestre extends Sala {
     } else if (m.t === 'pedir') {
       const doDado = this.pelesDosDados().peles.some((p) => arquivosDaPele(p).includes(m.imagem)) && dados3d.arquivo(m.imagem)
       if (doDado) return jogador.ligacao.enviarImagem(m.imagem, new Blob([doDado], { type: tipoDoArquivo(doDado)! }), true)
-      if (m.imagem !== this.mostrada && !this.pistas.includes(m.imagem) && !this.sons.some((s) => s.hash === m.imagem) && !jogador.recebido.imagens.has(m.imagem)) return
+      const precisa = () => m.imagem === this.mostrada || this.pistas.includes(m.imagem) || this.sons.some((s) => s.hash === m.imagem) || jogador.recebido.imagens.has(m.imagem)
+      if (!precisa()) return
       const img = await guarda.obterImagem(m.imagem)
-      if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob)
+      // Um mapa animado leva minutos numa internet lenta: se a cena mudar no meio, o resto dele não vai.
+      if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob, undefined, precisa)
     } else if (m.t === 'rolar') {
       if (!jogador.nome || Date.now() - jogador.ultimaRolagem < INTERVALO_SINAL) return
       jogador.ultimaRolagem = Date.now()
@@ -3026,6 +3096,8 @@ export class SalaJogador extends Sala {
   semSinal = $state(false)
   /** O mestre fechou ou recarregou a página: a volta vem com a próxima sessão dele. */
   mestreSaiu = $state(false)
+  /** Arquivo que está chegando e quanto dele já veio, de 0 a 1. */
+  recebendo = $state.raw<{ imagem: string; parte: number } | null>(null)
   /** O jogador ainda não fechou a imagem mostrada pelo mestre. */
   vendoImagem = $state(false)
   private viuPistas = false
@@ -3167,6 +3239,7 @@ export class SalaJogador extends Sala {
     antiga?.fechar()
     this.semSinal = false
     this.mestreSaiu = false
+    this.recebendo = null
     this.pedidas.clear()
     this.pessoas = []
     this.reguas = []
@@ -3202,6 +3275,8 @@ export class SalaJogador extends Sala {
       const blob = new Blob(bytes, { type: c.tipo })
       if (c.doDado) blob.arrayBuffer().then((b) => dados3d.receberArquivo(c.imagem, b)).catch((e) => console.warn('Arquivo dos dados recusado', e))
       else this.mostrarImagem(c.imagem, blob)
+    }, LIMITE_VIDEO, (c, parte) => {
+      if (vale() && !c.doDado) this.recebendo = parte < 1 ? { imagem: c.imagem, parte } : null
     })
     const comPedacos = new ReceptorPedacos((c, blob) => vale() && this.pedacos.receber(c, blob), receptor)
     const ligacao = new Ligacao({
@@ -3319,10 +3394,14 @@ export class SalaJogador extends Sala {
 
   /** Pede as imagens em uso que faltam e solta as que saíram de uso. */
   private buscarImagens() {
-    const cena = this.cena.mapa?.recortado ? { ...this.cena, mapa: null } : this.cena
-    const usadas = [...imagensDaCena(cena), ...(this.mostrada ? [this.mostrada] : []), ...this.sons.map((s) => s.hash), ...(this.viuPistas ? [...this.pistas].reverse() : [])]
+    const cena = this.cena.mapa?.recortado ? soInteiros(this.cena) : this.cena
+    // Os mapas animados, por último: na frente, segurariam por minutos as figuras dos tokens.
+    const animados = mapasDa(cena).filter(vaiInteiro).map((m) => m.imagem)
+    const daCena = imagensDaCena(cena)
+    const usadas = [...daCena.filter((h) => !animados.includes(h)), ...(this.mostrada ? [this.mostrada] : []), ...this.sons.map((s) => s.hash), ...(this.viuPistas ? [...this.pistas].reverse() : []), ...daCena.filter((h) => animados.includes(h))]
     this.soltarImagens(usadas)
     for (const h of this.pedidas) if (!usadas.includes(h)) this.pedidas.delete(h)
+    if (this.recebendo && !usadas.includes(this.recebendo.imagem)) this.recebendo = null
     for (const imagem of usadas) {
       if (this.imagens[imagem] || this.pedidas.has(imagem)) continue
       this.pedidas.add(imagem)
