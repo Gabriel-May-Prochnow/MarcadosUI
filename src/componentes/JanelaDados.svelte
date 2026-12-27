@@ -3,6 +3,8 @@
   import type { Retratista } from '../lib/dados3d/palco3d'
   import { FALHAS, VITORIAS, type Critico, type Falha, type Lance, type Vitoria } from '../lib/dados3d/criticos'
   import { ACABAMENTOS, LIMITE_SALVOS, PELES, peleDoTema, SOM_DO_LANCE, TIMBRES, type Escolha, type Pele, type Timbre } from '../lib/dados3d/peles'
+  import { abrirFoto } from '../lib/dados3d/arquivos'
+  import { AJUSTE_PADRAO, type Ajuste } from '../lib/dados3d/recorte'
   import { rolarDado } from '../lib/dados'
   import { dados3d } from '../lib/dados3d.svelte'
   import { confirmar, perguntar } from '../lib/dialogos.svelte'
@@ -11,6 +13,7 @@
   import { nomeTema } from '../lib/temas'
   import Icone from './Icone.svelte'
   import Modal from './Modal.svelte'
+  import RecorteDado from './RecorteDado.svelte'
   import SomProprio from './SomProprio.svelte'
 
   interface Opcao {
@@ -115,16 +118,30 @@
   }
 
   let abrindoImagem = $state(false)
+  /** Foto que está sendo recortada: o dado só muda quando a pessoa confirma. */
+  let recorte = $state.raw<{ foto: HTMLCanvasElement; ajuste: Ajuste } | null>(null)
+  const naoDeu = (erro: unknown) => avisar({ tipo: 'erro', titulo: 'Não foi possível usar esta imagem', texto: erro instanceof Error ? erro.message : undefined })
+  async function ajustar() {
+    try {
+      recorte = await dados3d.recorteEmUso()
+      if (!recorte) throw new Error('Ela não está mais neste aparelho. Escolha a imagem de novo.')
+    } catch (erro) {
+      naoDeu(erro)
+    }
+  }
   async function escolherImagem(e: Event & { currentTarget: HTMLInputElement }, onde: Onde, numero: number) {
     const campo = e.currentTarget
     const arquivo = campo.files?.[0]
     if (!arquivo) return
     abrindoImagem = true
     try {
-      await dados3d.usarImagem(onde, arquivo)
-      frente = numero
+      if (onde === 'imagem') recorte = { foto: await abrirFoto(arquivo), ajuste: AJUSTE_PADRAO }
+      else {
+        await dados3d.usarSimbolo(onde, arquivo)
+        frente = numero
+      }
     } catch (erro) {
-      avisar({ tipo: 'erro', titulo: 'Não foi possível usar esta imagem', texto: erro instanceof Error ? erro.message : undefined })
+      naoDeu(erro)
     } finally {
       abrindoImagem = false
       campo.value = ''
@@ -254,6 +271,7 @@
               <span class="sr-only">{id ? 'Trocar' : 'Adicionar'} imagem: {nome}</span>
               <input class="sr-only" type="file" accept="image/*" onchange={(e) => escolherImagem(e, onde, numero)} disabled={abrindoImagem} />
             </label>
+            {#if id && onde === 'imagem'}<button onclick={ajustar}><Icone nome="lapis" tamanho={16} /> Ajustar</button>{/if}
             {#if id}<button onclick={() => dados3d.tirarImagem(onde)} aria-label="Tirar a imagem: {nome}"><Icone nome="lixeira" tamanho={16} /> Tirar</button>{/if}
           </div>
         {/each}
@@ -307,6 +325,22 @@
   {/if}
   {#snippet rodape()}<button class="botao-primario" onclick={() => (dados3d.escolhendo = false)}>Pronto</button>{/snippet}
 </Modal>
+
+{#if recorte && aberta}
+  <RecorteDado
+    {...recorte}
+    {retratista}
+    onfechar={() => (recorte = null)}
+    salvar={async (foto, ajuste, modo) => {
+      try {
+        await dados3d.usarRecorte(foto, ajuste, modo)
+        frente = 20
+      } catch (erro) {
+        naoDeu(erro)
+      }
+    }}
+  />
+{/if}
 
 <style>
   .ligar {

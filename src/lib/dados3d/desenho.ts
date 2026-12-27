@@ -3,6 +3,7 @@
 
 import { figura } from './figuras'
 import { ACABAMENTOS, type Pele } from './peles'
+import { lugarDoNumero, naFace, NO_DADO, olhar } from './recorte'
 import { escalar, menos, NUMERACOES, soma, solido, tamanho, unitario, vetorial, vezes, type Matriz, type Numeracao, type Vetor } from './solidos'
 
 export interface DadoNaTela {
@@ -32,8 +33,6 @@ const COLUNAS = 8
 const LINHAS = 4
 const CELULA = 128
 const ROTULOS = [...Array.from({ length: 21 }, (_, i) => String(i)), ...Array.from({ length: 10 }, (_, i) => `${i}0`).filter((r) => r !== '10' && r !== '20')]
-/** Lado do número em relação ao raio de dentro da face. */
-const LETRA: Record<string, number> = { d4: 1.15, d6: 1.75, d8: 1.75, d10: 1.65, dezena: 1.65, d12: 1.75, d20: 1.95, d2: 1.75, d3: 1.75 }
 
 const VERTICE = `#version 300 es
 layout(location=0) in vec3 ponto;
@@ -68,6 +67,8 @@ uniform int tipo;
 uniform float alfa, apagado, brilho, certo, so;
 uniform sampler2D letras, imagem, um, vinte;
 uniform int modo; // 0 = sem imagem, 1 = em cada face, 2 = no dado inteiro
+uniform vec3 olharX, olharY; // de onde a imagem cobre o dado inteiro
+uniform vec2 encaixe; // em cada face: tamanho da imagem e quanto ela desce
 uniform bool temUm, temVinte;
 out vec4 cor;
 
@@ -117,8 +118,10 @@ void main() {
   // Imagem que cobre o dado: entra no lugar das cores, e o material continua valendo por cima dela.
   vec3 corpo = cheio, veio = detalhe;
   if (modo > 0) {
-    vec2 onde = modo == 1 ? vec2(uvd.x - .5, .38 - uvd.y) * .47 : vec2(dentro.x, -dentro.y) * .42;
-    corpo = texture(imagem, onde + .5).rgb;
+    vec2 onde = modo == 1 ? vec2(uvd.x - .5, .5 - uvd.y) * encaixe.x + vec2(0.0, encaixe.y) : vec2(dot(dentro, olharX), -dot(dentro, olharY)) * ${NO_DADO};
+    // Onde a imagem é transparente ou não chega, fica a cor do dado.
+    vec4 foto = texture(imagem, onde + .5);
+    corpo = foto.rgb + cheio * (1.0 - foto.a);
     float volta = max(max(letra(uvd.xy + vec2(.03, 0.0)), letra(uvd.xy - vec2(.03, 0.0))), max(letra(uvd.xy + vec2(0.0, .03)), letra(uvd.xy - vec2(0.0, .03))));
     // Contorno escuro no número claro e claro no escuro, para dar para ler em qualquer imagem.
     if (!trocado) corpo = mix(corpo, vec3(dot(numero, vec3(.3, .59, .11)) > .45 ? .03 : .95), volta * vale * .8);
@@ -205,8 +208,7 @@ function programa(gl: WebGL2RenderingContext, v: string, f: string) {
 
 /** Triângulos de uma numeração: cada face aberta em leque, com o número e a distância até a borda. */
 function malha(numeracao: Numeracao): Float32Array<ArrayBuffer> {
-  const { forma, rotulos } = NUMERACOES[numeracao]
-  const s = solido(forma)
+  const s = solido(NUMERACOES[numeracao].forma)
   const saida: number[] = []
   s.faces.forEach((f, qual) => {
     const n = f.cantos.length
@@ -217,26 +219,15 @@ function malha(numeracao: Numeracao): Float32Array<ArrayBuffer> {
       const vizinha = s.faces.find((o) => o !== f && [c, d].every((v) => Math.abs(escalar(o.normal, menos(v, o.centro))) < 1e-6))!
       return { meio, longe: tamanho(vetorial(menos(f.centro, c), eixo)), quina: unitario(soma(f.normal, vizinha.normal)) }
     })
-    const raio = Math.min(...lados.map((l) => l.longe))
-    const lado = raio * LETRA[numeracao]
-    // Visto de cima, o lado do d4 aparece bem inclinado: o número esticado parece normal.
-    const esticar = forma === 'd4' ? 1.9 : 1
-    /** Onde fica e para onde aponta o número lido deste canto (no d4, um por ponta). */
-    const numeroDe = (canto: number) => {
-      if (forma !== 'd4') return { rotulo: rotulos[qual], centro: f.centro, alto: f.altos[0] }
-      const ponta = f.cantos[canto]
-      const oposta = s.faces.findIndex((o) => !o.cantos.includes(ponta) && o.cantos.every((c) => tamanho(menos(c, ponta)) > 1e-6))
-      return { rotulo: rotulos[oposta], centro: soma(f.centro, vezes(f.altos[canto], raio * 0.72)), alto: f.altos[canto] }
-    }
-    const por = (p: Vetor, longe: number, quina: Vetor, num: ReturnType<typeof numeroDe>) => {
+    const por = (p: Vetor, longe: number, quina: Vetor, num: ReturnType<typeof lugarDoNumero>) => {
       const direita = vetorial(num.alto, f.normal)
       const d = menos(p, num.centro)
-      saida.push(...p, ...f.normal, ...quina, escalar(d, direita) / lado + 0.5, escalar(d, num.alto) / (lado * esticar) + 0.5, ROTULOS.indexOf(num.rotulo), longe)
+      saida.push(...p, ...f.normal, ...quina, escalar(d, direita) / num.lado + 0.5, escalar(d, num.alto) / num.altura + 0.5, ROTULOS.indexOf(num.rotulo), longe)
     }
     lados.forEach(({ meio, longe, quina }, i) => {
       const j = (i + 1) % n
       for (const [a, b, canto] of [[f.cantos[i], meio, i], [meio, f.cantos[j], j]] as const) {
-        const num = numeroDe(canto)
+        const num = lugarDoNumero(numeracao, qual, canto)
         por(f.centro, longe, quina, num)
         por(a, 0, quina, num)
         por(b, 0, quina, num)
@@ -283,6 +274,7 @@ export class Desenhista {
     const gl = tela.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true })
     if (!gl) throw new Error('Dados 3D: sem WebGL 2')
     this.gl = gl
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
     this.dado = programa(gl, VERTICE, FRAGMENTO)
     this.sombra = programa(gl, VERTICE_SOMBRA, FRAGMENTO_SOMBRA)
     this.quadrado = this.guardar(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), [2])
@@ -321,26 +313,25 @@ export class Desenhista {
     return m
   }
 
-  private texturas = new Map<string, WebGLTexture>()
+  private texturas = new Map<string, { textura: WebGLTexture; versao: number }>()
 
   /** Liga uma imagem própria nesta posição; false = ela não chegou. */
   private usarImagem(campo: 'imagem' | 'um' | 'vinte', posicao: number, id?: string): boolean {
     const { gl } = this
-    const bitmap = id ? figura(id) : undefined
-    gl.uniform1i(this.dado.campo(campo), bitmap ? posicao : 0)
-    if (!id || !bitmap) return false
+    const achada = id ? figura(id) : undefined
+    gl.uniform1i(this.dado.campo(campo), achada ? posicao : 0)
+    if (!id || !achada) return false
     gl.activeTexture(gl.TEXTURE0 + posicao)
     const pronta = this.texturas.get(id)
-    if (pronta) gl.bindTexture(gl.TEXTURE_2D, pronta)
-    else {
-      const nova = gl.createTexture()
-      gl.bindTexture(gl.TEXTURE_2D, nova)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
+    const textura = pronta?.textura ?? gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, textura)
+    if (pronta?.versao !== achada.versao) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, achada.fonte)
       gl.generateMipmap(gl.TEXTURE_2D)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT)
-      this.texturas.set(id, nova)
+      this.texturas.set(id, { textura, versao: achada.versao })
     }
     gl.activeTexture(gl.TEXTURE0)
     return true
@@ -383,6 +374,11 @@ export class Desenhista {
       const { imagem, um, vinte } = d.pele
       const d20 = d.numeracao === 'd20'
       gl.uniform1i(dado.campo('modo'), this.usarImagem('imagem', 1, imagem?.id) ? (imagem!.modo === 'faces' ? 1 : 2) : 0)
+      const [direita, alto] = olhar(d.numeracao)
+      const { escala, desce } = naFace(d.numeracao)
+      gl.uniform2f(dado.campo('encaixe'), escala, desce)
+      gl.uniform3fv(dado.campo('olharX'), direita)
+      gl.uniform3fv(dado.campo('olharY'), alto)
       gl.uniform1i(dado.campo('temUm'), Number(this.usarImagem('um', 2, d20 ? um : undefined)))
       gl.uniform1i(dado.campo('temVinte'), Number(this.usarImagem('vinte', 3, d20 ? vinte : undefined)))
       gl.uniform1f(dado.campo('alfa'), d.alfa)

@@ -3,6 +3,7 @@
 // que vão para a mesa. As contas são puras, testadas no Vitest.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { AJUSTE_PADRAO, tamanhoDaFoto, type Ajuste } from './recorte'
 
 const TAXA = 22_050
 /** Uma jogada dura uns dois segundos: mais que isso o som atrasaria a próxima. */
@@ -98,8 +99,8 @@ export async function prepararSomProprio(arquivo: Blob, maximo: number): Promise
   return { id: await resumirBytes(bytes), bytes, segundos: onda.length / TAXA }
 }
 
-/** Parte da imagem que não é transparente. */
-function recorteCheio(g: CanvasRenderingContext2D): { x: number; y: number; l: number; a: number; opaca: boolean } {
+/** Parte da imagem que não é transparente e quantos pontos dela são transparentes, mesmo que pouco. */
+function recorteCheio(g: CanvasRenderingContext2D): { x: number; y: number; l: number; a: number; vazios: number } {
   const { width, height } = g.canvas
   const { data } = g.getImageData(0, 0, width, height)
   let [x0, y0, x1, y1, vazios] = [width, height, -1, -1, 0]
@@ -112,58 +113,98 @@ function recorteCheio(g: CanvasRenderingContext2D): { x: number; y: number; l: n
     y0 = Math.min(y0, y)
     y1 = Math.max(y1, y)
   }
-  return { x: x0, y: y0, l: x1 - x0 + 1, a: y1 - y0 + 1, opaca: vazios < width * height * 0.01 }
+  return { x: x0, y: y0, l: x1 - x0 + 1, a: y1 - y0 + 1, vazios }
 }
 
-/** `simbolo`: cabe inteira no lugar do número; se não, cobre o dado, cortada num quadrado. */
-export async function prepararImagemDoDado(arquivo: Blob, simbolo: boolean): Promise<{ id: string; bytes: ArrayBuffer }> {
+function novaTela(largura: number, altura: number): CanvasRenderingContext2D {
+  const c = document.createElement('canvas')
+  ;[c.width, c.height] = [Math.max(1, Math.round(largura)), Math.max(1, Math.round(altura))]
+  const g = c.getContext('2d', { willReadFrequently: true })!
+  g.imageSmoothingQuality = 'high'
+  return g
+}
+
+/** Abre uma imagem qualquer, já em pé e com até `maior` pontos de lado. */
+export async function abrirFoto(arquivo: Blob, maior = 1024): Promise<HTMLCanvasElement> {
   let imagem: ImageBitmap
   try {
     imagem = await createImageBitmap(arquivo)
   } catch {
     throw new Error('Este arquivo não é uma imagem que o aparelho consiga abrir. Use PNG, JPG ou WebP.')
   }
-  const tela = (l: number, a: number) => {
-    const c = document.createElement('canvas')
-    ;[c.width, c.height] = [l, a]
-    return c.getContext('2d', { willReadFrequently: true })!
-  }
-  const escala = Math.min(1, 512 / Math.max(imagem.width, imagem.height))
-  const cheia = tela(Math.max(1, Math.round(imagem.width * escala)), Math.max(1, Math.round(imagem.height * escala)))
-  cheia.imageSmoothingQuality = 'high'
-  cheia.drawImage(imagem, 0, 0, cheia.canvas.width, cheia.canvas.height)
+  const escala = Math.min(1, maior / Math.max(imagem.width, imagem.height))
+  const g = novaTela(imagem.width * escala, imagem.height * escala)
+  g.drawImage(imagem, 0, 0, g.canvas.width, g.canvas.height)
   imagem.close()
-  const { x, y, l, a, opaca } = recorteCheio(cheia)
-  if (l < 1) throw new Error('Esta imagem é toda transparente.')
-  for (const lado of simbolo ? [256, 192, 128] : [384, 320, 256, 192, 128]) {
-    const g = tela(lado, lado)
-    g.imageSmoothingQuality = 'high'
-    if (simbolo && !opaca) {
-      const e = lado / Math.max(l, a)
-      g.drawImage(cheia.canvas, x, y, l, a, (lado - l * e) / 2, (lado - a * e) / 2, l * e, a * e)
-    } else {
-      // Uma foto no lugar do número vira um medalhão redondo.
-      if (simbolo) {
-        g.arc(lado / 2, lado / 2, lado / 2, 0, 2 * Math.PI)
-        g.clip()
-      }
-      const m = Math.min(cheia.canvas.width, cheia.canvas.height)
-      g.drawImage(cheia.canvas, (cheia.canvas.width - m) / 2, (cheia.canvas.height - m) / 2, m, m, 0, 0, lado, lado)
-    }
-    const gravar = (tipo: string) => new Promise<Blob | null>((ok) => g.canvas.toBlob(ok, tipo, 0.82))
-    let blob = await gravar('image/webp')
-    // O Safari não faz WebP e devolve PNG, que numa foto pesa demais.
-    if (blob?.type !== 'image/webp' && !simbolo && opaca) blob = await gravar('image/jpeg')
-    const bytes = await blob?.arrayBuffer()
+  if (recorteCheio(g).l < 1) throw new Error('Esta imagem é toda transparente.')
+  return g.canvas
+}
+
+const gravar = (c: HTMLCanvasElement, tipo: string) => new Promise<Blob | null>((ok) => c.toBlob(ok, tipo, 0.82))
+/** WebP ou, no Safari, que devolve PNG no lugar, JPEG quando nada é transparente: numa foto, o PNG pesa demais. */
+async function comprimir(g: CanvasRenderingContext2D): Promise<ArrayBuffer | undefined> {
+  let blob = await gravar(g.canvas, 'image/webp')
+  if (blob?.type !== 'image/webp' && recorteCheio(g).vazios === 0) blob = await gravar(g.canvas, 'image/jpeg')
+  return blob?.arrayBuffer()
+}
+
+/** O maior tamanho desta lista que cabe no limite de um dado. */
+async function noLimite(lados: number[], pintar: (g: CanvasRenderingContext2D, lado: number) => void): Promise<{ id: string; bytes: ArrayBuffer }> {
+  for (const lado of lados) {
+    const g = novaTela(lado, lado)
+    pintar(g, lado)
+    const bytes = await comprimir(g)
     if (bytes && tipoDoArquivo(bytes)) return { id: await resumirBytes(bytes), bytes }
   }
   throw new Error('Não foi possível preparar a imagem.')
 }
 
+/** Imagem no lugar de um número: cabe inteira ali. */
+export async function prepararSimbolo(arquivo: Blob): Promise<{ id: string; bytes: ArrayBuffer }> {
+  const foto = await abrirFoto(arquivo, 512)
+  const { x, y, l, a, vazios } = recorteCheio(foto.getContext('2d')!)
+  const opaca = vazios < foto.width * foto.height * 0.01
+  return noLimite([256, 192, 128], (g, lado) => {
+    if (opaca) {
+      // Uma foto no lugar do número vira um medalhão redondo.
+      g.arc(lado / 2, lado / 2, lado / 2, 0, 2 * Math.PI)
+      g.clip()
+      pintarRecorte(g, lado, foto, AJUSTE_PADRAO)
+    } else {
+      const e = lado / Math.max(l, a)
+      g.drawImage(foto, x, y, l, a, (lado - l * e) / 2, (lado - a * e) / 2, l * e, a * e)
+    }
+  })
+}
+
+/** Pinta a foto como ela fica no recorte, com o recorte medindo `lado`. */
+export function pintarRecorte(g: CanvasRenderingContext2D, lado: number, foto: HTMLCanvasElement, { x, y, zoom, giro }: Ajuste) {
+  const { width, height } = tamanhoDaFoto(foto, zoom * lado)
+  g.save()
+  g.translate(x * lado, y * lado)
+  g.rotate((giro * Math.PI) / 180)
+  g.drawImage(foto, -width / 2, -height / 2, width, height)
+  g.restore()
+}
+
+/** Imagem que cobre o dado, com o recorte que a pessoa fez, e a foto de onde ele saiu, para ajustar de novo. */
+export async function prepararRecorte(foto: HTMLCanvasElement, ajuste: Ajuste): Promise<{ id: string; bytes: ArrayBuffer; guardar: FotoGuardada | null }> {
+  const pronta = await noLimite([384, 320, 256, 192, 128], (g, lado) => pintarRecorte(g, lado, foto, ajuste))
+  const bytes = await comprimir(foto.getContext('2d')!)
+  return { ...pronta, guardar: bytes ? { foto: bytes, ajuste } : null }
+}
+
 // ---------- No aparelho ----------
 
+/** Só para ajustar o recorte de novo: nunca sai do aparelho. */
+export interface FotoGuardada {
+  foto: ArrayBuffer
+  ajuste: Ajuste
+}
+
 interface Esquema extends DBSchema {
-  arquivos: { key: string; value: ArrayBuffer }
+  /** Os arquivos dos dados, pelo hash, e a foto de onde saiu cada recorte, em `foto:` e o hash dele. */
+  arquivos: { key: string; value: ArrayBuffer | FotoGuardada }
 }
 let conexao: Promise<IDBPDatabase<Esquema>> | null = null
 function banco() {
@@ -174,13 +215,21 @@ function banco() {
   return conexao
 }
 
-export const arquivoGuardado = async (id: string) => (await banco()).get('arquivos', id)
+export async function arquivoGuardado(id: string): Promise<ArrayBuffer | undefined> {
+  const achado = await (await banco()).get('arquivos', id)
+  return achado instanceof ArrayBuffer ? achado : undefined
+}
 
-export const guardarArquivo = async (id: string, bytes: ArrayBuffer) => void (await (await banco()).put('arquivos', bytes, id))
+export async function fotoGuardada(id: string): Promise<FotoGuardada | undefined> {
+  const achado = await (await banco()).get('arquivos', `foto:${id}`)
+  return achado instanceof ArrayBuffer ? undefined : achado
+}
+
+export const guardarArquivo = async (id: string, bytes: ArrayBuffer | FotoGuardada) => void (await (await banco()).put('arquivos', bytes, id))
 
 /** Apaga o que não está mais em uso. */
 export async function manterArquivos(ids: string[]) {
   const t = (await banco()).transaction('arquivos', 'readwrite')
-  for (const id of await t.store.getAllKeys()) if (!ids.includes(id)) await t.store.delete(id)
+  for (const id of await t.store.getAllKeys()) if (!ids.includes(id.replace(/^foto:/, ''))) await t.store.delete(id)
   await t.done
 }

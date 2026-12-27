@@ -5,6 +5,7 @@ import { duracaoDe, FALHAS, lanceDe, ondaDoCritico, VITORIAS } from './dados3d/c
 import { arquivosDaPele, lerPreferencias, PELES, peleDoTema, peleEscolhida, peleSchema, TIMBRES, type Escolha, type Timbre } from './dados3d/peles'
 import { batidasDoProprio, batidasSimples, onda } from './dados3d/som'
 import { aparar, lerWav, LIMITE_IMAGEM_DADO, LIMITE_SOM_DADO, paraWav, SEGUNDOS_LANCE, SEGUNDOS_SOM, tipoDoArquivo } from './dados3d/arquivos'
+import { AJUSTE_PADRAO, contornos, mexer, ZOOM_MAXIMO, type Ajuste, type Ponto } from './dados3d/recorte'
 import { aplicar, escalar, MAX_PECAS, NUMERACOES, pecasDe, solido, tamanho, menos, type Forma, type Numeracao, type Peca } from './dados3d/solidos'
 
 /** Sorteio que se repete, para uma falha poder ser vista de novo. */
@@ -306,5 +307,42 @@ describe('na mesa', () => {
   it('aparência inventada por um jogador não passa', () => {
     expect(lerDoJogador(JSON.stringify({ t: 'pele', pele: peleDoTema('energia') }))).not.toBeNull()
     expect(lerDoJogador(JSON.stringify({ t: 'pele', pele: { ...peleDoTema('energia'), corpo: 'url(x)' } }))).toBeNull()
+  })
+})
+
+describe('recorte da foto', () => {
+  const foto = { width: 800, height: 400 }
+  it('cada dado mostra uma parte do recorte, sem passar dele', () => {
+    for (const n of Object.keys(NUMERACOES) as Numeracao[])
+      for (const modo of ['faces', 'inteiro'] as const) {
+        const { borda } = contornos(n, modo)
+        for (const v of borda.flat()) expect(v, `${n} ${modo}`).toSatisfy((x: number) => x >= 0 && x <= 1)
+      }
+    expect(contornos('d20', 'faces').borda).toHaveLength(3)
+    expect(contornos('d6', 'faces').borda).toHaveLength(4)
+    expect(contornos('d12', 'faces').borda).toHaveLength(5)
+    expect(contornos('d20', 'inteiro').borda).toHaveLength(6)
+  })
+  it('no d20, o triângulo tem a ponta para cima, no meio', () => {
+    const [ponta, ...baixo] = contornos('d20', 'faces').borda.toSorted((a, b) => a[1] - b[1])
+    expect(ponta[0]).toBeCloseTo(0.5)
+    expect(baixo[0][1]).toBeCloseTo(baixo[1][1])
+  })
+  it('o ponto que a pessoa segura continua debaixo do dedo', () => {
+    const naFoto = (a: Ajuste, [x, y]: Ponto) => {
+      const t = (-a.giro * Math.PI) / 180
+      const [dx, dy] = [(x - a.x) / a.zoom, (y - a.y) / a.zoom]
+      return [dx * Math.cos(t) - dy * Math.sin(t), dx * Math.sin(t) + dy * Math.cos(t)]
+    }
+    const antes: Ajuste = { x: 0.4, y: 0.55, zoom: 1.5, giro: 20 }
+    const depois = mexer(antes, foto, [0.3, 0.6], [0.45, 0.5], 1.4, 35)
+    expect(depois).toMatchObject({ zoom: expect.closeTo(2.1), giro: expect.closeTo(55) })
+    naFoto(depois, [0.45, 0.5]).forEach((v, i) => expect(v).toBeCloseTo(naFoto(antes, [0.3, 0.6])[i]))
+  })
+  it('a foto não foge do recorte, e o tamanho tem limites', () => {
+    const longe = mexer(AJUSTE_PADRAO, foto, [0, 0], [50, -50])
+    expect(longe).toMatchObject({ x: 1.5, y: 0 })
+    expect(mexer(AJUSTE_PADRAO, foto, [0.5, 0.5], undefined, 1000).zoom).toBe(ZOOM_MAXIMO)
+    expect(mexer(AJUSTE_PADRAO, foto, [0.5, 0.5], undefined, 1, 190).giro).toBeCloseTo(-170)
   })
 })
