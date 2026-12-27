@@ -194,5 +194,8 @@ export function ondeEstava(antes: MapaNaCena[], agora: MapaNaCena[], p: Ponto): 
   return mapaEm(antes, q) === velho ? q : null
 }
 
+/** O mapa em que a parede aparece: o de cima no meio dela. */
+export const mapaDaParede = (mapas: MapaNaCena[], p: { x1: number; y1: number; x2: number; y2: number }) => mapaEm(mapas, { x: (p.x1 + p.x2) / 2, y: (p.y1 + p.y2) / 2 })
+
 /** Muda quando algum mapa entra, sai, muda de lugar, de tamanho ou de giro. */
 export const arrumacao = (cena: Pick<Cena, 'mapa' | 'mapas'>): string => mapasDa(cena).map((m) => [m.id, m.imagem, m.x, m.y, m.largura, m.altura, m.giro].join()).join('|')

@@ -19,6 +19,7 @@
   import { ehMapaPronto } from '../lib/mesa/mapaPronto'
   import Clima from './Clima.svelte'
   import { casasDoTraco, partesDoTraco, pontaDaGrade, type Ponta } from '../lib/mesa/pincel'
+  import type { Risco } from '../lib/mesa/tracar'
   import { conferirNevoa, conferirTokens, type PontaNevoa } from './nevoa'
   import CamadaNevoa from './CamadaNevoa.svelte'
   import CamadaVisao from './CamadaVisao.svelte'
@@ -57,6 +58,8 @@
     comoJogador?: boolean
     /** Pino aberto no painel. */
     pinoAberto?: string | null
+    /** Paredes que a névoa automática achou, antes de o mestre aceitar. */
+    proposta?: Risco[] | null
     /** Toque no mapa, fora de tudo e sem arrastar. */
     aoTocarVazio?: () => void
     aoCriarPino?: (p: { x: number; y: number }) => void
@@ -104,6 +107,7 @@
     aoPorta,
     comoJogador = false,
     pinoAberto = null,
+    proposta = null,
     aoTocarVazio,
     aoCriarPino,
     aoAbrirPino,
@@ -192,7 +196,7 @@
     },
   )
   /** O retângulo marcado, quando ele acompanha os losangos da grade. */
-  const cantos = $derived(iso && !marcacaoReta && ferramenta === 'area' && medida ? cantosNoChao(sala.cena.grade, medida.de, medida.ate) : null)
+  const cantos = $derived(iso && !marcacaoReta && !proposta && ferramenta === 'area' && medida ? cantosNoChao(sala.cena.grade, medida.de, medida.ate) : null)
   const puxavel = $derived(aoMudarToken && selecionados.length === 1 ? sala.cena.tokens.find((t) => t.id === selecionados[0]) : undefined)
   const novoEfeito = $derived(
     ferramenta === 'efeito' && medida ? efeitoArrastado(sala.cena, tipoEfeito, medida.de, medida.ate, sala.cena.grade.encaixar !== soltaDaGrade) : null,
@@ -435,7 +439,8 @@
     } else if (ferramenta === 'area') {
       const lados = cantos && medida ? emCasas(sala.cena.grade, medida.ate.x - medida.de.x, medida.ate.y - medida.de.y) : null
       const [l, a] = lados ? [Math.abs(lados.i) * lado, Math.abs(lados.j) * lado] : [retangulo?.l ?? 0, retangulo?.a ?? 0]
-      if (retangulo && l * vista.zoom > FOLGA && a * vista.zoom > FOLGA) aoMarcar?.(retangulo, 10 / vista.zoom, cantos ?? undefined)
+      // Na proposta da névoa automática, um toque também vale: tira a parede tocada.
+      if (retangulo && ((l * vista.zoom > FOLGA && a * vista.zoom > FOLGA) || proposta)) aoMarcar?.(retangulo, 10 / vista.zoom, cantos ?? undefined)
       medida = null
     }
   }
@@ -1065,6 +1070,11 @@
     {#if alcance}
       <svg class="marcacao raio-alcance" aria-hidden="true" stroke-width={2.5 / vista.zoom}><ellipse cx={alcance.token.x} cy={alcance.token.y} rx={alcance.raio} ry={alcance.raio / achatado} /></svg>
     {/if}
+    {#if proposta}
+      <svg class="marcacao paredes propostas" aria-hidden="true" stroke-width={4 / vista.zoom}>
+        {#each proposta as p, i (i)}<line class:porta={p.passagem} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} />{/each}
+      </svg>
+    {/if}
     {#if sala.mestre && !comoJogador && sala.cena.paredes.length}
       {#if mostrarParedes}
         <svg class="marcacao paredes" aria-hidden="true" stroke-width={3 / vista.zoom}>
@@ -1375,6 +1385,9 @@
   }
   .paredes line {
     stroke: var(--destaque-forte);
+  }
+  .propostas {
+    filter: drop-shadow(0 0 1px var(--bg)) drop-shadow(0 0 1px var(--bg));
   }
   .paredes line.porta {
     stroke: var(--aviso);

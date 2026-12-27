@@ -20,13 +20,14 @@
     jogadores: string[]
     ocupado: boolean
     fechar: () => void
-    acharParedes: () => void
+    /** Abre a névoa automática. */
+    automatica: () => void
     /** Mostra a mesa como os jogadores a veem; "Voltar" traz este painel de novo. */
     verTela: () => void
     treinar: () => void
     sairDoTreino: () => void
   }
-  let { sala, modo = $bindable(), luz, jogadores, ocupado, fechar, acharParedes, verTela, treinar, sairDoTreino }: Props = $props()
+  let { sala, modo = $bindable(), luz, jogadores, ocupado, fechar, automatica, verTela, treinar, sairDoTreino }: Props = $props()
 
   const MODOS: Record<ModoParede, { nome: string; ajuda: string }> = {
     parede: { nome: 'Parede', ajuda: 'Arraste de uma ponta à outra. As pontas grudam nas paredes vizinhas.' },
@@ -91,6 +92,7 @@
       {#if !passo}<button class="botao-primario" onclick={sairDoTreino} disabled={ocupado}>Terminar o treino</button>{/if}
     </div>
   {:else}
+    {#if sala.cena.mapa}<button onclick={automatica} disabled={ocupado}>Névoa automática: achar as paredes</button>{/if}
     <h3>1. Desenhe no mapa</h3>
     <div class="modos">
       {#each Object.entries(MODOS) as [id, { nome }] (id)}
@@ -117,9 +119,6 @@
     {#if modo === 'luz' && vista !== 'escuro'}
       <p class="aviso-visao">Com o mapa claro, as luzes não mudam nada para os jogadores.</p>
       <button onclick={() => mudarVista('escuro')}>Deixar o mapa escuro</button>
-    {/if}
-    {#if mapasDa(sala.cena).some((m) => !m.video)}
-      <button onclick={acharParedes} disabled={ocupado}>Achar as paredes do mapa</button>
     {/if}
   {/if}
 

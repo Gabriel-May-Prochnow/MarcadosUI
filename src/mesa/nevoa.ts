@@ -2,7 +2,7 @@ import type { Area } from '../lib/mesa/cena'
 import { partesDoTraco } from '../lib/mesa/pincel'
 
 // Formas de revelar e cobrir a névoa.
-export const FORMAS_NEVOA = { retangulo: 'Retângulo', circulo: 'Círculo', poligono: 'Polígono', pincel: 'Pincel' } as const
+export const FORMAS_NEVOA = { retangulo: 'Retângulo', circulo: 'Círculo', poligono: 'Polígono', pincel: 'Pincel', sala: 'Sala' } as const
 export type FormaNevoa = keyof typeof FORMAS_NEVOA
 /** Formatos do pincel; "casas" pinta quadrados (ou hexágonos e losangos) inteiros da grade. */
 export const PONTAS = { redonda: 'Redondo', quadrada: 'Quadrado', losango: 'Losango', casas: 'Casas da grade' } as const

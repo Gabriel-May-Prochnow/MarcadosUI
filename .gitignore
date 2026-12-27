@@ -40,3 +40,4 @@ descricoes-livros/
 
 # Login temporário do Google no GitHub Actions
 gha-creds-*.json
+__pycache__/

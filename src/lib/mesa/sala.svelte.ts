@@ -60,11 +60,13 @@ import {
   soInteiros,
   vaiInteiro,
   type MapaNaCena,
+  type Parede,
 } from './cena'
-import { arrumacao, cabem, guardarMapas, imagemDoConjunto, lugarDoMapaNovo, mapaEm } from './mapas'
+import { arrumacao, cabem, guardarMapas, imagemDoConjunto, lugarDoMapaNovo, mapaDaParede } from './mapas'
 import { juntarPastas, lerPasta, nomeDePasta, pastaDoTipo, semPastas, type Pastas, type TipoPasta } from './biblioteca'
 import { acharGrade } from './acharGrade'
-import { acharParedes } from './acharParedes'
+import { lerMapa, paredesDosRiscos, type Leitura, type Passagens } from './acharParedes'
+import type { Risco } from './tracar'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { lerTipos, type Golpe } from './acerto'
@@ -2006,21 +2008,48 @@ export class SalaMestre extends Sala {
     return true
   }
 
-  /** Põe paredes onde o desenho dos mapas é escuro: nos que ainda não têm nenhuma ou, se todos têm, em todos. Devolve quantas; 0 = não achou. */
-  async acharParedesDoMapa(): Promise<number> {
+  /** Paredes propostas pela névoa automática, mostradas no mapa até o mestre usar ou desistir. */
+  proposta = $state.raw<Risco[] | null>(null)
+
+  /** Lê o desenho dos mapas que ainda não têm paredes ou, se todos têm, de todos. Nada muda na cena. */
+  async lerParedesDosMapas(andamento?: (n: number) => void): Promise<Leitura> {
     const antes = arrumacao(this.cena)
-    const mapas = mapasDa(this.cena)
-    const sem = mapas.filter((m) => !this.cena.paredes.some((p) => mapaEm(mapas, { x: (p.x1 + p.x2) / 2, y: (p.y1 + p.y2) / 2 }) === m))
-    const novas: Segmento[] = []
-    for (const m of sem.length ? sem : mapas) {
-      const blob = await this.mapaVirado(m)
-      const cabe = LIMITE_PAREDES - this.cena.paredes.length - novas.length
-      const achadas = blob && cabe > 0 ? await acharParedes(blob, m, this.cena.grade.tamanho, cabe) : null
-      novas.push(...(achadas ?? []).map((s) => ({ x1: s.x1 + m.x, y1: s.y1 + m.y, x2: s.x2 + m.x, y2: s.y2 + m.y })))
+    const mapas = $state.snapshot(mapasDa(this.cena)) as MapaNaCena[]
+    if (!mapas.length) throw new Error('Escolha um mapa antes.')
+    const sem = mapas.filter((m) => !this.cena.paredes.some((p) => mapaDaParede(mapas, p) === m))
+    const lidos = sem.length ? sem : mapas
+    const partes: ((sensibilidade: number) => Risco[])[] = []
+    for (const [i, m] of lidos.entries()) {
+      const img = await guarda.obterImagem(m.imagem)
+      if (!img) throw new Error('A imagem de um dos mapas não está neste aparelho.')
+      const riscos = await lerMapa(img.blob, m, this.cena.grade.tamanho, (n) => andamento?.((i + n) / lidos.length))
+      // O que está debaixo de outro mapa não aparece na mesa.
+      partes.push((s) => riscos(s).map((r) => ({ ...r, x1: r.x1 + m.x, y1: r.y1 + m.y, x2: r.x2 + m.x, y2: r.y2 + m.y })).filter((r) => mapaDaParede(mapas, r)?.id === m.id))
     }
-    if (!novas.length || arrumacao(this.cena) !== antes) return 0
-    this.alterar((c) => c.paredes.push(...novas.map((s) => ({ id: gerarCodigo(12), ...s, porta: null }))))
-    return novas.length
+    return { arrumacao: antes, mapas: lidos.map((m) => m.id), riscos: (s) => partes.flatMap((riscos) => riscos(s)) }
+  }
+
+  /** Paredes que já estão nos mapas lidos. */
+  paredesNosMapas(leitura: Leitura): Parede[] {
+    const mapas = mapasDa(this.cena)
+    return this.cena.paredes.filter((p) => leitura.mapas.includes(mapaDaParede(mapas, p)?.id ?? ''))
+  }
+
+  /** Põe na cena as paredes propostas e liga a névoa do jeito escolhido. Diz se deu certo. */
+  usarParedes(leitura: Leitura, riscos: Risco[], { passagens, trocar, jeito }: { passagens: Passagens; trocar: boolean; jeito: 'olhos' | 'salas' }): 'feito' | 'demais' | 'mudou' {
+    if (arrumacao(this.cena) !== leitura.arrumacao) return 'mudou'
+    const novas = paredesDosRiscos(riscos, passagens, () => gerarCodigo(12))
+    const saem = new Set(trocar ? this.paredesNosMapas(leitura).map((p) => p.id) : [])
+    if (novas.length + this.cena.paredes.length - saem.size > LIMITE_PAREDES) return 'demais'
+    this.alterar((c) => {
+      c.paredes = [...c.paredes.filter((p) => !saem.has(p.id)), ...novas]
+      if (jeito === 'olhos') c.visaoLigada = true
+      else {
+        c.visaoLigada = false
+        c.nevoa.ligada = true
+      }
+    })
+    return 'feito'
   }
 
   /**

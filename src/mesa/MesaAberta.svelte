@@ -123,7 +123,7 @@
   const lendoPino = $derived(!!pino && sala.cena.pinos.some((p) => p.id === pino))
 
   const ferramenta = $derived(
-    painel === 'regua' ? 'regua' : painel === 'apontar' ? 'apontar' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : modoParede === 'luz' ? 'luz' : modoParede === 'mover' ? 'mover' : 'parede') : painel === 'pino' ? (lendoPino ? 'mover' : 'pino') : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' && (mestre || sala.jogadoresDesenham) ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa) : painel === 'grade' && alinhando ? 'area' : 'mover',
+    painel === 'regua' ? 'regua' : painel === 'apontar' ? 'apontar' : painel === 'parede' ? (modoParede === 'sala' ? 'area' : modoParede === 'luz' ? 'luz' : modoParede === 'mover' ? 'mover' : 'parede') : painel === 'pino' ? (lendoPino ? 'mover' : 'pino') : painel === 'selecao' ? 'selecao' : painel === 'efeito' ? 'efeito' : painel === 'desenho' && (mestre || sala.jogadoresDesenham) ? 'desenho' : painel === 'nevoa' && sala.cena.nevoa.ligada ? (formaNevoa === 'retangulo' ? 'area' : formaNevoa === 'sala' ? 'pino' : formaNevoa) : (painel === 'grade' && alinhando) || (painel === 'automatica' && mestre?.proposta?.length) ? 'area' : 'mover',
   )
 
   /** `lugar`: na barra (jogo ou preparo) ou guardada em "Mais". */
@@ -298,7 +298,7 @@
 
   /** Um toque fora fecha o painel, menos com um bilhete pela metade, que se perderia, e movendo tokens com as paredes abertas. */
   function tocarVazio() {
-    if (painel === 'parede') selecionados = []
+    if (painel === 'parede' || painel === 'automatica') selecionados = []
     else if (!bilhetePara) sairDoPainel()
   }
 
@@ -541,8 +541,9 @@
   aoPorta={(id) => controles?.usarPorta(id)}
   {comoJogador}
   pinoAberto={pino}
+  proposta={mestre?.proposta}
   aoTocarVazio={tocarVazio}
-  aoCriarPino={(p) => controles?.criarPino(p)}
+  aoCriarPino={(p) => (painel === 'nevoa' ? controles?.marcarSala(p) : controles?.criarPino(p))}
   aoAbrirPino={abrirPino}
   aoMoverPino={(id, x, y) => controles?.moverPino(id, x, y)}
   larguraPincel={pincel * sala.cena.grade.tamanho}
@@ -652,6 +653,7 @@
     {jogadores}
     verTela={verTelaDasParedes}
     {treinar}
+    abrirPainel={abrir}
     {sairDoTreino}
     ver={(p) => tabuleiro?.irPara(p)}
     bind:alinhando
