@@ -466,4 +466,13 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] Pasta inteira muda de tipo; imagem de ficha entra em Players e modelo de ameaça em Inimigos.
 - [x] Pastas também para os documentos (pistas, fotos, cartas).
 - Tudo fica no aparelho do mestre e entra na cópia de segurança. As regras do Firestore não mudaram.
+- [x] Publicar (só hosting): no ar em 26/12/2026.
+
+## Etapa 35: criaturas homebrew do mestre (27/12/2026, pedido do usuário)
+
+- [x] "Minhas criaturas", no painel Token: criar do zero ou copiar uma ameaça dos livros e mudar. Imagem, PV, Defesa, tamanho, testes, atributos, resistências, presença perturbadora e anotações.
+- [x] Ações separadas por tipo: padrão, movimento, completa, livre, reação e habilidade passiva, na criatura, no cartão do token e na vez do inimigo.
+- [x] Salvas no aparelho do mestre, servem em todas as campanhas e entram na cópia de segurança. Mudar a salva muda também as que estão na cena.
+- [x] O combate usa os testes e as resistências dela, como nas ameaças dos livros. Nada disso vai para os jogadores.
+- As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).

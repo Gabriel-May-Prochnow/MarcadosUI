@@ -4,6 +4,7 @@
 
 import { z } from 'zod'
 import { CHAVES_ALCANCE } from './alcance'
+import { CHAVES_TIPO_ACAO, criaturaSchema, LETRAS_ACAO, testeSchema } from './criatura'
 import { iniciativaVista } from './iniciativa'
 
 export const LIMITE_TOKENS = 200
@@ -12,7 +13,7 @@ export const LIMITE_DESENHOS = 200
 export const LIMITE_EFEITOS = 50
 export const LIMITE_PAREDES = 1000
 export const LIMITE_LUZES = 100
-export const LIMITE_ACOES = 20
+export const LIMITE_ACOES = 40
 export const LIMITE_MODELOS = 200
 export const LIMITE_PINOS = 100
 export const LETRAS_PASTA = 60
@@ -32,8 +33,6 @@ export const TABULEIRO_VAZIO = { largura: 2100, altura: 1400 }
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
 const posicao = z.number().min(-100_000).max(100_000)
 
-/** d20s (fica o maior; com 0, rola dois e fica o menor) mais o bônus. */
-const testeSchema = z.object({ dados: z.number().int().min(0).max(20), bonus: z.number().int().min(-99).max(99) })
 export type TesteMesa = z.infer<typeof testeSchema>
 
 /** O que o mestre rola pelo token com um clique: um ataque, por exemplo. */
@@ -45,6 +44,10 @@ const acaoSchema = z.object({
   dano: z.string().max(60),
   /** Até onde chega; null = não se sabe. */
   alcance: z.enum(CHAVES_ALCANCE).nullable().default(null),
+  /** Sem isto, ação padrão. */
+  tipo: z.enum(CHAVES_TIPO_ACAO).optional(),
+  /** O que ela faz. */
+  texto: z.string().max(LETRAS_ACAO).optional(),
 })
 
 export const tokenSchema = z.object({
@@ -108,6 +111,8 @@ export const tokenSchema = z.object({
   iniciativa: testeSchema.nullable().default(null),
   /** Só o mestre vê: id da ameaça do catálogo de onde o token veio. */
   ameaca: z.string().max(80).nullable().default(null),
+  /** Só o mestre vê: testes, resistências e o resto de uma criatura feita por ele. */
+  criatura: criaturaSchema.nullable().optional(),
   /** Só no que vai para os jogadores: está com metade dos PV ou menos. */
   machucado: z.boolean().default(false),
   /** Só no que vai para os jogadores: está com 0 PV ou menos. */
@@ -550,6 +555,7 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
     acoes: [],
     iniciativa: null,
     ameaca: null,
+    criatura: null,
     pv: mostrarPv && t.pvVisivel ? t.pv : null,
     temporarios: mostrarPv && t.pvVisivel ? t.temporarios : 0,
     machucado: mostrarMachucado && t.pvVisivel && metadeDosPv(t),
