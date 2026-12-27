@@ -493,7 +493,7 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] A resistência mental da ficha desconta da perda, também a que vem de um item com maldição (Escudo Mental).
 - As regras do Firestore não mudaram.
 - [ ] Conferir a regra de PD quando houver o PDF do Sobrevivendo ao Horror.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 26/12/2026.
 
 ## Etapa 38: vários mapas na mesma cena e mapas de até 100 MB (27/12/2026, pedido do usuário)
 
@@ -505,5 +505,13 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - Medido no navegador de teste, com um vídeo de 104 MB (18 MB na versão leve, feita em uns 8 s) e envio limitado: 4 jogadores a 50 Mbps, de 70 a 79 s para 9 a 18 s; 1 jogador a 10 Mbps, 28 s contando a preparação. O mapa parado aparece em menos de 1 s.
 - As regras do Firestore não mudaram.
 - [x] Consertado: "Rolar os que faltam" pedia dois cliques depois de digitar uma iniciativa.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 26/12/2026, 23:35 (7841f84).
 - [ ] Testar um mapa pesado num celular de verdade e no iPhone.
+
+## Etapa 39: névoa automática (27/12/2026, pedido do usuário)
+
+- [x] "Névoa automática" lê o desenho do mapa e propõe as paredes e as portas. A conta é feita no aparelho do mestre, sem mandar o mapa a lugar nenhum e sem internet.
+- [x] O mestre confere antes: mais ou menos paredes, portas fechadas, abertas ou vãos livres, e um toque tira o que não é parede. Desfazer volta tudo.
+- [x] A névoa abre sozinha, pelo que o token de cada jogador enxerga, ou sala por sala, com um toque do mestre ("Sala", no painel Névoa).
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).

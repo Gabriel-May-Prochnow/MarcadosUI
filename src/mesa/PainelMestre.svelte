@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type Painel = 'mapa' | 'token' | 'grade' | 'nevoa' | 'desenho' | 'efeito' | 'iniciativa' | 'imagem' | 'pino' | 'parede'
+  export type Painel = 'mapa' | 'token' | 'grade' | 'nevoa' | 'desenho' | 'efeito' | 'iniciativa' | 'imagem' | 'pino' | 'parede' | 'automatica'
 </script>
 
 <script lang="ts">
@@ -9,7 +9,7 @@
   import { avisar } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
   import VirarImagem from './VirarImagem.svelte'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, mapasDa, TOKEN_MAX, TOKEN_MIN, vaiInteiro, virarImagem, modeloDe, proximaCor, type Modelo, type Eixo, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, LIMITE_PONTOS, dimensoes, mapasDa, TOKEN_MAX, TOKEN_MIN, vaiInteiro, virarImagem, modeloDe, proximaCor, type Modelo, type Eixo, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, encostar, longeDaParede, luzPerto, paredePerto, salaEncostada, semParede, semRepetir, usarPorta as trocarPorta } from '../lib/mesa/visao'
   import { definirIniciativa, deJogador, encerrarIniciativa, faltamRolar, rodadasRestantes, tirarDaIniciativa, type ModoInimigos } from '../lib/mesa/iniciativa'
@@ -19,12 +19,14 @@
   import type { Ponta } from '../lib/mesa/pincel'
   import { FORMAS_NEVOA, PONTAS, type FormaNevoa, type PontaNevoa } from './nevoa'
   import { pastaDoTipo, SEM_TIPO, TIPOS_TOKEN, type TipoPasta, type TipoToken } from '../lib/mesa/biblioteca'
+  import { salaNoPonto } from '../lib/mesa/salas'
   import type { Guardado, SalaMestre } from '../lib/mesa/sala.svelte'
   import { gerarCodigo } from '../lib/campanhaMapeamento'
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Cores from './Cores.svelte'
   import TopoCartao from './TopoCartao.svelte'
+  import NevoaAutomatica from './NevoaAutomatica.svelte'
   import PainelParedes, { type ModoParede } from './PainelParedes.svelte'
   import Anotacao from './Anotacao.svelte'
   import ListaBiblioteca from './ListaBiblioteca.svelte'
@@ -62,6 +64,8 @@
     jogadores: string[]
     verTela: () => void
     treinar: () => void
+    /** Troca o painel aberto. */
+    abrirPainel: (p: Painel) => void
     sairDoTreino: () => void
     /** Pino aberto. */
     pino: string | null
@@ -97,6 +101,7 @@
     jogadores,
     verTela,
     treinar,
+    abrirPainel,
     sairDoTreino,
     ver,
     centro,
@@ -171,6 +176,7 @@
     })
   }
 
+  let automatica = $state<NevoaAutomatica>()
   let modoNevoa = $state<'revelar' | 'cobrir'>('revelar')
   let quadradosMarcados = $state(3)
   const iso = $derived(ehIsometrica(sala.cena.grade))
@@ -202,13 +208,22 @@
     sala.alterar((c) => c.nevoa.areas.push(area))
   }
 
+  /** Revela ou cobre a sala tocada: tudo até as paredes, portas e vãos estreitos em volta. */
+  export function marcarSala(p: { x: number; y: number }) {
+    const { mapa, grade, paredes } = sala.cena
+    if (!mapa) return
+    const pontos = salaNoPonto(p, paredes, dimensoes(sala.cena), grade.tamanho, LIMITE_PONTOS)
+    if (pontos) mudarNevoa({ modo: modoNevoa, pontos })
+  }
+
   export function marcarNevoa(pontos: number[], largura?: number, ponta?: Ponta) {
     mudarNevoa({ modo: modoNevoa, pontos, largura, ponta })
   }
 
   /** Retângulo marcado no mapa: névoa ou alinhamento da grade. */
   export function marcar(r: Retangulo, folga: number, cantos?: { x: number; y: number }[]) {
-    if (cantos && painel === 'parede') {
+    if (painel === 'automatica') automatica?.tirar(r, folga)
+    else if (cantos && painel === 'parede') {
       const pontas = cantos.map((p) => encostar(sala.cena.paredes, p, folga))
       novasParedes(pontas.map((a, i) => ({ x1: a.x, y1: a.y, x2: pontas[(i + 1) % 4].x, y2: pontas[(i + 1) % 4].y })).filter((s) => s.x1 !== s.x2 || s.y1 !== s.y2))
     } else if (cantos && painel === 'nevoa') {
@@ -575,14 +590,6 @@
     tentar('Não foi possível ler o mapa', async () => {
       if (await sala.acharGradeDoMapa()) avisar({ tipo: 'info', titulo: 'Grade encontrada', texto: 'Se não casou direito, use Desfazer e alinhe à mão.' })
       else avisar({ tipo: 'info', titulo: 'Não achei uma grade clara neste mapa', texto: 'Use "Alinhar à mão".' })
-    })
-  }
-
-  function acharParedes() {
-    tentar('Não foi possível ler o mapa', async () => {
-      const n = await sala.acharParedesDoMapa()
-      if (n) avisar({ tipo: 'info', titulo: 'Paredes encontradas', texto: 'Confira no mapa: as portas são por sua conta. Se não ficou bom, use Desfazer.' })
-      else avisar({ tipo: 'info', titulo: 'Não achei paredes claras neste mapa', texto: 'Funciona com paredes escuras e grossas. Neste, desenhe à mão.' })
     })
   }
 
@@ -1138,7 +1145,17 @@
     </label>
   </section>
 {:else if painel === 'parede'}
-  <PainelParedes {sala} bind:modo={modoParede} {luz} {jogadores} {ocupado} fechar={sair} {acharParedes} {verTela} {treinar} {sairDoTreino} />
+  <PainelParedes {sala} bind:modo={modoParede} {luz} {jogadores} {ocupado} fechar={sair} automatica={() => abrirPainel('automatica')} {verTela} {treinar} {sairDoTreino} />
+{:else if painel === 'automatica'}
+  <NevoaAutomatica
+    bind:this={automatica}
+    {sala}
+    fechar={sair}
+    seguir={(p) => {
+      if (p === 'nevoa') [formaNevoa, modoNevoa] = ['sala', 'revelar']
+      abrirPainel(p)
+    }}
+  />
 {:else if painel === 'pino'}
   {@const aberto = sala.cena.pinos.find((p) => p.id === pino)}
   {@const lendo = !!aberto && !editandoPino && !!(aberto.titulo || aberto.texto || aberto.segredo || aberto.cena)}
@@ -1420,6 +1437,7 @@
 {:else if painel === 'nevoa'}
   <section class="painel cartao-mesa largo" aria-label="Névoa">
     <TopoCartao titulo="Névoa" fechar={sair} />
+    {#if sala.cena.mapa}<button onclick={() => abrirPainel('automatica')}>Névoa automática</button>{/if}
     <label class="opcao">
       <input
         type="checkbox"
@@ -1437,7 +1455,7 @@
         {/each}
       </div>
       <p class="fraco">
-        {#if formaNevoa === 'poligono'}Clique em cada canto. Para fechar, clique de novo no primeiro.{:else if formaNevoa === 'circulo'}Arraste do centro para a borda.{:else}Arraste no mapa para {modoNevoa === 'revelar' ? 'revelar' : 'cobrir'}.{/if}
+        {#if formaNevoa === 'poligono'}Clique em cada canto. Para fechar, clique de novo no primeiro.{:else if formaNevoa === 'circulo'}Arraste do centro para a borda.{:else if formaNevoa === 'sala'}{sala.cena.paredes.length ? `Toque numa sala para ${modoNevoa === 'revelar' ? 'revelar' : 'cobrir'} até as paredes e portas dela.` : 'Precisa de paredes: use a névoa automática ou desenhe em Paredes.'}{:else}Arraste no mapa para {modoNevoa === 'revelar' ? 'revelar' : 'cobrir'}.{/if}
       </p>
       {#if mapasDa(sala.cena).some(vaiInteiro)}
         <p class="fraco">Um mapa animado vai inteiro para os jogadores: o que está coberto só some na tela.</p>
