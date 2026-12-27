@@ -2,15 +2,24 @@ import { describe, expect, it } from 'vitest'
 import type { Rolagem } from '../armazenamento'
 import { AMEACAS } from '../catalogo/ameacas'
 import { expressaoValida } from '../dados'
+import { criaturaVazia } from './criatura'
 import { juntarPresencas, perdaMental, presencaDoToken, resistenciaMental, rotuloDaPresenca, ultimaPresenca } from './presenca'
 
 const p = (vd: number, dt: number, dano: string) => ({ vd, dt, dano, nexImune: 30 })
 
 describe('Presença Perturbadora', () => {
   it('vem do catálogo pela ameaça do token', () => {
-    expect(presencaDoToken({ ameaca: 'zumbi-de-sangue' }, AMEACAS)).toEqual({ dt: 15, dano: '2d6', nexImune: 25, vd: 20 })
-    expect(presencaDoToken({ ameaca: null }, AMEACAS)).toBeNull()
-    expect(presencaDoToken({ ameaca: AMEACAS.find((a) => !a.presenca)!.id }, AMEACAS)).toBeNull()
+    expect(presencaDoToken({ nome: '', ameaca: 'zumbi-de-sangue', criatura: null }, AMEACAS)).toEqual({ dt: 15, dano: '2d6', nexImune: 25, vd: 20 })
+    expect(presencaDoToken({ nome: '', ameaca: null, criatura: null }, AMEACAS)).toBeNull()
+    expect(presencaDoToken({ nome: '', ameaca: AMEACAS.find((a) => !a.presenca)!.id, criatura: null }, AMEACAS)).toBeNull()
+  })
+
+  it('vale para as criaturas do mestre, com ou sem VD', () => {
+    const presenca = { dt: 22, dano: '4d6', nexImune: 60 }
+    const token = (vd: number | null) => ({ nome: 'Eco', ameaca: null, criatura: { ...criaturaVazia(), vd, presenca } })
+    expect(presencaDoToken(token(140), [])).toEqual({ ...presenca, vd: 140 })
+    expect(presencaDoToken(token(null), [])).toEqual({ ...presenca, vd: 0 })
+    expect(presencaDoToken({ nome: 'Eco', ameaca: null, criatura: criaturaVazia() }, [])).toBeNull()
   })
 
   it('com várias criaturas vale a de VD mais alto, com +1d6 por criatura a mais', () => {

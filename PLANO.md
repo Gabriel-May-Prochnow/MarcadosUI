@@ -474,9 +474,18 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] Tokens em pé sobre o losango, com os da frente tapando os de trás; opção "Deitado no chão" em cada um.
 - [x] Encaixe, setas, régua, alcance dos ataques, áreas, auras, luz, visão, salas e pincel da névoa seguem os losangos.
 - Tudo fica no aparelho do mestre. As regras do Firestore não mudaram.
+- [x] Publicar (só hosting): no ar em 26/12/2026, 22:25 (bb23314).
+
+## Etapa 36: criaturas homebrew do mestre (27/12/2026, pedido do usuário)
+
+- [x] "Minhas criaturas", no painel Token: criar do zero ou copiar uma ameaça dos livros e mudar. Imagem, PV, Defesa, tamanho, testes, atributos, resistências, presença perturbadora e anotações.
+- [x] Ações separadas por tipo: padrão, movimento, completa, livre, reação e habilidade passiva, na criatura, no cartão do token e na vez do inimigo.
+- [x] Salvas no aparelho do mestre, servem em todas as campanhas e entram na cópia de segurança. Mudar a salva muda também as que estão na cena.
+- [x] O combate usa os testes e as resistências dela, como nas ameaças dos livros. Nada disso vai para os jogadores.
+- As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
 
-## Etapa 36: teste de Presença Perturbadora (27/12/2026, pedido do usuário)
+## Etapa 37: teste de Presença Perturbadora (27/12/2026, pedido do usuário)
 
 - [x] Ao adicionar ou revelar uma criatura, o mestre decide se pede o teste e a quem, com a DT e o dano dela já preenchidos.
 - [x] Cada jogador recebe um botão com a DT e rola com os dados 3D só na tela dele; o resultado aparece para o mestre, na mesa e no Escudo.

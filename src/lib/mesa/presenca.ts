@@ -4,6 +4,7 @@
 import type { Rolagem } from '../armazenamento'
 import type { AmeacaCatalogo } from '../catalogo/tipos'
 import type { Agente } from '../esquema'
+import { numerosDoToken } from './ameacas'
 import type { Token } from './cena'
 
 export interface Presenca {
@@ -14,10 +15,10 @@ export interface Presenca {
   vd: number
 }
 
-/** A presença da criatura de onde o token veio; null = não tem. */
-export function presencaDoToken(t: Pick<Token, 'ameaca'>, catalogo: AmeacaCatalogo[]): Presenca | null {
-  const a = t.ameaca ? catalogo.find((a) => a.id === t.ameaca) : undefined
-  return a?.presenca ? { ...a.presenca, vd: a.vd } : null
+/** A presença da ameaça dos livros ou da criatura do mestre; null = não tem. Criatura sem VD conta como 0. */
+export function presencaDoToken(t: Pick<Token, 'nome' | 'ameaca' | 'criatura'>, catalogo: AmeacaCatalogo[]): Presenca | null {
+  const a = numerosDoToken(t, catalogo)
+  return a?.presenca ? { ...a.presenca, vd: a.vd ?? 0 } : null
 }
 
 /** Mais de uma criatura: vale a de VD mais alto, com +1d6 no dano por criatura a mais. `qual` = posição dela. */

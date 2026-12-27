@@ -166,6 +166,27 @@ await parte('De novo, pelo cartão do token', async () => {
   await ate('o mestre pode rolar por quem falta', async () => (await naFicha(bia, 'san')) < 40)
 })
 
+await parte('Criatura do mestre', async () => {
+  await P.setViewportSize({ width: 1280, height: 800 })
+  await P.evaluate(async () => {
+    const s = window.mesaTeste
+    s.presencaAPedir = null
+    const { criaturaNova } = await import('/src/lib/mesa/ameacas.ts')
+    const c = criaturaNova('#884422')
+    c.nome = 'Devorador de Ecos'
+    c.criatura.presenca = { dt: 27, dano: '3d8', nexImune: 99 }
+    await s.usarModelo(await s.salvarCriatura(c), 455, 385)
+  })
+  await pedir.getByText('Devorador de Ecos').first().waitFor()
+  conferir((await pedir.getByLabel('DT de Vontade').inputValue()) === '27' && (await pedir.getByLabel('Dano mental').inputValue()) === '3d8', 'avisa com a DT e o dano que o mestre escreveu')
+  await pedir.getByRole('button', { name: 'Pedir o teste' }).click()
+  await teste(B).getByText('DT 27').waitFor()
+  conferir(!(await B.evaluate(() => JSON.stringify(window.mesaTeste.cena))).includes('nexImune'), 'os números da criatura não vão para os jogadores')
+  const antes = await naFicha(bia, 'san')
+  await teste(B).getByRole('button', { name: 'Rolar Vontade' }).last().click()
+  await ate('e a perda sai da ficha', async () => (await naFicha(bia, 'san')) < antes)
+})
+
 conferir(!erros.length, `sem erros no console ${erros.join(' | ')}`)
 await navegador.close()
 console.log(falhas.length ? `\n${falhas.length} falha(s)` : '\nTudo certo')

@@ -120,6 +120,7 @@ await parte('Surpreendidos', async () => {
   await botao('Começar').click()
   await inimigo.waitFor()
   conferir((await inimigo.textContent()).includes('Vez de Zumbi'), 'quem está surpreendido não age na primeira rodada')
+  await B.locator('.figura .surpresa').nth(1).waitFor().catch(() => {})
   conferir((await B.locator('.figura .surpresa').count()) === 2, 'todos veem quem está surpreendido')
 })
 

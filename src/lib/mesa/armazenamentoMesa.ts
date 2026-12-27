@@ -197,6 +197,22 @@ export function salvarPastasDaBiblioteca({ mapa, token, imagem }: Pastas) {
   return salvarOpcoes({ campanhaId: DA_BIBLIOTECA, cenaId: '', mostrarPv: false, pastas: { mapa, token, imagem } })
 }
 
+/** As criaturas do mestre também servem em todas as campanhas. */
+const DAS_CRIATURAS = '*criaturas'
+
+export async function listarCriaturas(): Promise<Modelo[]> {
+  return (await lerOpcoes(DAS_CRIATURAS))?.modelos ?? []
+}
+
+/** Uma por uma, lendo antes de gravar: a mesa de outra campanha pode estar aberta em outra aba. */
+export async function mudarCriaturas(novas: Modelo[], tiradas: string[] = []) {
+  const tx = (await banco()).transaction('opcoes', 'readwrite')
+  const guardadas = (await tx.store.get(DAS_CRIATURAS))?.modelos ?? []
+  const fora = new Set([...novas.map((m) => m.id), ...tiradas])
+  await tx.store.put({ campanhaId: DAS_CRIATURAS, cenaId: '', mostrarPv: false, modelos: [...guardadas.filter((m) => !fora.has(m.id)), ...novas] })
+  await tx.done
+}
+
 /** Nome de uma cena ou de um modelo (de qualquer campanha) que usa a imagem, ou null se ela pode ser apagada. */
 export async function quemUsa(hash: string): Promise<string | null> {
   const cenas = await (await banco()).getAll('cenas')

@@ -9,7 +9,7 @@
   import { avisar } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
   import VirarImagem from './VirarImagem.svelte'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, vaiInteiro, virarImagem, type Eixo, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, vaiInteiro, virarImagem, modeloDe, proximaCor, type Modelo, type Eixo, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, encostar, longeDaParede, luzPerto, paredePerto, salaEncostada, semParede, semRepetir, usarPorta as trocarPorta } from '../lib/mesa/visao'
   import { definirIniciativa, deJogador, encerrarIniciativa, faltamRolar, rodadasRestantes, tirarDaIniciativa, type ModoInimigos } from '../lib/mesa/iniciativa'
@@ -33,9 +33,12 @@
   import TamanhoToken from './TamanhoToken.svelte'
   import DanoArea from './DanoArea.svelte'
   import DanoCura from './DanoCura.svelte'
+  import { ALCANCES, type AlcanceVisto } from '../lib/mesa/alcance'
+  import { criaturaDaAmeaca, criaturaNova } from '../lib/mesa/ameacas'
+  import { porTipo, soAtaques } from '../lib/mesa/criatura'
   import { ehIsometrica, losangoDe, noChao } from '../lib/mesa/chao'
-  import { ALCANCES, type AlcanceVisto, type ChaveAlcance } from '../lib/mesa/alcance'
   import AlcanceToken from './AlcanceToken.svelte'
+  import CamposAcao from './CamposAcao.svelte'
   import AmeacaDoToken from './AmeacaDoToken.svelte'
   import { CORES } from './cores'
 
@@ -384,6 +387,16 @@
   /** Lista aberta na janela de organizar. */
   let organizando = $state<TipoPasta | null>(null)
   let vendoAmeacas = $state(false)
+  /** `inicial`: já abre nesta criatura, para mudar e salvar. */
+  let vendoCriaturas = $state.raw<{ inicial: Modelo | null } | null>(null)
+
+  /** A criatura salva de onde o token veio; se não há, uma nova com o que ele tem. */
+  function criaturaDoToken(t: Token) {
+    const salva = sala.modelos.find((m) => m.id === t.criatura?.modelo)
+    const token = modeloDe($state.snapshot(t) as Token)
+    const nova = criaturaNova(t.cor)
+    vendoCriaturas = { inicial: salva ?? { ...nova, ...token, id: 'nova', nome: t.nome.replace(/ \d{1,3}$/, ''), ameaca: null, pv: token.pv ?? nova.pv, criatura: { ...nova.criatura!, ...token.criatura } } }
+  }
   /** Tamanho com que entram as próximas imagens abertas como token. */
   let ladoNovo = $state(1)
   let tipoNovo = $state<TipoToken>('')
@@ -691,9 +704,12 @@
       <button onclick={() => sala.alterar(() => (token.pv = { atual: 10, max: 10 }))}>Adicionar PV</button>
     {/if}
     {#if !token.objeto}<AlcanceToken token={token.id} visto={alcance} ver={verAlcance} alvos={alcancados} />{/if}
-    {#if token.acoes.length || token.ameaca}
+    {#if token.acoes.length || token.ameaca || token.criatura}
       <div class="acoes">
-        {#each token.acoes as a (a.id)}
+        {#each porTipo(token.acoes) as g (g.chave)}
+          {#if !soAtaques(token.acoes)}<strong class="tipo-acao">{g.nome}</strong>{/if}
+          {#each g.acoes as a (a.id)}
+          {#if !a.teste && !expressaoValida(a.dano)}<strong>{a.nome || 'Ação'}</strong>{/if}
           <div class="linha">
             {#if a.teste}
               <button onclick={() => sala.rolarAcao(token, a, 'teste', acaoSecreta)} title="{a.teste.dados}d20 {a.teste.bonus < 0 ? '' : '+'}{a.teste.bonus}">{a.nome || 'Ação'}</button>
@@ -707,12 +723,14 @@
               <button class="botao-icone ver-alcance" aria-pressed={vendo} onclick={() => verAlcance(vendo ? null : { token: token.id, chave, ataque: { id: a.id, nome: a.nome } })} aria-label="Ver o alcance: {a.nome}" title="Ver o alcance no mapa ({ALCANCES.find((x) => x.chave === chave)!.nome.toLowerCase()})"><Icone nome="alcance" /></button>
             {/if}
           </div>
+          {#if a.texto}<p class="fraco texto-acao">{a.texto}</p>{/if}
+          {/each}
         {/each}
         <label class="opcao"><input type="checkbox" bind:checked={acaoSecreta} /> Só eu vejo o resultado</label>
       </div>
     {/if}
     {#if sala.presencaDe(token)}<button onclick={() => sala.prepararPresenca([token.id])} disabled={sala.preparando} title={sala.preparando ? 'Os jogadores não estão nesta cena' : 'Os jogadores fazem o teste de Presença Perturbadora'}>Pedir teste de presença (DT {sala.presencaDe(token)!.dt})</button>{/if}
-    {#if token.ameaca}<AmeacaDoToken id={token.ameaca} rolar={(nome, teste) => sala.rolarAcao(token, { id: 'teste', nome, teste, dano: '', alcance: null }, 'teste', acaoSecreta)} />{/if}
+    {#if token.ameaca || token.criatura}<AmeacaDoToken {token} rolar={(nome, teste) => sala.rolarAcao(token, { id: 'teste', nome, teste, dano: '', alcance: null }, 'teste', acaoSecreta)} />{/if}
     {#if !token.fichaId}
       <label>
         Defesa, só para você
@@ -939,39 +957,14 @@
         {/if}
         <strong>Ações</strong>
         {#each token.acoes as a (a.id)}
-          <div class="acao">
-            <div class="linha">
-              <input value={a.nome} maxlength="60" placeholder="Mordida" aria-label="Nome da ação" oninput={(e) => { const v = e.currentTarget.value; sala.alterar(() => (a.nome = v), `acao-${a.id}`) }} />
-              <button class="botao-icone" onclick={() => sala.alterar(() => (token.acoes = token.acoes.filter((x) => x.id !== a.id)))} aria-label="Apagar a ação {a.nome}" title="Apagar a ação"><Icone nome="lixeira" tamanho={14} /></button>
-            </div>
-            <label class="opcao">
-              <input type="checkbox" checked={!!a.teste} onchange={(e) => { const v = e.currentTarget.checked; sala.alterar(() => (a.teste = v ? { dados: 1, bonus: 0 } : null)) }} /> Tem teste
-            </label>
-            {#if a.teste}
-              {@const t = a.teste}
-              <div class="linha">
-                <label>Dados <input type="number" min="0" max="20" value={t.dados} oninput={(e) => inteiro(e, 0, 20, (n) => sala.alterar(() => (t.dados = n), `acao-${a.id}`))} /></label>
-                <label>Bônus <input type="number" min="-99" max="99" value={t.bonus} oninput={(e) => inteiro(e, -99, 99, (n) => sala.alterar(() => (t.bonus = n), `acao-${a.id}`))} /></label>
-              </div>
-            {/if}
-            <label>
-              Dano
-              <input value={a.dano} maxlength="60" placeholder="1d8+3" aria-invalid={!!a.dano && !expressaoValida(a.dano)} oninput={(e) => { const v = e.currentTarget.value; sala.alterar(() => (a.dano = v), `acao-${a.id}`) }} />
-            </label>
-            <label>
-              Alcance
-              <select value={a.alcance ?? ''} onchange={(e) => { const v = (e.currentTarget.value || null) as ChaveAlcance | null; sala.alterar(() => (a.alcance = v)) }}>
-                <option value="">Sem alcance</option>
-                {#each ALCANCES as x (x.chave)}<option value={x.chave}>{x.nome} ({x.metros.toLocaleString('pt-BR')} m)</option>{/each}
-              </select>
-            </label>
-          </div>
+          <CamposAcao acao={a} mudar={(f, digitando) => sala.alterar(f, digitando ? `acao-${a.id}` : undefined)} apagar={() => sala.alterar(() => (token.acoes = token.acoes.filter((x) => x.id !== a.id)))} />
         {/each}
         <button
           disabled={token.acoes.length >= LIMITE_ACOES}
           onclick={() => sala.alterar(() => token.acoes.push({ id: gerarCodigo(12), nome: '', teste: { dados: 1, bonus: 0 }, dano: '', alcance: null }))}>Adicionar ação</button
         >
-        <button onclick={() => guardarModelo(token.id)} disabled={ocupado}>Guardar como modelo</button>
+        {#if !token.fichaId && !token.objeto}<button onclick={() => criaturaDoToken(token)}>{token.criatura ? 'Mudar a criatura' : 'Salvar em Minhas criaturas'}</button>{/if}
+        {#if !token.criatura}<button onclick={() => guardarModelo(token.id)} disabled={ocupado}>Guardar como modelo</button>{/if}
         <button onclick={copiarSelecionado}>Copiar para outra cena</button>
       </div>
     </details>
@@ -1100,6 +1093,7 @@
       <h3>Outros tokens</h3>
     {/if}
     <button class="organizar" onclick={() => (vendoAmeacas = true)}><Icone nome="livro" tamanho={16} /> Ameaças dos livros</button>
+    <button class="organizar" onclick={() => (vendoCriaturas = { inicial: null })}><Icone nome="lapis" tamanho={16} /> Minhas criaturas</button>
     <label class="arquivo botao-primario">
       <Icone nome="subir" tamanho={16} /> Abrir imagem
       <input class="sr-only" type="file" accept="image/*" multiple onchange={novasFiguras} disabled={ocupado} aria-label="Escolher imagens de tokens" />
@@ -1624,9 +1618,35 @@
         const c = centro()
         tentar('Não foi possível adicionar a ameaça', () => sala.adicionarAmeaca(a, c.x, c.y, como))
       }}
+      copiar={(a) => {
+        vendoAmeacas = false
+        vendoCriaturas = { inicial: criaturaDaAmeaca(a, proximaCor(sala.cena)) }
+      }}
     />
   {:catch}
     <p class="painel cartao-mesa" role="alert">Não foi possível abrir as ameaças. Confira a internet e abra de novo.</p>
+  {/await}
+{/if}
+
+{#if vendoCriaturas}
+  {#await import('./Criaturas.svelte') then { default: Criaturas }}
+    <Criaturas
+      {sala}
+      {ocupado}
+      {tentar}
+      inicial={vendoCriaturas.inicial}
+      fechar={() => (vendoCriaturas = null)}
+      dosLivros={() => {
+        vendoCriaturas = null
+        vendoAmeacas = true
+      }}
+      usar={(m, como) => {
+        const c = centro()
+        tentar('Não foi possível adicionar a criatura', () => sala.usarModelo(m, c.x, c.y, como))
+      }}
+    />
+  {:catch}
+    <p class="painel cartao-mesa" role="alert">Não foi possível abrir as criaturas. Confira a internet e abra de novo.</p>
   {/await}
 {/if}
 
@@ -1714,18 +1734,18 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-  .acoes,
-  .acao {
+  .acoes {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
   }
-  .acao {
-    padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--borda);
+  .tipo-acao {
+    color: var(--texto-suave);
+    font-size: 14px;
   }
-  .acao .botao-icone {
-    flex: none;
+  .texto-acao {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
   }
   .foto-pino {
     max-width: 100%;
