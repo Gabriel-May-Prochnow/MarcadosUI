@@ -413,8 +413,8 @@
     pino = id
   }
 
-  function marcar(r: Retangulo, folga: number) {
-    controles?.marcar(r, folga)
+  function marcar(r: Retangulo, folga: number, cantos?: { x: number; y: number }[]) {
+    controles?.marcar(r, folga, cantos)
   }
 
   async function copiarLink() {
@@ -509,6 +509,7 @@
   aoEfeito={(e) => controles?.criarEfeito(e)}
   {cor}
   aoMarcar={marcar}
+  marcacaoReta={alinhando}
   aoDesenhar={(pontos, largura) => (jogador ? jogador.desenhar(pontos, largura, cor) : controles?.desenhar(pontos, largura))}
   aoMudarEfeito={mestre ? (id, forma, ponta) => mestre.alterar((c) => Object.assign(c.efeitos.find((e) => e.id === id)!, forma), `efeito-${id}-${ponta}`) : undefined}
   aoMudarToken={mestre && !painelMestre ? (id, tamanho) => controles?.mudarToken(id, tamanho) : undefined}

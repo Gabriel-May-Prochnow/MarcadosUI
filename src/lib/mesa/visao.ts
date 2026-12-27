@@ -1,6 +1,7 @@
 // Paredes, portas e o que cada token enxerga. Puro, testado no Vitest.
 
 import { dimensoes, TOKEN_MIN, tokenSchema, type Cena, type Parede, type Token } from './cena'
+import { achatamento } from './chao'
 
 export interface Segmento {
   x1: number
@@ -174,17 +175,20 @@ export interface Vista {
   d: string
   /** Em pixels do mapa; null = sem limite. */
   raio: number | null
+  /** Na grade isométrica, quantas vezes o círculo do raio aparece encolhido na altura (`chao.ts`); 1 = visto de cima. */
+  achatado: number
   /** Só vale o pedaço que esta luz também alcança. */
   luz?: Vista
 }
 
 /** O que estes tokens enxergam, contando as luzes da cena. `de` = de onde cada um olha. */
 export function vistasDe(cena: Cena, olhos: string[], de: (t: Token) => Ponto, areaDe = comMemoria(bloqueios(cena), dimensoes(cena))): Vista[] {
+  const achatado = achatamento(cena.grade)
   const pixels = (metros: number) => (metros / cena.grade.metros) * cena.grade.tamanho
   const vista = (t: Token, raio: number | null): Vista => {
     const p = de(t)
     const area = areaDe(p)
-    return { id: t.id, de: { x: p.x, y: p.y }, area, raio, d: area.map((q, i) => `${i ? 'L' : 'M'}${q.x} ${q.y}`).join('') + 'Z' }
+    return { id: t.id, de: { x: p.x, y: p.y }, area, raio, achatado, d: area.map((q, i) => `${i ? 'L' : 'M'}${q.x} ${q.y}`).join('') + 'Z' }
   }
   const corpo = (t: Token) => (t.tamanho * cena.grade.tamanho) / 2
   const luzes = fontesDeLuz(cena).map((t) => vista(t, pixels(t.luz!) + corpo(t)))
@@ -201,15 +205,18 @@ export function vistasDe(cena: Cena, olhos: string[], de: (t: Token) => Ponto, a
 /** Onde olhar num token, em partes de meio lado. A borda fica de fora: ela encosta na parede sem passar dela. */
 const PARTES = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7], [0.5, 0.5], [0.5, -0.5], [-0.5, 0.5], [-0.5, -0.5]]
 
+/** O ponto está a até `folga` do círculo que a vista alcança? */
+const noRaio = (v: Vista, p: Ponto, folga = 0) => Math.hypot(p.x - v.de.x, (p.y - v.de.y) * v.achatado) <= v.raio! + folga
+
 function pontoNaVista(v: Vista, p: Ponto): boolean {
-  return (v.raio === null || Math.hypot(p.x - v.de.x, p.y - v.de.y) <= v.raio) && enxerga(v.area, p) && (!v.luz || pontoNaVista(v.luz, p))
+  return (v.raio === null || noRaio(v, p)) && enxerga(v.area, p) && (!v.luz || pontoNaVista(v.luz, p))
 }
 
 /** Alguma parte de um token (centro e meio lado) aparece nesta vista? `conta`: a parte está fora da névoa. */
 export function naVista(v: Vista, p: Ponto, meioLado: number, conta: (p: Ponto) => boolean = () => true): boolean {
-  if (v.raio !== null && Math.hypot(p.x - v.de.x, p.y - v.de.y) > v.raio + meioLado) return false
+  if (v.raio !== null && !noRaio(v, p, meioLado)) return false
   return (meioLado ? PARTES : PARTES.slice(0, 1)).some(([x, y]) => {
-    const parte = { x: p.x + x * meioLado, y: p.y + y * meioLado }
+    const parte = { x: p.x + x * meioLado, y: p.y + (y * meioLado) / v.achatado }
     return pontoNaVista(v, parte) && conta(parte)
   })
 }

@@ -2,20 +2,33 @@
 // conta do que cada jogador vê. Puro, testado no Vitest.
 
 import { centroHexagono, LIMITE_PONTOS, type Area, type Cena } from './cena'
+import { deCasas, emCasas, losangoDe, noChao } from './chao'
 
-/** `casas` e `hexagonos` pintam casas inteiras da grade: cada ponto é o centro de uma. */
+/** `casas`, `hexagonos`, `isometricas` e `dimetricas` pintam casas inteiras da grade: cada ponto é o centro de uma. */
 export type Ponta = NonNullable<Extract<Area, { pontos: number[] }>['ponta']>
 type Traco = { pontos: number[]; largura?: number; ponta?: Ponta }
 type Ponto = [number, number]
 
 const RAIZ3 = Math.sqrt(3)
+/** Losango de uma casa da grade isométrica com 1 de lado. */
+const casaEmLosango = (tipo: 'isometrica' | 'dimetrica'): Ponto[] => {
+  const { largura: l, altura: a } = losangoDe({ tipo, tamanho: 1 })
+  return [[0, -a / 2], [l / 2, 0], [0, a / 2], [-l / 2, 0]]
+}
 /** Forma de cada ponta, com 1 de largura. */
 const FORMAS: Record<Ponta, Ponto[]> = {
   quadrada: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]],
   losango: [[0, -0.5], [0.5, 0], [0, 0.5], [-0.5, 0]],
   casas: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]],
+  isometricas: casaEmLosango('isometrica'),
+  dimetricas: casaEmLosango('dimetrica'),
   hexagonos: [[0, -1 / RAIZ3], [0.5, -0.5 / RAIZ3], [0.5, 0.5 / RAIZ3], [0, 1 / RAIZ3], [-0.5, 0.5 / RAIZ3], [-0.5, -0.5 / RAIZ3]],
 }
+
+/** A ponta que pinta as casas desta grade. */
+export const pontaDaGrade = (grade: Pick<Cena['grade'], 'tipo'>): Ponta =>
+  ({ quadrada: 'casas', hexagonal: 'hexagonos', isometrica: 'isometricas', dimetrica: 'dimetricas' } as const)[grade.tipo]
+const CASAS: (Ponta | undefined)[] = ['casas', 'hexagonos', 'isometricas', 'dimetricas']
 
 /** Contorno que abraça todos os pontos, sempre no mesmo sentido. */
 function contorno(pontos: Ponto[]): number[] {
@@ -40,7 +53,7 @@ export function partesDoTraco({ pontos, largura, ponta }: Traco): number[][] | n
   if (!ponta || !largura) return null
   const em = (i: number): Ponto[] => FORMAS[ponta].map(([x, y]) => [pontos[i] + x * largura, pontos[i + 1] + y * largura])
   const partes: number[][] = []
-  if (ponta === 'casas' || ponta === 'hexagonos') for (let i = 0; i + 1 < pontos.length; i += 2) partes.push(contorno(em(i)))
+  if (CASAS.includes(ponta)) for (let i = 0; i + 1 < pontos.length; i += 2) partes.push(contorno(em(i)))
   else for (let i = 0; i + 3 < pontos.length; i += 2) partes.push(contorno([...em(i), ...em(i + 2)]))
   return partes
 }
@@ -58,7 +71,7 @@ export function casasDoTraco(cena: Cena, antes: number[], de: { x: number; y: nu
     r.push(cx, cy)
   }
   const n = Math.max(1, Math.round(lado))
-  const passos = Math.max(1, Math.ceil((Math.hypot(ate.x - de.x, ate.y - de.y) / t) * 3))
+  const passos = Math.max(1, Math.ceil((noChao(cena.grade, ate.x - de.x, ate.y - de.y) / t) * 3))
   for (let k = 0; k <= passos; k++) {
     const p = { x: de.x + ((ate.x - de.x) * k) / passos, y: de.y + ((ate.y - de.y) * k) / passos }
     if (tipo === 'hexagonal') {
@@ -72,8 +85,13 @@ export function casasDoTraco(cena: Cena, antes: number[], de: { x: number; y: nu
         }
     } else {
       // Com lado par, o meio do pincel é um cruzamento da grade.
-      const [i0, j0] = [Math.floor((p.x - gx) / t - (n - 1) / 2), Math.floor((p.y - gy) / t - (n - 1) / 2)]
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) juntar(gx + (i0 + i + 0.5) * t, gy + (j0 + j + 0.5) * t)
+      const c = emCasas(cena.grade, p.x - gx, p.y - gy)
+      const [i0, j0] = [Math.floor(c.i - (n - 1) / 2), Math.floor(c.j - (n - 1) / 2)]
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const q = deCasas(cena.grade, i0 + i + 0.5, j0 + j + 0.5)
+          juntar(gx + q.x, gy + q.y)
+        }
     }
   }
   return r
