@@ -8,7 +8,8 @@
   import { rodadasRestantes } from '../lib/mesa/iniciativa'
   import { onMount, tick, untrack } from 'svelte'
   import Icone from '../componentes/Icone.svelte'
-  import { dimensoes, iniciais, LIMITE_PONTOS, medir, tamanhoPuxado, transformacaoDaImagem, type Area, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
+  import { dimensoes, iniciais, LIMITE_PONTOS, mapasDa, medir, vaiInteiro, type MapaNaCena, tamanhoPuxado, transformacaoDaImagem, type Area, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
+  import { animadoEmbaixo, arrumacao, encaixarMapa, mapaEm } from '../lib/mesa/mapas'
   import { nomeCondicao } from '../lib/condicoes'
   import { achatamento, cantosNoChao, ehIsometrica, emCasas, losangoDe, noChao } from '../lib/mesa/chao'
   import { lugarDoRotulo } from '../lib/mesa/rotulo'
@@ -26,7 +27,7 @@
   import { corDeQuemAponta } from '../lib/mesa/rastro'
   import MapaRecortado from './MapaRecortado.svelte'
   import { comLuzes } from '../lib/mesa/recorte'
-  import { SalaMestre, type Sala } from '../lib/mesa/sala.svelte'
+  import { SalaJogador, SalaMestre, type Sala } from '../lib/mesa/sala.svelte'
 
   interface Props {
     sala: Sala
@@ -79,8 +80,10 @@
     alcance?: { token: Token; raio: number; alvos: string[] } | null
     /** Só o mestre muda tamanhos. */
     aoMudarToken?: (id: string, tamanho: number) => void
-    /** Quando existe, o canto do mapa pode ser puxado. */
-    aoMudarMapa?: (largura: number, altura: number) => void
+    /** Quando existe, o canto do mapa pode ser puxado e, com vários na cena, cada um arrastado. */
+    aoMudarMapa?: (id: string, lugar: { x: number; y: number; largura: number; altura: number }) => void
+    /** Mapa escolhido, com `aoMudarMapa`. */
+    mapaEscolhido?: string | null
   }
   let {
     sala,
@@ -114,6 +117,7 @@
     aoDesenhar,
     aoMudarToken,
     aoMudarMapa,
+    mapaEscolhido = $bindable(null),
   }: Props = $props()
 
   /** Lado do quadrado na tela, em pixels: menor que isso não dá para tocar; o outro é bom para jogar. */
@@ -147,9 +151,14 @@
     const [t, s] = [lado, lado / Math.sqrt(3)]
     return { largura: lado, altura: 3 * s, d: `M${t / 2} 0 L${t} ${s / 2} V${1.5 * s} L${t / 2} ${2 * s} L0 ${1.5 * s} V${s / 2}Z M${t / 2} ${2 * s} V${3 * s}` }
   })
-  const fundo = $derived(sala.cena.mapa ? sala.imagens[sala.cena.mapa.imagem] : undefined)
+  const mapas = $derived(mapasDa(sala.cena))
+  /** Os que aparecem como arquivo inteiro; os outros chegam em pedaços. */
+  const recortado = $derived(!!sala.cena.mapa?.recortado && !!sala.pedacos)
+  const inteiros = $derived(recortado ? mapas.filter(vaiInteiro) : mapas)
+  /** O mapa que o mestre pode mudar agora. */
+  const escolhido = $derived(aoMudarMapa ? (mapas.length === 1 ? mapas[0] : mapas.find((m) => m.id === mapaEscolhido)) : undefined)
 
-  type Gesto = { tipo: 'porta'; id: string } | { tipo: 'pino'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'selecao'; antes: string[] } | { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'tamanho'; id: string } | { tipo: 'efeito'; id: string; ponta: boolean } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
+  type Gesto = { tipo: 'porta'; id: string } | { tipo: 'pino'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'selecao'; antes: string[] } | { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'levarMapa'; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'tamanho'; id: string } | { tipo: 'efeito'; id: string; ponta: boolean } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
   const dedos = new Map<number, { x: number; y: number }>()
   let gesto: Gesto | null = null
   type Ponto = { x: number; y: number }
@@ -165,8 +174,14 @@
   const pontaDoPincel = $derived<Ponta | undefined>(pontaCasas ?? (ponta === 'redonda' || ponta === 'casas' ? undefined : ponta))
   /** Onde está o ponteiro, para mostrar o próximo lado do polígono. */
   let proximo = $state<Ponto | null>(null)
-  /** Tamanho do mapa enquanto o canto é puxado; só vale ao soltar. */
-  let mapaNovo = $state<{ largura: number; altura: number } | null>(null)
+  /** O mapa escolhido enquanto é puxado ou arrastado; só vale ao soltar. */
+  let mapaNovo = $state<{ x: number; y: number; largura: number; altura: number } | null>(null)
+  /** Lugar do arquivo de um mapa. A caixa é a do mapa já girado; a imagem gira por dentro dela. */
+  const lugarDoFundo = (m: MapaNaCena) => {
+    const { x, y, largura, altura } = m.id === escolhido?.id && mapaNovo && mapas.length > 1 ? mapaNovo : m
+    const [l, a] = m.giro % 2 ? [altura, largura] : [largura, altura]
+    return `left:${x + (largura - l) / 2}px;top:${y + (altura - a) / 2}px;width:${l}px;height:${a}px${m.giro ? `;transform:rotate(${m.giro * 90}deg)` : ''}`
+  }
   const larguraTraco = $derived(Math.min(200, Math.max(0.5, lado * 0.08)))
   const retangulo = $derived<Retangulo | null>(
     medida && {
@@ -237,8 +252,8 @@
     return contam.some((t) => t !== telhado && !t.porCima && dentro(t))
   }
   // Texto em vez da cena: ela chega inteira a cada mudança do mestre, e só mapa ou tamanho novo recomeça.
-  const imagemDoMapa = $derived(sala.cena.mapa?.imagem)
-  const chaveDoMapa = $derived(`${imagemDoMapa} ${sala.cena.mapa?.recortado} ${tamanho.largura} ${tamanho.altura}`)
+  const imagensDosMapas = $derived(mapas.map((m) => m.imagem).join(' '))
+  const chaveDoMapa = $derived(`${arrumacao(sala.cena)} ${sala.cena.mapa?.recortado} ${tamanho.largura} ${tamanho.altura}`)
   /** Contas da visão guardadas até uma parede ou porta mudar. */
   const areaDe = $derived(comMemoria($state.snapshot(bloqueios(sala.cena)), { largura: tamanho.largura, altura: tamanho.altura }))
   /** Até onde cada luz chega, parando nas paredes; só para o mestre, com o painel das paredes aberto. */
@@ -519,11 +534,30 @@
 
   // Mapa novo (ou o primeiro que chega): mostra inteiro. Se os quadrados ficam pequenos demais para o dedo,
   // o jogador já começa no personagem dele.
+  let imagensDeAntes: string[] | null = null
   $effect(() => {
-    void imagemDoMapa
+    const agora = imagensDosMapas.split(' ').filter(Boolean)
     untrack(() => {
+      const antes = imagensDeAntes
+      imagensDeAntes = agora
+      // Mais um mapa na mesma cena não tira ninguém de onde estava olhando; o mestre, que o pôs, vê o conjunto.
+      if (antes?.some((h) => agora.includes(h)) && !(sala.mestre && agora.length > antes.length)) return
       enquadrar()
       if (comeco && vista.zoom * sala.cena.grade.tamanho < LADO_MIUDO) acharToken(comeco)
+    })
+  })
+
+  // Entrou um mapa à esquerda ou em cima: as posições andaram, e a vista anda junto.
+  const origem = $derived(`${sala.cena.origem?.x ?? 0} ${sala.cena.origem?.y ?? 0} ${imagensDosMapas}`)
+  let origemDeAntes: string[] = []
+  $effect(() => {
+    const agora = origem.split(' ')
+    untrack(() => {
+      const antes = origemDeAntes
+      origemDeAntes = agora
+      if (!antes.slice(2).some((h) => h && agora.includes(h)) || (sala.mestre && agora.length > antes.length)) return
+      vista.x -= (Number(agora[0]) - Number(antes[0])) * vista.zoom
+      vista.y -= (Number(agora[1]) - Number(antes[1])) * vista.zoom
     })
   })
 
@@ -629,6 +663,8 @@
         return
       }
       selecionados = [token.id]
+    } else if (levarMapa(p, e)) {
+      return
     } else if (ferramenta === 'selecao' || (escolheVarios && e.shiftKey)) {
       comecarSelecao(p, e.shiftKey ? selecionados : [])
       return
@@ -638,6 +674,16 @@
     }
     gesto = { tipo: 'vista' }
     esperarParaApontar(p)
+  }
+
+  /** O dedo desceu no mapa escolhido, entre vários: arrastar leva ele. Num outro, um toque o escolhe. */
+  function levarMapa(p: Ponto, e: PointerEvent): boolean {
+    if (!escolhido || mapas.length < 2 || ferramenta !== 'mover' || e.button) return false
+    const m = noMapa(p)
+    if (mapaEm(mapas, m)?.id !== escolhido.id) return false
+    selecionados = []
+    gesto = { tipo: 'levarMapa', dx: escolhido.x - m.x, dy: escolhido.y - m.y, inicio: p, moveu: false }
+    return true
   }
 
   function mover(e: PointerEvent) {
@@ -679,8 +725,16 @@
     } else if (gesto.tipo === 'mapa') {
       // Pelo canto a proporção se mantém; os campos do painel mudam cada lado separado.
       const m = noMapa(p)
-      const f = Math.max(0.02, m.x / tamanho.largura, m.y / tamanho.altura)
-      mapaNovo = { largura: tamanho.largura * f, altura: tamanho.altura * f }
+      if (!escolhido) return
+      const { x, y, largura, altura } = escolhido
+      const f = Math.max(0.02, (m.x - x) / largura, (m.y - y) / altura)
+      mapaNovo = { x, y, largura: largura * f, altura: altura * f }
+    } else if (gesto.tipo === 'levarMapa') {
+      if (!escolhido || (!gesto.moveu && Math.hypot(p.x - gesto.inicio.x, p.y - gesto.inicio.y) < FOLGA)) return
+      gesto.moveu = true
+      const m = noMapa(p)
+      const { largura, altura } = escolhido
+      mapaNovo = { ...encaixarMapa(sala.cena, escolhido, m.x + gesto.dx, m.y + gesto.dy, 10 / vista.zoom, trocado(e)), largura, altura }
     } else if (dedos.size === 2) {
       const outro = [...dedos.entries()].find(([id]) => id !== e.pointerId)![1]
       const d0 = Math.hypot(antes.x - outro.x, antes.y - outro.y)
@@ -728,17 +782,21 @@
       medida = null
     }
     if (gesto?.tipo === 'ferramenta') terminarFerramenta()
-    if (gesto?.tipo === 'mapa' && mapaNovo) aoMudarMapa?.(mapaNovo.largura, mapaNovo.altura)
+    if ((gesto?.tipo === 'mapa' || gesto?.tipo === 'levarMapa') && mapaNovo && escolhido) aoMudarMapa?.(escolhido.id, { ...mapaNovo })
     mapaNovo = null
     gesto = dedos.size ? { tipo: 'vista' } : null
-    if (tocandoVazio) aoTocarVazio?.()
+    if (tocandoVazio) {
+      const tocado = aoMudarMapa && mapas.length > 1 ? mapaEm(mapas, noMapa(naArea(e))) : undefined
+      if (tocado) mapaEscolhido = tocado.id
+      else aoTocarVazio?.()
+    }
     tocandoVazio = false
   }
 
   /** O sistema tomou o toque (gesto da borda, chamada): o que estava pela metade não vale. */
   function cancelar(e: PointerEvent) {
     tocandoVazio = false
-    if (gesto?.tipo === 'ferramenta' || gesto?.tipo === 'mapa' || gesto?.tipo === 'porta' || gesto?.tipo === 'selecao' || (gesto && 'moveu' in gesto && !gesto.moveu)) {
+    if (gesto?.tipo === 'ferramenta' || gesto?.tipo === 'mapa' || gesto?.tipo === 'levarMapa' || gesto?.tipo === 'porta' || gesto?.tipo === 'selecao' || (gesto && 'moveu' in gesto && !gesto.moveu)) {
       if (gesto.tipo !== 'porta') limparMarcacao()
       gesto = { tipo: 'vista' }
     }
@@ -746,6 +804,7 @@
   }
 
   function limparMarcacao() {
+    mapaNovo = null
     medida = null
     if (ferramenta === 'regua') sala.medir(null)
     sala.pararRastro()
@@ -787,6 +846,25 @@
   {/if}
 {/snippet}
 
+{#snippet arquivoDoMapa(m: MapaNaCena)}
+  {@const previa = sala.previas[m.imagem]}
+  {@const fundo = sala instanceof SalaJogador && sala.semAnimacoes && vaiInteiro(m) && previa ? undefined : sala.imagens[m.imagem]}
+  {#if fundo && sala.emVideo[m.imagem]}
+    <!-- svelte-ignore a11y_media_has_caption -->
+    <video class="fundo" src={fundo} poster={previa} style={lugarDoFundo(m)} autoplay loop muted playsinline disablepictureinpicture></video>
+  {:else if fundo}
+    <img class="fundo" src={fundo} style={lugarDoFundo(m)} alt="" draggable="false" />
+  {:else}
+    {@const chegando = sala instanceof SalaJogador ? Math.floor((sala.recebendo[m.imagem] ?? 0) * 100) : 0}
+    {#if previa}
+      <img class="fundo" src={previa} style={lugarDoFundo(m)} alt="" draggable="false" />
+      {#if chegando}<p class="animando" style:left="{m.x}px" style:top="{m.y}px" style:font-size="{12 / vista.zoom}px">Animação chegando: {chegando}%</p>{/if}
+    {:else}
+    <p class="recebendo" style:left="{m.x}px" style:top="{m.y}px" style:width="{m.largura}px" style:height="{m.altura}px" style:font-size="{16 / vista.zoom}px">Recebendo o mapa…{chegando ? ` ${chegando}%` : ''}</p>
+    {/if}
+  {/if}
+{/snippet}
+
 <svelte:window
   onkeydown={(e) => {
     if (e.key === ' ' && marcarCurva()) e.preventDefault()
@@ -816,15 +894,10 @@
     style:height="{tamanho.altura}px"
     style:transform="translate({vista.x}px, {vista.y}px) scale({vista.zoom})"
   >
-    {#if sala.cena.mapa?.recortado && sala.pedacos}
+    {#each recortado ? inteiros.filter((m) => animadoEmbaixo(mapas, m)) : inteiros as m (m.id)}{@render arquivoDoMapa(m)}{/each}
+    {#if recortado && sala.pedacos}
       <MapaRecortado pedacos={sala.pedacos} />
-    {:else if fundo && sala.cena.mapa?.video}
-      <!-- svelte-ignore a11y_media_has_caption -->
-      <video class="fundo" src={fundo} autoplay loop muted playsinline disablepictureinpicture></video>
-    {:else if fundo}
-      <img class="fundo" src={fundo} alt="" draggable="false" />
-    {:else if sala.cena.mapa}
-      <p class="recebendo" style:font-size="{16 / vista.zoom}px">Recebendo o mapa…</p>
+      {#each inteiros.filter((m) => !animadoEmbaixo(mapas, m)) as m (m.id)}{@render arquivoDoMapa(m)}{/each}
     {/if}
     {#if sala.cena.desenhos.length || traco.length}
       <svg class="grade parado" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -956,15 +1029,15 @@
         style:transform="translate(-50%, -50%) scale({1 / vista.zoom})"
       ></span>
     {/if}
-    {#if aoMudarMapa && sala.cena.mapa}
-      {@const m = mapaNovo ?? tamanho}
-      {#if mapaNovo}<div class="mapa-novo" style:width="{m.largura}px" style:height="{m.altura}px" style:border-width="{2 / vista.zoom}px"></div>{/if}
+    {#if escolhido}
+      {@const m = mapaNovo ?? escolhido}
+      {#if mapaNovo || mapas.length > 1}<div class="mapa-novo" style:left="{m.x}px" style:top="{m.y}px" style:width="{m.largura}px" style:height="{m.altura}px" style:border-width="{2 / vista.zoom}px"></div>{/if}
       <span
         class="alca"
         data-alca="mapa"
         title="Puxe para mudar o tamanho do mapa"
-        style:left="{m.largura}px"
-        style:top="{m.altura}px"
+        style:left="{m.x + m.largura}px"
+        style:top="{m.y + m.altura}px"
         style:transform="translate(-50%, -50%) scale({1 / vista.zoom})"
       ></span>
     {/if}
@@ -973,10 +1046,10 @@
       <div class="nevoa" class:do-mestre={sala.mestre && !comoJogador}><CamadaNevoa areas={sala.cena.nevoa.areas} {...tamanho} /></div>
     {/if}
     {#if visto}
-      <div class="nevoa"><CamadaVisao vistas={visto} lembranca={sala.cena.lembrarVisto && !comoJogador ? lembranca : null} mapa={chaveDoMapa} {...tamanho} /></div>
+      <div class="nevoa"><CamadaVisao vistas={visto} lembranca={sala.cena.lembrarVisto && !comoJogador ? lembranca : null} mapa={chaveDoMapa} {mapas} {...tamanho} /></div>
     {/if}
     {#if previa}
-      <div class="nevoa previa"><CamadaVisao vistas={previa} lembranca={null} mapa={chaveDoMapa} {...tamanho} /></div>
+      <div class="nevoa previa"><CamadaVisao vistas={previa} lembranca={null} mapa={chaveDoMapa} {mapas} {...tamanho} /></div>
     {/if}
     {#if sala.mestre && !comoJogador && mostrarParedes && clarao.length}
       <svg class="marcacao luzes" aria-hidden="true" stroke-width={1.5 / vista.zoom}>
@@ -1154,17 +1227,29 @@
   .fundo,
   .grade {
     position: absolute;
+    pointer-events: none;
+  }
+  .fundo {
+    max-width: none;
+  }
+  .grade {
     inset: 0;
     width: 100%;
     height: 100%;
-    pointer-events: none;
   }
   video.fundo {
     object-fit: fill;
   }
+  .animando {
+    position: absolute;
+    margin: 0;
+    padding: 0.2em 0.6em;
+    color: var(--texto-suave);
+    background: var(--bg-elevado);
+  }
   .recebendo {
     position: absolute;
-    inset: 0;
+    margin: 0;
     display: grid;
     place-items: center;
     color: var(--texto-suave);
@@ -1671,8 +1756,7 @@
   }
   .mapa-novo {
     position: absolute;
-    top: 0;
-    left: 0;
+    z-index: 3;
     border: 0 dashed var(--destaque-forte);
     pointer-events: none;
   }

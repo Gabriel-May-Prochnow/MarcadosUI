@@ -4,6 +4,8 @@
 import { z } from 'zod'
 import { AMOSTRAS, LADO_PEDACO, type Pedaco } from './recorte'
 import { TIPOS_IMAGEM } from './protocolo'
+import { vaiInteiro, type MapaNaCena } from './cena'
+import { animadoEmbaixo } from './mapas'
 
 const LADO_BLOCO = 1024
 /** Os blocos se sobrepõem um pouco, para não aparecer um risco entre eles com zoom. */
@@ -60,6 +62,7 @@ export function retangulosDoPedaco(p: Pedaco, folga: number): { x: number; y: nu
   return r
 }
 
+type Tamanho = { largura: number; altura: number }
 type Pincel = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 
 function recortarCelulas(g: Pincel, p: Pedaco, folga: number, x: number, y: number) {
@@ -72,27 +75,39 @@ function recortarCelulas(g: Pincel, p: Pedaco, folga: number, x: number, y: numb
 
 /** Corta o mapa. Um pedaço por vez, na ordem em que é pedido. */
 export class Cortador {
-  private mapa: { imagem: string; bitmap: Promise<ImageBitmap | null> } | null = null
+  private mapa: { chave: string; mapas: MapaNaCena[]; conjunto: Tamanho } | null = null
+  /** Os arquivos já abertos, pelo hash. */
+  private bitmaps = new Map<string, Promise<ImageBitmap | null>>()
   private prontos = new Map<string, Promise<Blob | null>>()
   private fila: Promise<unknown> = Promise.resolve()
-  private tipo: 'image/webp' | 'image/jpeg' = 'image/webp'
+  private tipo: 'image/webp' | 'image/jpeg' | 'image/png' = 'image/webp'
 
-  /** `ler` busca o arquivo do mapa; só é chamada quando ele muda. */
-  usar(imagem: string, ler: () => Promise<Blob | null | undefined>): Promise<{ largura: number; altura: number } | null> {
-    if (this.mapa?.imagem !== imagem) {
-      this.soltar()
-      this.mapa = {
-        imagem,
-        bitmap: ler()
-          .then((b) => (b ? createImageBitmap(b) : null))
-          .catch(() => null),
+  /** Mapas da cena e o tamanho do conjunto, em pixels dela. `ler` busca um arquivo; só é chamada para os que ainda não estão abertos. */
+  usar(mapas: MapaNaCena[], { largura, altura }: Tamanho, ler: (hash: string) => Promise<Blob | null | undefined>) {
+    const chave = JSON.stringify([largura, altura, mapas])
+    if (this.mapa?.chave === chave) return
+    this.mapa = { chave, mapas, conjunto: { largura, altura } }
+    this.tipo = 'image/webp'
+    this.prontos.clear()
+    const usados = new Set(mapas.filter((m) => !vaiInteiro(m)).map((m) => m.imagem))
+    for (const hash of this.bitmaps.keys()) if (!usados.has(hash)) this.fechar(hash)
+    for (const hash of usados) {
+      if (this.bitmaps.has(hash)) continue
+      const abrir = async () => {
+        const b = await ler(hash)
+        return b ? createImageBitmap(b) : null
       }
+      this.bitmaps.set(hash, abrir().catch(() => null))
     }
-    return this.mapa!.bitmap.then((b) => b && { largura: b.width, altura: b.height })
+  }
+
+  private fechar(hash: string) {
+    this.bitmaps.get(hash)?.then((b) => b?.close())
+    this.bitmaps.delete(hash)
   }
 
   soltar() {
-    this.mapa?.bitmap.then((b) => b?.close())
+    for (const hash of [...this.bitmaps.keys()]) this.fechar(hash)
     this.mapa = null
     this.prontos.clear()
   }
@@ -103,8 +118,9 @@ export class Cortador {
     if (!pronto) {
       const { mapa } = this
       pronto = this.fila.then(async () => {
-        const bitmap = mapa === this.mapa ? await mapa?.bitmap : null
-        return bitmap ? this.comprimir(bitmap, p) : null
+        if (!mapa || mapa !== this.mapa) return null
+        const partes = await Promise.all(mapa.mapas.map(async (m) => ({ m, bitmap: (await this.bitmaps.get(m.imagem)) ?? null })))
+        return partes.some((x) => x.bitmap) ? this.comprimir(partes, mapa.conjunto, p) : null
       })
       this.fila = pronto.catch(() => {})
       this.prontos.set(chave, pronto)
@@ -113,7 +129,7 @@ export class Cortador {
     return pronto
   }
 
-  private async comprimir(bitmap: ImageBitmap, p: Pedaco): Promise<Blob> {
+  private async comprimir(partes: { m: MapaNaCena; bitmap: ImageBitmap | null }[], conjunto: Tamanho, p: Pedaco): Promise<Blob> {
     const { x, y, l, a } = lugarDoPedaco(p)
     const [canvas, g] = telaDeCorte(l, a)
     if (this.tipo === 'image/jpeg') {
@@ -122,13 +138,29 @@ export class Cortador {
       g.fillRect(0, 0, l, a)
     }
     recortarCelulas(g, p, margemDe(p.celula), x, y)
-    g.drawImage(bitmap, x, y, l, a, 0, 0, l, a)
+    const mapas = partes.map(({ m }) => m)
+    const furo = (m: MapaNaCena) => animadoEmbaixo(mapas, m)
+    for (const { m, bitmap } of partes) if (!vaiInteiro(m) || furo(m)) pintarMapa(g, m, bitmap, p.largura / conjunto.largura, p.altura / conjunto.altura, x, y)
     const blob = await paraBlob(canvas, this.tipo)
     if (blob.type === this.tipo) return blob
-    // Sem WebP (Safari) viria PNG, várias vezes maior.
-    this.tipo = 'image/jpeg'
-    return this.comprimir(bitmap, p)
+    // Sem WebP (Safari) viria PNG, várias vezes maior; só serve ele quando um mapa animado aparece pelos furos.
+    this.tipo = mapas.some(furo) ? 'image/png' : 'image/jpeg'
+    return this.comprimir(partes, conjunto, p)
   }
+}
+
+/** Pinta um mapa no lugar dele; `fx` e `fy` = pixels da imagem do conjunto por pixel da cena. Onde há um animado fica um furo: ele aparece por baixo. */
+function pintarMapa(g: Pincel, m: MapaNaCena, bitmap: ImageBitmap | null, fx: number, fy: number, x: number, y: number) {
+  const [ml, ma] = [m.largura * fx, m.altura * fy]
+  if (vaiInteiro(m)) return g.clearRect(m.x * fx - x, m.y * fy - y, ml, ma)
+  if (!bitmap) return
+  const [l, a] = m.giro % 2 ? [ma, ml] : [ml, ma]
+  g.save()
+  g.imageSmoothingQuality = 'high'
+  g.translate(m.x * fx + ml / 2 - x, m.y * fy + ma / 2 - y)
+  g.rotate((m.giro * Math.PI) / 2)
+  g.drawImage(bitmap, -l / 2, -a / 2, l, a)
+  g.restore()
 }
 
 function telaDeCorte(l: number, a: number): [OffscreenCanvas | HTMLCanvasElement, Pincel] {

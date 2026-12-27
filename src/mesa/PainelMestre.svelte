@@ -9,7 +9,7 @@
   import { avisar } from '../lib/estado.svelte'
   import type { ItemBiblioteca } from '../lib/mesa/armazenamentoMesa'
   import VirarImagem from './VirarImagem.svelte'
-  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, redimensionarMapa, TOKEN_MAX, TOKEN_MIN, vaiInteiro, virarImagem, modeloDe, proximaCor, type Modelo, type Eixo, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
+  import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, mapasDa, TOKEN_MAX, TOKEN_MIN, vaiInteiro, virarImagem, modeloDe, proximaCor, type Modelo, type Eixo, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, encostar, longeDaParede, luzPerto, paredePerto, salaEncostada, semParede, semRepetir, usarPorta as trocarPorta } from '../lib/mesa/visao'
   import { definirIniciativa, deJogador, encerrarIniciativa, faltamRolar, rodadasRestantes, tirarDaIniciativa, type ModoInimigos } from '../lib/mesa/iniciativa'
@@ -28,6 +28,8 @@
   import PainelParedes, { type ModoParede } from './PainelParedes.svelte'
   import Anotacao from './Anotacao.svelte'
   import ListaBiblioteca from './ListaBiblioteca.svelte'
+  import MapasDaCena from './MapasDaCena.svelte'
+  import type { LugarDoMapa } from '../lib/mesa/mapas'
   import ListaCenas from './ListaCenas.svelte'
   import Organizar from './Organizar.svelte'
   import TamanhoToken from './TamanhoToken.svelte'
@@ -63,6 +65,8 @@
     sairDoTreino: () => void
     /** Pino aberto. */
     pino: string | null
+    /** Mapa escolhido, entre os da cena. */
+    mapa: string | null
     ver: (p: { x: number; y: number }) => void
     centro: () => { x: number; y: number }
     fechar: () => void
@@ -88,6 +92,7 @@
     ponta = $bindable(),
     luz = $bindable(),
     pino = $bindable(),
+    mapa = $bindable(),
     modoParede = $bindable(),
     jogadores,
     verTela,
@@ -172,7 +177,6 @@
   const casa = $derived(sala.cena.grade.tipo === 'hexagonal' ? 'hexágono' : iso ? 'losango' : 'quadrado')
   /** Largura de uma casa para cada ponto do lado dela. */
   const larga = $derived(iso ? losangoDe({ ...sala.cena.grade, tamanho: 1 }).largura : 1)
-  let proporcao = $state(true)
 
   /** Nomes para escolher o dono: quem está na mesa e quem já é dono de algum token. */
   const donos = $derived([...new Set([...sala.pessoas, ...sala.cena.tokens.flatMap((t) => t.dono ?? [])])].sort((a, b) => a.localeCompare(b, 'pt-BR')))
@@ -335,8 +339,14 @@
     if (t && t.tamanho !== tamanho) sala.alterar(() => (t.tamanho = tamanho), 'tamanho')
   }
 
-  export function mudarMapa(largura: number, altura: number) {
-    sala.alterar((c) => redimensionarMapa(c, largura, altura))
+  let mapasDaCena = $state<MapasDaCena>()
+  export const mudarMapa = (id: string, lugar: Partial<LugarDoMapa>) => mapasDaCena?.mudar(id, lugar)
+  /** O próximo mapa entra ao lado dos que já estão na cena, em vez de no lugar deles; null = ainda não escolheu. */
+  let juntarPedido = $state<boolean | null>(null)
+  const juntar = $derived(!!sala.cena.mapa && (juntarPedido ?? sala.cena.mapas.length > 0))
+  async function porMapa(item: ItemBiblioteca) {
+    if (juntar) mapa = await sala.adicionarMapa(item)
+    else await sala.usarMapa(item)
   }
 
   export function removerSelecionado() {
@@ -403,17 +413,6 @@
   /** Rolar as ações dos tokens sem os jogadores verem. */
   let acaoSecreta = $state(false)
 
-  /** Lado do mapa digitado em quadrados; com a proporção mantida, o outro lado acompanha. */
-  function ladoDoMapa(e: Event, lado: 'largura' | 'altura') {
-    const mapa = sala.cena.mapa
-    if (!mapa) return
-    numero(e, 0.5, 2000, (n) => {
-      const novo = n * sala.cena.grade.tamanho
-      const f = novo / mapa[lado]
-      if (proporcao) mudarMapa(mapa.largura * f, mapa.altura * f)
-      else mudarMapa(lado === 'largura' ? novo : mapa.largura, lado === 'altura' ? novo : mapa.altura)
-    })
-  }
   const arredondar = (n: number, casas = 2) => Number(n.toFixed(casas))
 
   function arquivos(e: Event): File[] {
@@ -429,16 +428,17 @@
     tentar('Não foi possível usar este mapa', async () => {
       const pronto = lista.find((f) => ehMapaPronto(f.name))
       if (pronto) return mapaPronto(pronto)
-      let ultimo: ItemBiblioteca | undefined
-      for (const f of lista) ultimo = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'mapa')
-      if (ultimo) await sala.usarMapa(ultimo)
+      const itens: ItemBiblioteca[] = []
+      for (const f of lista) itens.push(await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'mapa'))
+      for (const item of juntar ? itens : itens.slice(-1)) await porMapa(item)
     })
   }
 
   async function mapaPronto(f: File) {
-    const { portas, luzes } = await sala.usarMapaPronto(await f.text(), nomeDoArquivo(f))
+    const antes = juntar ? sala.cena.paredes.length : 0
+    const { portas, luzes } = await sala.usarMapaPronto(await f.text(), nomeDoArquivo(f), juntar)
     const n = (quantos: number, um: string) => `${quantos} ${um}${quantos === 1 ? '' : 's'}`
-    avisar({ tipo: 'info', titulo: 'Mapa pronto para usar', texto: `Vieram a grade, ${n(sala.cena.paredes.length - portas.length, 'parede')}, ${n(portas.length, 'porta')} e ${luzes.length === 1 ? '1 luz' : `${luzes.length} luzes`}. Em Paredes, escolha o que elas fazem.` }, 10_000)
+    avisar({ tipo: 'info', titulo: 'Mapa pronto para usar', texto: `Vieram a grade, ${n(Math.max(0, sala.cena.paredes.length - antes - portas.length), 'parede')}, ${n(portas.length, 'porta')} e ${luzes.length === 1 ? '1 luz' : `${luzes.length} luzes`}. Em Paredes, escolha o que elas fazem.` }, 10_000)
   }
 
   function novasPistas(e: Event) {
@@ -453,7 +453,7 @@
 
   function usarMapa(hash: string) {
     const item = sala.biblioteca.find((b) => b.hash === hash)
-    if (item) tentar('Não foi possível usar este mapa', () => sala.usarMapa(item))
+    if (item) tentar('Não foi possível usar este mapa', () => porMapa(item))
   }
 
   function novasFiguras(e: Event) {
@@ -477,7 +477,7 @@
       let n = 0
       for (const f of lista) {
         if (ehMapaPronto(f.name)) await mapaPronto(f)
-        else if (f.type.startsWith('video/')) await sala.usarMapa(await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'mapa'))
+        else if (f.type.startsWith('video/')) await porMapa(await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'mapa'))
         else {
           const { hash } = await sala.guardarNaBiblioteca(f, nomeDoArquivo(f), 'token')
           if (tokenId && lista.length === 1) await sala.trocarFigura(tokenId, hash)
@@ -1019,35 +1019,22 @@
       <button onclick={renomearCena} disabled={ocupado}>Renomear</button>
       <button class="botao-perigo" onclick={apagarCena} disabled={ocupado || sala.cenas.length < 2}>Apagar</button>
     </div>
+    <MapasDaCena bind:this={mapasDaCena} {sala} bind:escolhido={mapa} />
+    {#if sala.cena.mapa}
+      <div class="linha quebra" role="group" aria-label="O que o próximo mapa faz">
+        <button aria-pressed={!juntar} onclick={() => (juntarPedido = false)}>Trocar {sala.cena.mapas.length ? 'os mapas' : 'o mapa'}</button>
+        <button aria-pressed={juntar} onclick={() => (juntarPedido = true)}>Adicionar ao lado</button>
+      </div>
+    {/if}
     <label class="arquivo botao-primario">
-      <Icone nome="subir" tamanho={16} /> Abrir imagem do mapa
+      <Icone nome="subir" tamanho={16} /> {juntar ? 'Abrir mais um mapa' : 'Abrir imagem do mapa'}
       <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm,.dd2vtt,.uvtt,.df2vtt" multiple onchange={novoMapa} disabled={ocupado} aria-label="Escolher a imagem do mapa" />
     </label>
-    <p class="fraco">Também serve mapa animado (GIF, ou vídeo MP4 e WebM, até 50 MB; o vídeo pesa bem menos na internet) e o arquivo do Dungeondraft (.dd2vtt), que já traz grade, paredes, portas e luzes.</p>
+    <p class="fraco">Também serve mapa animado (GIF, ou vídeo MP4 e WebM, até 100 MB; o vídeo pesa bem menos na internet) e o arquivo do Dungeondraft (.dd2vtt), que já traz grade, paredes, portas e luzes.</p>
+    {#if sala.preparandoMapa}<p class="fraco" role="status">Preparando uma versão mais leve do mapa animado, para chegar rápido aos jogadores…</p>{/if}
     {#if sala.guardados('mapa').length}
       <h3>Mapas guardados</h3>
       <ListaBiblioteca {sala} tipo="mapa" {ocupado} {tentar} usar={(g) => usarMapa(g.id)} />
-    {/if}
-    {#if sala.cena.mapa}
-      {@const mapa = sala.cena.mapa}
-      {@const lado = sala.cena.grade.tamanho}
-      <details>
-        <summary>Tamanho do mapa</summary>
-        <div class="mais">
-          <div class="linha">
-            <label>
-              Largura
-              <input type="number" min="0.5" step="any" value={arredondar(mapa.largura / lado)} onchange={(e) => ladoDoMapa(e, 'largura')} />
-            </label>
-            <label>
-              Altura
-              <input type="number" min="0.5" step="any" value={arredondar(mapa.altura / lado)} onchange={(e) => ladoDoMapa(e, 'altura')} />
-            </label>
-          </div>
-          <p class="fraco">Em quadrados. Também dá para puxar o canto do mapa.</p>
-          <label class="opcao"><input type="checkbox" bind:checked={proporcao} /> Manter a proporção</label>
-        </div>
-      </details>
     {/if}
     <label>
       Clima
@@ -1452,7 +1439,7 @@
       <p class="fraco">
         {#if formaNevoa === 'poligono'}Clique em cada canto. Para fechar, clique de novo no primeiro.{:else if formaNevoa === 'circulo'}Arraste do centro para a borda.{:else}Arraste no mapa para {modoNevoa === 'revelar' ? 'revelar' : 'cobrir'}.{/if}
       </p>
-      {#if vaiInteiro(sala.cena.mapa)}
+      {#if mapasDa(sala.cena).some(vaiInteiro)}
         <p class="fraco">Um mapa animado vai inteiro para os jogadores: o que está coberto só some na tela.</p>
       {/if}
       {#if formaNevoa === 'pincel'}
@@ -1596,9 +1583,10 @@
           {/each}
         </details>
       {/if}
-      {#if !ini.pedida && faltamRolar(sala.cena).length}<button onclick={() => sala.pedirIniciativa([])}>Pedir a quem falta</button>{/if}
       {@render inimigosRolam()}
       <button onclick={() => sala.rolarIniciativas()} disabled={!ini.ordem.some((o) => o.valor === null)}>Rolar os que faltam</button>
+      <!-- Embaixo do outro: ele some quando o último valor é digitado, e o clique que saiu do campo se perderia. -->
+      {#if !ini.pedida && faltamRolar(sala.cena).length}<button onclick={() => sala.pedirIniciativa([])}>Pedir a quem falta</button>{/if}
       <p class="fraco">Iniciativa rolada na ficha entra sozinha aqui, até a de pouco antes do combate. Empates rolam de novo sozinhos.</p>
       {#if caidos.length}
         <button onclick={() => sala.alterar((c) => tirarDaIniciativa(c.iniciativa!, caidos))}>Tirar quem caiu ({caidos.length})</button>

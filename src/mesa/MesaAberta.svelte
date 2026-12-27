@@ -71,6 +71,8 @@
   let ponta = $state<PontaNevoa>('redonda')
   let luz = $state<string | null>(null)
   let pino = $state<string | null>(null)
+  /** Mapa que o mestre está arrumando, com o painel Mapa aberto. */
+  let mapaEscolhido = $state<string | null>(null)
   let modoParede = $state<ModoParede>('parede')
   let comoJogador = $state(false)
   /** Fichas do próprio jogador, quando ele está com a conta aberta. */
@@ -91,6 +93,14 @@
     const meus = jogador!.personagens
     achado = (achado + 1) % meus.length
     tabuleiro?.acharToken(meus[achado])
+  }
+  const CHAVE_ANIMACOES = 'mesa-animacoes'
+  /** Quem pediu economia de dados no aparelho começa com elas desligadas. */
+  const economiza = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData
+  $effect(() => jogador?.mudarAnimacoesDaqui((localStorage.getItem(CHAVE_ANIMACOES) ?? (economiza ? 'nao' : 'sim')) === 'sim'))
+  function mudarAnimacoes(ligadas: boolean) {
+    localStorage.setItem(CHAVE_ANIMACOES, ligadas ? 'sim' : 'nao')
+    jogador?.mudarAnimacoesDaqui(ligadas)
   }
   const CHAVE_VOLUME = 'mesa-volume'
   /** Volume dos sons da mesa neste aparelho. */
@@ -276,7 +286,7 @@
 
   function abrir(p: typeof painel) {
     selecionados = []
-    pino = null
+    pino = mapaEscolhido = null
     alinhando = false
     menu = false
     painel = painel === p ? null : p
@@ -547,7 +557,8 @@
   aoDesenhar={(pontos, largura) => (jogador ? jogador.desenhar(pontos, largura, cor) : controles?.desenhar(pontos, largura))}
   aoMudarEfeito={mestre ? (id, forma, ponta) => mestre.alterar((c) => Object.assign(c.efeitos.find((e) => e.id === id)!, forma), `efeito-${id}-${ponta}`) : undefined}
   aoMudarToken={mestre && !painelMestre ? (id, tamanho) => controles?.mudarToken(id, tamanho) : undefined}
-  aoMudarMapa={mestre && painel === 'mapa' ? (l, a) => controles?.mudarMapa(l, a) : undefined}
+  aoMudarMapa={mestre && painel === 'mapa' ? (id, lugar) => controles?.mudarMapa(id, lugar) : undefined}
+  bind:mapaEscolhido
 />
 
 {#snippet botaoFerramenta(f: Ferramenta)}
@@ -636,6 +647,7 @@
     bind:ponta
     bind:luz
     bind:pino
+    bind:mapa={mapaEscolhido}
     bind:modoParede
     {jogadores}
     verTela={verTelaDasParedes}
@@ -973,6 +985,17 @@
         </select>
       </label>
       {#if mestre.movimento === 'vez'}<p class="fraco">Vale enquanto a iniciativa estiver correndo.</p>{/if}
+      <label class="opcao">
+        <input type="checkbox" checked={mestre.animacoes} onchange={(e) => tentar('Não foi possível guardar', () => mestre.mudarAnimacoes(e.currentTarget.checked))} />
+        Mapas animados se mexem para os jogadores
+      </label>
+      {#if !mestre.animacoes}<p class="fraco">Eles recebem só uma imagem parada, que gasta bem menos internet. Na sua tela o mapa continua se mexendo.</p>{/if}
+    {:else if jogador}
+      <label class="opcao">
+        <input type="checkbox" checked={!jogador.semAnimacoes} disabled={!jogador.animacoes} onchange={(e) => mudarAnimacoes(e.currentTarget.checked)} />
+        Mapas animados se mexem
+      </label>
+      <p class="fraco">{jogador.animacoes ? 'Desligue para gastar menos internet. Vale só neste aparelho.' : 'O mestre desligou as animações para todos.'}</p>
     {/if}
     <button class="tema-da-mesa" onclick={() => ((tema.escolhendo = true), (painel = null))}><Icone nome="paleta" tamanho={16} /> Tema do site</button>
     <button class="so-com-teclado" onclick={() => ((atalhos = true), (painel = null))}>Atalhos do teclado (?)</button>
@@ -1164,7 +1187,7 @@
     gap: var(--space-1);
     overflow-wrap: anywhere;
   }
-  .cartao-mesa input:not(.sr-only) {
+  .cartao-mesa input:not(.sr-only, [type='checkbox']) {
     width: 100%;
   }
   .comeco {
@@ -1425,5 +1448,13 @@
     .barra:not(.de-jogador) > .botao {
       min-width: 32px;
     }
+  }
+  .opcao {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .opcao input {
+    flex: none;
   }
 </style>

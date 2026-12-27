@@ -8,7 +8,7 @@
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { PASSOS_TREINO, passosFeitos } from '../lib/mesa/treino'
   import Icone from '../componentes/Icone.svelte'
-  import { vaiInteiro } from '../lib/mesa/cena'
+  import { mapasDa, vaiInteiro } from '../lib/mesa/cena'
   import TopoCartao from './TopoCartao.svelte'
   import VerComo from './VerComo.svelte'
 
@@ -118,7 +118,7 @@
       <p class="aviso-visao">Com o mapa claro, as luzes não mudam nada para os jogadores.</p>
       <button onclick={() => mudarVista('escuro')}>Deixar o mapa escuro</button>
     {/if}
-    {#if sala.cena.mapa && !sala.cena.mapa.video}
+    {#if mapasDa(sala.cena).some((m) => !m.video)}
       <button onclick={acharParedes} disabled={ocupado}>Achar as paredes do mapa</button>
     {/if}
   {/if}
@@ -146,7 +146,7 @@
           }}
         /> Lembrar os lugares já vistos
       </label>
-      {#if vaiInteiro(sala.cena.mapa)}
+      {#if mapasDa(sala.cena).some(vaiInteiro)}
         <p class="fraco">Um mapa animado vai inteiro para os jogadores: o que está coberto só some na tela.</p>
       {/if}
     {/if}

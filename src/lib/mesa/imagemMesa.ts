@@ -69,7 +69,7 @@ async function resumir(blob: Blob): Promise<string> {
 export async function prepararVideo(arquivo: Blob): Promise<ImagemPronta> {
   const tipo = arquivo.type.split(';')[0]
   if (!(TIPOS_VIDEO as readonly string[]).includes(tipo)) throw new Error('Use um vídeo MP4 ou WebM.')
-  if (arquivo.size > LIMITE_VIDEO) throw new Error('O vídeo é grande demais. Use um de até 50 MB.')
+  if (arquivo.size > LIMITE_VIDEO) throw new Error('O vídeo é grande demais. Use um de até 100 MB.')
   const blob = arquivo.slice(0, arquivo.size, tipo)
   const url = URL.createObjectURL(blob)
   try {
@@ -99,7 +99,7 @@ export async function prepararMapa(arquivo: Blob): Promise<ImagemPronta> {
 
 /** GIF, WebP ou PNG animado: vai como está, porque reduzir deixaria só o primeiro quadro. */
 async function prepararAnimada(arquivo: Blob, tipo: TipoAnimado): Promise<ImagemPronta> {
-  if (arquivo.size > LIMITE_VIDEO) throw new Error('A imagem animada é grande demais. Use uma de até 50 MB ou o mesmo mapa em vídeo (MP4 ou WebM), que pesa bem menos.')
+  if (arquivo.size > LIMITE_VIDEO) throw new Error('A imagem animada é grande demais. Use uma de até 100 MB ou o mesmo mapa em vídeo (MP4 ou WebM), que pesa bem menos.')
   const blob = arquivo.slice(0, arquivo.size, tipo)
   let bitmap: ImageBitmap
   try {
@@ -139,6 +139,21 @@ export async function prepararSom(arquivo: Blob): Promise<ImagemPronta> {
   }
 }
 
+/** A imagem girada em quartos de volta. */
+export async function girarImagem(blob: Blob, giro: number): Promise<Blob> {
+  const bitmap = await createImageBitmap(blob)
+  const { width: l, height: a } = bitmap
+  const canvas = Object.assign(document.createElement('canvas'), giro % 2 ? { width: a, height: l } : { width: l, height: a })
+  const g = canvas.getContext('2d')!
+  g.translate(canvas.width / 2, canvas.height / 2)
+  g.rotate((giro * Math.PI) / 2)
+  g.drawImage(bitmap, -l / 2, -a / 2)
+  bitmap.close()
+  const girada = await new Promise<Blob | null>((ok) => canvas.toBlob(ok))
+  if (!girada) throw new Error('Não foi possível ler o mapa girado.')
+  return girada
+}
+
 /** A imagem tem fundo transparente? Olha uma versão pequena; cantos só arredondados não contam. */
 export async function temTransparencia(blob: Blob): Promise<boolean> {
   if (blob.type === 'image/jpeg') return false
@@ -153,6 +168,36 @@ export async function temTransparencia(blob: Blob): Promise<boolean> {
   let vazios = 0
   for (let i = 3; i < data.length; i += 4) if (data[i] < 128) vazios++
   return vazios > lado * lado * 0.03
+}
+
+const LADO_PREVIA = 1920
+
+/** Primeiro quadro de um mapa animado: chega na hora e já dá para jogar em cima. */
+export async function fazerPrevia(blob: Blob): Promise<Blob | null> {
+  const desenhar = (imagem: CanvasImageSource, l: number, a: number) => {
+    const escala = Math.min(1, LADO_PREVIA / Math.max(l, a))
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(l * escala)), height: Math.max(1, Math.round(a * escala)) })
+    canvas.getContext('2d')!.drawImage(imagem, 0, 0, canvas.width, canvas.height)
+    return new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/webp', 0.75))
+  }
+  if (!blob.type.startsWith('video/')) {
+    const bitmap = await createImageBitmap(blob)
+    return desenhar(bitmap, bitmap.width, bitmap.height).finally(() => bitmap.close())
+  }
+  const url = URL.createObjectURL(blob)
+  try {
+    const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' })
+    await new Promise<void>((ok, erro) => {
+      setTimeout(() => erro(new Error('O vídeo demorou demais para abrir.')), 20_000)
+      video.onloadeddata = () => ok()
+      video.onerror = () => erro(new Error('O vídeo não abriu.'))
+      video.src = url
+      video.load()
+    })
+    return await desenhar(video, video.videoWidth, video.videoHeight)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 /** Versão pequena, para as listas: com muitos mapas, abrir cada um inteiro travaria a tela. */

@@ -1,5 +1,6 @@
 <script lang="ts">
   // O que os olhos do jogador não alcançam: escuro, ou só apagado onde ele já viu.
+  import type { MapaNaCena } from '../lib/mesa/cena'
   import type { Vista } from '../lib/mesa/visao'
   import { Camada, mesmasVistas, pintarVista, SOBRA, type Lembranca } from './telas'
 
@@ -9,10 +10,12 @@
     lembranca: Lembranca | null
     /** Muda quando o mapa ou o tamanho dele é outro. */
     mapa: string
+    /** Onde está cada mapa da cena. */
+    mapas: MapaNaCena[]
     largura: number
     altura: number
   }
-  let { vistas, lembranca, mapa, largura, altura }: Props = $props()
+  let { vistas, lembranca, mapa, mapas, largura, altura }: Props = $props()
 
   /** Quanto do escuro sai de cima do que já foi visto. */
   const JA_VISTO = 0.37
@@ -31,7 +34,7 @@
     const { g } = camada
     g.globalCompositeOperation = 'destination-out'
     if (lembranca) {
-      lembranca.usar(mapa, largura, altura)
+      lembranca.usar(mapa, largura, altura, mapas)
       g.globalAlpha = JA_VISTO
       g.drawImage(lembranca.tela, -SOBRA, -SOBRA, largura + SOBRA * 2, altura + SOBRA * 2)
       g.globalAlpha = 1

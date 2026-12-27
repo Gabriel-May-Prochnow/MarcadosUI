@@ -18,11 +18,15 @@ export const LETRAS_DO_JOGADOR = 20_000
 export const LIMITE_SONS = 6
 /** Imagens que os jogadores podem rever. */
 export const LIMITE_PISTAS = 40
+/** Mapa animado: vai inteiro para cada jogador, direto do mestre. */
+export const LIMITE_VIDEO = 100 * 1024 * 1024
 /** Números de um rastro em cada mensagem. */
 export const LIMITE_RASTRO = 60
 const id = z.string().min(1).max(40)
 const posicao = z.number().min(-100_000).max(100_000)
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
+/** De que versão do arquivo são os bytes: metade de uma não continua a outra. */
+const versao = z.string().min(1).max(40)
 const mover = z.object({ t: z.literal('mover'), id, x: posicao, y: posicao })
 /** Por onde passou o ponteiro de quem aponta (x e y alternados); vazio = soltou. */
 const pontosDoRastro = z.array(posicao).max(LIMITE_RASTRO).refine((p) => p.length % 2 === 0)
@@ -73,7 +77,19 @@ const doJogador = z.discriminatedUnion('t', [
   z.object({ t: z.literal('escrever'), texto: z.string().trim().min(1).max(LETRAS_TRECHO) }),
   /** Recado só para o mestre. */
   z.object({ t: z.literal('bilhete'), texto: z.string().trim().min(1).max(LETRAS_BILHETE) }),
-  z.object({ t: z.literal('pedir'), imagem: hash }),
+  z.object({
+    t: z.literal('pedir'),
+    imagem: hash,
+    /** Do mapa animado, manda também (`previa`) ou só (`arquivo` falso) a imagem parada. */
+    previa: z.boolean().optional(),
+    arquivo: z.boolean().optional(),
+    /** O que já chegou antes de a ligação cair: o resto continua daí. */
+    tem: z.object({ versao, bytes: z.number().int().min(1).max(LIMITE_VIDEO) }).optional(),
+    /** Este aparelho não abre vídeo WebM. */
+    semWebm: z.boolean().optional(),
+  }),
+  /** Não precisa mais do resto deste arquivo. */
+  z.object({ t: z.literal('largar'), imagem: hash }),
 ])
 
 /** O que caiu em cada dado. */
@@ -84,7 +100,7 @@ export type Alvo = z.infer<typeof alvo>
 
 const doMestre = z.discriminatedUnion('t', [
   /** `meus`: tokens que quem recebe pode mover; `olhos`: tokens pelos quais ele enxerga. */
-  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Personagens de quem recebe, mesmo quando não pode mover. */ seus: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cuja figura quem recebe pode trocar. */ figuras: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Tokens de quem recebe à espera da iniciativa que o mestre pediu. */ rolar: z.array(id).max(LIMITE_TOKENS).default([]), /** Testes de Presença Perturbadora que os personagens de quem recebe ainda não fizeram; sem o nome da criatura que ele não vê. */ presencas: z.array(z.object({ pedido: id, id, nome: z.string().max(60), criatura: z.string().max(60), dt: z.number().int().min(1).max(999) })).max(LIMITE_TOKENS).default([]), /** No combate, as defesas especiais dos personagens de quem recebe: quanto valem (null = sem treinamento), a escolhida e se já usou nesta rodada. */ defesas: z.array(z.object({ id, bloqueio: z.number().nullable(), esquiva: z.number().nullable(), como: z.enum(['bloqueio', 'esquiva']).nullable(), usada: z.boolean() })).max(LIMITE_TOKENS).default([]), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false), /** Último movimento de quem recebe que já está nesta cena. */ movido: z.number().int().min(0).optional(), /** Luzes de tokens que quem recebe não vê. */ luzes: z.array(z.object({ x: posicao, y: posicao, tamanho: z.number().min(0).max(1000), luz: z.number().min(0.1).max(100_000) })).max(LIMITE_TOKENS + LIMITE_LUZES).default([]), /** O mestre segurou os tokens dos jogadores. */ parados: z.boolean().default(false), /** Quem cada jogador está mirando. */ alvos: z.array(alvo).max(50).default([]) }),
+  z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Personagens de quem recebe, mesmo quando não pode mover. */ seus: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cuja figura quem recebe pode trocar. */ figuras: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Tokens de quem recebe à espera da iniciativa que o mestre pediu. */ rolar: z.array(id).max(LIMITE_TOKENS).default([]), /** Testes de Presença Perturbadora que os personagens de quem recebe ainda não fizeram; sem o nome da criatura que ele não vê. */ presencas: z.array(z.object({ pedido: id, id, nome: z.string().max(60), criatura: z.string().max(60), dt: z.number().int().min(1).max(999) })).max(LIMITE_TOKENS).default([]), /** No combate, as defesas especiais dos personagens de quem recebe: quanto valem (null = sem treinamento), a escolhida e se já usou nesta rodada. */ defesas: z.array(z.object({ id, bloqueio: z.number().nullable(), esquiva: z.number().nullable(), como: z.enum(['bloqueio', 'esquiva']).nullable(), usada: z.boolean() })).max(LIMITE_TOKENS).default([]), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false), /** Último movimento de quem recebe que já está nesta cena. */ movido: z.number().int().min(0).optional(), /** Luzes de tokens que quem recebe não vê. */ luzes: z.array(z.object({ x: posicao, y: posicao, tamanho: z.number().min(0).max(1000), luz: z.number().min(0.1).max(100_000) })).max(LIMITE_TOKENS + LIMITE_LUZES).default([]), /** Os mapas animados se mexem para os jogadores; se não, eles só recebem a imagem parada. */ animacoes: z.boolean().default(true), /** O mestre segurou os tokens dos jogadores. */ parados: z.boolean().default(false), /** Quem cada jogador está mirando. */ alvos: z.array(alvo).max(50).default([]) }),
   /** O mestre fechou ou recarregou a página. */
   z.object({ t: z.literal('tchau') }),
   /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
@@ -250,8 +266,6 @@ export function lerDoMestre(texto: unknown): MensagemMestre | null {
 /** Pedaço que todos os navegadores aceitam num canal de dados. */
 export const TAMANHO_PEDACO = 16 * 1024
 export const LIMITE_IMAGEM = 25 * 1024 * 1024
-/** Mapa animado: vai inteiro para cada jogador, direto do mestre. */
-export const LIMITE_VIDEO = 50 * 1024 * 1024
 /** Figura de token mandada por um jogador ao mestre. */
 export const LIMITE_FIGURA = 2 * 1024 * 1024
 export const LIMITE_SOM = 25 * 1024 * 1024
@@ -268,26 +282,40 @@ const cabecalho = z.object({
   tamanho: z.number().int().min(1).max(LIMITE_VIDEO),
   /** Som ou imagem dos dados de quem manda. */
   doDado: z.boolean().optional(),
+  /** Imagem parada de um mapa animado, para já dar para jogar. */
+  previa: z.boolean().optional(),
+  versao: versao.optional(),
+  /** Os bytes começam daqui, porque o começo já tinha chegado. */
+  desde: z.number().int().min(0).optional(),
 })
 export type Cabecalho = z.infer<typeof cabecalho>
+
+/** De quanto em quanto o que chegou é guardado. */
+const TAMANHO_PARTE_ARQUIVO = 512 * 1024
 
 /** Junta os pedaços de cada imagem: um cabeçalho em texto e depois os bytes, uma imagem por vez. */
 export class ReceptorImagens {
   private atual: Cabecalho | null = null
   private pedacos: ArrayBuffer[] = []
   private recebido = 0
+  /** Até onde já saiu em partes. */
+  private saiu = 0
 
   constructor(
     private aoCompletar: (c: Cabecalho, bytes: ArrayBuffer[]) => void,
     private limite = LIMITE_VIDEO,
+    /** Quanto já chegou, de 0 a 1; só avisa quando muda de um em um por cento. */
+    private aoAndar: (c: Cabecalho, parte: number) => void = () => {},
+    /** Arquivo com `versao`: vai saindo em partes, para dar para continuar depois de uma queda. Ao completar, não sobra nada. */
+    private aoParte?: (c: Cabecalho, bytes: ArrayBuffer[], inicio: number) => void,
   ) {}
 
   receber(dado: unknown) {
     if (typeof dado === 'string') {
       const c = ler(cabecalho, dado)
-      this.atual = c && c.tamanho <= this.limite ? c : null
+      this.atual = c && c.tamanho <= this.limite && (c.desde ?? 0) < c.tamanho ? c : null
       this.pedacos = []
-      this.recebido = 0
+      this.recebido = this.saiu = this.atual?.desde ?? 0
       return
     }
     if (!(dado instanceof ArrayBuffer) || !this.atual) return
@@ -298,6 +326,13 @@ export class ReceptorImagens {
       return
     }
     this.pedacos.push(dado)
+    const cem = (n: number) => Math.floor((n * 100) / this.atual!.tamanho)
+    if (cem(this.recebido) !== cem(this.recebido - dado.byteLength)) this.aoAndar(this.atual, this.recebido / this.atual.tamanho)
+    if (this.atual.versao && this.aoParte && (this.recebido - this.saiu >= TAMANHO_PARTE_ARQUIVO || this.recebido === this.atual.tamanho)) {
+      this.aoParte(this.atual, this.pedacos, this.saiu)
+      this.pedacos = []
+      this.saiu = this.recebido
+    }
     if (this.recebido === this.atual.tamanho) {
       const [c, bytes] = [this.atual, this.pedacos]
       this.atual = null
