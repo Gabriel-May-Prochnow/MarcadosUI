@@ -701,6 +701,7 @@
         <label class="opcao"><input type="checkbox" bind:checked={acaoSecreta} /> Só eu vejo o resultado</label>
       </div>
     {/if}
+    {#if sala.presencaDe(token)}<button onclick={() => sala.prepararPresenca([token.id])} disabled={sala.preparando} title={sala.preparando ? 'Os jogadores não estão nesta cena' : 'Os jogadores fazem o teste de Presença Perturbadora'}>Pedir teste de presença (DT {sala.presencaDe(token)!.dt})</button>{/if}
     {#if token.ameaca}<AmeacaDoToken id={token.ameaca} rolar={(nome, teste) => sala.rolarAcao(token, { id: 'teste', nome, teste, dano: '', alcance: null }, 'teste', acaoSecreta)} />{/if}
     {#if !token.fichaId}
       <label>

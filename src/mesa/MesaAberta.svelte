@@ -27,6 +27,10 @@
   import BarraDaVez from './BarraDaVez.svelte'
   import PedidoIniciativa from './PedidoIniciativa.svelte'
   import VezDoInimigo from './VezDoInimigo.svelte'
+  import PedirPresenca from './PedirPresenca.svelte'
+  import ResultadoPresenca from './ResultadoPresenca.svelte'
+  import TestePresenca from './TestePresenca.svelte'
+  import FalhaPresenca from './FalhaPresenca.svelte'
   import DanoRolado from './DanoRolado.svelte'
   import EscolherDefesa from './EscolherDefesa.svelte'
   import Esperando from './Esperando.svelte'
@@ -182,6 +186,36 @@
   const miravel = (t: Token) => !!jogador && !t.objeto && !jogador.podeMover(t) && !jogador.olhos.includes(t.id)
   const podeMirar = $derived(!!doJogador && miravel(doJogador))
 
+  const nadaPorCima = $derived(!painel && !pinoDoJogador && !(celular.current && (fichaAberta || selecionados.length)))
+
+  // ---------- Presença Perturbadora ----------
+
+  /** O que há para mostrar: para o mestre, o aviso ou o último pedido; para o jogador, os testes dele. Muda = abre de novo. */
+  const presenca = $derived.by(() => {
+    if (sala.pausada) return ''
+    if (mestre) return comoJogador ? '' : mestre.presencaAPedir ? `pedir ${mestre.presencaAPedir.ids.join()}` : (mestre.presencas.at(-1)?.id ?? '')
+    if (!jogador || jogador.semSinal || jogador.reconectando) return ''
+    const { presencas, presencaRolando, resultadosPresenca } = jogador
+    return presencas.length || presencaRolando.length || resultadosPresenca.length ? `teste ${[...presencas, ...resultadosPresenca].map((p) => p.pedido).sort().at(-1) ?? ''}` : ''
+  })
+  let presencaFechada = $state('')
+  /** No computador cabe ao lado dos painéis: o mestre adiciona criaturas com um deles aberto. */
+  const presencaAberta = $derived(!!presenca && presenca !== presencaFechada && (nadaPorCima || (!!mestre && !estreita.current)))
+  const presencaDoMestre = $derived(mestre?.presencas.at(-1))
+
+  function fecharPresenca() {
+    if (mestre?.presencaAPedir) return void (mestre.presencaAPedir = null)
+    if (mestre && presencaDoMestre?.linhas.every((l) => l.total !== null)) return mestre.encerrarPresenca(presencaDoMestre.id)
+    if (jogador) jogador.resultadosPresenca = []
+    presencaFechada = jogador && !jogador.presencas.length ? '' : presenca
+  }
+
+  function abrirPresenca() {
+    presencaFechada = ''
+    sairDoPainel()
+    if (celular.current) fichaAberta = null
+  }
+
   // ---------- A minha vez ----------
 
   const daVez = $derived(jogador?.suaVez ? jogador.personagens.find((t) => t.id === sala.cena.iniciativa?.vez) : undefined)
@@ -190,18 +224,17 @@
   let vezFechada = $state('')
   const naMinhaVez = $derived(!!daVez && !!jogador && !jogador.semSinal && !jogador.reconectando && !sala.pausada && estaVez !== vezFechada)
   /** No celular a barra dá lugar ao que se abre por cima do mapa. */
-  const barraDaVez = $derived(naMinhaVez && !painel && !pinoDoJogador && !(celular.current && (fichaAberta || doJogador)))
+  const barraDaVez = $derived(naMinhaVez && !presencaAberta && !painel && !pinoDoJogador && !(celular.current && (fichaAberta || doJogador)))
   /** O mestre pediu e este jogador ainda não rolou. */
   let pedidoFechado = $state('')
   const pedido = $derived(jogador && !jogador.semSinal && !jogador.reconectando && !sala.pausada ? jogador.rolarIniciativa.join() : '')
-  const nadaPorCima = $derived(!painel && !pinoDoJogador && !(celular.current && (fichaAberta || selecionados.length)))
   /** O token do mestre que está agindo. */
   const inimigoDaVez = $derived.by(() => {
     const t = mestre && !mestre.pausada && !comoJogador ? mestre.cena.tokens.find((t) => t.id === mestre.cena.iniciativa?.vez) : undefined
     return t && !deJogador(t) ? t : undefined
   })
   const vezDoInimigo = $derived(`${sala.cena.iniciativa?.rodada} ${inimigoDaVez?.id}`)
-  const cartaoDoInimigo = $derived(!!inimigoDaVez && vezFechada !== vezDoInimigo && nadaPorCima)
+  const cartaoDoInimigo = $derived(!!inimigoDaVez && !presencaAberta && vezFechada !== vezDoInimigo && nadaPorCima)
 
   const meuAlvo = $derived(sala.cena.tokens.find((t) => sala.alvos.some((a) => a.quem === jogador?.nome && a.id === t.id) && tabuleiro?.mostra(t)))
   const fichaDaVez = $derived(daVez?.fichaId && minhas.includes(daVez.fichaId) ? daVez.fichaId : null)
@@ -265,7 +298,8 @@
     if (pista) return void (pista = null)
     if (toque && fichaAberta) return void (fichaAberta = null)
     if (!selecionados.length && !alcance) {
-      if (barraDaVez) vezFechada = estaVez
+      if (presencaAberta) fecharPresenca()
+      else if (barraDaVez) vezFechada = estaVez
       else if (cartaoDoInimigo) vezFechada = vezDoInimigo
       else if (pedido && nadaPorCima) pedidoFechado = pedido
     }
@@ -285,7 +319,7 @@
     if (mestre) dados3d.lerMeus().then(() => mestre.avisarPelesDosDados())
   })
 
-  const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || barraDaVez || cartaoDoInimigo || (!!pedido && pedido !== pedidoFechado) || !!(jogador?.mostrada && jogador.vendoImagem))
+  const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || barraDaVez || cartaoDoInimigo || presencaAberta || (!!pedido && pedido !== pedidoFechado) || !!(jogador?.mostrada && jogador.vendoImagem))
   $effect(() => {
     void fechados
     const { CloseWatcher } = window as { CloseWatcher?: new () => EventTarget & { destroy(): void } }
@@ -717,6 +751,9 @@
   {#if pedido && (pedido === pedidoFechado || !nadaPorCima)}
     <button class="preparo sua-vez" onclick={() => ((pedidoFechado = ''), sairDoPainel(), (fichaAberta = null))}>Rolar iniciativa</button>
   {/if}
+  {#if presenca && !presencaAberta}
+    <button class="preparo sua-vez" onclick={abrirPresenca}>{jogador ? (jogador.presencas.length ? 'Fazer o teste de presença' : 'Ver o teste de presença') : mestre?.presencaAPedir ? 'Pedir teste de presença' : `Presença: ${presencaDoMestre?.linhas.filter((l) => l.total !== null).length} de ${presencaDoMestre?.linhas.length} rolaram`}</button>
+  {/if}
   {#if jogador?.suaVez && !barraDaVez}
     <div role="status">
       <button class="preparo sua-vez" onclick={() => {
@@ -843,6 +880,21 @@
   </section>
 {/if}
 
+{#if presencaAberta}
+  {#if mestre?.presencaAPedir}
+    <PedirPresenca {mestre} aviso={mestre.presencaAPedir} />
+  {:else if mestre && presencaDoMestre}
+    <ResultadoPresenca {mestre} pedido={presencaDoMestre} fechar={fecharPresenca} />
+  {:else if jogador}
+    <TestePresenca {jogador} fechar={fecharPresenca} />
+  {/if}
+{/if}
+{#if jogador?.falhaPresenca}
+  {#key jogador.falhaPresenca.vez}
+    <FalhaPresenca perda={jogador.falhaPresenca.perda} sigla={jogador.falhaPresenca.sigla} fim={() => (jogador.falhaPresenca = null)} />
+  {/key}
+{/if}
+
 {#if barraDaVez && daVez && jogador}
   {#key estaVez}
     <BarraDaVez {jogador} token={daVez} ficha={fichaDaVez} aberta={!!fichaAberta} {campanha} alvo={meuAlvo} {abrirFicha} fechar={() => (vezFechada = estaVez)} />
@@ -856,7 +908,7 @@
   {/key}
 {/if}
 
-{#if jogador && pedido && pedido !== pedidoFechado && nadaPorCima && !barraDaVez}
+{#if jogador && pedido && pedido !== pedidoFechado && nadaPorCima && !barraDaVez && !presencaAberta}
   <PedidoIniciativa {jogador} fechar={() => (pedidoFechado = pedido)} />
 {/if}
 
