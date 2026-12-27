@@ -466,6 +466,14 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] Pasta inteira muda de tipo; imagem de ficha entra em Players e modelo de ameaça em Inimigos.
 - [x] Pastas também para os documentos (pistas, fotos, cartas).
 - Tudo fica no aparelho do mestre e entra na cópia de segurança. As regras do Firestore não mudaram.
+- [x] Publicar (só hosting): no ar em 26/12/2026.
+
+## Etapa 35: grade isométrica na mesa (27/12/2026, pedido do usuário)
+
+- [x] Dois formatos novos no painel Grade: losango 2 por 1 e 30 graus, com "Alinhar à mão".
+- [x] Tokens em pé sobre o losango, com os da frente tapando os de trás; opção "Deitado no chão" em cada um.
+- [x] Encaixe, setas, régua, alcance dos ataques, áreas, auras, luz, visão, salas e pincel da névoa seguem os losangos.
+- Tudo fica no aparelho do mestre. As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
 
 ## Etapa 37: vários mapas na mesma cena e mapas de até 100 MB (27/12/2026, pedido do usuário)

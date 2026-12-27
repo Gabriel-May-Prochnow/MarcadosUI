@@ -4,6 +4,7 @@
 
 import { z } from 'zod'
 import { CHAVES_ALCANCE } from './alcance'
+import { achatamento, deCasas, ehIsometrica, emCasas, encaixarNoLosango, losangoDe, noChao } from './chao'
 import { iniciativaVista } from './iniciativa'
 
 export const LIMITE_TOKENS = 200
@@ -81,6 +82,8 @@ export const tokenSchema = z.object({
   presoA: z.string().max(40).nullable().default(null),
   /** Parte do cenário: fica embaixo dos outros e não entra na iniciativa. */
   objeto: z.boolean().default(false),
+  /** Na grade isométrica, a imagem fica deitada no chão (tapete, desenho visto de cima) em vez de em pé. */
+  deitado: z.boolean().default(false),
   /** Telhado ou copa de árvore: fica por cima dos outros e some quando alguém entra embaixo. */
   porCima: z.boolean().default(false),
   /** Círculo em volta, medido da borda do token. */
@@ -124,7 +127,7 @@ const areaSchema = z.union([
     pontos: z.array(posicao).min(4).max(LIMITE_PONTOS),
     largura: z.number().min(0.5).max(20_000).optional(),
     /** Forma do pincel (`pincel.ts`); sem ela, redondo. */
-    ponta: z.enum(['quadrada', 'losango', 'casas', 'hexagonos']).optional(),
+    ponta: z.enum(['quadrada', 'losango', 'casas', 'hexagonos', 'isometricas', 'dimetricas']).optional(),
   }),
   z.object({
     modo: modoArea,
@@ -236,8 +239,11 @@ export const cenaSchema = z.object({
     /** Onde a primeira linha passa, para casar com a grade já desenhada no mapa. */
     x: z.number().min(0).max(2000).default(0),
     y: z.number().min(0).max(2000).default(0),
-    /** Hexágonos em pé: `tamanho` é a largura de um lado reto ao outro. */
-    tipo: z.enum(['quadrada', 'hexagonal']).default('quadrada'),
+    /**
+     * Hexágonos em pé: `tamanho` é a largura de um lado reto ao outro. Losangos (`chao.ts`): `isometrica` tem os
+     * lados a 30 graus e `dimetrica` é duas vezes mais larga que alta; `tamanho` é o lado da casa vista de cima.
+     */
+    tipo: z.enum(['quadrada', 'hexagonal', 'isometrica', 'dimetrica']).default('quadrada'),
     metros: z.number().min(0.01).max(100_000).default(METROS_POR_QUADRADO),
     opacidade: z.number().min(0.05).max(1).default(1),
   }),
@@ -466,6 +472,7 @@ export function posicaoFinal(
   const p = dentroDoMapa(cena, x, y)
   if (!encaixar) return p
   if (cena.grade.tipo === 'hexagonal') return centroHexagono(cena, p.x, p.y)
+  if (ehIsometrica(cena.grade)) return encaixarNoLosango(cena.grade, p, token.tamanho, dimensoes(cena))
   const { largura, altura } = dimensoes(cena)
   return dentroDoMapa(
     cena,
@@ -476,16 +483,19 @@ export function posicaoFinal(
 
 /** Lugar para um token novo: o pedido ou, se já tem alguém ali, o quadrado vazio mais perto. */
 export function lugarLivre(cena: Cena, token: Pick<Token, 'tamanho'>, x: number, y: number): { x: number; y: number } {
-  const lado = cena.grade.tamanho
   // Encostar pode, cobrir não. Embaixo ou em cima do cenário também dá para ficar.
   const ocupado = (p: { x: number; y: number }) =>
-    cena.tokens.some((t) => Math.max(Math.abs(t.x - p.x), Math.abs(t.y - p.y)) < lado * (t.objeto || t.porCima ? 0.5 : Math.max(0.5, (t.tamanho + token.tamanho) / 2 - 0.25)))
+    cena.tokens.some((t) => {
+      const { i, j } = emCasas(cena.grade, t.x - p.x, t.y - p.y)
+      return Math.max(Math.abs(i), Math.abs(j)) < (t.objeto || t.porCima ? 0.5 : Math.max(0.5, (t.tamanho + token.tamanho) / 2 - 0.25))
+    })
   const inicio = posicaoFinal(cena, token, x, y)
   for (let volta = 0; volta <= 8; volta++) {
     for (let dy = -volta; dy <= volta; dy++) {
       for (let dx = -volta; dx <= volta; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== volta) continue
-        const p = posicaoFinal(cena, token, inicio.x + dx * lado, inicio.y + dy * lado)
+        const passo = deCasas(cena.grade, dx, dy)
+        const p = posicaoFinal(cena, token, inicio.x + passo.x, inicio.y + passo.y)
         if (!ocupado(p)) return p
       }
     }
@@ -515,11 +525,18 @@ export function proximaCor(cena: Cena): string {
 
 /** Grade que casa com um retângulo marcado em volta de `quadrados` × `quadrados` do mapa. */
 export function gradePelaMarcacao(r: Retangulo, quadrados: number, tipo: Cena['grade']['tipo'] = 'quadrada'): { tamanho: number; x: number; y: number } | null {
+  const resto = (n: number, ciclo: number) => ((n % ciclo) + ciclo) % ciclo
+  if (ehIsometrica({ tipo })) {
+    // O retângulo em volta de um bloco de losangos: a ponta de cima fica no meio dele.
+    const tamanho = (r.l + r.a * achatamento({ tipo })) / 2 / quadrados / Math.SQRT2
+    if (!(tamanho >= 10 && tamanho <= 1000)) return null
+    const { largura, altura } = losangoDe({ tipo, tamanho })
+    return { tamanho, x: resto(r.x + r.l / 2, largura), y: resto(r.y, altura) }
+  }
   const hexagonal = tipo === 'hexagonal'
   // Nos hexágonos só a largura conta: a marcação começa no canto de uma linha deles.
   const tamanho = (hexagonal ? r.l : (r.l + r.a) / 2) / quadrados
   if (!(tamanho >= 10 && tamanho <= 1000)) return null
-  const resto = (n: number, ciclo: number) => ((n % ciclo) + ciclo) % ciclo
   return { tamanho, x: resto(r.x, tamanho), y: resto(r.y, hexagonal ? tamanho * Math.sqrt(3) : tamanho) }
 }
 
@@ -605,7 +622,7 @@ export function transformacaoDaImagem(t: Pick<Token, 'angulo' | 'viradoH' | 'vir
 
 /** Distância pelos pontos, de um em um, para a régua. */
 export function medir(cena: Cena, ...pontos: { x: number; y: number }[]): string {
-  const quadrados = pontos.reduce((d, p, i) => d + (i ? Math.hypot(p.x - pontos[i - 1].x, p.y - pontos[i - 1].y) : 0), 0) / cena.grade.tamanho
+  const quadrados = pontos.reduce((d, p, i) => d + (i ? noChao(cena.grade, p.x - pontos[i - 1].x, p.y - pontos[i - 1].y) : 0), 0) / cena.grade.tamanho
   const n = (v: number) => (Math.round(v * 10) / 10).toLocaleString('pt-BR')
   const nome = cena.grade.tipo === 'hexagonal' ? 'hexágono' : 'quadrado'
   return `${n(quadrados)} ${nome}${Math.round(quadrados * 10) === 10 ? '' : 's'} · ${n(quadrados * cena.grade.metros)} m`

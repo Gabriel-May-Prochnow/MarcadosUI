@@ -121,7 +121,7 @@ export function pintarVista(g: Pincel, v: Vista) {
   for (const w of v.luz ? [v, v.luz] : [v]) {
     if (w.raio === null) continue
     g.beginPath()
-    g.arc(w.de.x, w.de.y, w.raio, 0, 7)
+    g.ellipse(w.de.x, w.de.y, w.raio, w.raio / w.achatado, 0, 0, 2 * Math.PI)
     g.clip()
   }
   if (v.luz) {

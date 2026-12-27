@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cenaParaJogador, cenaSchema, cenaVazia, dimensoes, imagensDaCena, lerCena, mapasDa, tokenSchema, vaiInteiro, type Cena, type MapaNaCena } from './cena'
+import { emCasas, losangoDe } from './chao'
 import { cabem, empilharMapa, encaixarMapa, girarMapa, guardarMapas, imagemDoConjunto, lugarDoMapaNovo, mapaEm, mudarMapa, ondeEstava, tirarMapa } from './mapas'
 import { Observador, Recebido } from './recorte'
 
@@ -116,6 +117,22 @@ describe('vários mapas na cena', () => {
     expect(encaixarMapa(c, b, 745, 30, 10)).toEqual({ x: 770, y: 0 })
     expect(encaixarMapa(c, b, 706, 33, 10, false)).toEqual({ x: 700, y: 33 })
     expect(encaixarMapa(c, b, -694, 705, 10, false)).toEqual({ x: -700, y: 700 })
+  })
+
+  it('na grade isométrica, o mapa anda de losango em losango e as linhas acompanham o conjunto', () => {
+    for (const tipo of ['isometrica', 'dimetrica'] as const) {
+      const c = dois()
+      Object.assign(c.grade, { tipo, encaixar: true })
+      const { largura, altura } = losangoDe(c.grade)
+      const b = mapasDa(c)[1]
+      const p = encaixarMapa(c, b, b.x + largura / 2 + 3, b.y + altura / 2 - 3, 10)
+      expect(p.x).toBeCloseTo(b.x + largura / 2)
+      expect(p.y).toBeCloseTo(b.y + altura / 2)
+      // Para a esquerda do outro: tudo é empurrado, e a grade continua no mesmo lugar do desenho.
+      expect(mudarMapa(c, 'b', { x: -700, y: -50 }, false)).toBe(true)
+      const casas = emCasas(c.grade, c.grade.x - 700, c.grade.y - 50)
+      for (const n of [casas.i, casas.j]) expect(Math.abs(n - Math.round(n))).toBeLessThan(1e-6)
+    }
   })
 
   it('mapa novo entra à direita, com os quadrados do tamanho dos da cena', () => {

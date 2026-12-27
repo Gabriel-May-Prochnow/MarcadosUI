@@ -1,6 +1,7 @@
 // Vários mapas na mesma cena: onde cada um fica, o que anda junto com ele e como eles viram uma imagem só
 // para o corte (`pedacos.ts`). Puro, testado no Vitest.
 
+import { deCasas, ehIsometrica, emCasas, losangoDe } from './chao'
 import { dimensoes, LADO_MAXIMO, limitar, mapasDa, paraDentro, transformar, vaiInteiro, type Cena, type MapaNaCena, type Retangulo } from './cena'
 
 export type LugarDoMapa = Pick<MapaNaCena, 'x' | 'y' | 'largura' | 'altura' | 'giro'>
@@ -12,7 +13,11 @@ const LADO_MINIMO = 10
 
 const resto = (n: number, ciclo: number) => ((n % ciclo) + ciclo) % ciclo
 /** De quanto em quanto a grade se repete, para os lados e para baixo. */
-const passoDaGrade = ({ grade: g }: Pick<Cena, 'grade'>) => ({ x: g.tamanho, y: g.tipo === 'hexagonal' ? g.tamanho * Math.sqrt(3) : g.tamanho })
+function passoDaGrade({ grade: g }: Pick<Cena, 'grade'>): Ponto {
+  if (!ehIsometrica(g)) return { x: g.tamanho, y: g.tipo === 'hexagonal' ? g.tamanho * Math.sqrt(3) : g.tamanho }
+  const { largura, altura } = losangoDe(g)
+  return { x: largura, y: altura }
+}
 
 /** Troca os mapas da cena (de baixo para cima) e põe o canto do conjunto em 0, 0: o resto da cena acompanha. */
 export function guardarMapas(cena: Cena, lista: MapaNaCena[]) {
@@ -109,6 +114,12 @@ export function tirarMapa(cena: Cena, id: string) {
  * desenhada nele continuar casada; sem ele, gruda na borda de outro mapa que esteja a menos de `folga`.
  */
 export function encaixarMapa(cena: Cena, m: MapaNaCena, x: number, y: number, folga: number, encaixar = cena.grade.encaixar): Ponto {
+  if (encaixar && ehIsometrica(cena.grade)) {
+    // De losango em losango: também de lado, meia largura e meia altura por vez.
+    const { i, j } = emCasas(cena.grade, x - m.x, y - m.y)
+    const d = deCasas(cena.grade, Math.round(i), Math.round(j))
+    return { x: m.x + d.x, y: m.y + d.y }
+  }
   if (encaixar) {
     const passo = passoDaGrade(cena)
     return { x: m.x + Math.round((x - m.x) / passo.x) * passo.x, y: m.y + Math.round((y - m.y) / passo.y) * passo.y }

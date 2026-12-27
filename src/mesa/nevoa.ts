@@ -4,7 +4,7 @@ import { partesDoTraco } from '../lib/mesa/pincel'
 // Formas de revelar e cobrir a névoa.
 export const FORMAS_NEVOA = { retangulo: 'Retângulo', circulo: 'Círculo', poligono: 'Polígono', pincel: 'Pincel' } as const
 export type FormaNevoa = keyof typeof FORMAS_NEVOA
-/** Formatos do pincel; "casas" pinta quadrados (ou hexágonos) inteiros da grade. */
+/** Formatos do pincel; "casas" pinta quadrados (ou hexágonos e losangos) inteiros da grade. */
 export const PONTAS = { redonda: 'Redondo', quadrada: 'Quadrado', losango: 'Losango', casas: 'Casas da grade' } as const
 export type PontaNevoa = keyof typeof PONTAS
 
@@ -33,8 +33,8 @@ export function conferirNevoa(areas: Area[]): (x: number, y: number) => boolean 
   const prontas = areas
     .map((a) => {
       if (!('pontos' in a)) return { a, partes: null, x1: a.x, y1: a.y, x2: a.x + a.l, y2: a.y + a.a }
-      // O hexágono é um pouco mais alto que largo.
-      const folga = (a.largura ?? 0) * (a.ponta === 'hexagonos' ? 0.6 : 0.5)
+      // O hexágono é um pouco mais alto que largo, e o losango da grade, mais largo que o lado dele.
+      const folga = (a.largura ?? 0) * (a.ponta === 'hexagonos' ? 0.6 : a.ponta === 'isometricas' || a.ponta === 'dimetricas' ? 0.75 : 0.5)
       let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity]
       a.pontos.forEach((n, i) => {
         if (i % 2) [y1, y2] = [Math.min(y1, n), Math.max(y2, n)]
@@ -54,21 +54,21 @@ export function conferirNevoa(areas: Area[]): (x: number, y: number) => boolean 
   }
 }
 
-/** O token está todo embaixo da névoa? Olha o centro e pontos até perto da borda. */
-export function tokenCoberto(coberto: (x: number, y: number) => boolean, t: { x: number; y: number }, meioLado: number): boolean {
-  for (const dx of [0, -0.9, 0.9, -0.45, 0.45]) for (const dy of [0, -0.9, 0.9, -0.45, 0.45]) if (!coberto(t.x + dx * meioLado, t.y + dy * meioLado)) return false
+/** O token está todo embaixo da névoa? Olha o centro e pontos até perto da borda. `achatado`: ver `chao.ts`. */
+export function tokenCoberto(coberto: (x: number, y: number) => boolean, t: { x: number; y: number }, meioLado: number, achatado = 1): boolean {
+  for (const dx of [0, -0.9, 0.9, -0.45, 0.45]) for (const dy of [0, -0.9, 0.9, -0.45, 0.45]) if (!coberto(t.x + dx * meioLado, t.y + (dy * meioLado) / achatado)) return false
   return true
 }
 
 /** `tokenCoberto` que lembra a resposta de cada lugar: a cada quadro de um arrasto só o token que andou é conferido. */
-export function conferirTokens(coberto: (x: number, y: number) => boolean): (t: { x: number; y: number }, meioLado: number) => boolean {
+export function conferirTokens(coberto: (x: number, y: number) => boolean, achatado = 1): (t: { x: number; y: number }, meioLado: number) => boolean {
   const feitos = new Map<string, boolean>()
   return (t, meioLado) => {
     const chave = `${t.x} ${t.y} ${meioLado}`
     let r = feitos.get(chave)
     if (r === undefined) {
       if (feitos.size > 1000) feitos.clear()
-      feitos.set(chave, (r = tokenCoberto(coberto, t, meioLado)))
+      feitos.set(chave, (r = tokenCoberto(coberto, t, meioLado, achatado)))
     }
     return r
   }

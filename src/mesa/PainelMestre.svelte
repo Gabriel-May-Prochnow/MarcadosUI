@@ -35,6 +35,7 @@
   import TamanhoToken from './TamanhoToken.svelte'
   import DanoArea from './DanoArea.svelte'
   import DanoCura from './DanoCura.svelte'
+  import { ehIsometrica, losangoDe, noChao } from '../lib/mesa/chao'
   import { ALCANCES, type AlcanceVisto, type ChaveAlcance } from '../lib/mesa/alcance'
   import AlcanceToken from './AlcanceToken.svelte'
   import AmeacaDoToken from './AmeacaDoToken.svelte'
@@ -169,6 +170,10 @@
 
   let modoNevoa = $state<'revelar' | 'cobrir'>('revelar')
   let quadradosMarcados = $state(3)
+  const iso = $derived(ehIsometrica(sala.cena.grade))
+  const casa = $derived(sala.cena.grade.tipo === 'hexagonal' ? 'hexágono' : iso ? 'losango' : 'quadrado')
+  /** Largura de uma casa para cada ponto do lado dela. */
+  const larga = $derived(iso ? losangoDe({ ...sala.cena.grade, tamanho: 1 }).largura : 1)
 
   /** Nomes para escolher o dono: quem está na mesa e quem já é dono de algum token. */
   const donos = $derived([...new Set([...sala.pessoas, ...sala.cena.tokens.flatMap((t) => t.dono ?? [])])].sort((a, b) => a.localeCompare(b, 'pt-BR')))
@@ -199,8 +204,13 @@
   }
 
   /** Retângulo marcado no mapa: névoa ou alinhamento da grade. */
-  export function marcar(r: Retangulo, folga: number) {
-    if (painel === 'parede') {
+  export function marcar(r: Retangulo, folga: number, cantos?: { x: number; y: number }[]) {
+    if (cantos && painel === 'parede') {
+      const pontas = cantos.map((p) => encostar(sala.cena.paredes, p, folga))
+      novasParedes(pontas.map((a, i) => ({ x1: a.x, y1: a.y, x2: pontas[(i + 1) % 4].x, y2: pontas[(i + 1) % 4].y })).filter((s) => s.x1 !== s.x2 || s.y1 !== s.y2))
+    } else if (cantos && painel === 'nevoa') {
+      marcarNevoa(cantos.flatMap((p) => [Math.round(p.x), Math.round(p.y)]))
+    } else if (painel === 'parede') {
       const { x1, y1, x2, y2 } = salaEncostada(sala.cena.paredes, { x1: r.x, y1: r.y, x2: r.x + r.l, y2: r.y + r.a }, folga)
       if (x1 === x2 || y1 === y2) return
       novasParedes([
@@ -269,7 +279,7 @@
       }
       if (sala.cena.luzes.length >= LIMITE_LUZES) return avisar({ tipo: 'erro', titulo: 'Muitas luzes', texto: 'Apague algumas para continuar.' })
       const { tamanho, metros } = sala.cena.grade
-      const raio = Math.hypot(de.x - ate.x, de.y - ate.y)
+      const raio = noChao(sala.cena.grade, de.x - ate.x, de.y - ate.y)
       // Um clique só: quatro quadrados.
       const id = novoId()
       sala.alterar((c) => c.luzes.push({ id, ...livre(de), metros: Math.max(0.1, Math.min(100_000, raio < folga ? metros * 4 : Math.round((raio / tamanho) * metros * 10) / 10)) }))
@@ -838,7 +848,7 @@
                 const v = e.currentTarget.checked
                 sala.alterar(() => Object.assign(token, { formato: v ? 'circulo' : 'livre', formatoEscolhido: true }))
               }}
-            /> Bolinha colorida embaixo da imagem
+            /> {iso ? 'Imagem recortada em círculo' : 'Bolinha colorida embaixo da imagem'}
           </label>
         {/if}
         <label class="opcao">
@@ -859,8 +869,20 @@
               const v = e.currentTarget.checked
               sala.alterar(() => Object.assign(token, { objeto: v, porCima: false }))
             }}
-          /> Objeto do cenário, embaixo dos outros
+          /> {iso ? 'Objeto do cenário' : 'Objeto do cenário, embaixo dos outros'}
         </label>
+        {#if iso && !token.porCima}
+          <label class="opcao">
+            <input
+              type="checkbox"
+              checked={token.deitado}
+              onchange={(e) => {
+                const v = e.currentTarget.checked
+                sala.alterar(() => (token.deitado = v))
+              }}
+            /> Deitado no chão, em vez de em pé
+          </label>
+        {/if}
         {#if token.objeto}
           <label class="opcao">
             <input
@@ -1310,11 +1332,13 @@
     {#if alinhando}
       {#if sala.cena.grade.tipo === 'hexagonal'}
         <p>Arraste no mapa da borda esquerda à direita de {quadradosMarcados} hexágonos lado a lado, começando na altura da ponta de cima deles.</p>
+      {:else if iso}
+        <p>Arraste no mapa um retângulo em volta de um bloco de {quadradosMarcados} × {quadradosMarcados} losangos, encostando nas quatro pontas dele.</p>
       {:else}
         <p>Arraste no mapa em volta de {quadradosMarcados} × {quadradosMarcados} quadrados desenhados nele.</p>
       {/if}
       <label>
-        {sala.cena.grade.tipo === 'hexagonal' ? 'Quantos hexágonos' : 'Quantos quadrados de lado'}
+        {sala.cena.grade.tipo === 'hexagonal' ? 'Quantos hexágonos' : `Quantos ${casa}s de lado`}
         <input type="number" min="1" max="50" value={quadradosMarcados} oninput={(e) => inteiro(e, 1, 50, (n) => (quadradosMarcados = n))} />
       </label>
       <button onclick={() => (alinhando = false)}>Cancelar</button>
@@ -1334,14 +1358,19 @@
         <select
           value={sala.cena.grade.tipo}
           onchange={(e) => {
-            const v = e.currentTarget.value as 'quadrada' | 'hexagonal'
+            const v = e.currentTarget.value as typeof sala.cena.grade.tipo
             sala.alterar((c) => Object.assign(c.grade, { tipo: v, x: 0, y: 0 }))
           }}
         >
           <option value="quadrada">Quadrados</option>
           <option value="hexagonal">Hexágonos</option>
+          <option value="dimetrica">Isométrica (losango 2 por 1)</option>
+          <option value="isometrica">Isométrica (30 graus)</option>
         </select>
       </label>
+      {#if iso}
+        <p class="fraco">Para mapas desenhados de lado. A 2 por 1 é a mais comum; se as linhas não baterem com as do mapa, tente a de 30 graus. Os tokens ficam em pé: imagens de corpo inteiro com fundo transparente ficam melhores.</p>
+      {/if}
       <label>
         Opacidade da grade: {Math.round(sala.cena.grade.opacidade * 100)}%
         <input
@@ -1366,7 +1395,7 @@
       </label>
       <p class="fraco">Segure Shift ao arrastar para fazer o contrário só naquela vez.</p>
       <label>
-        {sala.cena.grade.tipo === 'hexagonal' ? 'Metros por hexágono' : 'Metros por quadrado'}
+        Metros por {casa}
         <input
           type="number"
           min="0.01"
@@ -1376,17 +1405,17 @@
         />
       </label>
       <label>
-        {sala.cena.grade.tipo === 'hexagonal' ? 'Largura do hexágono' : 'Tamanho do quadrado'}, em pixels
+        {casa === 'quadrado' ? 'Tamanho' : 'Largura'} do {casa}, em pixels
         <input
           type="number"
-          min="10"
-          max="1000"
+          min={Math.ceil(10 * larga)}
+          max={Math.floor(1000 * larga)}
           step="any"
-          value={Math.round(sala.cena.grade.tamanho * 100) / 100}
-          oninput={(e) => numero(e, 10, 1000, (n) => sala.alterar((c) => (c.grade.tamanho = n), 'grade-tamanho'))}
+          value={Math.round(sala.cena.grade.tamanho * larga * 100) / 100}
+          oninput={(e) => numero(e, 10 * larga, 1000 * larga, (n) => sala.alterar((c) => (c.grade.tamanho = n / larga), 'grade-tamanho'))}
         />
       </label>
-      {#if sala.cena.mapa && !sala.cena.mapa.video}
+      {#if sala.cena.mapa && !sala.cena.mapa.video && !iso}
         <button onclick={acharGrade} disabled={ocupado}>Achar a grade do mapa</button>
       {/if}
       <button onclick={() => (alinhando = true)}>Alinhar à mão</button>
