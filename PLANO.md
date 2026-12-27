@@ -515,3 +515,11 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] A névoa abre sozinha, pelo que o token de cada jogador enxerga, ou sala por sala, com um toque do mestre ("Sala", no painel Névoa).
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
+
+## Etapa 40: recortar a foto no dado (27/12/2026, pedido do usuário)
+
+- [x] Ao escolher a foto que cobre o dado, uma janela mostra a forma da face (o triângulo do d20) e a pessoa arrasta, aproxima e gira a foto antes de confirmar
+- [x] O dado pronto aparece ao lado, em 3D, no d20, d12, d10, d8, d6 e d4, em cada face ou no dado inteiro
+- [x] "Ajustar" abre de novo a mesma foto, de onde a pessoa parou; "Cancelar" não muda nada
+- [x] No dado inteiro, a foto agora fica de frente para o maior número, que é o que aparece ao tirá-lo
+- [ ] Publicar (só hosting)

@@ -5,7 +5,19 @@ import { imagensDaPele, type Pele } from './peles'
 const MAX_ABERTAS = 40
 const abertas = new Map<string, ImageBitmap>()
 
-export const figura = (id: string) => abertas.get(id)
+/** Imagem que ainda está sendo recortada: vale só na janela, e muda de versão a cada mexida. */
+export const PREVIA = 'previa'
+let previa: { fonte: HTMLCanvasElement; versao: number } | undefined
+
+export function mostrarPrevia(fonte: HTMLCanvasElement) {
+  previa = { fonte, versao: (previa?.versao ?? 0) + 1 }
+}
+
+export function figura(id: string): { fonte: ImageBitmap | HTMLCanvasElement; versao: number } | undefined {
+  if (id === PREVIA) return previa
+  const fonte = abertas.get(id)
+  return fonte && { fonte, versao: 0 }
+}
 
 /** Abre as imagens desta aparência que já estão no aparelho; sem elas, o dado aparece só com as cores. */
 export async function abrirFiguras(pele: Pele, arquivo: (id: string) => ArrayBuffer | undefined): Promise<void> {

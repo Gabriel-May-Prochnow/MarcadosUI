@@ -5,10 +5,11 @@ import { duracaoDe, FRASES, type Animacao, type Lance } from './criticos'
 import { coresDaPele, prepararCritico } from './criticosDesenho'
 import { Desenhista, type DadoNaTela } from './desenho'
 import { jogar, QUADROS, type Jogada, type Obstaculo } from './fisica'
-import { abrirFiguras } from './figuras'
+import { abrirFiguras, mostrarPrevia, PREVIA } from './figuras'
 import type { Pele } from './peles'
+import { deFrente, olhar, type ModoDaImagem } from './recorte'
 import type { Batida } from './som'
-import { giro, multiplicar, NUMERACOES, solido, trocarFace, type Matriz, type Peca } from './solidos'
+import { giro, multiplicar, NUMERACOES, solido, type Numeracao, type Peca } from './solidos'
 
 /** Milissegundos com o resultado à vista e para sumir. */
 const PARADO = 1700
@@ -185,14 +186,6 @@ export async function jogarPecas(pecas: Peca[], pele: Pele, arquivo: (id: string
 
 // ---------- Retratos para a janela de escolha ----------
 
-/** Giro que deixa a face 0 do d20 de frente para quem olha. */
-function deFrente(): Matriz {
-  const f = solido('d20').faces[0]
-  const alto = f.altos[0]
-  const direita = [alto[1] * f.normal[2] - alto[2] * f.normal[1], alto[2] * f.normal[0] - alto[0] * f.normal[2], alto[0] * f.normal[1] - alto[1] * f.normal[0]] as Matriz[0]
-  return [direita, alto, f.normal]
-}
-
 /** Desenha aparências em telas comuns, com uma só placa de vídeo para todas. */
 export class Retratista {
   private d = new Desenhista(document.createElement('canvas'))
@@ -204,15 +197,23 @@ export class Retratista {
 
   abrirFiguras = abrirFiguras
 
-  /** `tempo` em segundos balança o dado; 0 = parado. `numero`: o que fica de frente. */
-  retratar(destino: HTMLCanvasElement, pele: Pele, tempo = 0, numero = 20) {
+  /** A aparência com a imagem que está sendo recortada. */
+  comPrevia(pele: Pele, fonte: HTMLCanvasElement, modo: ModoDaImagem): Pele {
+    mostrarPrevia(fonte)
+    return { ...pele, imagem: { id: PREVIA, modo } }
+  }
+
+  /** `tempo` em segundos balança o dado; 0 = parado. `numero`: o que fica de frente, no d20; nos outros dados, o maior. */
+  retratar(destino: HTMLCanvasElement, pele: Pele, tempo = 0, numero = 20, numeracao: Numeracao = 'd20') {
     const g = destino.getContext('2d')
     if (!g) return
     const lado = Math.round(destino.clientWidth * Math.min(devicePixelRatio || 1, 2)) || 120
     if (destino.width !== lado) destino.width = destino.height = lado
     if (this.d.tela.width !== lado) this.d.tela.width = this.d.tela.height = lado
     const balanco = multiplicar(giro([1, 0, 0], -0.22 + 0.3 * Math.sin(tempo * 0.9)), giro([0, 1, 0], 0.2 + 0.55 * Math.sin(tempo * 0.6)))
-    this.d.desenhar([{ numeracao: 'd20', lugar: [0, 0.04, 0], giro: multiplicar(balanco, multiplicar(deFrente(), trocarFace(solido('d20'), numero - 1, 0))), pele, alfa: 1, apagado: 0, brilho: 0 }], { x: 1.3, y: 1.3, longe: 7 })
+    // No d4 com a imagem inteira, quem fica de frente é a ponta, como numa jogada.
+    const base = numeracao === 'd20' ? deFrente(solido('d20').faces[numero - 1]) : numeracao === 'd4' && pele.imagem?.modo !== 'inteiro' ? deFrente(solido('d4').faces[3]) : olhar(numeracao)
+    this.d.desenhar([{ numeracao, lugar: [0, 0.04, 0], giro: multiplicar(balanco, base), pele, alfa: 1, apagado: 0, brilho: 0 }], { x: 1.3, y: 1.3, longe: 7 })
     g.clearRect(0, 0, lado, lado)
     g.drawImage(this.d.tela, 0, 0)
   }

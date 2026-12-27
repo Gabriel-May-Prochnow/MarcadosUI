@@ -20,8 +20,9 @@ import {
   type Pele,
   type Trocas,
 } from './dados3d/peles'
+import { AJUSTE_PADRAO, type Ajuste, type ModoDaImagem } from './dados3d/recorte'
 import { pecasDe, type DadoJogado } from './dados3d/solidos'
-import { arquivoGuardado, guardarArquivo, manterArquivos, prepararImagemDoDado, prepararSomProprio, resumirBytes, SEGUNDOS_BATIDA, SEGUNDOS_LANCE, SEGUNDOS_SOM, tipoDoArquivo } from './dados3d/arquivos'
+import { abrirFoto, arquivoGuardado, fotoGuardada, guardarArquivo, manterArquivos, prepararRecorte, prepararSimbolo, prepararSomProprio, resumirBytes, SEGUNDOS_BATIDA, SEGUNDOS_LANCE, SEGUNDOS_SOM, tipoDoArquivo } from './dados3d/arquivos'
 import { acordar, batidasSimples, tocar, tocarLance, type Batida } from './dados3d/som'
 import { avisar, usarMostrador } from './estado.svelte'
 import { tema } from './tema.svelte'
@@ -191,12 +192,32 @@ class EstadoDados3D {
     return id ? { id, nome: this.#p.nomes[id] ?? 'Som' } : null
   }
 
-  /** Imagem no dado ou no lugar de um número: a aparência em uso vira a personalizada, com ela. */
-  async usarImagem(onde: 'imagem' | 'um' | 'vinte', arquivo: File) {
-    const { id, bytes } = await prepararImagemDoDado(arquivo, onde !== 'imagem')
+  /** Imagem no lugar de um número: a aparência em uso vira a personalizada, com ela. */
+  async usarSimbolo(onde: 'um' | 'vinte', arquivo: File) {
+    const { id, bytes } = await prepararSimbolo(arquivo)
     await this.#guardarArquivo(id, bytes)
-    this.personalizar({ [onde]: onde === 'imagem' ? { id, modo: this.pele.imagem?.modo ?? 'faces' } : id })
+    this.personalizar({ [onde]: id })
     this.#limparArquivos()
+  }
+
+  /** Imagem que cobre o dado, já com o recorte da pessoa. */
+  async usarRecorte(foto: HTMLCanvasElement, ajuste: Ajuste, modo: ModoDaImagem) {
+    const { id, bytes, guardar } = await prepararRecorte(foto, ajuste)
+    await this.#guardarArquivo(id, bytes)
+    // Sem a foto, dá para ajustar só o que já foi recortado.
+    if (guardar) await guardarArquivo(`foto:${id}`, guardar).catch(() => {})
+    this.personalizar({ imagem: { id, modo } })
+    this.#limparArquivos()
+  }
+
+  /** A imagem em uso, para ajustar de novo; null = ela sumiu do aparelho. */
+  async recorteEmUso(): Promise<{ foto: HTMLCanvasElement; ajuste: Ajuste } | null> {
+    const id = this.pele.imagem?.id
+    if (!id) return null
+    const guardada = await fotoGuardada(id).catch(() => undefined)
+    if (guardada) return { foto: await abrirFoto(new Blob([guardada.foto])), ajuste: guardada.ajuste }
+    const bytes = this.#arquivos.get(id)
+    return bytes ? { foto: await abrirFoto(new Blob([bytes])), ajuste: AJUSTE_PADRAO } : null
   }
 
   tirarImagem(onde: 'imagem' | 'um' | 'vinte') {
