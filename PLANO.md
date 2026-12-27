@@ -466,7 +466,7 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] Pasta inteira muda de tipo; imagem de ficha entra em Players e modelo de ameaça em Inimigos.
 - [x] Pastas também para os documentos (pistas, fotos, cartas).
 - Tudo fica no aparelho do mestre e entra na cópia de segurança. As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 26/12/2026.
 
 ## Etapa 35: grade isométrica na mesa (27/12/2026, pedido do usuário)
 
