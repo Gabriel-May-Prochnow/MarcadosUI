@@ -69,7 +69,7 @@ import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { lerTipos, type Golpe } from './acerto'
 import { agirAgora, defesaEscolhida, definirIniciativa, deJogador, escolherDefesa, esperarParaAgir, fimDoPrazo, gastarDefesa, gruposDaIniciativa, MODOS_INIMIGOS, passarVez, porNaIniciativa, prazosVencidos, surpreso, type DefesaEspecial, type ModoEspera, type ModoInimigos } from './iniciativa'
-import { fazerMiniatura, girarImagem, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
+import { fazerMiniatura, fazerPrevia, girarImagem, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
 import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
 import { acrescentar } from './diario'
@@ -85,6 +85,7 @@ import {
   LIMITE_SONS,
   LIMITE_VIDEO,
   ReceptorImagens,
+  type Cabecalho,
   resultadoCurto,
   dadosDaMesa,
   rolarNaMesa,
@@ -109,8 +110,11 @@ import { Pendencias, type Envio } from './pendencias'
 import { Cortador, MapaEmPedacos, ReceptorPedacos } from './pedacos'
 import { Observador, Recebido, type CenaRecortada } from './recorte'
 import * as sinal from './sinal'
+import { apagarLeve, guardarParte, guardarRecebido, lerLeve, lerMetade, lerRecebido, salvarLeve, type MapaLeve, type Metade } from './guardados'
 
 export const LIMITE_PESSOAS = 30
+/** Depois disto, o mapa animado vai como está. */
+const ESPERA_CONVERSAO = 90_000
 
 /** Traços já copiados: a lista de pontos nunca muda por dentro, só é trocada inteira. */
 const pontosLidos = new WeakMap<number[], number[]>()
@@ -188,6 +192,12 @@ export abstract class Sala {
   cena = $state<Cena>(cenaVazia())
   /** Endereço local de cada imagem já disponível (hash → blob:). */
   imagens = $state<Record<string, string>>({})
+  /** Das imagens abertas, as que são vídeo: um GIF pode ter chegado em versão leve. */
+  emVideo = $state<Record<string, boolean>>({})
+  /** Imagem parada de cada mapa animado, enquanto ele não chega ou com as animações desligadas. */
+  previas = $state<Record<string, string>>({})
+  /** Os mapas animados se mexem para os jogadores (o mestre escolhe). */
+  animacoes = $state(true)
   pessoas = $state<string[]>([])
   /** Rolagens que acabaram de sair, da mais antiga para a mais nova. */
   rolagens = $state.raw<(RolagemMesa & SoDoMestre & { id: number })[]>([])
@@ -431,12 +441,15 @@ export abstract class Sala {
   protected abstract avisarMovimento(token: Token, grupo: Token[]): void
 
   protected mostrarImagem(hash: string, blob: Blob) {
-    if (!this.imagens[hash]) this.imagens[hash] = URL.createObjectURL(blob)
+    if (this.imagens[hash]) return
+    if (blob.type.startsWith('video/')) this.emVideo[hash] = true
+    this.imagens[hash] = URL.createObjectURL(blob)
   }
 
   protected esquecerImagem(hash: string) {
     if (this.imagens[hash]) URL.revokeObjectURL(this.imagens[hash])
     delete this.imagens[hash]
+    delete this.emVideo[hash]
   }
 
   /** Mostra a rolagem por alguns segundos, depois de os dados 3D (se ligados) pararem; `junto` acontece com ela. */
@@ -473,6 +486,8 @@ interface Jogador {
   /** Aparência dos dados 3D dele e quantos arquivos já mandou para ela. */
   pele?: Pele
   arquivosDoDado: number
+  /** Quantas vezes pediu cada mapa animado: só o último pedido vale. */
+  envios: Map<string, number>
   ultimoTrecho: number
   /** Pedido de troca de figura e a imagem dele: chegam por canais diferentes, em qualquer ordem. */
   pedidoFigura?: { id: string; imagem: string }
@@ -810,6 +825,7 @@ export class SalaMestre extends Sala {
     this.mostrarMachucado = opcoes?.mostrarMachucado ?? true
     this.jogadoresDesenham = opcoes?.jogadoresDesenham ?? false
     this.movimento = opcoes?.movimento ?? 'livre'
+    this.animacoes = opcoes?.animacoes ?? true
     this.jogadoresTrocamFigura = opcoes?.jogadoresTrocamFigura ?? false
     this.pausada = opcoes?.pausada ?? false
     this.diario = opcoes?.diario ?? ''
@@ -925,7 +941,7 @@ export class SalaMestre extends Sala {
   }
 
   private salvarOpcoes() {
-    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, lugares: this.lugares, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, movimento: this.movimento, pausada: this.pausada, diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos.filter((m) => !m.criatura), pastas: { cena: this.pastas.cena }, presencas: $state.snapshot(this.presencas), presencasVistas: [...this.presencasVistas].slice(-1000), ...this.copia })
+    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, lugares: this.lugares, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, movimento: this.movimento, animacoes: this.animacoes, pausada: this.pausada, diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos.filter((m) => !m.criatura), pastas: { cena: this.pastas.cena }, presencas: $state.snapshot(this.presencas), presencasVistas: [...this.presencasVistas].slice(-1000), ...this.copia })
   }
 
   /** Mostra ou esconde os PV para os jogadores, em todas as cenas da campanha. */
@@ -1005,7 +1021,80 @@ export class SalaMestre extends Sala {
       if (this.imagens[hash]) continue
       const img = await guarda.obterImagem(hash)
       if (img && !this.encerrada) this.mostrarImagem(hash, img.blob)
+      if (img && vaiInteiro({ video: !!img.video, animada: img.animada })) this.levePronto(hash)
     }
+  }
+
+  private leves = new Map<string, Promise<MapaLeve>>()
+  /** Fazendo a versão leve de um mapa agora. */
+  preparandoMapa = $state(false)
+  /** Uma conversão por vez: cada uma ocupa o computador inteiro por alguns segundos. */
+  private convertendo: Promise<unknown> = Promise.resolve()
+
+  /** A versão do mapa animado que vai para os jogadores. Fica pronta já ao adicionar o mapa, e guardada. */
+  private levePronto(hash: string): Promise<MapaLeve> {
+    let pronto = this.leves.get(hash)
+    if (!pronto) {
+      pronto = this.convertendo.then(() => this.prepararLeve(hash))
+      this.convertendo = pronto
+      this.leves.set(hash, pronto)
+    }
+    return pronto
+  }
+
+  /** Nunca falha: sem versão leve, vai o original. */
+  private async prepararLeve(hash: string): Promise<MapaLeve> {
+    const nada: MapaLeve = { hash, versao: 'original', previa: null, leve: null }
+    if (this.encerrada) return nada
+    const guardada = await lerLeve(hash)
+    if (guardada) return guardada
+    const img = await guarda.obterImagem(hash).catch(() => null)
+    if (!img) return nada
+    const falhou = (oque: string) => (e: unknown) => (console.warn(oque, e), null)
+    const previa = await fazerPrevia(img.blob).catch(falhou('Mapa animado sem imagem parada'))
+    this.previasProntas.set(hash, previa)
+    // O conversor só é baixado por quem tem mapa animado pesado; sem internet, fica para outra vez.
+    const conversor = await import('./leve').catch(falhou('Conversor de mapas indisponível'))
+    if (!conversor) return { ...nada, previa }
+    this.preparandoMapa = true
+    const leve = await conversor
+      .fazerLeve(img.blob, AbortSignal.timeout(ESPERA_CONVERSAO))
+      .catch(falhou('Mapa animado sem versão leve'))
+      .finally(() => (this.preparandoMapa = false))
+    const pronto = { hash, versao: leve ? gerarCodigo(12) : 'original', previa, leve }
+    await salvarLeve(pronto)
+    return pronto
+  }
+
+  /** A imagem parada fica pronta bem antes da versão leve. */
+  private previasProntas = new Map<string, Blob | null>()
+
+  private async mandarMapaAnimado(jogador: Jogador, m: Extract<MensagemJogador, { t: 'pedir' }>, precisa: () => boolean) {
+    const hash = m.imagem
+    const { ligacao } = jogador
+    const original = await guarda.obterImagem(hash)
+    if (!original) return
+    const pronto = this.levePronto(hash)
+    if (m.previa) {
+      const previa = this.previasProntas.get(hash) ?? (await lerLeve(hash))?.previa ?? (await fazerPrevia(original.blob).catch(() => null))
+      if (previa) ligacao.enviarImagem(hash, previa, { previa: true }, precisa)
+    }
+    if (m.arquivo === false) return
+    // Pedir de novo, ou desistir, cancela o envio que estava no meio.
+    const vez = (jogador.envios.get(hash) ?? 0) + 1
+    jogador.envios.set(hash, vez)
+    const { leve, versao } = await pronto
+    const usaLeve = leve && !(m.semWebm && leve.type === 'video/webm')
+    const blob = usaLeve ? leve : original.blob
+    const daVersao = usaLeve ? versao : 'original'
+    const desde = m.tem?.versao === daVersao && m.tem.bytes < blob.size ? m.tem.bytes : 0
+    ligacao.enviarImagem(hash, blob, { versao: daVersao, desde }, () => jogador.envios.get(hash) === vez && this.animacoes && precisa())
+  }
+
+  async mudarAnimacoes(ligadas: boolean) {
+    this.animacoes = ligadas
+    this.enviarCena()
+    await this.salvarOpcoes()
   }
 
   /** Abre a cena só na tela do mestre; os jogadores continuam na deles até `mostrarAosJogadores`. */
@@ -1580,7 +1669,7 @@ export class SalaMestre extends Sala {
     if (vista.mapa) vista.mapa = { ...vista.mapa, recortado: recebido.serie || undefined }
     const tem = (ids: string[]) => ids.filter((id) => recebido.tokens.has(id))
     if (!seMudou || resumo !== recebido.resumo || serie !== recebido.serie)
-      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, seus: tem(seusTokens), suaVez: this.vezDe(jogador, vista), rolar: tem(this.faltaRolar(jogador, cena)), presencas: this.presencasDe(jogador, onde), defesas: this.defesasDe(jogador, cena).filter((d) => recebido.tokens.has(d.id)), desenhar: this.jogadoresDesenham, parados: this.movimento === 'parado', alvos: this.alvosEm(onde).filter((a) => recebido.tokens.has(a.id)), movido: jogador.movido ?? 0 } satisfies MensagemMestre)
+      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, seus: tem(seusTokens), suaVez: this.vezDe(jogador, vista), rolar: tem(this.faltaRolar(jogador, cena)), presencas: this.presencasDe(jogador, onde), defesas: this.defesasDe(jogador, cena).filter((d) => recebido.tokens.has(d.id)), desenhar: this.jogadoresDesenham, animacoes: this.animacoes, parados: this.movimento === 'parado', alvos: this.alvosEm(onde).filter((a) => recebido.tokens.has(a.id)), movido: jogador.movido ?? 0 } satisfies MensagemMestre)
     this.mandarPedacos(jogador, cena, cortador)
   }
 
@@ -1850,6 +1939,7 @@ export class SalaMestre extends Sala {
     await guarda.salvarImagem({ ...item, blob })
     guarda.pedirPersistencia()
     this.mostrarImagem(hash, blob)
+    if (tipo === 'mapa' && vaiInteiro({ video: !!video, animada })) this.levePronto(hash)
     this.biblioteca = await guarda.listarBiblioteca()
     return item
   }
@@ -1884,6 +1974,9 @@ export class SalaMestre extends Sala {
     if (this.sons.some((s) => s.hash === hash)) this.pararSom(hash)
     if (this.pistas.includes(hash)) await this.mudarPistas(this.pistas.filter((h) => h !== hash))
     await guarda.apagarImagem(hash)
+    this.leves.delete(hash)
+    this.previasProntas.delete(hash)
+    await apagarLeve(hash)
     // Um passo antigo poderia pedir de volta a imagem apagada.
     this.historico.limpar()
     this.verHistorico()
@@ -3055,6 +3148,7 @@ export class SalaMestre extends Sala {
       ultimoSinal: 0,
       ultimaFigura: 0,
       arquivosDoDado: 0,
+      envios: new Map(),
       ultimaRolagem: 0,
       ultimoTrecho: 0,
       recebido: new Recebido(),
@@ -3130,12 +3224,16 @@ export class SalaMestre extends Sala {
       jogador.ligacao.fechar()
     } else if (m.t === 'pedir') {
       const doDado = this.pelesDosDados().peles.some((p) => arquivosDaPele(p).includes(m.imagem)) && dados3d.arquivo(m.imagem)
-      if (doDado) return jogador.ligacao.enviarImagem(m.imagem, new Blob([doDado], { type: tipoDoArquivo(doDado)! }), true)
+      if (doDado) return jogador.ligacao.enviarImagem(m.imagem, new Blob([doDado], { type: tipoDoArquivo(doDado)! }), { doDado: true })
       const precisa = () => m.imagem === this.mostrada || this.pistas.includes(m.imagem) || this.sons.some((s) => s.hash === m.imagem) || jogador.recebido.imagens.has(m.imagem)
       if (!precisa()) return
+      const animado = m.arquivo !== undefined && !!jogador.nome && mapasDa(this.viva(this.cenaDe(jogador.nome))).some((x) => x.imagem === m.imagem && vaiInteiro(x))
+      if (animado) return this.mandarMapaAnimado(jogador, m, precisa)
       const img = await guarda.obterImagem(m.imagem)
       // Um mapa animado leva minutos numa internet lenta: se a cena mudar no meio, o resto dele não vai.
-      if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob, undefined, precisa)
+      if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob, {}, precisa)
+    } else if (m.t === 'largar') {
+      if (jogador.envios.has(m.imagem)) jogador.envios.set(m.imagem, jogador.envios.get(m.imagem)! + 1)
     } else if (m.t === 'rolar') {
       if (!jogador.nome || Date.now() - jogador.ultimaRolagem < INTERVALO_SINAL) return
       jogador.ultimaRolagem = Date.now()
@@ -3345,7 +3443,7 @@ export class SalaJogador extends Sala {
   /** O mestre fechou ou recarregou a página: a volta vem com a próxima sessão dele. */
   mestreSaiu = $state(false)
   /** Arquivo que está chegando e quanto dele já veio, de 0 a 1. */
-  recebendo = $state.raw<{ imagem: string; parte: number } | null>(null)
+  recebendo = $state<Record<string, number>>({})
   /** O jogador ainda não fechou a imagem mostrada pelo mestre. */
   vendoImagem = $state(false)
   private viuPistas = false
@@ -3494,8 +3592,9 @@ export class SalaJogador extends Sala {
     antiga?.fechar()
     this.semSinal = false
     this.mestreSaiu = false
-    this.recebendo = null
+    this.recebendo = {}
     this.pedidas.clear()
+    this.previasPedidas.clear()
     this.pessoas = []
     this.reguas = []
     this.rastros = []
@@ -3525,15 +3624,24 @@ export class SalaJogador extends Sala {
       this.situacao = 'conectando'
       this.prazo = setTimeout(() => this.conectar(), 1500 * this.falhas)
     }
-    const receptor = new ReceptorImagens((c, bytes) => {
+    const receber = () => new ReceptorImagens((c, bytes) => {
       if (!vale()) return
+      if (c.versao) return this.completar(c.imagem)
       const blob = new Blob(bytes, { type: c.tipo })
-      if (c.doDado) blob.arrayBuffer().then((b) => dados3d.receberArquivo(c.imagem, b)).catch((e) => console.warn('Arquivo dos dados recusado', e))
-      else this.mostrarImagem(c.imagem, blob)
+      if (c.previa) this.mostrarPrevia(c.imagem, blob)
+      else if (c.doDado) blob.arrayBuffer().then((b) => dados3d.receberArquivo(c.imagem, b)).catch((e) => console.warn('Arquivo dos dados recusado', e))
+      else {
+        this.mostrarImagem(c.imagem, blob)
+        void guardarRecebido(this.chaveDe(c.imagem), blob)
+      }
     }, LIMITE_VIDEO, (c, parte) => {
-      if (vale() && !c.doDado) this.recebendo = parte < 1 ? { imagem: c.imagem, parte } : null
-    })
-    const comPedacos = new ReceptorPedacos((c, blob) => vale() && this.pedacos.receber(c, blob), receptor)
+      if (vale() && !c.doDado && !c.previa) {
+        if (parte < 1) this.recebendo[c.imagem] = parte
+        else delete this.recebendo[c.imagem]
+      }
+    }, (c, bytes, inicio) => vale() && this.receberParte(c, bytes, inicio))
+    const comPedacos = new ReceptorPedacos((c, blob) => vale() && this.pedacos.receber(c, blob), receber())
+    const mapas = receber()
     const ligacao = new Ligacao({
       limiteMensagem: 8_000_000,
       aoAbrir: () => {
@@ -3550,6 +3658,7 @@ export class SalaJogador extends Sala {
       aoMudarSinal: () => vale() && (this.semSinal = ligacao.sumida),
       aoMensagem: (dado) => vale() && this.receber(lerDoMestre(dado)),
       aoPedacoImagem: (dado) => comPedacos.receber(dado),
+      aoPedacoMapa: (dado) => mapas.receber(dado),
     })
     this.ligacao = ligacao
     this.prazo = setTimeout(caiu, ESPERA_CONEXAO)
@@ -3596,6 +3705,7 @@ export class SalaJogador extends Sala {
       this.defesas = m.defesas
       this.presencas = m.presencas
       this.parados = m.parados
+      this.animacoes = m.animacoes
       this.alvos = m.alvos
       this.pvs = m.pvs
       this.figuras = m.figuras
@@ -3658,13 +3768,106 @@ export class SalaJogador extends Sala {
     const daCena = imagensDaCena(cena)
     const usadas = [...daCena.filter((h) => !animados.includes(h)), ...(this.mostrada ? [this.mostrada] : []), ...this.sons.map((s) => s.hash), ...(this.viuPistas ? [...this.pistas].reverse() : []), ...daCena.filter((h) => animados.includes(h))]
     this.soltarImagens(usadas)
-    for (const h of this.pedidas) if (!usadas.includes(h)) this.pedidas.delete(h)
-    if (this.recebendo && !usadas.includes(this.recebendo.imagem)) this.recebendo = null
-    for (const imagem of usadas) {
+    this.soltarPrevias(animados)
+    // Com as animações desligadas, o mapa animado que ainda não chegou não vem: basta a imagem parada.
+    const vem = usadas.filter((h) => !this.semAnimacoes || !animados.includes(h))
+    for (const h of this.pedidas) {
+      if (vem.includes(h)) continue
+      this.pedidas.delete(h)
+      if (!this.imagens[h]) this.ligacao?.enviar({ t: 'largar', imagem: h } satisfies MensagemJogador)
+    }
+    for (const h of Object.keys(this.recebendo)) if (!vem.includes(h)) delete this.recebendo[h]
+    for (const imagem of vem) {
       if (this.imagens[imagem] || this.pedidas.has(imagem)) continue
       this.pedidas.add(imagem)
-      this.ligacao?.enviar({ t: 'pedir', imagem } satisfies MensagemJogador)
+      void this.buscar(imagem, animados.includes(imagem))
     }
+    for (const imagem of this.semAnimacoes ? animados : []) if (!this.previas[imagem]) void this.buscarPrevia(imagem)
+  }
+
+  /** Este jogador desligou as animações só no aparelho dele. */
+  animacoesDaqui = $state(true)
+  readonly semAnimacoes = $derived(!this.animacoes || !this.animacoesDaqui)
+
+  mudarAnimacoesDaqui(ligadas: boolean) {
+    if (this.animacoesDaqui === ligadas) return
+    this.animacoesDaqui = ligadas
+    this.buscarImagens()
+  }
+
+  private chaveDe = (imagem: string, previa = false) => `${this.mesaId}/${imagem}${previa ? '/previa' : ''}`
+
+  /** Primeiro no aparelho; só o que falta passa pela internet, e de onde parou. */
+  private async buscar(imagem: string, animado: boolean) {
+    const { ligacao } = this
+    const guardada = await lerRecebido(this.chaveDe(imagem))
+    const vale = () => ligacao === this.ligacao && this.pedidas.has(imagem) && !this.imagens[imagem]
+    if (!vale()) return
+    if (guardada) return this.mostrarImagem(imagem, guardada)
+    if (!animado) return ligacao?.enviar({ t: 'pedir', imagem } satisfies MensagemJogador)
+    const previa = !this.previas[imagem] && !(await this.abrirPrevia(imagem))
+    const metade = this.metades.get(imagem) ?? (await lerMetade(this.chaveDe(imagem)))
+    if (!vale()) return
+    if (metade) this.metades.set(imagem, { n: metade.blobs.length, ...metade })
+    const semWebm = !document.createElement('video').canPlayType('video/webm; codecs="vp9"')
+    ligacao?.enviar({ t: 'pedir', imagem, previa, arquivo: true, ...(metade ? { tem: { versao: metade.versao, bytes: metade.bytes } } : {}), ...(semWebm ? { semWebm } : {}) } satisfies MensagemJogador)
+  }
+
+  private previasPedidas = new Set<string>()
+
+  /** Só a imagem parada. */
+  private async buscarPrevia(imagem: string) {
+    if (this.previasPedidas.has(imagem)) return
+    this.previasPedidas.add(imagem)
+    const { ligacao } = this
+    if (!(await this.abrirPrevia(imagem)) && ligacao === this.ligacao) ligacao?.enviar({ t: 'pedir', imagem, previa: true, arquivo: false } satisfies MensagemJogador)
+  }
+
+  private async abrirPrevia(imagem: string): Promise<boolean> {
+    const guardada = await lerRecebido(this.chaveDe(imagem, true))
+    if (guardada) this.usarPrevia(imagem, guardada)
+    return !!guardada
+  }
+
+  private usarPrevia(imagem: string, blob: Blob) {
+    if (!this.previas[imagem] && !this.encerrada) this.previas[imagem] = URL.createObjectURL(blob)
+  }
+
+  private mostrarPrevia(imagem: string, blob: Blob) {
+    this.usarPrevia(imagem, blob)
+    void guardarRecebido(this.chaveDe(imagem, true), blob)
+  }
+
+  private soltarPrevias(manter: string[] = []) {
+    for (const [h, url] of Object.entries(this.previas)) {
+      if (manter.includes(h)) continue
+      URL.revokeObjectURL(url)
+      delete this.previas[h]
+      this.previasPedidas.delete(h)
+    }
+  }
+
+  /** O que já chegou de cada mapa animado: se a ligação cair, ou a página recarregar, o resto continua daí. */
+  private metades = new Map<string, Metade & { n: number }>()
+
+  private receberParte({ imagem, tipo, tamanho, versao }: Cabecalho, bytes: ArrayBuffer[], inicio: number) {
+    const blob = new Blob(bytes, { type: tipo })
+    let metade = inicio ? this.metades.get(imagem) : { versao: versao!, tipo, tamanho, blobs: [], bytes: 0, n: 0 }
+    if (!metade || metade.bytes !== inicio || metade.versao !== versao) metade = undefined
+    if (!metade) return this.metades.delete(imagem)
+    metade.blobs.push(blob)
+    metade.bytes += blob.size
+    this.metades.set(imagem, metade)
+    void guardarParte({ chave: this.chaveDe(imagem), n: metade.n++, versao: metade.versao, tipo, tamanho, blob })
+  }
+
+  private completar(imagem: string) {
+    const metade = this.metades.get(imagem)
+    this.metades.delete(imagem)
+    if (!metade || metade.bytes !== metade.tamanho) return
+    const blob = new Blob(metade.blobs, { type: metade.tipo })
+    this.mostrarImagem(imagem, blob)
+    void guardarRecebido(this.chaveDe(imagem), blob)
   }
 
   /** Sons e imagens dos dados já pedidos ao mestre nesta ligação. */
@@ -3780,7 +3983,7 @@ export class SalaJogador extends Sala {
         const bytes = dados3d.arquivo(id)
         if (!bytes || mandados.has(id)) continue
         mandados.add(id)
-        ligacao.enviarImagem(id, new Blob([bytes], { type: tipoDoArquivo(bytes)! }), true)
+        ligacao.enviarImagem(id, new Blob([bytes], { type: tipoDoArquivo(bytes)! }), { doDado: true })
       }
     })
   }
@@ -3816,5 +4019,6 @@ export class SalaJogador extends Sala {
     this.parar?.()
     this.cancelar()
     this.soltarImagens()
+    this.soltarPrevias()
   }
 }

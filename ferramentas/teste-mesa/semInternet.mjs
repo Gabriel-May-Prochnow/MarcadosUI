@@ -142,7 +142,7 @@ const casos = {
     await esperar(mesa, 'mesa aberta', naMesa, null, 15_000)
     conferir((await mesa.evaluate(() => window.mesaTeste.cena.tokens.length)) === 2, 'os tokens estão lá')
     await contexto.setOffline(false)
-    await esperar(p, 'a campanha abre sozinha', () => document.querySelector('.abrir-mesa'), null, 20_000)
+    await esperar(p, 'a campanha abre sozinha', () => document.body.innerText.includes('Escudo do Mestre'), null, 20_000)
     await esperar(mesa, 'a mesa não recarregou nem fechou', naMesa)
   },
 

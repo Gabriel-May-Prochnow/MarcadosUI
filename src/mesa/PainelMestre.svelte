@@ -1031,6 +1031,7 @@
       <input class="sr-only" type="file" accept="image/*,video/mp4,video/webm,.dd2vtt,.uvtt,.df2vtt" multiple onchange={novoMapa} disabled={ocupado} aria-label="Escolher a imagem do mapa" />
     </label>
     <p class="fraco">Também serve mapa animado (GIF, ou vídeo MP4 e WebM, até 100 MB; o vídeo pesa bem menos na internet) e o arquivo do Dungeondraft (.dd2vtt), que já traz grade, paredes, portas e luzes.</p>
+    {#if sala.preparandoMapa}<p class="fraco" role="status">Preparando uma versão mais leve do mapa animado, para chegar rápido aos jogadores…</p>{/if}
     {#if sala.guardados('mapa').length}
       <h3>Mapas guardados</h3>
       <ListaBiblioteca {sala} tipo="mapa" {ocupado} {tentar} usar={(g) => usarMapa(g.id)} />
@@ -1582,9 +1583,10 @@
           {/each}
         </details>
       {/if}
-      {#if !ini.pedida && faltamRolar(sala.cena).length}<button onclick={() => sala.pedirIniciativa([])}>Pedir a quem falta</button>{/if}
       {@render inimigosRolam()}
       <button onclick={() => sala.rolarIniciativas()} disabled={!ini.ordem.some((o) => o.valor === null)}>Rolar os que faltam</button>
+      <!-- Embaixo do outro: ele some quando o último valor é digitado, e o clique que saiu do campo se perderia. -->
+      {#if !ini.pedida && faltamRolar(sala.cena).length}<button onclick={() => sala.pedirIniciativa([])}>Pedir a quem falta</button>{/if}
       <p class="fraco">Iniciativa rolada na ficha entra sozinha aqui, até a de pouco antes do combate. Empates rolam de novo sozinhos.</p>
       {#if caidos.length}
         <button onclick={() => sala.alterar((c) => tirarDaIniciativa(c.iniciativa!, caidos))}>Tirar quem caiu ({caidos.length})</button>

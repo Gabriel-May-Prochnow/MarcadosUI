@@ -170,6 +170,36 @@ export async function temTransparencia(blob: Blob): Promise<boolean> {
   return vazios > lado * lado * 0.03
 }
 
+const LADO_PREVIA = 1920
+
+/** Primeiro quadro de um mapa animado: chega na hora e já dá para jogar em cima. */
+export async function fazerPrevia(blob: Blob): Promise<Blob | null> {
+  const desenhar = (imagem: CanvasImageSource, l: number, a: number) => {
+    const escala = Math.min(1, LADO_PREVIA / Math.max(l, a))
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(l * escala)), height: Math.max(1, Math.round(a * escala)) })
+    canvas.getContext('2d')!.drawImage(imagem, 0, 0, canvas.width, canvas.height)
+    return new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/webp', 0.75))
+  }
+  if (!blob.type.startsWith('video/')) {
+    const bitmap = await createImageBitmap(blob)
+    return desenhar(bitmap, bitmap.width, bitmap.height).finally(() => bitmap.close())
+  }
+  const url = URL.createObjectURL(blob)
+  try {
+    const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' })
+    await new Promise<void>((ok, erro) => {
+      setTimeout(() => erro(new Error('O vídeo demorou demais para abrir.')), 20_000)
+      video.onloadeddata = () => ok()
+      video.onerror = () => erro(new Error('O vídeo não abriu.'))
+      video.src = url
+      video.load()
+    })
+    return await desenhar(video, video.videoWidth, video.videoHeight)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 /** Versão pequena, para as listas: com muitos mapas, abrir cada um inteiro travaria a tela. */
 export async function fazerMiniatura(blob: Blob, lado = 160): Promise<Blob | null> {
   const bitmap = await createImageBitmap(blob)

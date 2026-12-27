@@ -847,15 +847,21 @@
 {/snippet}
 
 {#snippet arquivoDoMapa(m: MapaNaCena)}
-  {@const fundo = sala.imagens[m.imagem]}
-  {#if fundo && m.video}
+  {@const previa = sala.previas[m.imagem]}
+  {@const fundo = sala instanceof SalaJogador && sala.semAnimacoes && vaiInteiro(m) && previa ? undefined : sala.imagens[m.imagem]}
+  {#if fundo && sala.emVideo[m.imagem]}
     <!-- svelte-ignore a11y_media_has_caption -->
-    <video class="fundo" src={fundo} style={lugarDoFundo(m)} autoplay loop muted playsinline disablepictureinpicture></video>
+    <video class="fundo" src={fundo} poster={previa} style={lugarDoFundo(m)} autoplay loop muted playsinline disablepictureinpicture></video>
   {:else if fundo}
     <img class="fundo" src={fundo} style={lugarDoFundo(m)} alt="" draggable="false" />
   {:else}
-    {@const chegando = sala instanceof SalaJogador && sala.recebendo?.imagem === m.imagem ? Math.floor(sala.recebendo.parte * 100) : 0}
+    {@const chegando = sala instanceof SalaJogador ? Math.floor((sala.recebendo[m.imagem] ?? 0) * 100) : 0}
+    {#if previa}
+      <img class="fundo" src={previa} style={lugarDoFundo(m)} alt="" draggable="false" />
+      {#if chegando}<p class="animando" style:left="{m.x}px" style:top="{m.y}px" style:font-size="{12 / vista.zoom}px">Animação chegando: {chegando}%</p>{/if}
+    {:else}
     <p class="recebendo" style:left="{m.x}px" style:top="{m.y}px" style:width="{m.largura}px" style:height="{m.altura}px" style:font-size="{16 / vista.zoom}px">Recebendo o mapa…{chegando ? ` ${chegando}%` : ''}</p>
+    {/if}
   {/if}
 {/snippet}
 
@@ -1233,6 +1239,13 @@
   }
   video.fundo {
     object-fit: fill;
+  }
+  .animando {
+    position: absolute;
+    margin: 0;
+    padding: 0.2em 0.6em;
+    color: var(--texto-suave);
+    background: var(--bg-elevado);
   }
   .recebendo {
     position: absolute;

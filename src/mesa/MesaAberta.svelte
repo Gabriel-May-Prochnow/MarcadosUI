@@ -94,6 +94,14 @@
     achado = (achado + 1) % meus.length
     tabuleiro?.acharToken(meus[achado])
   }
+  const CHAVE_ANIMACOES = 'mesa-animacoes'
+  /** Quem pediu economia de dados no aparelho começa com elas desligadas. */
+  const economiza = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData
+  $effect(() => jogador?.mudarAnimacoesDaqui((localStorage.getItem(CHAVE_ANIMACOES) ?? (economiza ? 'nao' : 'sim')) === 'sim'))
+  function mudarAnimacoes(ligadas: boolean) {
+    localStorage.setItem(CHAVE_ANIMACOES, ligadas ? 'sim' : 'nao')
+    jogador?.mudarAnimacoesDaqui(ligadas)
+  }
   const CHAVE_VOLUME = 'mesa-volume'
   /** Volume dos sons da mesa neste aparelho. */
   let volume = $state(Math.min(1, Math.max(0, Number(localStorage.getItem(CHAVE_VOLUME) ?? 1) || 0)))
@@ -977,6 +985,17 @@
         </select>
       </label>
       {#if mestre.movimento === 'vez'}<p class="fraco">Vale enquanto a iniciativa estiver correndo.</p>{/if}
+      <label class="opcao">
+        <input type="checkbox" checked={mestre.animacoes} onchange={(e) => tentar('Não foi possível guardar', () => mestre.mudarAnimacoes(e.currentTarget.checked))} />
+        Mapas animados se mexem para os jogadores
+      </label>
+      {#if !mestre.animacoes}<p class="fraco">Eles recebem só uma imagem parada, que gasta bem menos internet. Na sua tela o mapa continua se mexendo.</p>{/if}
+    {:else if jogador}
+      <label class="opcao">
+        <input type="checkbox" checked={!jogador.semAnimacoes} disabled={!jogador.animacoes} onchange={(e) => mudarAnimacoes(e.currentTarget.checked)} />
+        Mapas animados se mexem
+      </label>
+      <p class="fraco">{jogador.animacoes ? 'Desligue para gastar menos internet. Vale só neste aparelho.' : 'O mestre desligou as animações para todos.'}</p>
     {/if}
     <button class="tema-da-mesa" onclick={() => ((tema.escolhendo = true), (painel = null))}><Icone nome="paleta" tamanho={16} /> Tema do site</button>
     <button class="so-com-teclado" onclick={() => ((atalhos = true), (painel = null))}>Atalhos do teclado (?)</button>
@@ -1429,5 +1448,15 @@
     .barra:not(.de-jogador) > .botao {
       min-width: 32px;
     }
+  }
+  .painel .opcao {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .opcao input {
+    flex: none;
+    width: auto;
   }
 </style>

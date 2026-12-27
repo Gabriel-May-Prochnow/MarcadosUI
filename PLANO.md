@@ -495,13 +495,15 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [ ] Conferir a regra de PD quando houver o PDF do Sobrevivendo ao Horror.
 - [ ] Publicar (só hosting).
 
-## Etapa 37: vários mapas na mesma cena e mapas de até 100 MB (27/12/2026, pedido do usuário)
+## Etapa 38: vários mapas na mesma cena e mapas de até 100 MB (27/12/2026, pedido do usuário)
 
 - [x] "Adicionar ao lado" junta mapas (até 16) na mesma cena; cada um pode ser movido, girado, empilhado, mudado de tamanho ou tirado, levando junto tokens, paredes e o resto que está em cima dele.
 - [x] Névoa, visão, luz e paredes valem no conjunto. Cenas e cópias antigas abrem como antes.
 - [x] Mapa animado de até 100 MB (eram 50). Os jogadores veem quanto já chegou.
-- Medido em rede local, com o navegador de teste: 100 MB chegam em 3 a 8 s e se mexem a 60 quadros por segundo. Pela internet quem manda é o envio do mestre: a 10 Mbps, uns 80 s por jogador.
+- [x] Envio mais rápido (pedido do usuário): o computador do mestre prepara uma versão mais leve do mapa animado, os jogadores já jogam sobre uma imagem parada enquanto ela chega, o que chegou fica no aparelho e continua de onde parou depois de uma queda. As figuras dos tokens não esperam o mapa.
+- [x] "Mapas animados se mexem", em "Quem está na mesa" (pedido do usuário): o mestre desliga para todos e cada jogador, só no aparelho dele.
+- Medido no navegador de teste, com um vídeo de 104 MB (18 MB na versão leve, feita em uns 8 s) e envio limitado: 4 jogadores a 50 Mbps, de 70 a 79 s para 9 a 18 s; 1 jogador a 10 Mbps, 28 s contando a preparação. O mapa parado aparece em menos de 1 s.
 - As regras do Firestore não mudaram.
+- [x] Consertado: "Rolar os que faltam" pedia dois cliques depois de digitar uma iniciativa.
 - [ ] Publicar (só hosting).
 - [ ] Testar um mapa pesado num celular de verdade e no iPhone.
-- [ ] Guardar o mapa no aparelho do jogador, para não baixar de novo a cada vez que ele abre a mesa.

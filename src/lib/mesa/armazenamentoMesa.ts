@@ -68,6 +68,8 @@ export interface OpcoesMesa {
   jogadoresDesenham?: boolean
   /** Quando os jogadores movem os tokens. */
   movimento?: Movimento
+  /** Falso = os jogadores só recebem a imagem parada dos mapas animados. */
+  animacoes?: boolean
   /** Continua pausada se o mestre recarregar a página. */
   pausada?: boolean
   jogadoresTrocamFigura?: boolean
