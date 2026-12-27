@@ -136,7 +136,7 @@ await parte('Painel Token', async () => {
 
 await parte('Documentos', async () => {
   await P.keyboard.press('v')
-  await botao('Organizar documentos em pastas').click()
+  await botao('Organizar documentos').click()
   await nela('Nova pasta').click()
   await responder('Cartas', 'Criar')
   await janela.getByLabel('Abrir imagens de documentos').setInputFiles([await figura('Carta rasgada', '#ccb')])

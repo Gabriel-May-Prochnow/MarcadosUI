@@ -1316,7 +1316,7 @@
     </label>
     <p class="fraco">Pista, foto, documento ou vídeo curto: aparece por cima do mapa de todos. Várias de uma vez só ficam guardadas aqui, para mostrar depois. O que você mostra, menos vídeo, fica nas pistas do Diário para o grupo rever.</p>
     <ListaBiblioteca {sala} tipo="imagem" {ocupado} {tentar} usar={(g) => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(g.id))} />
-    <button class="organizar" onclick={() => (organizando = 'imagem')}><Icone nome="dossie" tamanho={16} /> Organizar documentos em pastas</button>
+    <button class="organizar" onclick={() => (organizando = 'imagem')}><Icone nome="dossie" tamanho={16} /> Organizar documentos</button>
   </section>
 {:else if painel === 'grade'}
   <section class="painel cartao-mesa" aria-label="Grade">
