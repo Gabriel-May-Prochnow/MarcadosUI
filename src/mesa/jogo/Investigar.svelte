@@ -10,7 +10,7 @@
   import { gerarCodigo } from '../../lib/campanhaMapeamento'
   import { nomePericia } from '../../lib/regras'
   import { acabou, bonusDaAcao, DT_AJUDAR, FALHAS_POR_RODADA, nomeDaAcao, podeAgir, rodadasDisponiveis, todosAgiram, URGENCIAS, type AcaoInvestigacao, type FeitoInvestigacao } from '../../lib/mesa/investigacao'
-  import { LETRAS_CARTAO, lugarLivre } from '../../lib/mesa/casos'
+  import { criarCartao, LETRAS_CARTAO, lugarLivre } from '../../lib/mesa/casos'
   import type { SalaMestre } from '../../lib/mesa/sala.svelte'
   import Icone from '../../componentes/Icone.svelte'
   import FormAcao from './FormAcao.svelte'
@@ -39,7 +39,7 @@
     const texto = pista.trim()
     if (!texto) return
     if (!jogo.caso) jogo.criarCaso(i!.nome || 'Caso')
-    const m = { como: 'criar', id: gerarCodigo(12), tipo: 'nota', titulo: '', texto, ...lugarLivre(jogo.caso!) } as const
+    const m = criarCartao(gerarCodigo(12), 'nota', { texto, ...lugarLivre(jogo.caso!) })
     if (!jogo.mudarQuadro(m)) return avisar({ tipo: 'erro', titulo: 'O quadro do caso está cheio' })
     avisar({ tipo: 'info', titulo: `Pista de ${f.nome} no quadro do caso`, texto: 'Todos já podem ler.' })
     pistaDe = pista = ''

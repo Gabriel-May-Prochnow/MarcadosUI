@@ -71,7 +71,7 @@ import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { lerTipos, type Golpe } from './acerto'
 import { agirAgora, condicoesAoMudarPv, contarTurnoMorrendo, defesaEscolhida, encerrarIniciativa, definirIniciativa, deJogador, escolherDefesa, esperarParaAgir, fimDoPrazo, gastarDefesa, gruposDaIniciativa, MODOS_INIMIGOS, passarVez, porNaIniciativa, proximoDaVez, prazosVencidos, surpreso, type DefesaEspecial, type ModoEspera, type ModoInimigos } from './iniciativa'
-import { fazerMiniatura, fazerPrevia, girarImagem, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
+import { fazerMiniatura, fazerPrevia, girarImagem, LADO_DOCUMENTO, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
 import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
 import { acrescentar } from './diario'
@@ -81,6 +81,7 @@ import {
   LETRAS_DO_JOGADOR,
   lerDoJogador,
   lerDoMestre,
+  LIMITE_DOCUMENTO,
   LIMITE_FIGURA,
   LIMITE_PISTAS,
   LIMITE_RASTRO,
@@ -161,6 +162,8 @@ const TENTATIVAS = 3
 /** Depois das tentativas seguidas, continua tentando com calma, cada vez mais espaçado. */
 const ESPERA_LONGA = [30_000, 60_000, 120_000]
 const INTERVALO_FIGURA = 2000
+/** Mudanças no quadro que esperam a imagem, por jogador. */
+const LIMITE_ESPERA_IMAGEM = 100
 /** Sons e imagens de dados que cada jogador pode mandar numa ligação: ninguém troca tanto numa sessão. */
 const LIMITE_ARQUIVOS_DADO = 60
 const DURACAO_ROLAGEM = 9000
@@ -514,6 +517,8 @@ interface Jogador {
   /** Pedido de troca de figura e a imagem dele: chegam por canais diferentes, em qualquer ordem. */
   pedidoFigura?: { id: string; imagem: string }
   figura?: { imagem: string; blob: Blob }
+  /** Mudanças no quadro à espera da imagem delas, que vem pelo outro canal. */
+  esperaImagem?: { caso: string; mudanca: MudancaQuadro }[]
   /** Cena que ele está vendo, e o que já recebeu dela. */
   cenaId?: string
   recebido: Recebido
@@ -1732,6 +1737,51 @@ export class SalaMestre extends Sala {
     if (!jogador.nome || !token.pv || token.oculto || !token.pvVisivel) return false
     const { uid } = jogador
     return token.fichaId ? !!uid && this.fichaDo(token)?.dono === uid : ehDono(token, { nome: jogador.nome })
+  }
+
+  /** Um jogador mexeu no quadro do caso. */
+  private quadroDoJogador(jogador: Jogador, caso: string, mudanca: MudancaQuadro) {
+    const vale = !!jogador.nome && this.jogo.quadroLivre && caso === this.jogo.casoAtual
+    const espera = jogador.esperaImagem ?? []
+    // O que ele escreve num documento que ainda está vindo espera junto.
+    const citados = mudanca.como === 'ligar' ? [mudanca.de, mudanca.ate] : [mudanca.id]
+    if (vale && espera.length < LIMITE_ESPERA_IMAGEM && (this.jogo.imagemDeFora(mudanca) || espera.some((e) => citados.includes(e.mudanca.id)))) {
+      jogador.esperaImagem = [...espera, { caso, mudanca }]
+      return
+    }
+    // Recusado: a tela dele volta ao que era.
+    if (!vale || !this.jogo.mudarQuadro(mudanca, jogador.nome)) this.mandarCaso(jogador)
+  }
+
+  private mandarCaso(jogador: Jogador, recusada?: string) {
+    jogador.ligacao.enviar({ t: 'caso', caso: this.jogo.casoParaJogadores(), recusada } satisfies MensagemMestre)
+  }
+
+  /** Tenta de novo o que esperava, com a imagem trocada; null = desiste dessa mudança. */
+  private soltarEspera(jogador: Jogador, trocar: (m: MudancaQuadro) => MudancaQuadro | null) {
+    const espera = jogador.esperaImagem ?? []
+    jogador.esperaImagem = []
+    for (const { caso, mudanca } of espera) {
+      const m = trocar(mudanca)
+      if (m) this.quadroDoJogador(jogador, caso, m)
+    }
+  }
+
+  /** Um documento que o jogador adicionou ao quadro: entra na biblioteca do mestre, que é de onde todos recebem. */
+  private async receberDocumento(jogador: Jogador, imagem: string, blob: Blob) {
+    if (!jogador.nome || !this.jogo.quadroLivre || !this.jogo.caso || !blob.type.startsWith('image/')) return this.mandarCaso(jogador, imagem)
+    try {
+      // O nome da imagem é o que o navegador do mestre calcula, não o que o jogador mandou.
+      const { hash } = await this.guardarNaBiblioteca(blob, `${this.jogo.caso.nome} (${jogador.nome})`, 'imagem', { sugerida: 'Quadro do caso' })
+      this.jogo.liberarImagem(hash)
+      if (hash === imagem) this.pedirMiniaturas([hash])
+      this.soltarEspera(jogador, (m) => ('imagem' in m && m.imagem === imagem ? { ...m, imagem: hash } : m))
+      if (hash !== imagem) this.mandarCaso(jogador, imagem)
+    } catch (e) {
+      console.warn('Documento de jogador recusado', e)
+      this.soltarEspera(jogador, (m) => ('imagem' in m && m.imagem === imagem ? null : m))
+      this.mandarCaso(jogador, imagem)
+    }
   }
 
   private figuraDoJogador(jogador: Jogador, token: Token): boolean {
@@ -3590,10 +3640,11 @@ export class SalaMestre extends Sala {
     }
     const receptor = new ReceptorImagens((c, bytes) => {
       if (c.doDado) return void this.receberArquivoDado(jogador, c.imagem, bytes)
-      if (!this.jogadoresTrocamFigura || !c.tipo.startsWith('image/')) return
+      if (c.doQuadro) return void this.receberDocumento(jogador, c.imagem, new Blob(bytes, { type: c.tipo }))
+      if (!this.jogadoresTrocamFigura || !c.tipo.startsWith('image/') || c.tamanho > LIMITE_FIGURA) return
       jogador.figura = { imagem: c.imagem, blob: new Blob(bytes, { type: c.tipo }) }
       this.receberFigura(jogador)
-    }, LIMITE_FIGURA)
+    }, LIMITE_DOCUMENTO)
     const desistir = setTimeout(() => jogador.ligacao.fechar(), ESPERA_CONEXAO)
     this.jogadores.set(entradaId, jogador)
     try {
@@ -3669,9 +3720,7 @@ export class SalaMestre extends Sala {
     } else if (m.t === 'desistir') {
       if (this.jogo.investigacao?.pedidos.some((p) => p.id === m.id && this.jogaCom(jogador, p.ficha))) this.jogo.devolverAcao(m.id)
     } else if (m.t === 'quadro') {
-      const vale = !!jogador.nome && this.jogo.quadroLivre && m.caso === this.jogo.casoAtual && this.jogo.mudarQuadro(m.mudanca, jogador.nome)
-      // Recusado: a tela dele volta ao que era.
-      if (!vale) jogador.ligacao.enviar({ t: 'caso', caso: this.jogo.casoParaJogadores() } satisfies MensagemMestre)
+      this.quadroDoJogador(jogador, m.caso, m.mudanca)
     } else if (this.pausada) {
       if (m.t === 'mover') jogador.movido = m.n
       // Nada do mapa anda com a mesa pausada; ao voltar, a cena vai inteira para todos.
@@ -4111,6 +4160,7 @@ export class SalaJogador extends Sala {
         this.pararResposta = undefined
         this.pedacos.limpar()
         this.arquivosPedidos.clear()
+        this.noCaminho = []
         ligacao.enviar({ t: 'ola', nome: this.nome, janela: this.janela } satisfies MensagemJogador)
         this.avisarPele(ligacao)
       },
@@ -4195,7 +4245,10 @@ export class SalaJogador extends Sala {
       const { t: _, ...jogo } = m
       this.jogo = { ...jogo, contadores: comRelogioDaqui(jogo.contadores, Date.now()) }
     } else if (m.t === 'caso') {
-      this.caso = m.caso
+      const { caso } = m
+      this.noCaminho = this.noCaminho.filter((x) => x.caso === caso?.id && x.imagem !== m.recusada && !caso.cartoes.some((k) => k.id === x.mudanca.id && k.imagem === x.imagem))
+      // O documento que ainda está indo continua à vista de quem o adicionou.
+      this.caso = caso && this.noCaminho.reduce((c, x) => mudarCaso(c, x.mudanca, this.nome) ?? c, caso)
       if (this.viuQuadro) this.buscarImagens()
     } else if (m.t === 'bilhete') {
       this.receberBilhete('Mestre', m.texto)
@@ -4245,8 +4298,30 @@ export class SalaJogador extends Sala {
   mudarQuadro(mudanca: MudancaQuadro) {
     const novo = this.caso && mudarCaso(this.caso, mudanca, this.nome)
     if (!novo) return
+    if ('imagem' in mudanca && mudanca.imagem && !this.caso!.cartoes.some((k) => k.imagem === mudanca.imagem)) this.noCaminho = [...this.noCaminho, { caso: novo.id, imagem: mudanca.imagem, mudanca }]
+    // O que foi apagado ou trocado antes de chegar não volta.
+    else if (mudanca.como === 'apagar' || mudanca.como === 'imagem') this.noCaminho = this.noCaminho.filter((x) => x.mudanca.id !== mudanca.id)
     this.caso = novo
     this.ligacao?.enviar({ t: 'quadro', caso: novo.id, mudanca } satisfies MensagemJogador)
+    if (this.viuQuadro && 'imagem' in mudanca) this.buscarImagens()
+  }
+
+  /** Mudanças com imagem que o mestre ainda não confirmou. */
+  noCaminho = $state.raw<{ caso: string; imagem: string; mudanca: MudancaQuadro }[]>([])
+
+  /** Ficam aqui mesmo antes de entrar no quadro, para não voltar pela internet. */
+  private meusDocumentos = new Set<string>()
+
+  /** Manda um documento ao mestre e devolve o nome dele, para usar num cartão. */
+  async mandarDocumento(arquivo: Blob): Promise<{ hash: string; largura: number; altura: number }> {
+    let { hash, blob, largura, altura } = await prepararImagem(arquivo, LADO_DOCUMENTO)
+    if (blob.size > LIMITE_DOCUMENTO) ({ hash, blob, largura, altura } = await prepararImagem(arquivo, LADO_DOCUMENTO / 2))
+    if (blob.size > LIMITE_DOCUMENTO) throw new Error('A imagem é grande demais. Use uma de até 6 MB.')
+    if (!this.ligacao) throw new Error('A ligação com o mestre caiu. Tente de novo quando ela voltar.')
+    this.meusDocumentos.add(hash)
+    this.mostrarImagem(hash, blob)
+    this.ligacao.enviarImagem(hash, blob, { doQuadro: true })
+    return { hash, largura, altura }
   }
 
   rolarTeste(id: string, ficha: string, pericia: string) {
@@ -4268,7 +4343,7 @@ export class SalaJogador extends Sala {
     const animados = mapasDa(cena).filter(vaiInteiro).map((m) => m.imagem)
     const daCena = imagensDaCena(cena)
     const usadas = [...daCena.filter((h) => !animados.includes(h)), ...(this.mostrada ? [this.mostrada] : []), ...this.sons.map((s) => s.hash), ...(this.viuQuadro ? (this.caso?.cartoes.flatMap((k) => k.imagem ?? []) ?? []) : []), ...(this.viuPistas ? [...this.pistas].reverse() : []), ...daCena.filter((h) => animados.includes(h))]
-    this.soltarImagens(usadas)
+    this.soltarImagens([...usadas, ...this.meusDocumentos])
     this.soltarPrevias(animados)
     // Com as animações desligadas, o mapa animado que ainda não chegou não vem: basta a imagem parada.
     const vem = usadas.filter((h) => !this.semAnimacoes || !animados.includes(h))

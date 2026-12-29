@@ -1,44 +1,40 @@
 <script lang="ts">
-  // Um cartão do quadro, aberto: o que está escrito, com o que ele se liga e, para o mestre, a imagem.
+  // Um elemento do quadro, aberto: o que está escrito, a imagem e com o que ele se liga.
   // O que se escreve vale ao sair do campo.
   import { onMount } from 'svelte'
-  import { LETRAS_CARTAO, LETRAS_CASO, LETRAS_FIO, TIPOS_CARTAO, type Cartao, type Caso, type MudancaQuadro, type TipoCartao } from '../../lib/mesa/casos'
-  import type { SalaMestre } from '../../lib/mesa/sala.svelte'
+  import { LETRAS_CARTAO, LETRAS_CASO, LETRAS_FIO, ehPapel, nomeDoTipo, TIPOS_CARTAO, type Cartao, type Caso, type MudancaQuadro, type TipoCartao } from '../../lib/mesa/casos'
+  import type { SalaJogador, SalaMestre } from '../../lib/mesa/sala.svelte'
   import Icone from '../../componentes/Icone.svelte'
   import ListaBiblioteca from '../ListaBiblioteca.svelte'
   import TopoCartao from '../TopoCartao.svelte'
 
   let {
     mestre,
+    jogador,
     caso,
     cartao,
-    nome,
     podeMexer,
     mudar,
     ver,
     ocupado,
     tentar,
-    ligar,
     fechar,
   }: {
     mestre: SalaMestre | null
+    jogador: SalaJogador | null
     caso: Caso
     cartao: Cartao
-    /** De quem está vendo; null = mestre. */
-    nome: string | null
     podeMexer: boolean
     mudar: (m: MudancaQuadro) => unknown
     ver: (hash: string) => void
     ocupado: boolean
     tentar: (titulo: string, acao: () => Promise<unknown>) => Promise<void>
-    ligar: () => void
     fechar: () => void
   } = $props()
 
-  const NOMES: Record<TipoCartao, string> = { nota: 'Título', pessoa: 'Nome', lugar: 'Nome', pergunta: 'Pergunta' }
-  const tipo = $derived(TIPOS_CARTAO.find((t) => t.chave === cartao.tipo)!)
+  const NOMES: Partial<Record<TipoCartao, string>> = { nota: 'Título', pessoa: 'Nome', lugar: 'Nome', pergunta: 'Pergunta' }
   const fios = $derived(caso.fios.filter((f) => f.de === cartao.id || f.ate === cartao.id).map((f) => ({ ...f, outro: caso.cartoes.find((k) => k.id === (f.de === cartao.id ? f.ate : f.de)) })))
-  const nomeDe = (k?: Cartao) => k?.titulo || k?.texto.slice(0, 40) || TIPOS_CARTAO.find((t) => t.chave === k?.tipo)?.nome || ''
+  const nomeDe = (k?: Cartao) => k?.titulo || k?.texto.slice(0, 40) || (k ? nomeDoTipo(k.tipo) : '')
   const escrever = (novo: Partial<Pick<Cartao, 'tipo' | 'titulo' | 'texto'>>) => mudar({ como: 'escrever', id: cartao.id, tipo: cartao.tipo, titulo: cartao.titulo, texto: cartao.texto, ...novo })
 
   let campo = $state<HTMLInputElement>()
@@ -47,40 +43,44 @@
     if (podeMexer && !cartao.titulo && !cartao.texto && !cartao.imagem) campo?.focus()
   })
 
-  const usarImagem = (hash: string | null) => mestre!.jogo.mudarCartao(cartao.id, { imagem: hash })
+  const usarImagem = (imagem: string | null) => mudar({ como: 'imagem', id: cartao.id, imagem })
   function novaImagem(e: Event & { currentTarget: HTMLInputElement }) {
     const arquivo = e.currentTarget.files?.[0]
     e.currentTarget.value = ''
-    if (arquivo) tentar('Não foi possível guardar a imagem', async () => usarImagem((await mestre!.guardarNaBiblioteca(arquivo, arquivo.name.replace(/\.[^.]+$/, ''), 'imagem')).hash))
+    if (arquivo) tentar('Não foi possível guardar a imagem', async () => usarImagem((mestre ? await mestre.guardarNaBiblioteca(arquivo, arquivo.name.replace(/\.[^.]+$/, ''), 'imagem', { sugerida: 'Quadro do caso' }) : await jogador!.mandarDocumento(arquivo)).hash))
   }
 </script>
 
 <section class="painel editar" aria-label="Cartão do quadro">
-  <TopoCartao titulo={tipo.nome} {fechar} />
+  <TopoCartao titulo={nomeDoTipo(cartao.tipo)} {fechar} />
   {#if cartao.imagem}<button onclick={() => ver(cartao.imagem!)}><Icone nome="imagem" tamanho={16} /> Ver a imagem inteira</button>{/if}
   {#if podeMexer}
-    <div class="tipos" role="group" aria-label="O que é">
-      {#each TIPOS_CARTAO as t (t.chave)}<button aria-pressed={cartao.tipo === t.chave} onclick={() => escrever({ tipo: t.chave })}>{t.nome}</button>{/each}
-    </div>
-    <label>{NOMES[cartao.tipo]} <input bind:this={campo} value={cartao.titulo} maxlength={LETRAS_CASO} autocomplete="off" onchange={(e) => escrever({ titulo: e.currentTarget.value.trim() })} /></label>
+    {#if ehPapel(cartao.tipo)}
+      <div class="tipos" role="group" aria-label="O que é">
+        {#each TIPOS_CARTAO as t (t.chave)}<button aria-pressed={cartao.tipo === t.chave} onclick={() => escrever({ tipo: t.chave })}>{t.nome}</button>{/each}
+      </div>
+    {/if}
+    <label>{NOMES[cartao.tipo] ?? 'Título'} <input bind:this={campo} value={cartao.titulo} maxlength={LETRAS_CASO} autocomplete="off" onchange={(e) => escrever({ titulo: e.currentTarget.value.trim() })} /></label>
     <label>{cartao.tipo === 'pergunta' ? 'Resposta' : 'Anotação'} <textarea rows="4" value={cartao.texto} maxlength={LETRAS_CARTAO} onchange={(e) => escrever({ texto: e.currentTarget.value.trim() })}></textarea></label>
     <label class="opcao"><input type="checkbox" checked={cartao.feito} onchange={(e) => mudar({ como: 'marcar', id: cartao.id, feito: e.currentTarget.checked })} /> Resolvido</label>
   {:else}
     {#if cartao.titulo}<strong>{cartao.titulo}</strong>{/if}
     {#if cartao.texto}<p>{cartao.texto}</p>{/if}
   {/if}
-  {#if mestre}
-    <label class="opcao"><input type="checkbox" checked={cartao.oculto} onchange={(e) => mestre.jogo.mudarCartao(cartao.id, { oculto: e.currentTarget.checked })} /> Só você vê</label>
+  {#if mestre}<label class="opcao"><input type="checkbox" checked={cartao.oculto} onchange={(e) => mudar({ como: 'esconder', id: cartao.id, oculto: e.currentTarget.checked })} /> Só você vê</label>{/if}
+  {#if podeMexer}
     <details>
       <summary>{cartao.imagem ? 'Trocar a imagem' : 'Adicionar imagem'}</summary>
       <div class="imagens">
         <label class="arquivo"><Icone nome="subir" tamanho={16} /> Abrir arquivo <input class="sr-only" type="file" accept="image/*" onchange={novaImagem} disabled={ocupado} aria-label="Abrir uma imagem para o cartão" /></label>
         {#if cartao.imagem}<button onclick={() => usarImagem(null)}>Tirar a imagem</button>{/if}
-        <ListaBiblioteca sala={mestre} tipo="imagem" {ocupado} {tentar} usar={(g) => !g.video && usarImagem(g.id)} />
-        <details>
-          <summary>Dos tokens</summary>
-          <ListaBiblioteca sala={mestre} tipo="token" {ocupado} {tentar} usar={(g) => g.imagem && usarImagem(g.imagem)} />
-        </details>
+        {#if mestre}
+          <ListaBiblioteca sala={mestre} tipo="imagem" {ocupado} {tentar} usar={(g) => !g.video && usarImagem(g.id)} />
+          <details>
+            <summary>Dos tokens</summary>
+            <ListaBiblioteca sala={mestre} tipo="token" {ocupado} {tentar} usar={(g) => g.imagem && usarImagem(g.imagem)} />
+          </details>
+        {/if}
       </div>
     </details>
   {/if}
@@ -98,11 +98,7 @@
       {/each}
     </ul>
   {/if}
-  {#if podeMexer}
-    <button onclick={ligar} disabled={caso.cartoes.length < 2}><Icone nome="link" tamanho={16} /> Ligar a outro cartão</button>
-    {#if nome === null || cartao.autor === nome}<button class="apagar" onclick={() => (mudar({ como: 'apagar', id: cartao.id }), fechar())}><Icone nome="lixeira" tamanho={16} /> Apagar</button>{/if}
-  {/if}
-  {#if cartao.autor && cartao.autor !== nome}<small>Escrito por {cartao.autor}</small>{/if}
+  {#if cartao.autor && cartao.autor !== jogador?.nome}<small>Escrito por {cartao.autor}</small>{/if}
 </section>
 
 <style>
@@ -203,9 +199,6 @@
     justify-content: center;
     gap: var(--space-2);
     min-height: 40px;
-  }
-  .apagar {
-    color: var(--perigo);
   }
   @media (pointer: coarse) {
     .editar :is(input:not([type='checkbox']), textarea) {

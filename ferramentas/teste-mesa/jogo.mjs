@@ -61,6 +61,19 @@ const cabe = async (p, alvo, oque) => {
   const [c, t] = [await alvo.boundingBox(), p.viewportSize()]
   conferir(c.x >= 0 && c.x + c.width <= t.width + 1 && c.y + c.height <= t.height + 1 && !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), oque)
 }
+/** Um PDF mínimo, com um texto em cada página. */
+function pdfDeTeste(paginas) {
+  const obj = ['<</Type/Catalog/Pages 2 0 R>>', `<</Type/Pages/Count ${paginas.length}/Kids[${paginas.map((_, i) => `${4 + i * 2} 0 R`).join(' ')}]>>`, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']
+  paginas.forEach((t, i) => {
+    const c = `BT /F1 40 Tf 60 700 Td (${t}) Tj ET`
+    obj.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 3 0 R>>>>/Contents ${5 + i * 2} 0 R>>`, `<</Length ${c.length}>>stream\n${c}\nendstream`)
+  })
+  let s = '%PDF-1.4\n'
+  const onde = obj.map((o, i) => { const p = s.length; s += `${i + 1} 0 obj${o}endobj\n`; return p })
+  const xref = s.length
+  s += `xref\n0 ${obj.length + 1}\n0000000000 65535 f \n${onde.map((p) => `${String(p).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size ${obj.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`
+  return Buffer.from(s, 'latin1')
+}
 const secreto = (p) => p.evaluate(() => JSON.stringify([window.mesaTeste.jogo, window.mesaTeste.caso]))
 
 await P.keyboard.press('m')
@@ -146,6 +159,42 @@ await parte('Em segredo e em grupo', async () => {
 })
 
 const minha = (p) => regiao(p, 'Investigação')
+await parte('Testes prontos', async () => {
+  const diario = regiao(P, 'Diário')
+  await P.keyboard.press('Escape')
+  await P.evaluate(() => window.mesaTeste.jogo.testes.forEach((t) => window.mesaTeste.jogo.encerrarTeste(t.id)))
+  await botao(P, 'Diário').first().click()
+  await botao(diario, 'Adicionar teste pronto').click()
+  await diario.getByLabel('O que está em jogo').fill('Achar o cofre')
+  await diario.getByLabel('Perícia').selectOption('investigacao')
+  await diario.getByRole('group', { name: 'Dificuldade' }).getByRole('button', { name: '25' }).click()
+  await foto(P, 'jogo-3-preparar')
+  await botao(diario, 'Adicionar').last().click()
+  const pronto = diario.getByRole('group', { name: 'Teste pronto: Achar o cofre' })
+  await pronto.waitFor()
+  await foto(P, 'jogo-4-notas')
+  await botao(pronto, /^Pedir$/).click()
+  await teste(B).getByText('Achar o cofre').waitFor()
+  conferir(await botao(pronto, 'Pedido').isDisabled(), 'um toque pede o teste das notas, e o botão mostra que já foi')
+  conferir(!/"dt":25/.test(await secreto(B)), 'a DT do teste pronto não vai para os jogadores')
+  await P.evaluate(() => window.mesaTeste.jogo.testes.forEach((t) => window.mesaTeste.jogo.encerrarTeste(t.id)))
+  // O lápis leva ao formulário, para mudar antes.
+  await botao(pronto, 'Mudar antes de pedir').click()
+  conferir((await painel.getByLabel('O que está em jogo').inputValue()) === 'Achar o cofre', 'dá para mudar antes de pedir')
+  // Num pino à mostra, o teste nunca aparece para os jogadores.
+  await P.evaluate(() => {
+    const s = window.mesaTeste
+    s.alterar((c) => c.pinos.push({ id: 'sala', x: 100, y: 100, titulo: 'Escritório', texto: 'Um quadro torto.\n[Teste: Mover o quadro | Força | DT 15]', segredo: '- [Teste: Ouvir passos | Percepção | DT 20 | em segredo]', visivel: true, imagem: null, cena: null, avisar: null }))
+  })
+  await painel.getByRole('group', { name: 'Teste pronto: Ouvir passos' }).waitFor()
+  await esperar(B, 'o pino chegou', () => window.mesaTeste.cena.pinos.length === 1)
+  conferir(!/teste:|passos/i.test(await B.evaluate(() => JSON.stringify(window.mesaTeste.cena.pinos))), 'o jogador vê o pino sem os testes')
+  await foto(P, 'jogo-4b-prontos')
+  await botao(painel.getByRole('group', { name: 'Teste pronto: Achar o cofre' }), 'Tirar das notas').click()
+  conferir(!/cofre/.test(await P.evaluate(() => window.mesaTeste.notas)), 'tirar da lista apaga da nota')
+  await P.evaluate(() => window.mesaTeste.alterar((c) => (c.pinos = [])))
+})
+
 await parte('Investigação', async () => {
   await abrirPainel()
   await botao(painel, 'Investigação').click()
@@ -218,6 +267,20 @@ await parte('Quadro do caso', async () => {
     await P.keyboard.press('Enter')
   }
   const cartao = (p) => regiao(p, 'Cartão do quadro')
+  const barra = (p) => quadro(p).getByRole('toolbar')
+  const achar = async (p, quem) => (await caso(p)).cartoes.find(quem)
+  const dr = (k) => k.titulo.startsWith('Dr.')
+  const meio = async (p, id) => {
+    const c = await quadro(p).locator(`[data-cartao="${id}"]`).boundingBox()
+    return { x: c.x + c.width / 2, y: c.y + c.height / 2 }
+  }
+  const puxar = async (p, de, dx, dy) => {
+    await p.mouse.move(de.x, de.y)
+    await p.mouse.down()
+    await p.mouse.move(de.x + dx, de.y + dy, { steps: 6 })
+    await p.mouse.up()
+    await p.waitForTimeout(300)
+  }
   await botao(quadro(P), 'Adicionar pessoa').click()
   // Um nome com letras de atalho não troca de ferramenta.
   await cartao(P).getByLabel('Nome').pressSequentially('Dr. Mateus Fontk')
@@ -236,45 +299,116 @@ await parte('Quadro do caso', async () => {
   await quadro(B).getByText('Dr. Mateus Fontk').waitFor()
   await quadro(B).locator('.cartao img').waitFor({ timeout: 15_000 })
   conferir(!/culpado/.test(await secreto(B)), 'cartão escondido não vai para os jogadores')
+  // Escrever direto no quadro, no celular.
   await botao(quadro(B), 'Adicionar pista').click()
-  await cartao(B).getByLabel('Anotação').fill('Um recibo de hotel no nome dele.')
-  await botao(cartao(B), 'Fechar o painel').click()
+  await quadro(B).getByLabel('Escrever no quadro').fill('Um recibo de hotel no nome dele.')
+  await foto(B, 'jogo-8-escrever-celular')
+  await quadro(B).locator('header strong').click()
   await quadro(P).getByText('Um recibo de hotel').waitFor()
   conferir((await caso(P)).cartoes.at(-1).autor === 'Bia', 'a pista da jogadora chega ao mestre, com o nome dela')
-  await botao(quadro(B), 'Ligar').click()
-  await quadro(B).getByRole('button', { name: 'Pessoa: Dr. Mateus' }).click()
-  await quadro(B).getByRole('button', { name: 'Pista: Um recibo' }).click()
-  await esperar(P, 'o fio chegou', () => window.mesaTeste.jogo.caso.fios.length === 1)
+  await cabe(B, barra(B), 'a barra do elemento cabe no celular')
   await foto(B, 'jogo-9-quadro-celular')
+  await botao(barra(B), 'Ligar a outro').click()
+  await quadro(B).getByRole('button', { name: 'Pessoa: Dr. Mateus' }).click()
+  await esperar(P, 'o fio chegou', () => window.mesaTeste.jogo.caso.fios.length === 1)
   await cabe(B, quadro(B), 'o quadro cabe no celular')
+
+  // Documentos das jogadoras: imagem pelo celular e PDF pelo computador.
+  await quadro(B).getByLabel('Adicionar documento').setInputFiles(await mapaDeTeste(B, 500, 700, 100))
+  await quadro(P).locator('.documento img').waitFor({ timeout: 20_000 })
+  const foi = await achar(P, (k) => k.tipo === 'documento')
+  conferir(foi.autor === 'Bia' && (await P.evaluate((h) => window.mesaTeste.biblioteca.some((b) => b.hash === h), foi.imagem)), 'a imagem da jogadora chega e fica na biblioteca do mestre')
+  await esperar(B, 'o mestre confirmou', () => !window.mesaTeste.noCaminho.length)
+  await L.keyboard.press('q')
+  await quadro(L).locator('.documento img').waitFor({ timeout: 20_000 })
+  conferir(true, 'a outra jogadora recebe o documento')
+  await quadro(L).getByLabel('Adicionar documento').setInputFiles({ name: 'Laudo.pdf', mimeType: 'application/pdf', buffer: pdfDeTeste(['Laudo do legista', 'Segunda folha']) })
+  await esperar(P, 'o PDF chegou', () => window.mesaTeste.jogo.caso.cartoes.filter((k) => k.tipo === 'documento').length === 3, null, 30_000)
+  await quadro(P).locator('.documento img').nth(2).waitFor()
+  const tinta = await L.evaluate(async () => {
+    const s = window.mesaTeste
+    const img = await createImageBitmap(await (await fetch(s.imagens[s.caso.cartoes.filter((k) => k.tipo === 'documento').at(-1).imagem])).blob())
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d')
+    c.drawImage(img, 0, 0)
+    return c.getImageData(0, 0, img.width, img.height).data.filter((v, i) => i % 4 === 0 && v < 100).length
+  })
+  conferir(tinta > 200, 'cada página do PDF vira uma imagem com o que está escrito')
+
+  // Texto, tamanho, giro, cor, camadas, cópia e desfazer, por uma jogadora.
+  await botao(quadro(L), 'Adicionar texto').click()
+  await quadro(L).getByLabel('Escrever no quadro').fill('SUSPEITOS')
+  await quadro(L).locator('header strong').click()
+  const texto = async (p = P) => achar(p, (k) => k.texto === 'SUSPEITOS')
+  await esperar(P, 'o texto chegou', () => window.mesaTeste.jogo.caso.cartoes.some((k) => k.texto === 'SUSPEITOS'))
+  const t0 = await texto()
+  const alca = async (nome) => { const c = await quadro(L).locator(`[data-alca="${nome}"]`).boundingBox(); return { x: c.x + c.width / 2, y: c.y + c.height / 2 } }
+  await puxar(L, await alca('1 1'), 80, 20)
+  const t1 = await texto()
+  conferir(t1.largura > t0.largura && t1.letra > t0.letra && Math.abs(t1.x - t0.x) < 1, 'puxar o canto aumenta o texto e a letra, para todos')
+  await puxar(L, await alca('giro'), -60, -20)
+  conferir((await texto()).giro > 5, 'a alça de baixo gira')
+  await botao(barra(L), 'Mudar a cor').click()
+  await botao(barra(L), 'Amarelo').click()
+  await botao(barra(L), 'Mandar para trás').click()
+  await L.waitForTimeout(300)
+  conferir((await texto()).cor === 'amarelo' && (await caso(P)).cartoes[0].texto === 'SUSPEITOS', 'cor e camada mudam para todos')
+  for (let i = 0; i < 4; i++) await L.keyboard.press('Control+z')
+  await L.waitForTimeout(400)
+  const t2 = await texto()
+  conferir(t2.cor === '' && t2.giro === t0.giro && t2.largura === t0.largura && t2.letra === t0.letra, 'desfazer volta tudo, um passo por vez')
+  await L.keyboard.press('Control+y')
+  await L.keyboard.press('Control+d')
+  await esperar(P, 'a cópia chegou', () => window.mesaTeste.jogo.caso.cartoes.filter((k) => k.texto === 'SUSPEITOS').length === 2)
+  await L.keyboard.press('Delete')
+  await esperar(P, 'a cópia saiu', () => window.mesaTeste.jogo.caso.cartoes.filter((k) => k.texto === 'SUSPEITOS').length === 1)
+  conferir(true, 'duplicar e apagar pelo teclado')
+  await botao(quadro(L), 'Adicionar retângulo').click()
+  await botao(barra(L), 'Trancar').click()
+  await L.waitForTimeout(300)
+  const r = await achar(P, (k) => k.tipo === 'retangulo')
+  await puxar(L, await meio(L, r.id), 50, 50)
+  const r1 = await achar(P, (k) => k.tipo === 'retangulo')
+  conferir(r1.preso && r1.x === r.x && r1.y === r.y, 'o trancado não sai do lugar')
+  await botao(barra(L), 'Destrancar').click()
+  await botao(barra(L), 'Mandar para trás').click()
+  await botao(quadro(L), 'Ver o quadro inteiro').click()
+  await foto(L, 'jogo-11-quadro-jogadora')
+
   // Arrastar um cartão muda de lugar para todos.
-  const id = (await caso(P)).cartoes.find((k) => k.titulo.startsWith('Dr.')).id
-  const antes = (await caso(P)).cartoes.find((k) => k.id === id)
+  const { id, ...antes } = await achar(P, dr)
+  // Pela tela da Lia: ela não sabe onde estão os escondidos do mestre.
+  const sobrepostos = await L.evaluate(() => { const cs = [...document.querySelectorAll('[data-cartao]')].filter((c) => !c.matches('.texto, .forma')).map((c) => c.getBoundingClientRect()); return cs.some((a, i) => cs.some((b, j) => i < j && a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2)) })
+  conferir(!sobrepostos, 'o que se adiciona não fica em cima do que já estava')
   await botao(quadro(P), 'Ver o quadro inteiro').click()
-  const c = await quadro(P).locator(`[data-cartao="${id}"]`).boundingBox()
-  await P.mouse.move(c.x + c.width / 2, c.y + 40)
-  await P.mouse.down()
-  await P.mouse.move(c.x + c.width / 2 + 60, c.y + 140, { steps: 5 })
-  await P.mouse.up()
-  await P.waitForTimeout(400)
-  const [la, ca] = [(await caso(B)).cartoes.find((k) => k.id === id), (await caso(P)).cartoes.find((k) => k.id === id)]
+  await puxar(P, await meio(P, id), 60, 100)
+  const [la, ca] = [await achar(B, dr), await achar(P, dr)]
   conferir(ca.y > antes.y && la.x === ca.x && la.y === ca.y && !(await cartao(P).count()), 'arrastar muda o lugar para todos, sem abrir o cartão')
-  await quadro(P).locator(`[data-cartao="${id}"]`).click()
+  await botao(barra(P), 'Detalhes').click()
   await cartao(P).getByLabel(/Por que se liga/).fill('hospedado lá')
   await foto(P, 'jogo-10-quadro')
   await botao(cartao(P), 'Fechar o painel').click()
-  // A Lia não apaga o que a Bia escreveu, e o mestre pode fechar o quadro para mudanças.
-  await L.evaluate(() => { const s = window.mesaTeste; s.mudarQuadro({ como: 'apagar', id: s.caso.cartoes.find((k) => k.autor === 'Bia').id }) })
+  // Qualquer uma apaga, e quem apagou traz de volta, com o fio e a foto.
+  await quadro(L).locator(`[data-cartao="${id}"]`).press('Enter')
+  await botao(barra(L), 'Apagar').click()
+  await esperar(P, 'o cartão saiu', (i) => !window.mesaTeste.jogo.caso.cartoes.some((k) => k.id === i), id)
+  await botao(quadro(L), 'Desfazer').click()
+  await esperar(P, 'o cartão voltou', (i) => window.mesaTeste.jogo.caso.cartoes.some((k) => k.id === i && k.imagem) && window.mesaTeste.jogo.caso.fios.some((f) => f.texto === 'hospedado lá'), id)
+  conferir(true, 'o que uma jogadora apagou volta com Desfazer')
+
+  // O mestre pode fechar o quadro para mudanças; e ninguém usa uma imagem da biblioteca dele que não viu.
+  const deFora = await P.evaluate(() => window.mesaTeste.cena.mapa.imagem)
+  const fraude = (id, imagem) => L.evaluate(([id, imagem]) => { const s = window.mesaTeste; const { autor, ...k } = s.caso.cartoes[0]; s.ligacao.enviar({ t: 'quadro', caso: s.caso.id, mudanca: { como: 'criar', ...k, id, imagem } }) }, [id, imagem])
+  await fraude('mapa', deFora)
   await quadro(P).getByLabel('Jogadores mexem').uncheck()
   await botao(quadro(B), 'Adicionar pista').waitFor({ state: 'detached' })
-  await L.evaluate(() => { const s = window.mesaTeste; s.ligacao.enviar({ t: 'quadro', caso: s.caso.id, mudanca: { como: 'criar', id: 'fraude', tipo: 'nota', titulo: '', texto: 'x', x: 1, y: 1 } }) })
+  await fraude('fechado', null)
   await P.waitForTimeout(400)
   const ks = (await caso(P)).cartoes
-  conferir(ks.some((k) => k.autor === 'Bia') && !ks.some((k) => k.id === 'fraude'), 'só o autor apaga, e com o quadro fechado nada entra')
+  conferir(!ks.some((k) => k.id === 'mapa' || k.id === 'fechado'), 'imagem que a jogadora não viu é recusada, e com o quadro fechado nada entra')
   await P.waitForTimeout(500)
   await P.reload()
   await P.waitForFunction(() => window.mesaTeste?.mestre && document.querySelector('.barra.direita'))
-  conferir((await caso(P)).cartoes.length === ks.length && (await caso(P)).fios[0].texto === 'hospedado lá', 'o quadro fica guardado')
+  conferir((await caso(P)).cartoes.length === ks.length && (await caso(P)).fios.some((f) => f.texto === 'hospedado lá'), 'o quadro fica guardado')
   const daCopia = await P.evaluate(async () => {
     const s = window.mesaTeste
     const arquivo = await s.copiaDeSeguranca()

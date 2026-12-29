@@ -105,8 +105,7 @@
     margin: 0;
   }
   small,
-  .sem,
-  .fraco {
+  .sem {
     color: var(--texto-suave);
   }
   .passou {
