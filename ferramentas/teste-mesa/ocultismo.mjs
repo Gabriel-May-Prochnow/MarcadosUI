@@ -64,6 +64,7 @@ async function rodar(aparelho, opcoes) {
 
   await p.goto(`${SITE}/#/agente/${ficha}`)
   await (celular ? p.locator('.barra-partes button') : p.getByRole('tab')).filter({ hasText: 'Rituais' }).click()
+  await botao(/^Regras opcionais/).click()
   const opcao = p.getByRole('checkbox', { name: /Teste de Ocultismo ao conjurar/ })
   const [pe, san, max] = await numeros()
   const igual = async (oque, ...quer) => confere(oque, JSON.stringify(await numeros()) === JSON.stringify(quer))

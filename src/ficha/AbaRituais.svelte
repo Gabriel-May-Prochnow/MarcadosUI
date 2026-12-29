@@ -47,6 +47,9 @@
   /** Com a conjuração complexa ligada, as formas de um toque ficam recolhidas. */
   const complexa = $derived(agente.optionalRules.complexCasting)
   let semEtapas = $state('')
+  /** Teste de Ocultismo e conjuração complexa ficam numa parte fechada, que diz o que está ligado. */
+  let regrasAbertas = $state(false)
+  const ligadas = $derived([...(ficha.testeExigido || agente.optionalRules.ritualTest ? ['Teste de Ocultismo'] : []), ...(complexa ? ['Conjuração complexa'] : [])])
   const doRitual = (r: Ritual) => (aberto === r.id ? marcadas : [])
   function abrirOpcoes(r: Ritual) {
     aberto = aberto === r.id ? '' : r.id
@@ -133,26 +136,34 @@
       <Icone nome="reset" tamanho={16} />
     </button>
   {/if}
-  <label class="ocultismo">
-    <input
-      type="checkbox"
-      checked={ficha.testeExigido || agente.optionalRules.ritualTest}
-      disabled={ficha.testeExigido}
-      onchange={(e) => (agente.optionalRules.ritualTest = e.currentTarget.checked)}
-    />
-    <span>
-      <strong>Teste de Ocultismo ao conjurar</strong>
-      <small>{ficha.testeExigido ? 'O mestre exige nesta campanha.' : agente.optionalRules.determination ? 'Falhar custa Determinação.' : 'Falhar custa Sanidade.'}</small>
-    </span>
-  </label>
-  <label class="ocultismo">
-    <input type="checkbox" bind:checked={agente.optionalRules.complexCasting} />
-    <span>
-      <strong>Conjuração complexa</strong>
-      <small>Três etapas, uma por rodada. Falhar perde o ritual.</small>
-    </span>
-  </label>
+  <button class="regras" aria-expanded={regrasAbertas} aria-controls="regras-opcionais" onclick={() => (regrasAbertas = !regrasAbertas)}>
+    <span>Regras opcionais<small>{ligadas.join(' e ') || 'Nenhuma ligada'}</small></span>
+    <span class="seta"><Icone nome="chevron" tamanho={14} /></span>
+  </button>
 </div>
+{#if regrasAbertas}
+  <div class="opcionais" id="regras-opcionais">
+    <label class="ocultismo">
+      <input
+        type="checkbox"
+        checked={ficha.testeExigido || agente.optionalRules.ritualTest}
+        disabled={ficha.testeExigido}
+        onchange={(e) => (agente.optionalRules.ritualTest = e.currentTarget.checked)}
+      />
+      <span>
+        <strong>Teste de Ocultismo ao conjurar</strong>
+        <small>{ficha.testeExigido ? 'O mestre exige nesta campanha.' : agente.optionalRules.determination ? 'Falhar custa Determinação.' : 'Falhar custa Sanidade.'}</small>
+      </span>
+    </label>
+    <label class="ocultismo">
+      <input type="checkbox" bind:checked={agente.optionalRules.complexCasting} />
+      <span>
+        <strong>Conjuração complexa</strong>
+        <small>Três etapas, uma por rodada. Falhar perde o ritual.</small>
+      </span>
+    </label>
+  </div>
+{/if}
 
 <div class="barra-ferramentas">
   <input class="filtro" type="search" placeholder="Filtrar rituais" bind:value={filtro} />
@@ -362,6 +373,29 @@
     width: 5em;
     font-size: var(--texto-g);
     font-weight: 700;
+  }
+  .regras {
+    display: flex;
+    flex: 1 1 200px;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 44px;
+    text-align: left;
+    line-height: 1.25;
+  }
+  .regras small {
+    display: block;
+    color: var(--texto-suave);
+  }
+  .opcionais {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    margin-bottom: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
   }
   .ocultismo {
     display: flex;
