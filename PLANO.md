@@ -514,7 +514,7 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] O mestre confere antes: mais ou menos paredes, portas fechadas, abertas ou vãos livres, e um toque tira o que não é parede. Desfazer volta tudo.
 - [x] A névoa abre sozinha, pelo que o token de cada jogador enxerga, ou sala por sala, com um toque do mestre ("Sala", no painel Névoa).
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 27/12/2026, 00:14 (5111c2e).
 
 ## Etapa 40: recortar a foto no dado (27/12/2026, pedido do usuário)
 
@@ -522,7 +522,7 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] O dado pronto aparece ao lado, em 3D, no d20, d12, d10, d8, d6 e d4, em cada face ou no dado inteiro
 - [x] "Ajustar" abre de novo a mesma foto, de onde a pessoa parou; "Cancelar" não muda nada
 - [x] No dado inteiro, a foto agora fica de frente para o maior número, que é o que aparece ao tirá-lo
-- [ ] Publicar (só hosting)
+- [x] Publicar (só hosting): no ar em 27/12/2026, 15:34 (1aadea8)
 
 ## Etapa 41: combate mais rápido, segunda parte (29/12/2026, pedido do usuário)
 
@@ -542,3 +542,16 @@ Escolha do usuário: "Tudo, na ordem das três levas", cada uma mostrada a ele a
 - Leva 3, regras do livro:
   - [ ] Bônus e penalidades no ataque: flanquear, caído, ofuscado, atirar em quem está no corpo a corpo.
   - [ ] Sangrando e Em chamas no começo da vez.
+
+## Etapa 42: site mais rápido (29/12/2026, pedido do usuário)
+
+Medido em celular simulado (processador 4 vezes mais lento), nunca num aparelho de verdade.
+
+- [x] Neblina da mesa: de 93% para 11% do processador do jogador, com o mesmo desenho.
+- [x] Ficha na conta: seis toques seguidos na vida viram uma gravação só. O que faltava gravar ao fechar a página não se perde.
+- [x] Voltar da ficha para a lista: de 1,3 s para 0,05 s (4G fraco).
+- [x] Primeira visita: de 4,0 para 3,0 s no 4G fraco e de 1,45 para 0,94 s no 4G bom. Entrar direto na mesa continua em 4,5 s.
+- [x] Biblioteca da mesa: reabrir com 400 imagens, de 7,8 s para 0,6 s até todas as miniaturas aparecerem. A primeira vez continua igual.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).
+- [ ] Testar num celular de verdade.
