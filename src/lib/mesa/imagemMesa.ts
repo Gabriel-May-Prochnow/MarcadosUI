@@ -17,6 +17,8 @@ export const LADO_MAPA = 4096
 export const LADO_TOKEN = 512
 /** Pistas e documentos: dá para ler o texto. */
 export const LADO_IMAGEM = 2560
+/** Documento que um jogador manda ao quadro do caso, pela internet dele. */
+export const LADO_DOCUMENTO = 2048
 const BYTES_SEM_REDUZIR = 6 * 1024 * 1024
 
 export async function prepararImagem(arquivo: Blob, lado: number): Promise<ImagemPronta> {

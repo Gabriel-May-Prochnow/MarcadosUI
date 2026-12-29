@@ -4,11 +4,7 @@
 
   let { mestre, escolhidos = $bindable() }: { mestre: SalaMestre; /** Null = ainda não mexeu. */ escolhidos: string[] | null } = $props()
 
-  const sugeridos = $derived.by(() => {
-    const aqui = mestre.fichas.filter((f) => mestre.cena.tokens.some((t) => t.fichaId === f.id && !t.oculto)).map((f) => f.id)
-    return aqui.length ? aqui : mestre.fichas.map((f) => f.id)
-  })
-  const marcados = $derived((escolhidos ?? sugeridos).filter((id) => mestre.fichas.some((f) => f.id === id)))
+  const marcados = $derived((escolhidos ?? mestre.jogo.participantes()).filter((id) => mestre.fichas.some((f) => f.id === id)))
   export const lista = () => marcados
   const mudar = (id: string, entra: boolean) => (escolhidos = entra ? [...marcados, id] : marcados.filter((x) => x !== id))
 </script>

@@ -7,6 +7,7 @@ import { CHAVES_ALCANCE } from './alcance'
 import { CHAVES_TIPO_ACAO, criaturaSchema, LETRAS_ACAO, testeSchema } from './criatura'
 import { achatamento, deCasas, ehIsometrica, emCasas, encaixarNoLosango, losangoDe, noChao } from './chao'
 import { iniciativaVista } from './iniciativa'
+import { semTestes } from './testesPreparados'
 
 export const LIMITE_TOKENS = 200
 export const LIMITE_AREAS = 500
@@ -621,7 +622,7 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
   }))
   const visivel = (id: string) => tokens.some((t) => t.id === id)
   const iniciativa = cena.iniciativa && iniciativaVista(cena.iniciativa, visivel)
-  return { ...cena, tokens, iniciativa, luzes: [], pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, cena: null, segredo: '', avisar: null })) }
+  return { ...cena, tokens, iniciativa, luzes: [], pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, texto: semTestes(p.texto), cena: null, segredo: '', avisar: null })) }
 }
 
 export type Eixo = 'horizontal' | 'vertical'

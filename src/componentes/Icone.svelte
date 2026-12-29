@@ -66,6 +66,11 @@
     | 'apontar'
     | 'virar-horizontal'
     | 'virar-vertical'
+    | 'texto'
+    | 'circulo'
+    | 'frente'
+    | 'tras'
+    | 'cadeado'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -140,6 +145,16 @@
     <path d="M12 4v11 M7 10l5 5 5-5 M5 20h14" />
   {:else if nome === 'subir'}
     <path d="M12 15V4 M7 9l5-5 5 5 M5 20h14" />
+  {:else if nome === 'texto'}
+    <path d="M5 8V5h14v3 M12 5v14 M9 19h6" />
+  {:else if nome === 'circulo'}
+    <circle cx="12" cy="12" r="8" />
+  {:else if nome === 'frente'}
+    <path d="M4 20h16 M12 16V4 M7 9l5-5 5 5" />
+  {:else if nome === 'tras'}
+    <path d="M4 4h16 M12 8v12 M7 15l5 5 5-5" />
+  {:else if nome === 'cadeado'}
+    <path d="M5 11h14v9H5z M8 11V8a4 4 0 0 1 8 0v3" />
   {:else if nome === 'copiar'}
     <path d="M9 9h11v11H9z M5 15H4V4h11v1" />
   {:else if nome === 'check'}

@@ -5,12 +5,13 @@
 import { gerarCodigo } from '../campanhaMapeamento'
 import type { Rolagem } from '../armazenamento'
 import { nomePericia, PERICIAS } from '../regras'
-import { casoParaJogadores, casoSchema, LIMITE_CASOS, mudarCaso, novoCaso, type Cartao, type Caso, type MudancaQuadro } from './casos'
-import type { TesteMesa } from './cena'
+import { casoParaJogadores, casoSchema, LIMITE_CASOS, mudarCaso, novoCaso, type Caso, type MudancaQuadro } from './casos'
+import type { Cena, TesteMesa } from './cena'
 import { contadorSchema, LIMITE_CONTADORES, paraJogadores, type Contador } from './contadores'
 import { bonusDaAcao, DT_AJUDAR, devolverAcao, LETRAS_COMO, maisUmaAcao, nomeDaAcao, novaInvestigacao, pedirAcao, podeAgir, proximaRodada, resolverAcao, rodadasDisponiveis, acabou, type AcaoInvestigacao, type Investigacao } from './investigacao'
 import type { MensagemMestre } from './protocolo'
 import { fimDoTeste, passou, periciasDoTeste, placar, podeRolar, semFicha, tituloDoTeste, type PedidoTeste } from './testes'
+import type { TestePreparado } from './testesPreparados'
 
 export interface PericiaDaFicha extends TesteMesa {
   treinada: boolean
@@ -36,6 +37,7 @@ export interface RolagemDoJogo {
 /** O que esta parte usa da sala do mestre. */
 export interface SalaDoJogo {
   fichas: FichaDoJogo[]
+  cena: Pick<Cena, 'tokens'>
   /** Esta pessoa joga com esta ficha? */
   jogaCom: (jogador: { nome: string | null; uid?: string }, ficha: string) => boolean
   /** `junto` acontece quando os dados param. */
@@ -101,6 +103,22 @@ export class JogoMestre {
   }
 
   // ---------- Testes pedidos ----------
+
+  /** Quem entra, se o mestre não escolher: os personagens à vista nesta cena, ou todos. */
+  participantes(): string[] {
+    const aqui = this.sala.fichas.filter((f) => this.sala.cena.tokens.some((t) => t.fichaId === f.id && !t.oculto))
+    return (aqui.length ? aqui : this.sala.fichas).map((f) => f.id)
+  }
+
+  /** Pede o que estava pronto nas anotações. */
+  pedirPreparado(t: TestePreparado) {
+    const p = { ...t, fichas: this.participantes() }
+    if (t.segredo) this.rolarEmSegredo(p)
+    else this.pedirTeste(p)
+  }
+
+  /** Um teste pronto que já está correndo. */
+  readonly correndo = (t: TestePreparado) => this.testes.some((p) => (['motivo', 'pericia', 'dt', 'ajuste', 'sucessos', 'segredo'] as const).every((c) => p[c] === t[c]))
 
   pedirTeste(p: Pick<PedidoTeste, 'motivo' | 'pericia' | 'dt' | 'verDt' | 'ajuste' | 'sucessos'> & { fichas: string[] }, segredo = false) {
     const { fichas, ...resto } = p
@@ -232,7 +250,15 @@ export class JogoMestre {
     this.sala.mudou(true)
   }
 
+  /** Imagens que os jogadores já viram no quadro ou mandaram para ele: só estas eles podem usar em outro cartão. */
+  private conhecidas = new Set<string>()
+  liberarImagem = (hash: string) => void this.conhecidas.add(hash)
+  /** A mudança de um jogador usa uma imagem que ele não mandou nem viu? */
+  readonly imagemDeFora = (m: MudancaQuadro) => ('imagem' in m && m.imagem && !this.temImagem(m.imagem) && !this.conhecidas.has(m.imagem) ? m.imagem : null)
+
   private trocarCaso(novo: Caso) {
+    // O que saiu do quadro ainda pode voltar com Desfazer.
+    for (const k of this.caso?.cartoes ?? []) if (k.imagem && !k.oculto) this.conhecidas.add(k.imagem)
     this.casos = this.casos.map((c) => (c.id === novo.id ? novo : c))
     this.sala.mudou(true)
   }
@@ -255,11 +281,6 @@ export class JogoMestre {
     const novo = this.caso && mudarCaso(this.caso, m, quem)
     if (novo) this.trocarCaso(novo)
     return !!novo
-  }
-
-  /** Só o mestre: esconder, mostrar ou pôr a imagem. */
-  mudarCartao(id: string, novo: Partial<Pick<Cartao, 'oculto' | 'imagem'>>) {
-    if (this.caso) this.trocarCaso({ ...this.caso, cartoes: this.caso.cartoes.map((k) => (k.id === id ? { ...k, ...novo } : k)) })
   }
 
   /** Os quadros de uma cópia de segurança entram ao lado dos que já existem; o que já está aqui não muda. */

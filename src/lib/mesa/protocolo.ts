@@ -174,7 +174,7 @@ const doMestre = z.discriminatedUnion('t', [
     quadroLivre: z.boolean(),
   }),
   /** O quadro do caso, sem o que o mestre escondeu; null = não há. */
-  z.object({ t: z.literal('caso'), caso: casoSchema.nullable() }),
+  z.object({ t: z.literal('caso'), caso: casoSchema.nullable(), /** Hash da imagem de quem recebe que não pôde ser guardada. */ recusada: hash.optional() }),
   /** Recado do mestre só para quem recebe. */
   z.object({ t: z.literal('bilhete'), texto: z.string().max(LETRAS_BILHETE) }),
   /** Imagens já mostradas que os jogadores podem rever, da mais antiga à mais nova. */
@@ -331,6 +331,8 @@ export const TAMANHO_PEDACO = 16 * 1024
 export const LIMITE_IMAGEM = 25 * 1024 * 1024
 /** Figura de token mandada por um jogador ao mestre. */
 export const LIMITE_FIGURA = 2 * 1024 * 1024
+/** Documento que um jogador põe no quadro do caso. */
+export const LIMITE_DOCUMENTO = 6 * 1024 * 1024
 export const LIMITE_SOM = 25 * 1024 * 1024
 export const TIPOS_SOM = ['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav'] as const
 export const TIPOS_VIDEO = ['video/mp4', 'video/webm'] as const
@@ -345,6 +347,8 @@ const cabecalho = z.object({
   tamanho: z.number().int().min(1).max(LIMITE_VIDEO),
   /** Som ou imagem dos dados de quem manda. */
   doDado: z.boolean().optional(),
+  /** Documento de um jogador para o quadro do caso. */
+  doQuadro: z.boolean().optional(),
   /** Imagem parada de um mapa animado, para já dar para jogar. */
   previa: z.boolean().optional(),
   versao: versao.optional(),

@@ -103,7 +103,7 @@ export class Ligacao {
   }
 
   /** Põe a imagem na fila (uma por vez), respeitando o ritmo da conexão. Para no meio se `precisa` disser que não. */
-  enviarImagem(imagem: string, blob: Blob, mais: Pick<Cabecalho, 'doDado' | 'previa' | 'versao' | 'desde'> = {}, precisa?: () => boolean) {
+  enviarImagem(imagem: string, blob: Blob, mais: Pick<Cabecalho, 'doDado' | 'doQuadro' | 'previa' | 'versao' | 'desde'> = {}, precisa?: () => boolean) {
     const preparar = async (): Promise<[Cabecalho, Blob]> => [{ imagem, tipo: blob.type as Cabecalho['tipo'], tamanho: blob.size, ...mais }, blob.slice(mais.desde ?? 0)]
     const { mapas } = this
     if (mais.versao && mapas?.readyState === 'open') this.filaMapas = this.filaMapas.then(() => this.mandar(mapas, preparar, precisa))

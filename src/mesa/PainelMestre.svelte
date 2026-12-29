@@ -29,6 +29,8 @@
   import NevoaAutomatica from './NevoaAutomatica.svelte'
   import PainelParedes, { type ModoParede } from './PainelParedes.svelte'
   import Anotacao from './Anotacao.svelte'
+  import PrepararTeste from './jogo/PrepararTeste.svelte'
+  import { acrescentarTeste, type TestePreparado } from '../lib/mesa/testesPreparados'
   import ListaBiblioteca from './ListaBiblioteca.svelte'
   import MapasDaCena from './MapasDaCena.svelte'
   import type { LugarDoMapa } from '../lib/mesa/mapas'
@@ -64,6 +66,8 @@
     jogadores: string[]
     verTela: () => void
     treinar: () => void
+    /** Leva um teste pronto do pino ao painel Testes. */
+    ajustarTeste: (t: TestePreparado) => void
     /** Troca o painel aberto. */
     abrirPainel: (p: Painel) => void
     sairDoTreino: () => void
@@ -101,6 +105,7 @@
     jogadores,
     verTela,
     treinar,
+    ajustarTeste,
     abrirPainel,
     sairDoTreino,
     ver,
@@ -1163,9 +1168,9 @@
     <TopoCartao titulo={!aberto ? 'Pinos' : lendo ? nomeDoPino(aberto) : 'Anotação do pino'} fechar={sair} />
     {#if aberto && lendo}
       {#if aberto.imagem && sala.imagens[aberto.imagem]}<img class="foto-pino" src={sala.imagens[aberto.imagem]} alt="" />{/if}
-      {#if aberto.texto}<Anotacao texto={aberto.texto} pinos={sala.cena.pinos} abrir={irAoPino} />{/if}
+      {#if aberto.texto}<Anotacao texto={aberto.texto} pinos={sala.cena.pinos} abrir={irAoPino} mestre={sala} ajustar={ajustarTeste} />{/if}
       {#if aberto.segredo}
-        <div class="segredo"><small>Só para você</small><Anotacao texto={aberto.segredo} pinos={sala.cena.pinos} abrir={irAoPino} /></div>
+        <div class="segredo"><small>Só para você</small><Anotacao texto={aberto.segredo} pinos={sala.cena.pinos} abrir={irAoPino} mestre={sala} ajustar={ajustarTeste} /></div>
       {/if}
       <button aria-pressed={aberto.visivel} onclick={() => sala.alterar(() => (aberto.visivel = !aberto.visivel))}>{aberto.visivel ? 'Os jogadores veem' : 'Mostrar aos jogadores'}</button>
       {#if aberto.imagem}<button onclick={() => tentar('Não foi possível mostrar a imagem', () => sala.mostrarATodos(aberto.imagem))}>Abrir a imagem para todos</button>{/if}
@@ -1229,6 +1234,13 @@
           }}
         ></textarea>
       </label>
+      <PrepararTeste
+        adicionar={(escrito) => {
+          const novo = acrescentarTeste(aberto.segredo, escrito)
+          if (novo.length > LETRAS_PINO) sala.aoErro('A anotação está cheia', new Error('Apague uma parte do que está em "Só para você" para caber o teste.'))
+          else sala.alterar(() => (aberto.segredo = novo))
+        }}
+      />
       {#if !aberto.texto && !aberto.segredo}
         <button onclick={() => sala.alterar(() => Object.assign(aberto, { texto: 'O que se vê:\n- \n\nPistas:\n- ', segredo: 'Testes:\n- \n\nO que acontece:\n- ' }))}>Começar com um modelo</button>
       {/if}

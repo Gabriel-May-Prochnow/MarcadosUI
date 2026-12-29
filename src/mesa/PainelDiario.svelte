@@ -8,13 +8,16 @@
   // anotações só do mestre. Anotar é digitar e Enter, com o mapa à vista.
   import { onMount } from 'svelte'
   import { porSessao } from '../lib/mesa/diario'
+  import type { TestePreparado } from '../lib/mesa/testesPreparados'
   import { LETRAS_DIARIO, LETRAS_TRECHO } from '../lib/mesa/protocolo'
   import Icone from '../componentes/Icone.svelte'
+  import Anotacao from './Anotacao.svelte'
+  import PrepararTeste from './jogo/PrepararTeste.svelte'
   import Pistas from './Pistas.svelte'
   import TopoCartao from './TopoCartao.svelte'
   import type { Sala, SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
 
-  let { sala, mestre, jogador, verPista, abrirQuadro, fechar }: { sala: Sala; mestre: SalaMestre | null; jogador: SalaJogador | null; verPista: (hash: string) => void; /** Sem ele, ainda não há quadro. */ abrirQuadro?: () => void; fechar: () => void } = $props()
+  let { sala, mestre, jogador, verPista, abrirQuadro, ajustarTeste, fechar }: { sala: Sala; mestre: SalaMestre | null; jogador: SalaJogador | null; verPista: (hash: string) => void; /** Sem ele, ainda não há quadro. */ abrirQuadro?: () => void; /** Leva o teste pronto ao painel Testes. */ ajustarTeste: (t: TestePreparado) => void; fechar: () => void } = $props()
 
   let onde = $state<'notas' | 'diario'>('notas')
   let editando = $state(false)
@@ -68,6 +71,7 @@
     </label>
     <button disabled={!trecho.trim()}>{mestre ? 'Anotar' : 'Acrescentar'}</button>
   </form>
+  {#if mestre && onde === 'notas'}<PrepararTeste adicionar={(escrito) => mestre.anotar('notas', escrito)} />{/if}
   {#if mestre && editando}
     <label>
       {onde === 'notas' ? 'Só para você' : 'Diário do grupo'}
@@ -83,7 +87,7 @@
     {#each sessoes as s, i (sessoes.length - i)}
       <details open={i === 0}>
         <summary>{s.titulo || 'Sem data'}</summary>
-        <p class="texto">{s.texto}</p>
+        {#if mestre && onde === 'notas'}<div class="notas"><Anotacao texto={s.texto} {mestre} ajustar={ajustarTeste} /></div>{:else}<p class="texto">{s.texto}</p>{/if}
       </details>
     {:else}
       <p class="fraco">Nada anotado ainda. Cada dia de jogo ganha o seu título com a data.</p>
@@ -128,6 +132,9 @@
   summary {
     cursor: pointer;
     font-weight: 600;
+  }
+  .notas {
+    margin-top: var(--space-2);
   }
   .texto {
     margin: var(--space-2) 0 0;
