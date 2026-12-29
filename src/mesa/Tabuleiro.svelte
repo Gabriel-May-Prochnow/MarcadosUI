@@ -14,7 +14,7 @@
   import { achatamento, cantosNoChao, ehIsometrica, emCasas, losangoDe, noChao } from '../lib/mesa/chao'
   import { lugarDoRotulo } from '../lib/mesa/rotulo'
   import { desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
-  import { bloqueios, comMemoria, luzPerto, naVista, vistasDe, type Vista } from '../lib/mesa/visao'
+  import { bloqueios, comMemoria, coneDaLuz, contornoDoAlcance, focoDaLuz, fontesDeLuz, luzPerto, naVista, vistasDe, type Vista } from '../lib/mesa/visao'
   import type { Camera } from '../lib/mesa/protocolo'
   import { ehMapaPronto } from '../lib/mesa/mapaPronto'
   import Clima from './Clima.svelte'
@@ -28,6 +28,8 @@
   import { corDeQuemAponta } from '../lib/mesa/rastro'
   import MapaRecortado from './MapaRecortado.svelte'
   import { comLuzes } from '../lib/mesa/recorte'
+  import { noRumo, rumoPara, temLado } from '../lib/mesa/luzes'
+  import CamadaLuz from './CamadaLuz.svelte'
   import { SalaJogador, SalaMestre, type Sala } from '../lib/mesa/sala.svelte'
 
   interface Props {
@@ -162,7 +164,7 @@
   /** O mapa que o mestre pode mudar agora. */
   const escolhido = $derived(aoMudarMapa ? (mapas.length === 1 ? mapas[0] : mapas.find((m) => m.id === mapaEscolhido)) : undefined)
 
-  type Gesto = { tipo: 'porta'; id: string } | { tipo: 'pino'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'selecao'; antes: string[] } | { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'levarMapa'; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'tamanho'; id: string } | { tipo: 'efeito'; id: string; ponta: boolean } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
+  type Gesto = { tipo: 'porta'; id: string } | { tipo: 'pino'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'selecao'; antes: string[] } | { tipo: 'vista' } | { tipo: 'ferramenta' } | { tipo: 'mapa' } | { tipo: 'levarMapa'; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean } | { tipo: 'tamanho'; id: string } | { tipo: 'facho'; id: string } | { tipo: 'efeito'; id: string; ponta: boolean } | { tipo: 'token'; id: string; dx: number; dy: number; inicio: { x: number; y: number }; moveu: boolean }
   const dedos = new Map<number, { x: number; y: number }>()
   let gesto: Gesto | null = null
   type Ponto = { x: number; y: number }
@@ -263,11 +265,21 @@
   /** Até onde cada luz chega, parando nas paredes; só para o mestre, com o painel das paredes aberto. */
   const clarao = $derived.by(() => {
     if (!sala.mestre || comoJogador || !mostrarParedes) return []
-    const raio = (metros: number) => (metros / sala.cena.grade.metros) * lado
-    return [
-      ...sala.cena.luzes.map((l) => ({ id: l.id, x: l.x, y: l.y, raio: raio(l.metros) })),
-      ...sala.cena.tokens.filter((t) => t.luz !== null && !t.oculto).map((t) => ({ id: t.id, x: t.x, y: t.y, raio: raio(t.luz!) + (t.tamanho * lado) / 2 })),
-    ].map((l) => ({ ...l, area: linha(areaDe(l).flatMap((p) => [p.x, p.y])) + 'Z' }))
+    return acesas(sala.cena).map(({ vista: v }) => ({ id: v.id, area: linha(v.area.flatMap((p) => [p.x, p.y])) + 'Z', d: contornoDoAlcance(v, v.raio!) }))
+  })
+  /** Cada luz acesa: até onde chega e a cor. */
+  const acesas = (cena: Cena): { vista: Vista; cor: string }[] =>
+    fontesDeLuz(cena).map((t) => {
+      const [corpo, foco] = [(t.tamanho * lado) / 2, focoDaLuz(t.fonte)]
+      const area = areaDe(t)
+      return { cor: foco.cor, vista: { id: t.id, de: { x: t.x, y: t.y }, area, d: linha(area.flatMap((p) => [p.x, p.y])), raio: (t.luz! / cena.grade.metros) * lado + corpo, achatado, cone: coneDaLuz(foco, corpo) } }
+    })
+  /** No escuro, a cor das luzes no chão. */
+  const brilho = $derived(sala.cena.visaoLigada && sala.cena.escuro ? acesas(comLuzes(sala.cena, sala.luzes)) : [])
+  /** Token escolhido com uma luz de um lado só, que dá para virar daqui. */
+  const comFacho = $derived.by(() => {
+    const t = ferramenta === 'mover' && !comoJogador && selecionados.length === 1 ? sala.cena.tokens.find((x) => x.id === selecionados[0]) : undefined
+    return t && t.luz !== null && temLado(t.fonte) && sala.podeMudarLuz(t) ? t : undefined
   })
   /** Luz que está sendo arrastada para outro lugar. */
   const luzLevada = $derived(ferramenta === 'luz' && medida ? luzPerto(sala.cena.luzes, medida.de, 10 / vista.zoom) : undefined)
@@ -638,6 +650,11 @@
       gesto = alca === 'mapa' ? { tipo: 'mapa' } : { tipo: 'tamanho', id: alca }
       return
     }
+    const facho = (e.target as HTMLElement).closest<HTMLElement>('[data-facho]')?.dataset.facho
+    if (facho) {
+      gesto = { tipo: 'facho', id: facho }
+      return
+    }
     const efeito = (e.target as HTMLElement).closest<HTMLElement>('[data-efeito]')?.dataset
     if (efeito) {
       gesto = { tipo: 'efeito', id: efeito.efeito!, ponta: 'ponta' in efeito }
@@ -722,6 +739,8 @@
       const t = sala.cena.tokens.find((x) => x.id === id)
       const m = noMapa(p)
       if (t) aoMudarToken?.(id, tamanhoPuxado(sala.cena, Math.max(Math.abs(m.x - t.x), Math.abs(m.y - t.y) * achatado), trocado(e)))
+    } else if (gesto.tipo === 'facho') {
+      apontarFacho(gesto.id, p, false)
     } else if (gesto.tipo === 'efeito') {
       const { id, ponta } = gesto
       const ef = sala.cena.efeitos.find((x) => x.id === id)
@@ -754,6 +773,12 @@
     dedos.set(e.pointerId, p)
   }
 
+  function apontarFacho(id: string, p: Ponto, parou: boolean) {
+    const t = sala.cena.tokens.find((x) => x.id === id)
+    const m = noMapa(p)
+    if (t?.fonte && Math.hypot(m.x - t.x, m.y - t.y) > 1) sala.apontarLuz(t, rumoPara(sala.cena.grade, m.x - t.x, m.y - t.y), parou)
+  }
+
   /** No celular o cartão do token cobre a parte de baixo da tela: o mapa sobe se o token ficaria atrás dele. */
   function livrarDoCartao(id: string) {
     const { width, height } = area.getBoundingClientRect()
@@ -778,6 +803,7 @@
       // O Safari não põe o foco em botões clicados, e as setas do teclado movem o token com foco.
       area.querySelector<HTMLElement>(`[data-token="${gesto.id}"]`)?.focus({ preventScroll: true })
     }
+    if (gesto?.tipo === 'facho') apontarFacho(gesto.id, naArea(e), true)
     if (gesto?.tipo === 'porta' && document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-porta]')) aoPorta?.(gesto.id)
     if (gesto?.tipo === 'pino' && !gesto.moveu) aoAbrirPino?.(gesto.id)
     if (gesto?.tipo === 'selecao') {
@@ -934,6 +960,7 @@
         {/each}
       </svg>
     {/if}
+    {#if brilho.length}<div class="brilho"><CamadaLuz luzes={brilho} olhos={visto} mapa={chaveDoMapa} {...tamanho} /></div>{/if}
     {#each tokensNaTela.filter(aVista) as t (t.id)}
       {@const px = t.tamanho * lado}
       {@const c = caixa(t)}
@@ -1034,6 +1061,17 @@
         style:transform="translate(-50%, -50%) scale({1 / vista.zoom})"
       ></span>
     {/if}
+    {#if comFacho}
+      {@const p = noRumo(sala.cena.grade, comFacho, comFacho.fonte!.rumo, (comFacho.tamanho * lado) / 2 + Math.max(lado * 0.8, 34 / vista.zoom))}
+      <span
+        class="alca de-luz"
+        data-facho={comFacho.id}
+        title="Puxe para apontar a luz"
+        style:left="{p.x}px"
+        style:top="{p.y}px"
+        style:transform="translate(-50%, -50%) scale({1 / vista.zoom})"
+      ></span>
+    {/if}
     {#if escolhido}
       {@const m = mapaNovo ?? escolhido}
       {#if mapaNovo || mapas.length > 1}<div class="mapa-novo" style:left="{m.x}px" style:top="{m.y}px" style:width="{m.largura}px" style:height="{m.altura}px" style:border-width="{2 / vista.zoom}px"></div>{/if}
@@ -1060,7 +1098,7 @@
       <svg class="marcacao luzes" aria-hidden="true" stroke-width={1.5 / vista.zoom}>
         {#each clarao as l (l.id)}
           <clipPath id="clarao-{l.id}"><path d={l.area} /></clipPath>
-          <ellipse cx={l.x} cy={l.y} rx={l.raio} ry={l.raio / achatado} clip-path="url(#clarao-{l.id})" />
+          <path d={l.d} clip-path="url(#clarao-{l.id})" />
         {/each}
         {#each sala.cena.luzes as l (l.id)}
           <circle class="chama" class:escolhida={l.id === luzEscolhida} cx={l.x} cy={l.y} r={(l.id === luzEscolhida ? 9 : 6) / vista.zoom} />
@@ -1356,6 +1394,25 @@
     stroke-linecap: round;
     pointer-events: none;
   }
+  .brilho {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .brilho > :global(.camada) {
+    position: absolute;
+  }
+  .brilho > :global(.camada > *) {
+    display: block;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+  }
+  .alca.de-luz {
+    border-radius: 50%;
+    cursor: move;
+    background: var(--aviso);
+  }
   .alca.de-efeito {
     border-radius: 50%;
     cursor: move;
@@ -1370,7 +1427,7 @@
     opacity: 0.15;
     pointer-events: none;
   }
-  .luzes :is(circle, ellipse) {
+  .luzes > :is(circle, ellipse, path) {
     stroke: var(--aviso);
     fill: rgb(245 165 36 / 8%);
   }

@@ -1,7 +1,7 @@
 // Dezenas de situações de luz, portas, paredes e névoa. Cada uma diz o que se vê e o que não se vê, e ainda
 // compara o mapa inteiro, no mestre e na tela do jogador, com uma conta feita à parte (`bancada.ts`).
 import { describe, expect, it } from 'vitest'
-import { casa, cenaDeTeste, cenaSorteada, comparar, luz, parede, sorteio, telaDe, token, type Ponto } from './bancada'
+import { casa, cenaDeTeste, cenaSorteada, comparar, lanterna, luz, parede, sorteio, telaDe, token, type Ponto } from './bancada'
 import { dimensoes, type Area, type Cena, type Parede, type Token } from './cena'
 import { casasDoTraco } from './pincel'
 import { Observador, Recebido } from './recorte'
@@ -72,6 +72,12 @@ const situacoes: Record<string, Record<string, Situacao>> = {
     'a luz passa pela porta aberta': { escuro: true, paredes: comPortaNoMeio('aberta'), luzes: [luz(casa(9, 3), 8)], tokens: [ana(), bicho([9, 3])], sim: [[7, 3], [9, 3]], nao: [[7, 0], [9, 0], [1, 7]], aparece: ['bicho'] },
     'a luz não passa pela porta fechada': { escuro: true, paredes: comPortaNoMeio('fechada'), luzes: [luz(casa(9, 3), 8)], sim: [], nao: [[7, 3], [9, 3]] },
     'sala iluminada vista de longe, no escuro': { escuro: true, paredes: comPortaNoMeio('aberta'), luzes: [luz(casa(12, 3), 2)], tokens: [ana(), bicho([12, 3])], sim: [[12, 3], [11, 3]], nao: [[8, 3], [5, 3]], aparece: ['bicho'] },
+    'a lanterna ilumina só para a frente': { escuro: true, tokens: [ana(lanterna(8, 0)), bicho([7, 3]), bicho([1, 3], {}, 'atras')], sim: [[3, 3], [7, 3], [10, 3]], nao: [[1, 3], [3, 6], [3, 0], [13, 3]], aparece: ['bicho'] },
+    'a lanterna para na parede': { escuro: true, paredes: meio(), tokens: [ana(lanterna(12, 0)), bicho([10, 3])], sim: [[7, 3]], nao: [[8, 3], [10, 3]], aparece: [] },
+    'a lanterna de outro mostra quem a segura e a frente dele': { escuro: true, tokens: [ana(), bicho([8, 3], lanterna(4, 90))], sim: [[8, 3], [8, 6]], nao: [[8, 0], [6, 3], [10, 3]], aparece: ['bicho'] },
+    'lanterna pela porta aberta': { escuro: true, paredes: comPortaNoMeio('aberta'), tokens: [ana(lanterna(12, 0)), bicho([10, 3])], sim: [[10, 3]], nao: [[10, 0], [10, 6], [1, 3]], aparece: ['bicho'] },
+    'poste que aponta para um lado': { escuro: true, luzes: [luz(casa(8, 3), 4, { abertura: 90, rumo: 180 })], sim: [[6, 3], [7, 3]], nao: [[10, 3], [8, 0], [8, 6]] },
+    'facho com mais de meia volta': { escuro: true, tokens: [ana(lanterna(4, 0, 270))], sim: [[6, 3], [3, 0], [3, 6]], nao: [[1, 3]] },
     'a luz acaba no alcance dela': { escuro: true, luzes: [luz(casa(8, 3), 2)], sim: [[8, 3], [9, 3], [8, 5]], nao: [[11, 3], [5, 3], [10, 5]] },
     'duas luzes somam': { escuro: true, luzes: [luz(casa(7, 1), 1.2), luz(casa(11, 6), 1.2)], sim: [[7, 1], [11, 6], [8, 1]], nao: [[9, 3]] },
     'luzes que se cruzam em volta de um pilar': { escuro: true, paredes: sala(7, 3, 8, 4), luzes: [luz(casa(7, 1), 6), luz(casa(7, 6), 6)], sim: [[6, 3], [7, 1], [7, 6]], nao: [[7, 3], [9, 3]] },

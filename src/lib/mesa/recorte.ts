@@ -6,7 +6,7 @@
 
 import { iniciativaVista } from './iniciativa'
 import { partesDoTraco } from './pincel'
-import { bloqueios, comMemoria, fontesDeLuz, naVista, vistasDe, type Segmento, type Vista } from './visao'
+import { bloqueios, comMemoria, coneDaLuz, focoDaLuz, fontesDeLuz, naVista, noAlcance, vistasDe, type Foco, type Segmento, type Vista } from './visao'
 import { arrumacao, ondeEstava } from './mapas'
 import { dimensoes, imagensDaCena, mapasDa, soInteiros, tokenSchema, vaiInteiro, type Area, type Cena, type MapaNaCena, type Parede, type Token } from './cena'
 import { achatamento, noChao } from './chao'
@@ -142,6 +142,8 @@ function pintarVista(m: Malha, a: Amostras, v: Vista) {
       for (let j = 0, i = 0; j < alto(m); j++) {
         const dy = ((j + 0.5) * m.py - w.de.y) * w.achatado
         for (let k = 0; k < largo(m); k++, i++) if (b[i] && ((k + 0.5) * m.px - w.de.x) ** 2 + dy * dy > w.raio * w.raio) b[i] = 0
+        // O leque só depois do círculo: a conta do ângulo é mais cara.
+        if (w.cone) for (let k = 0, n = i - largo(m); k < largo(m); k++, n++) if (b[n] && !noAlcance(w, { x: (k + 0.5) * m.px, y: (j + 0.5) * m.py })) b[n] = 0
       }
     }
     return b
@@ -249,7 +251,7 @@ export class Observador {
       const chave = JSON.stringify(cena.paredes)
       this.paredes = { lista: cena.paredes, chave, versao: this.paredes.versao + (chave === this.paredes.chave ? 0 : 1) }
     }
-    const lugar = (x: Token) => ({ id: x.id, x: de(x).x, y: de(x).y, tamanho: x.tamanho, alcance: x.alcance, luz: x.oculto ? null : x.luz })
+    const lugar = (x: Token) => ({ id: x.id, x: de(x).x, y: de(x).y, tamanho: x.tamanho, alcance: x.alcance, luz: x.oculto ? null : x.luz, lado: x.luz !== null && x.fonte ? [x.fonte.abertura, x.fonte.rumo] : 0 })
     const luzes = fontesDeLuz(cena)
     // Sem limite de alcance, as luzes não mudam nada.
     const contam = t.alcance !== null || cena.escuro ? luzes : []
@@ -302,15 +304,19 @@ export function paredesVistas(cena: Cena, olhar: Olhar): Parede[] {
  * Sem elas, na tela dele a luz da sala ao lado passaria pela parede. `luzes` = as que vão para ele;
  * `jaTem` = paredes que já estão com ele.
  */
-export function paredesDaSombra(cena: Cena, olhar: Olhar, luzes: { x: number; y: number; tamanho: number; luz: number | null }[], jaTem: Set<string> = new Set()): Parede[] {
+export function paredesDaSombra(cena: Cena, olhar: Olhar, luzes: { x: number; y: number; tamanho: number; luz: number | null; foco?: Foco }[], jaTem: Set<string> = new Set()): Parede[] {
   const { malha: m, vistas } = olhar
   // No claro e sem névoa, toda parede que segura a vista está à mostra.
   if (!vistas?.length || (!olhar.temNevoa && vistas.every((v) => v.raio === null && !v.luz))) return []
   const faltam = bloqueios(cena).filter((p) => !jaTem.has(p.id))
   if (!faltam.length) return []
   const metro = cena.grade.tamanho / cena.grade.metros
-  const claros = luzes.map((l) => ({ x: l.x, y: l.y, raio: l.luz! * metro + (l.tamanho * cena.grade.tamanho) / 2 }))
-  const noClaro = (c: { x: number; y: number; raio: number }, p: Ponto) => noChao(cena.grade, p.x - c.x, p.y - c.y) <= c.raio
+  const achatado = achatamento(cena.grade)
+  const claros = luzes.map((l) => {
+    const corpo = (l.tamanho * cena.grade.tamanho) / 2
+    return { x: l.x, y: l.y, de: { x: l.x, y: l.y }, raio: l.luz! * metro + corpo, achatado, cone: coneDaLuz(focoDaLuz(l.foco), corpo) }
+  })
+  const noClaro = noAlcance
   const pintada = (area: Ponto[]) => {
     const a = new Uint8Array(largo(m) * alto(m))
     pintarPoligono(m, a, area.length, (i) => area[i].x, (i) => area[i].y, 1)
@@ -445,7 +451,7 @@ export function pedacosDe(m: Malha, novas: Uint8Array): Pedaco[] {
 export interface CenaRecortada {
   cena: Cena
   /** Luzes de tokens que o jogador não vê, mas que clareiam o que ele vê. */
-  luzes: { x: number; y: number; tamanho: number; luz: number }[]
+  luzes: { x: number; y: number; tamanho: number; luz: number; foco?: Foco }[]
 }
 
 /** Memória do mestre sobre um jogador: células e paredes que ele já viu nesta cena. */
@@ -493,10 +499,10 @@ export class Recebido {
       const lado = cena.grade.tamanho
       const tokens = enviada.tokens.filter((t) => dele.seus.includes(t.id) || (dele.move.includes(t.id) && olhar.foraDaNevoa(t, lado)) || this.veToken(t, lado, olhar))
       const ficam = new Set(tokens.map((t) => t.id))
-      luzes = olhar.luzes.filter((l) => !ficam.has(l.id)).map(({ x, y, tamanho, luz }) => ({ x, y, tamanho, luz: luz! }))
+      luzes = olhar.luzes.filter((l) => !ficam.has(l.id)).map(({ x, y, tamanho, luz, fonte }) => ({ x, y, tamanho, luz: luz!, ...(fonte && { foco: focoDaLuz(fonte) }) }))
       if (cena.visaoLigada) {
         for (const p of paredesVistas(cena, olhar)) this.paredes.add(p.id)
-        for (const p of paredesDaSombra(cena, olhar, [...luzes, ...tokens.filter((t) => t.luz !== null)], this.paredes)) this.paredes.add(p.id)
+        for (const p of paredesDaSombra(cena, olhar, [...luzes, ...tokens.filter((t) => t.luz !== null).map((t) => ({ ...t, foco: focoDaLuz(t.fonte) }))], this.paredes)) this.paredes.add(p.id)
       }
       const ini = enviada.iniciativa
       const veArea = (xs: number[], ys: number[]) => olhar.toca(Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))
@@ -515,7 +521,7 @@ export class Recebido {
     } else enviada = { ...enviada, paredes: cena.paredesSeguram ? emendar(bloqueios(cena)) : [] }
     this.tokens = new Set(enviada.tokens.map((t) => t.id))
     this.imagens = new Set(imagensDaCena(this.serie ? soInteiros(enviada) : enviada))
-    this.resumo = JSON.stringify([[...this.tokens], enviada.paredes, luzes, enviada.efeitos.length, enviada.desenhos.length])
+    this.resumo = JSON.stringify([[...this.tokens], enviada.paredes, luzes, enviada.efeitos.length, enviada.desenhos.length, enviada.tokens.map((t) => (t.luz !== null && t.fonte?.rumo) || 0)])
     return { cena: enviada, luzes }
   }
 
@@ -567,5 +573,5 @@ export class Recebido {
 
 /** A cena do jogador com as luzes de quem ele não vê, para a conta da visão na tela dele. */
 export function comLuzes(cena: Cena, luzes: CenaRecortada['luzes']): Cena {
-  return luzes.length ? { ...cena, tokens: [...cena.tokens, ...luzes.map((l, i) => tokenSchema.parse({ id: `luz-${i}`, nome: '', imagem: null, cor: '#ffffff', jogadorMove: false, ...l }))] } : cena
+  return luzes.length ? { ...cena, tokens: [...cena.tokens, ...luzes.map(({ foco, ...l }, i) => tokenSchema.parse({ id: `luz-${i}`, nome: '', imagem: null, cor: '#ffffff', jogadorMove: false, ...l, ...(foco && { fonte: { nome: '', metros: l.luz, ...foco } }) }))] } : cena
 }

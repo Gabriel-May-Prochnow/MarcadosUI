@@ -11,12 +11,17 @@
   import { mapasDa, vaiInteiro } from '../lib/mesa/cena'
   import TopoCartao from './TopoCartao.svelte'
   import VerComo from './VerComo.svelte'
+  import CamposLuz from './CamposLuz.svelte'
+  import TiposDeLuz from './TiposDeLuz.svelte'
+  import { focoDaLuz } from '../lib/mesa/visao'
 
   interface Props {
     sala: SalaMestre
     modo: ModoParede
     /** Luz parada aberta no painel. */
     luz: string | null
+    /** Tipo das próximas luzes; null = comum. */
+    tipoDaLuz: string | null
     jogadores: string[]
     ocupado: boolean
     fechar: () => void
@@ -27,7 +32,7 @@
     treinar: () => void
     sairDoTreino: () => void
   }
-  let { sala, modo = $bindable(), luz, jogadores, ocupado, fechar, automatica, verTela, treinar, sairDoTreino }: Props = $props()
+  let { sala, modo = $bindable(), tipoDaLuz = $bindable(), luz, jogadores, ocupado, fechar, automatica, verTela, treinar, sairDoTreino }: Props = $props()
 
   const MODOS: Record<ModoParede, { nome: string; ajuda: string }> = {
     parede: { nome: 'Parede', ajuda: 'Arraste de uma ponta à outra. As pontas grudam nas paredes vizinhas.' },
@@ -39,6 +44,8 @@
   }
 
   const luzAberta = $derived(modo === 'luz' ? sala.cena.luzes.find((l) => l.id === luz) : undefined)
+
+  let editandoTipos = $state(false)
 
   type Vista = 'tudo' | 'claro' | 'escuro'
   const VISTAS: [Vista, string][] = [
@@ -102,19 +109,21 @@
     <p class="fraco">{MODOS[modo].ajuda}</p>
     {#if luzAberta}
       {@const aberta = luzAberta}
+      <fieldset class="esta-luz">
+        <legend>Esta luz</legend>
+        <CamposLuz luz={{ metros: aberta.metros, ...focoDaLuz(aberta) }} mudar={(novo, campo) => sala.alterar((c) => Object.assign(c.luzes.find((l) => l.id === aberta.id)!, novo), `luz-${aberta.id}-${campo}`)} />
+      </fieldset>
+    {/if}
+    {#if modo === 'luz'}
       <label>
-        Esta luz ilumina até, em metros
-        <input
-          type="number"
-          min="0.1"
-          step="any"
-          value={aberta.metros}
-          oninput={(e) => {
-            const n = e.currentTarget.valueAsNumber
-            if (n > 0) sala.alterar((c) => (c.luzes.find((l) => l.id === aberta.id)!.metros = Math.max(0.1, Math.min(100_000, n))), `luz-${aberta.id}`)
-          }}
-        />
+        Tipo das próximas luzes
+        <select value={tipoDaLuz ?? ''} onchange={(e) => (tipoDaLuz = e.currentTarget.value || null)}>
+          <option value="">Comum</option>
+          {#each sala.tiposDeLuz as t (t.id)}<option value={t.id}>{t.nome}</option>{/each}
+        </select>
       </label>
+      <button onclick={() => (editandoTipos = true)}>Editar os tipos de luz</button>
+      <TiposDeLuz {sala} aberto={editandoTipos} fechar={() => (editandoTipos = false)} />
     {/if}
     {#if modo === 'luz' && vista !== 'escuro'}
       <p class="aviso-visao">Com o mapa claro, as luzes não mudam nada para os jogadores.</p>
@@ -132,7 +141,7 @@
     {#if vista === 'tudo' && sala.cena.paredes.length}
       <p class="aviso-visao">Assim as paredes não escondem nada.</p>
     {:else if vista === 'escuro'}
-      <p class="fraco">Para tocha ou lanterna, feche este painel, clique num token e preencha "Ilumina até".</p>
+      <p class="fraco">Para tocha ou lanterna, feche este painel, clique num token e marque "Emite luz".</p>
     {/if}
     {#if vista !== 'tudo'}
       <label class="opcao">

@@ -108,7 +108,7 @@ await parte('Luz', async () => {
   await arrastar([1155, 700], [1015, 595])
   let c = await cena()
   conferir(c.luzes.length === 1 && Math.abs(c.luzes[0].x - 1015) < 3, `a luz posta pode ser arrastada (${JSON.stringify(c.luzes)})`)
-  await P.getByLabel(/Esta luz ilumina até/).fill('12')
+  await P.getByLabel(/Ilumina até/).fill('12')
   conferir((await cena()).luzes[0].metros === 12, 'alcance da luz pelo painel')
   // Na parede: fica de um lado só.
   await clicar(703, 280)
