@@ -57,12 +57,12 @@
           class="recurso"
           style:--cor={r.cor}
           aria-expanded={escolhido === r.chave}
-          aria-label="{r.rotulo}: {agente.resources[r.chave].current} de {calc[r.chave].max}. Mudar"
+          aria-label="{r.rotulo}: {agente.resources[r.chave].current} de {calc[r.chave].max}{r.chave !== 'pv' && r.chave !== 'san' && agente.scene.tempPe ? `, mais ${agente.scene.tempPe} temporários` : ''}. Mudar"
           onclick={() => (escolhido = escolhido === r.chave ? null : r.chave)}
         >
           <span class="cheio" style:width="{parte(r.chave)}%"></span>
           <small>{r.rotulo}</small>
-          <strong>{agente.resources[r.chave].current}/{calc[r.chave].max}</strong>
+          <strong>{agente.resources[r.chave].current}{#if r.chave !== 'pv' && r.chave !== 'san' && agente.scene.tempPe}<small>+{agente.scene.tempPe}</small>{/if}/{calc[r.chave].max}</strong>
         </button>
       {/each}
       <button class="esconder" onclick={() => ((escolhido = null), esconder(true))} aria-label="Esconder {nomes}" title="Esconder"><Icone nome="olho-fechado" /></button>

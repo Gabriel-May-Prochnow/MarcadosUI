@@ -11,6 +11,7 @@
   import Icone from '../componentes/Icone.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import BonusGuardados from './BonusGuardados.svelte'
+  import Automaticas from './Automaticas.svelte'
   import EscolhasDeClasse from './EscolhasDeClasse.svelte'
   import UsarNaRolagem from './UsarNaRolagem.svelte'
   import { nomesDoUso, periciasDoPerito } from '../lib/habilidadesClasse'
@@ -51,6 +52,7 @@
     </button>
   </div>
   <BonusGuardados />
+  <Automaticas soNoCelular />
   <EscolhasDeClasse {editando} aoEditar={() => (editando = true)} />
   {#if calc.sobrecarregado}
     <p class="aviso-carga">Sobrecarregado: perícias marcadas com + sofrem penalidade de carga.</p>
@@ -116,7 +118,7 @@
                 <span class="seta"><Icone nome="chevron" tamanho={14} /></span>
               </button>
               {#if usos.length}
-                <button class="usos" class:perito={doPerito.includes(def.chave)} aria-expanded={usando === def.chave} onclick={() => (usando = usando === def.chave ? '' : def.chave)} aria-label="Usar {usos.join(' ou ')} em {def.nome}" title={usos.join(' ou ')}>
+                <button class="usos" class:perito={doPerito.includes(def.chave)} aria-expanded={usando === def.chave} onclick={() => (usando = usando === def.chave ? '' : def.chave)} aria-label="Usar {usos.join(' ou ')} em {def.nome}" title={usos.join(', ')}>
                   <Icone nome="raio" tamanho={18} />
                 </button>
               {/if}
@@ -132,6 +134,7 @@
             {#if aberta === def.chave}
               {@const texto = descricaoDe(idPericia(def.chave))}
               <div class="descricao">
+                {#if c.origens.length}<p><strong>Já somado:</strong> {c.origens.join(', ')}</p>{/if}
                 {#if texto}
                   {#each paragrafos(texto) as par, i (i)}
                     {@const { titulo, resto } = separarTitulo(par, i)}

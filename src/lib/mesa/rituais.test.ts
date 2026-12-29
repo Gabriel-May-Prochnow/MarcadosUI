@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ritualDoCatalogo, RITUAIS } from '../catalogo'
-import { ritualSchema } from '../esquema'
+import { agenteSchema, ritualSchema } from '../esquema'
 import { TIPOS_DANO } from '../regras'
 import { lerResistencia, partesDoRitual, rituaisDaFicha } from './rituais'
 
 const doLivro = (id: string) => ritualDoCatalogo(RITUAIS.find((r) => r.id === id)!)
-const ficha = (...list: ReturnType<typeof doLivro>[]) => ({ rituals: { list, dt: null } })
+const ficha = (...list: ReturnType<typeof doLivro>[]) => agenteSchema.parse({ rituals: { list, dt: null } })
 
 describe('rituais com teste de resistência', () => {
   it('lê o teste e o que leva quem passa', () => {
@@ -23,6 +23,13 @@ describe('rituais com teste de resistência', () => {
     expect(lista.get('Eletrocussão (Discente)')?.tipos).toEqual(['Energia'])
     expect(lista.get('Descarnar (Normal)')).toMatchObject({ tipos: ['Corte', 'Sangue'], alcance: 'toque' })
     expect(lista.get('Miasma Entrópico (Normal)')).toMatchObject({ tipos: ['Químico'], alcance: null })
+  })
+
+  it('a DT leva os poderes da ficha que valem para o elemento do ritual', () => {
+    const poder = { title: 'Especialista em Elemento (Energia)', automatic: true }
+    const lista = rituaisDaFicha(agenteSchema.parse({ ...ficha(doLivro('eletrocussao'), doLivro('decadencia')), abilities: [poder] }), 17)
+    expect(lista.get('Eletrocussão (Normal)')?.dt).toBe(19)
+    expect(lista.get('Decadência (Normal)')?.dt).toBe(17)
   })
 
   it('respeita as exceções do livro', () => {

@@ -4,6 +4,8 @@
   import { ficha as aberto } from '../lib/estado.svelte'
   import type { Ataque, Ritual } from '../lib/esquema'
   import { recursoDoGasto, type FormaRitual } from '../lib/gasto'
+  import { comEfeitos } from '../lib/efeitoRolagem'
+  import { efeitosNoAtaque } from '../lib/habilidadesAutomaticas'
   import { nomesDoUso } from '../lib/habilidadesClasse'
   import { alcanceDoAtaque, noAlcance, type ChaveAlcance } from '../lib/mesa/alcance'
   import type { Token } from '../lib/mesa/cena'
@@ -114,15 +116,15 @@
     <div class="titulo"><strong>{especial.name || 'Ataque'}</strong><button onclick={() => (especial = null)}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
     <UsarNaRolagem pericia={especial.skill} ataque={comAjustes(especial)} aoRolar={() => ((especial = null), pausa())} />
   {:else if agente && tela === 'rituais'}
-    <div class="titulo"><span><strong>Rituais</strong> <small class="sem">Você tem {Math.max(0, agente.resources[recursoDoGasto(agente).chave].current)} {recursoDoGasto(agente).sigla}</small></span><button onclick={() => (tela = 'ataques')}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
+    <div class="titulo"><span><strong>Rituais</strong> <small class="sem">Você tem {Math.max(0, agente.resources[recursoDoGasto(agente).chave].current) + agente.scene.tempPe} {recursoDoGasto(agente).sigla}</small></span><button onclick={() => (tela = 'ataques')}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
     <RituaisDaVez {agente} chega={alcanca} desligado={esperando} usar={conjurar} />
   {:else if agente}
     {#if ataques.length}
       <ul>
         {#each ataques as a (a.id)}
-          {@const usos = nomesDoUso(agente, a.skill, true)}
+          {@const usos = nomesDoUso(agente, a.skill, a)}
           <li class="com-raio">
-            <BotaoAtaque nome={a.name || 'Ataque'} dano={a.damage} alcance={alcanceDoAtaque(a)} chega={chega(a)} aviso={nomeDosDados(dadosDe(a))} desligado={esperando} usar={() => atacar(a)} />
+            <BotaoAtaque nome={a.name || 'Ataque'} dano={comEfeitos(a, efeitosNoAtaque(agente, a).map((x) => x.efeito)).damage} alcance={alcanceDoAtaque(a)} chega={chega(a)} aviso={nomeDosDados(dadosDe(a))} desligado={esperando} usar={() => atacar(a)} />
             {#if usos.length}
               <button class="raio" disabled={!chega(a) || esperando} onclick={() => (especial = a)} aria-label="{usos.join(' ou ')} em {a.name || 'Ataque'}" title={usos.join(' ou ')}><Icone nome="raio" tamanho={18} /></button>
             {/if}

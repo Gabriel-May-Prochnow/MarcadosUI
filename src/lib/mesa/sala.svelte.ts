@@ -3311,7 +3311,7 @@ export class SalaMestre extends Sala {
           vigor: agente.attributes.VIG,
           pericias: Object.fromEntries(Object.entries(calc.pericias).map(([c, p]) => [c, { dados: p.valorAtributo, bonus: p.bonus, treinada: (agente.skills[c]?.training ?? 0) > 0 }])),
           nex: agente.nex,
-          mental: resistenciaMental(agente),
+          mental: Math.max(resistenciaMental(agente), calc.mental),
           defesasDano: defesasDaFicha(agente),
           turnosMorrendo: agente.conditions.deathMarks.filter(Boolean).length,
           editavel: doc.gmCanEdit,

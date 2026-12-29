@@ -6,6 +6,7 @@ import type { RitualCatalogo } from '../catalogo/tipos'
 import type { ParteDano } from '../dados'
 import type { Agente, Ritual } from '../esquema'
 import { FORMAS_RITUAL, formasDoRitual, nomeDaForma } from '../gasto'
+import { efeitosNoRitual } from '../habilidadesAutomaticas'
 import { TIPOS_DANO } from '../regras'
 import { lerAlcance, type ChaveAlcance } from './alcance'
 import type { ChaveResistencia } from './sala.svelte'
@@ -43,12 +44,14 @@ export function ritualNoCatalogo(r: Pick<Ritual, 'catalogId' | 'name'>): RitualC
 }
 
 /** Os rituais da ficha que pedem teste, pelo nome que aparece na rolagem. */
-export function rituaisDaFicha(agente: Pick<Agente, 'rituals'>, dt: number): Map<string, RitualNaMesa> {
+export function rituaisDaFicha(agente: Agente, dtDaFicha: number): Map<string, RitualNaMesa> {
   const lista = new Map<string, RitualNaMesa>()
   for (const r of agente.rituals.list) {
     const lida = lerResistencia(r.resistance)
     if (!lida) continue
     const c = ritualNoCatalogo(r)
+    // Especialista em Elemento e outros que mudam a DT só de alguns rituais.
+    const dt = dtDaFicha + efeitosNoRitual(agente, r).dt
     const alcance = r.target.trim() && !r.area.trim() ? lerAlcance(r.range) : null
     for (const forma of formasDoRitual(r)) {
       if (c?.semTeste?.includes(forma)) continue

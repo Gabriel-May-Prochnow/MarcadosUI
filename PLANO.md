@@ -567,6 +567,25 @@ Medido em celular simulado (processador 4 vezes mais lento), nunca num aparelho 
 - [ ] Publicar (só hosting).
 - [ ] Testar num celular de verdade.
 
+## Etapa 44: poderes de trilha e outras habilidades automáticas (29/12/2026, pedido do usuário)
+
+Pedido: "automatizações como o Ataque Furtivo de Infiltrador e coisas assim", para um dia ter todas as habilidades necessárias do jogo.
+
+- [x] Leva 1, ataques: Ataque Furtivo, Assassinar, Técnica Secreta, Disparo Letal, Ataque Extra, Revidar e outros, escolhidos ao rolar; Técnica Letal, Mira de Elite, Balística Avançada e outros somam sozinhos.
+- [x] Leva 2, perícias e defesa: 110%, Hacker, Saber é Poder, Gatuno, Reflexos Defensivos e outros.
+- [x] Leva 3, rituais: Ampliar, Acelerar, Camuflar Ocultismo, Poder do Flagelo, Mestre e Especialista em Elemento, Ritual Predileto, Ritual Potente, Tatuagem Ritualística, Presença Poderosa.
+- [x] Leva 4, cura e cena: Paramédico, Técnica Medicinal, Duro de Matar, Abraçar a Dor, Sentido Tático, Discurso Motivador, Encarar a Morte, Campo Protetor, Inquebrável e PE temporários.
+- [ ] Publicar (só hosting; as regras do Firestore não mudaram).
+- [ ] Reenviar o programa ao Pixel: até lá, as fichas prontas do backup perdem os campos novos (`automatic`, `choice`, `favoriteWeapon`, `scene`).
+
+Falta automatizar:
+
+- Do livro básico: Afortunado (rolar de novo um 1 no dano), Sangue Fervente (+1 em Agilidade ou Força quando machucado), Sangue Vivo (cura acelerada), Escapar da Morte, Anatomia Insana, Manipular Entropia, Causalidade Fortuita e o bônus do Discurso Motivador e do Resgate nas fichas dos aliados.
+- Vida temporária na ficha (Sanguessuga e Invólucros); hoje ela só existe no token da mesa.
+- Do Homebrews 1.1, por o texto deixar dúvida: Ataque Brutal, Caçador Primordial, Exército de um Homem, a Presença do Pente Amaldiçoado, as cartas do Cartomante e os invólucros do Xamã. O usuário decide como cada um funciona.
+- Sobrevivendo ao Horror e Arquivos Secretos: esperam os PDFs.
+- Limites de uso (uma vez por rodada, por cena): a ficha só lembra.
+
 ## Etapa 45: fora do combate (29/12/2026, pedido do usuário: pesquisar e desenvolver melhorias)
 
 A mesa ajudava muito no combate e quase nada na investigação, que é metade do jogo. Pesquisa: módulos de Ordem Paranormal e de sessão para o Foundry, extensões do Owlbear e novidades do Roll20.

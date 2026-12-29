@@ -158,6 +158,8 @@ export interface DadosAtaque {
   tipoDano?: string
   /** Dados a mais (ou a menos) no teste de ataque. */
   dadosAtaque?: number
+  /** No crítico, os dados de dano saem no máximo (Atirar para Matar). */
+  maximoNoCritico?: boolean
   /** Tabela de dano: rola 1dN e usa a entrada sorteada no lugar de `dano`. */
   tabelaDano?: string[]
 }
@@ -182,6 +184,7 @@ export function rolarAtaque(d: DadosAtaque, aleatorio: Aleatorio = aleatorioPadr
   const ataque = rolarTeste(d.valorAtributoPericia + (d.dadosAtaque ?? 0), d.bonusPericia + d.ataqueBonus, aleatorio)
   const critico = ataque.natural >= d.margemCritico
   const multiplicador = critico ? Math.max(1, d.multiplicadorCritico) : 1
+  const doDano: Aleatorio = critico && d.maximoNoCritico ? () => 1 - Number.EPSILON : aleatorio
   const opcoes = (d.tabelaDano ?? []).map((e) => e.trim()).filter(Boolean)
   let tabela: ResultadoAtaque['tabela']
   let base = d.dano
@@ -192,11 +195,11 @@ export function rolarAtaque(d: DadosAtaque, aleatorio: Aleatorio = aleatorioPadr
   }
   const extra = d.danoExtra?.trim() ?? ''
   const expressao = !extra ? base : /^[+-]/.test(extra) ? `${base}${extra}` : `${base}+${extra}`
-  const principal = rolarExpressao(expressao, { multiplicador, bonus: d.valorAtributoDano, aleatorio })
+  const principal = rolarExpressao(expressao, { multiplicador, bonus: d.valorAtributoDano, aleatorio: doDano })
   const adicionais = (d.danosAdicionais ?? [])
     .map((e) => (typeof e === 'string' ? { expressao: e.trim(), multiplica: false, tipo: '' } : { ...e, expressao: e.expressao.trim() }))
     .filter((e) => e.expressao && e.expressao !== '0')
-    .map((e) => ({ tipo: e.tipo ?? '', ...rolarExpressao(e.expressao, { multiplicador: e.multiplica ? multiplicador : 1, aleatorio }) }))
+    .map((e) => ({ tipo: e.tipo ?? '', ...rolarExpressao(e.expressao, { multiplicador: e.multiplica ? multiplicador : 1, aleatorio: doDano }) }))
   const partes = [{ valor: principal.total, tipo: d.tipoDano ?? '' }, ...adicionais.map((r) => ({ valor: r.total, tipo: r.tipo }))]
   const resultado = { ataque, critico, partes, ...(tabela ? { tabela } : {}) }
   if (!adicionais.length) return { ...resultado, dano: principal }

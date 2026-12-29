@@ -2,14 +2,15 @@
   // Os rituais da ficha na barra "Sua vez": um toque na forma gasta o PE e rola.
   import { ordenarPorNome } from '../lib/agentes'
   import type { Agente, Ritual } from '../lib/esquema'
-  import { custoDoRitual, formasDoRitual, NOMES_FORMAS, recursoDoGasto, type FormaRitual } from '../lib/gasto'
+  import { contaDoRitual } from '../lib/conjurar'
+  import { formasDoRitual, NOMES_FORMAS, recursoDoGasto, type FormaRitual } from '../lib/gasto'
   import { lerAlcance, type ChaveAlcance } from '../lib/mesa/alcance'
   import Icone from '../componentes/Icone.svelte'
 
   let { agente, chega, desligado, usar }: { agente: Agente; /** O alvo está neste alcance? */ chega: (alcance: ChaveAlcance) => boolean; desligado: boolean; usar: (r: Ritual, forma: FormaRitual) => void } = $props()
 
   const recurso = $derived(recursoDoGasto(agente))
-  const tem = $derived(Math.max(0, agente.resources[recurso.chave].current))
+  const tem = $derived(Math.max(0, agente.resources[recurso.chave].current) + agente.scene.tempPe)
   const rituais = $derived(ordenarPorNome(agente.rituals.list, (r) => r.name))
   /** Só avisa: em ritual de área ou em si mesmo o alvo não conta. */
   function longe(r: Ritual) {
@@ -24,8 +25,9 @@
       <span class="nome"><strong>{r.name || 'Ritual'}</strong> <small class:longe={longe(r)}>{longe(r) ? 'Alvo fora do alcance' : [r.range, r.resistance].filter(Boolean).join(' · ')}</small></span>
       <div class="formas">
         {#each formasDoRitual(r) as f (f)}
-          {@const custo = custoDoRitual(r, f)}
-          {@const dados = r.forms[f].trim()}
+          {@const conta = contaDoRitual(agente, r, f)}
+          {@const custo = conta.custo}
+          {@const dados = r.forms[f].trim() && `${r.forms[f].trim()}${conta.dano ? `+${conta.dano}` : ''}`}
           <button disabled={desligado} onclick={() => usar(r, f)} aria-label="Usar {r.name || 'ritual'}, forma {NOMES_FORMAS[f]}: {custo} {recurso.sigla}{dados ? ` e rolar ${dados}` : ''}">
             <small>{NOMES_FORMAS[f]} <b class:falta={custo > tem}>{custo} {recurso.sigla}</b></small>
             <span>{#if dados}<Icone nome="d20" tamanho={14} /> {dados}{:else}Usar{/if}</span>
