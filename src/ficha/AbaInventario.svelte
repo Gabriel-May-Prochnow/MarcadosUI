@@ -296,7 +296,7 @@
         {#if acoesDele.length}<AcoesItem {item} acoes={acoesDele} />{/if}
       </div>
     {/snippet}
-    <Card uso={ehMunicao(item) || acoesDele.length ? usoDoItem : undefined} titulo={item.qty > 1 ? `${item.name} (x${item.qty})` : item.name}>
+    <Card uso={ehMunicao(item) || acoesDele.length ? usoDoItem : undefined} dica={[ehMunicao(item) ? 'Gastar munição' : '', ...acoesDele.map((a) => a.nome)].filter(Boolean).join(', ')} titulo={item.qty > 1 ? `${item.name} (x${item.qty})` : item.name}>
       {#snippet cabecalho()}
         {#if item.weapon}
           <span class="resumo">{item.weapon.damage} · x{item.weapon.critMult}</span>

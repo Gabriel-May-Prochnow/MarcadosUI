@@ -1,6 +1,6 @@
 // Poderes de trilha e outras habilidades na rolagem: Ataque Furtivo, Técnica Secreta, 110%, as que somam sozinhas...
 // Ficha neste aparelho: basta `npm run dev`, sem emuladores. Computador, celular e tela pequena.
-import { playwright, SITE, vigiar } from './apoio.mjs'
+import { abrirCartao, playwright, SITE, vigiar } from './apoio.mjs'
 
 const { chromium, devices } = playwright()
 const navegador = await chromium.launch()
@@ -58,7 +58,7 @@ async function rodar(aparelho, opcoes) {
   await foto('conferir')
   await botao('Guardar escolhas').click()
   confere('Mão Pesada entra no dano da faca, e só nela', (await p.getByText('Dano 1d4+FOR+2 ·').count()) === 1 && (await p.getByText('Dano 2d8 ·').count()) === 1)
-  await botao(/em Faca$/).click()
+  await abrirCartao(p, 'Faca')
   confere('com o alvo analisado, já vem em dobro', (await botao(/^\+6d6/).getAttribute('aria-pressed')) === 'true')
   await foto('furtivo')
   await botao('Rolar Faca gastando 1 PE').click()
@@ -74,10 +74,11 @@ async function rodar(aparelho, opcoes) {
   // ---------- Aniquilador ----------
   await abrir({ info: { name: 'Celeste', class: 'Combatente' }, nex: 65, abilities: [{ title: 'Técnica Secreta', automatic: true }, { title: 'Técnica Sublime' }, { title: 'Ataque Extra' }], attacks })
   await secao('Combate')
-  confere('sem favorita, sem Técnica Secreta', (await botao(/Técnica Secreta/).count()) === 0)
+  await abrirCartao(p, 'Fuzil de caça')
+  confere('sem favorita, sem Técnica Secreta', (await p.getByRole('group', { name: 'Técnica Secreta' }).count()) === 0)
   await p.getByLabel('Arma favorita').selectOption('Fuzil de caça')
   await foto('favorita')
-  await botao('Ataque Especial ou Ataque Extra ou Técnica Secreta em Fuzil de caça').click().catch(() => botao(/em Fuzil de caça$/).click())
+  await abrirCartao(p, 'Fuzil de caça')
   await botao('Menos ataque').click()
   const tecnica = p.getByRole('group', { name: 'Técnica Secreta' })
   await tecnica.getByRole('button', { name: 'Destruidor' }).click()

@@ -53,6 +53,13 @@ export async function trocarModo(pagina, nome) {
   await botao.click()
 }
 
+/** Abre o cartão da ficha (ataque, ritual, habilidade ou item) com esse nome, se ainda não estiver aberto. */
+export async function abrirCartao(onde, nome) {
+  const cartao = onde.locator('.card .alternar').filter({ hasText: nome }).first()
+  await cartao.waitFor()
+  if ((await cartao.getAttribute('aria-expanded')) !== 'true') await cartao.click()
+}
+
 /** Os testes começam sem os dados 3D: o resultado aparece na hora. */
 const semDados3d = (contexto) => contexto.addInitScript(() => localStorage.getItem('ficha-op:dados3d') ?? localStorage.setItem('ficha-op:dados3d', '{"ligado":false}'))
 

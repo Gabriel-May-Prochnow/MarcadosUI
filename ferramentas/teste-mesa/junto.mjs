@@ -120,6 +120,7 @@ await parte('Ritual com os poderes somados', async () => {
   await B.touchscreen.tap(...ponto)
   await barra.getByText('Alvo: Zumbi').waitFor()
   await barra.getByRole('button', { name: 'Rituais' }).click()
+  await barra.getByRole('button', { name: /^Eletrocussão/ }).click()
   await barra.getByRole('button', { name: /^Usar Eletrocussão, forma Normal: 2 PE/ }).click()
   await dano.getByText('Fortitude contra DT 22').waitFor()
   conferir(true, 'custa 1 PE a menos e chega ao mestre com +2 na DT')
@@ -131,6 +132,7 @@ await parte('Ritual com os poderes somados', async () => {
 
 await parte('A página fecha logo depois de gastar', async () => {
   await barra.getByRole('button', { name: 'Rituais' }).click()
+  await barra.getByRole('button', { name: /^Eletrocussão/ }).click()
   await barra.getByRole('button', { name: /^Usar Eletrocussão, forma Normal/ }).click()
   await B.locator('.avisos .aviso').getByText('ficou com 8').waitFor()
   await B.goto('about:blank')

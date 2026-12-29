@@ -31,8 +31,6 @@
   const mesa = getContext<MesaDaFicha | undefined>(MESA_DA_FICHA)
   let filtro = $state('')
   let expressao = $state('')
-  /** Ataque com as opções das habilidades de classe à vista. */
-  let usando = $state('')
 
   const ataques = $derived(
     ordenarPorNome(
@@ -140,16 +138,11 @@
     {@const pronto = comEfeitos(ataque, automaticos.map((a) => a.efeito))}
     {#snippet uso()}
       <div class="usos">
-        {#if usos.length}
-          <button class="abrir-usos" aria-expanded={usando === ataque.id} onclick={() => (usando = usando === ataque.id ? '' : ataque.id)} aria-label="{usos.join(' ou ')} em {ataque.name}">
-            <Icone nome="raio" tamanho={16} /> {usos.length > 2 ? `${usos.slice(0, 2).join(', ')} e mais ${usos.length - 2}` : usos.join(' ou ')} <span class="seta"><Icone nome="chevron" tamanho={14} /></span>
-          </button>
-          {#if usando === ataque.id}<UsarNaRolagem pericia={ataque.skill} {ataque} />{/if}
-        {/if}
+        {#if usos.length}<UsarNaRolagem pericia={ataque.skill} {ataque} />{/if}
         {#if acoesDaArma.length}<AcoesItem item={arma!} acoes={acoesDaArma} />{/if}
       </div>
     {/snippet}
-    <Card uso={acoesDaArma.length || usos.length ? uso : undefined} titulo={ataque.name} resumo="Dano {textoDano(pronto)}{fixo(automaticos)} · Crítico {pronto.critMargin < 20 ? `${pronto.critMargin}/` : ''}x{pronto.critMult}">
+    <Card uso={acoesDaArma.length || usos.length ? uso : undefined} dica={[...usos, ...acoesDaArma.map((a) => a.nome)].join(', ')} titulo={ataque.name} resumo="Dano {textoDano(pronto)}{fixo(automaticos)} · Crítico {pronto.critMargin < 20 ? `${pronto.critMargin}/` : ''}x{pronto.critMult}">
       {#snippet cabecalho()}
         {@const alcance = alcanceDoAtaque(ataque)}
         {#if mesa?.noMapa && alcance}
@@ -370,25 +363,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-  }
-  .abrir-usos {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 44px;
-    text-align: left;
-  }
-  .abrir-usos > :global(svg) {
-    color: var(--destaque-forte);
-  }
-  .seta {
-    display: inline-grid;
-    margin-left: auto;
-    transform: rotate(-90deg);
-    transition: transform 0.15s;
-  }
-  [aria-expanded='true'] .seta {
-    transform: none;
   }
   .rolar[aria-pressed='true'],
   .rolar:hover:not(:disabled) {

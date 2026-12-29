@@ -1,6 +1,6 @@
 // Teste de Ocultismo ao conjurar: opção da ficha, exigência do mestre na campanha (ao vivo) e perda de Sanidade.
 // O bônus de Ocultismo é enorme ou péssimo para o resultado ser certo. Computador e celular.
-import { entrarNaConta, gravar, ler, playwright, SITE, trocarModo, vigiar } from './apoio.mjs'
+import { abrirCartao, entrarNaConta, gravar, ler, playwright, SITE, trocarModo, vigiar } from './apoio.mjs'
 
 const { chromium, devices } = playwright()
 const navegador = await chromium.launch()
@@ -68,6 +68,7 @@ async function rodar(aparelho, opcoes) {
   const [pe, san, max] = await numeros()
   const igual = async (oque, ...quer) => confere(oque, JSON.stringify(await numeros()) === JSON.stringify(quer))
 
+  await abrirCartao(p, 'Decadência inventada')
   await botao(/^Usar Decadência inventada, forma Normal/).click()
   await avisos.getByText('−1 PE').waitFor()
   confere('a opção começa desligada, sem teste', !(await opcao.isChecked()) && !(await avisos.getByText('Ocultismo, DT').count()))
@@ -83,6 +84,7 @@ async function rodar(aparelho, opcoes) {
   confere('exigido pelo mestre: ligado e travado na ficha aberta', (await opcao.isChecked()) && (await opcao.isDisabled()))
   confere('a escolha do mestre fica gravada', (await ler(`campanhas/${id}`)).ritualTest.booleanValue === true)
 
+  await abrirCartao(p, 'Decadência inventada')
   await botao(/^Usar Decadência inventada, forma Normal/).click()
   await avisos.getByText('Ocultismo, DT 21: passou').waitFor()
   await avisos.getByText('Decadência inventada (Normal)', { exact: true }).waitFor()
@@ -90,6 +92,7 @@ async function rodar(aparelho, opcoes) {
   await limpar()
 
   await bonus(-100)
+  await abrirCartao(p, 'Decadência inventada')
   await botao(/^Usar Decadência inventada, forma Discente/).click()
   await avisos.getByText('Ocultismo, DT 23: falhou').waitFor()
   await foto(p, 'falhou')
@@ -98,6 +101,7 @@ async function rodar(aparelho, opcoes) {
   await igual('desfazer devolve PE, Sanidade e máximo', pe - 2, san, max)
   await limpar()
 
+  await abrirCartao(p, 'Pavor inventado')
   await botao(/^Usar Pavor inventado/).click()
   await avisos.getByText('−1 de Sanidade').waitFor()
   confere('Medo não rola teste', !(await avisos.getByText('Ocultismo, DT').count()))
@@ -108,6 +112,7 @@ async function rodar(aparelho, opcoes) {
 
   await botao('Mais opções').click()
   await p.getByRole('menuitem', { name: /^Modo teste/ }).click()
+  await abrirCartao(p, 'Decadência inventada')
   await botao(/^Usar Decadência inventada, forma Normal/).click()
   await avisos.getByText('Perderia 1 de Sanidade e 1 do máximo para sempre.').waitFor()
   await igual('modo teste rola e não tira nada', pe - 3, san - 1, max - 1)
@@ -120,6 +125,7 @@ async function rodar(aparelho, opcoes) {
   await p.getByText('Falhar custa Sanidade.').waitFor()
   confere('sem a exigência, a ficha volta à escolha dela', !(await opcao.isChecked()) && !(await opcao.isDisabled()))
   await opcao.check()
+  await abrirCartao(p, 'Decadência inventada')
   await botao(/^Usar Decadência inventada, forma Normal/).click()
   await avisos.getByText('Ocultismo, DT 21: falhou').waitFor()
   confere('ligada só na ficha, também vale', true)

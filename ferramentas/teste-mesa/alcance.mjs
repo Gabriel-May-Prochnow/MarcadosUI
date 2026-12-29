@@ -1,7 +1,7 @@
 // O alcance dos ataques no mapa e o botão que tira todos os tokens: mestre no computador, uma jogadora
 // só com o link e outra com a conta, no celular. Com uma pasta como argumento, guarda as telas.
 import { readFileSync } from 'node:fs'
-import { abrirJogador, abrirMestre, entrarNaConta, esperar, gravar, ler, mapaDeTeste, playwright, SITE, vigiar } from './apoio.mjs'
+import { abrirCartao, abrirJogador, abrirMestre, entrarNaConta, esperar, gravar, ler, mapaDeTeste, playwright, SITE, vigiar } from './apoio.mjs'
 
 const pw = playwright()
 const navegador = await pw.chromium.launch()
@@ -104,6 +104,7 @@ await token('Roberto').click()
 await botao('Abrir a ficha ao lado').click()
 const lado = P.locator('.ao-lado')
 await lado.getByRole('tab', { name: 'Rituais' }).click()
+await abrirCartao(lado, 'Ritual de exemplo')
 await botao('Usar Ritual de exemplo, forma Discente: 3 PE e rolar 3d6+3', lado).click()
 await P.locator('.avisos').getByText('−3 PE, ficou com 37').waitFor()
 await foto(P, 'ritual-na-mesa')
