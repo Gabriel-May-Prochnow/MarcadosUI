@@ -56,7 +56,9 @@
   import QuadroDoCaso from './jogo/QuadroDoCaso.svelte'
   import MeuTeste from './jogo/MeuTeste.svelte'
   import MinhaInvestigacao from './jogo/MinhaInvestigacao.svelte'
+  import { preencher } from './jogo/PedirTeste.svelte'
   import PainelTestes, { type AbaTestes } from './jogo/PainelTestes.svelte'
+  import type { TestePreparado } from '../lib/mesa/testesPreparados'
   import { fimDoTeste } from '../lib/mesa/testes'
 
   let {
@@ -262,6 +264,12 @@
   function abrirTestes(aba: AbaTestes) {
     abaTestes = aba
     if (painel !== 'testes') abrir('testes')
+  }
+
+  /** Um teste pronto nas anotações vai para o painel, para mudar algo antes. */
+  function ajustarTeste(t: TestePreparado) {
+    preencher(t)
+    abrirTestes('teste')
   }
 
   // ---------- A minha vez ----------
@@ -717,6 +725,7 @@
     {jogadores}
     verTela={verTelaDasParedes}
     {treinar}
+    {ajustarTeste}
     abrirPainel={abrir}
     {sairDoTreino}
     ver={(p) => tabuleiro?.irPara(p)}
@@ -903,7 +912,7 @@
 
 {#if fichaAberta}<FichaAoLado id={fichaAberta} pedida={abaPedida} noMapa={!!daFichaAberta} vendo={alcance?.ataque?.id} verAlcance={verAlcanceDaFicha} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
 
-{#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} abrirQuadro={mestre || jogador?.caso ? () => (painel = 'caso') : undefined} verPista={(hash) => (mestre ? tentar('Não foi possível mostrar a imagem', () => mestre.mostrarATodos(hash)) : (pista = hash))} fechar={sairDoPainel} />{/if}
+{#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} {ajustarTeste} abrirQuadro={mestre || jogador?.caso ? () => (painel = 'caso') : undefined} verPista={(hash) => (mestre ? tentar('Não foi possível mostrar a imagem', () => mestre.mostrarATodos(hash)) : (pista = hash))} fechar={sairDoPainel} />{/if}
 {#if painel === 'som' && (mestre || sala.sons.length)}<PainelSom {mestre} fechar={sairDoPainel} {ocupado} {tentar} bind:volume />{/if}
 {#if painel === 'caso'}
   <QuadroDoCaso bind:this={quadro} {mestre} {jogador} {ocupado} {tentar} fechar={sairDoPainel} ver={(hash) => (mestre ? tentar('Não foi possível abrir a imagem', async () => (await mestre.carregarImagens([hash]), (pista = hash))) : (pista = hash))} />

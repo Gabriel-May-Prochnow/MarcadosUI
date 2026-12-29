@@ -1,18 +1,24 @@
 <script lang="ts" module>
+  import type { TestePreparado } from '../../lib/mesa/testesPreparados'
+  import FormTeste, { faltaDt, testeVazio } from './FormTeste.svelte'
+
   /** O pedido pela metade continua aqui se o painel fechar. */
-  const inicio = () => ({ motivo: '', pericia: 'percepcao', dt: 15 as number | null, verDt: false, ajuste: 0, sucessos: 0 })
-  let novo = $state(inicio())
+  let novo = $state(testeVazio())
   let escolhidos = $state.raw<string[] | null>(null)
+  /** Leva um teste pronto para o formulário, para mudar algo antes de pedir. */
+  export function preencher({ motivo, pericia, dt, verDt, ajuste, sucessos }: TestePreparado) {
+    novo = { motivo, pericia, dt, verDt, ajuste, sucessos: sucessos ?? 0 }
+  }
 </script>
 
 <script lang="ts">
   // O mestre pede um teste de perícia: os que correm agora, com o resultado de cada um, e o pedido novo.
   import { nomePericia } from '../../lib/regras'
   import type { SalaMestre } from '../../lib/mesa/sala.svelte'
-  import { COMPLEXIDADES, DTS, FALHAS_DO_ESTENDIDO, fimDoTeste, periciasDoTeste, placar, podeRolar, tituloDoTeste, type PedidoTeste } from '../../lib/mesa/testes'
-  import CampoNumero from '../../componentes/CampoNumero.svelte'
+  import { FALHAS_DO_ESTENDIDO, fimDoTeste, periciasDoTeste, placar, podeRolar, tituloDoTeste, type PedidoTeste } from '../../lib/mesa/testes'
   import Icone from '../../componentes/Icone.svelte'
   import EscolherPericia from './EscolherPericia.svelte'
+  import Preparados from './Preparados.svelte'
   import QuemParticipa from './QuemParticipa.svelte'
 
   let { mestre }: { mestre: SalaMestre } = $props()
@@ -27,7 +33,7 @@
   function limpar() {
     novo.motivo = ''
   }
-  const semDt = $derived(!!novo.sucessos && novo.dt === null)
+  const semDt = $derived(faltaDt(novo))
   const vazio = $derived(!mestre.fichas.length || escolhidos?.length === 0)
 </script>
 
@@ -60,78 +66,14 @@
 
 {#each jogo.testes as t (t.id)}{@render andamento(t)}{/each}
 
-<label>O que está em jogo <input bind:value={novo.motivo} maxlength="80" placeholder="Ouvir atrás da porta" autocomplete="off" /></label>
-<EscolherPericia rotulo="Perícia" bind:valor={novo.pericia} vazio="Cada um escolhe a sua" />
-<div class="dts" role="group" aria-label="Dificuldade">
-  <span>DT</span>
-  {#each DTS as dt (dt)}<button aria-pressed={novo.dt === dt} onclick={() => (novo.dt = dt)}>{dt}</button>{/each}
-  <CampoNumero bind:valor={novo.dt} nulo min={1} max={99} aria-label="DT" placeholder="Sem" />
-</div>
-<label class="opcao"><input type="checkbox" bind:checked={novo.verDt} disabled={novo.dt === null} /> Mostrar a DT e quem passou</label>
-<div class="dois">
-  <label>
-    Circunstância
-    <select bind:value={novo.ajuste}>
-      <option value={2}>Muito boa (+2 dados)</option>
-      <option value={1}>Boa (+1 dado)</option>
-      <option value={0}>Normal</option>
-      <option value={-1}>Ruim (−1 dado)</option>
-      <option value={-2}>Muito ruim (−2 dados)</option>
-    </select>
-  </label>
-  <label>
-    Tipo
-    <select bind:value={novo.sucessos}>
-      <option value={0}>Um teste para cada um</option>
-      {#each COMPLEXIDADES as c (c.nome)}<option value={c.sucessos}>Em grupo: {c.sucessos} sucessos</option>{/each}
-    </select>
-  </label>
-</div>
-{#if novo.sucessos}<p class="fraco">{semDt ? 'O teste em grupo precisa de uma DT.' : `O grupo junta os sucessos em rodadas, antes de ${FALHAS_DO_ESTENDIDO} falhas.${novo.pericia ? '' : ' Cada perícia vale uma vez só.'}`}</p>{/if}
+<Preparados {mestre} ajustar={preencher} />
+
+<FormTeste bind:novo />
 <QuemParticipa bind:this={quem} {mestre} bind:escolhidos />
 <button class="botao-primario" disabled={vazio || semDt} onclick={() => (jogo.pedirTeste(pedido()), limpar())}><Icone nome="d20" tamanho={16} /> Pedir aos jogadores</button>
 <button disabled={vazio || !!novo.sucessos || !novo.pericia} onclick={() => (jogo.rolarEmSegredo(pedido()), limpar())} title="Rola por todos agora, sem eles saberem"><Icone nome="olho-fechado" tamanho={16} /> Rolar por todos em segredo</button>
 
 <style>
-  label:not(.opcao) {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    min-width: 0;
-  }
-  label > :is(input:not([type='checkbox']), select) {
-    width: 100%;
-    min-width: 0;
-    min-height: 40px;
-  }
-  .opcao {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .dts {
-    display: grid;
-    grid-template-columns: auto repeat(5, 1fr) 1.4fr;
-    align-items: center;
-    gap: var(--space-1);
-  }
-  .dts button {
-    min-width: 0;
-    padding-inline: 0;
-  }
-  .dts :global(input) {
-    min-width: 0;
-  }
-  .dts [aria-pressed='true'] {
-    border-color: var(--destaque);
-    color: var(--destaque-forte);
-    background: var(--destaque-fundo);
-  }
-  .dois {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-2);
-  }
   .correndo {
     display: flex;
     flex-direction: column;

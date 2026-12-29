@@ -6,11 +6,12 @@ import { gerarCodigo } from '../campanhaMapeamento'
 import type { Rolagem } from '../armazenamento'
 import { nomePericia, PERICIAS } from '../regras'
 import { casoParaJogadores, casoSchema, LIMITE_CASOS, mudarCaso, novoCaso, type Cartao, type Caso, type MudancaQuadro } from './casos'
-import type { TesteMesa } from './cena'
+import type { Cena, TesteMesa } from './cena'
 import { contadorSchema, LIMITE_CONTADORES, paraJogadores, type Contador } from './contadores'
 import { bonusDaAcao, DT_AJUDAR, devolverAcao, LETRAS_COMO, maisUmaAcao, nomeDaAcao, novaInvestigacao, pedirAcao, podeAgir, proximaRodada, resolverAcao, rodadasDisponiveis, acabou, type AcaoInvestigacao, type Investigacao } from './investigacao'
 import type { MensagemMestre } from './protocolo'
 import { fimDoTeste, passou, periciasDoTeste, placar, podeRolar, semFicha, tituloDoTeste, type PedidoTeste } from './testes'
+import type { TestePreparado } from './testesPreparados'
 
 export interface PericiaDaFicha extends TesteMesa {
   treinada: boolean
@@ -36,6 +37,7 @@ export interface RolagemDoJogo {
 /** O que esta parte usa da sala do mestre. */
 export interface SalaDoJogo {
   fichas: FichaDoJogo[]
+  cena: Pick<Cena, 'tokens'>
   /** Esta pessoa joga com esta ficha? */
   jogaCom: (jogador: { nome: string | null; uid?: string }, ficha: string) => boolean
   /** `junto` acontece quando os dados param. */
@@ -101,6 +103,22 @@ export class JogoMestre {
   }
 
   // ---------- Testes pedidos ----------
+
+  /** Quem entra, se o mestre não escolher: os personagens à vista nesta cena, ou todos. */
+  participantes(): string[] {
+    const aqui = this.sala.fichas.filter((f) => this.sala.cena.tokens.some((t) => t.fichaId === f.id && !t.oculto))
+    return (aqui.length ? aqui : this.sala.fichas).map((f) => f.id)
+  }
+
+  /** Pede o que estava pronto nas anotações. */
+  pedirPreparado(t: TestePreparado) {
+    const p = { ...t, fichas: this.participantes() }
+    if (t.segredo) this.rolarEmSegredo(p)
+    else this.pedirTeste(p)
+  }
+
+  /** Um teste pronto que já está correndo. */
+  readonly correndo = (t: TestePreparado) => this.testes.some((p) => (['motivo', 'pericia', 'dt', 'ajuste', 'sucessos', 'segredo'] as const).every((c) => p[c] === t[c]))
 
   pedirTeste(p: Pick<PedidoTeste, 'motivo' | 'pericia' | 'dt' | 'verDt' | 'ajuste' | 'sucessos'> & { fichas: string[] }, segredo = false) {
     const { fichas, ...resto } = p
