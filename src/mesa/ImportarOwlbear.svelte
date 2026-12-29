@@ -69,6 +69,7 @@
         ...(r.repetidos || c?.repetidas ? [`Já estavam aqui e não mudaram: ${conta(r.repetidos, 'imagem', 'imagens')} e ${conta(c?.repetidas ?? 0, 'cena')}.`] : []),
         ...(r.semEspaco ? ['Acabou o espaço deste aparelho. Libere espaço e importe de novo: o que já entrou não se repete.'] : parou ? ['Você parou antes do fim. Importe de novo para trazer o resto.'] : []),
         ...(c?.incompletas.length ? [`Cenas em que faltou alguma imagem: ${c.incompletas.join(', ')}.`] : []),
+        ...(c?.vazias.length ? [`Cenas que não entraram, porque nenhuma imagem delas veio: ${c.vazias.join(', ')}.`] : []),
       ]
       faltou = [...r.falhas, ...lida.comDefeito.map((nome) => ({ nome, motivo: 'Não deu para ler.' }))]
       fase = 'pronto'
