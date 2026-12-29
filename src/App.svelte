@@ -2,9 +2,6 @@
   import { NOME_SITE } from './lib/marca'
   import { navegacao } from './lib/estado.svelte'
   import ListaAgentes from './paginas/ListaAgentes.svelte'
-  import Ficha from './paginas/Ficha.svelte'
-  import Criar from './paginas/Criar.svelte'
-  import PassarNivel from './paginas/PassarNivel.svelte'
   import Avisos from './componentes/Avisos.svelte'
   import Dialogos from './componentes/Dialogos.svelte'
   import LogRolagens from './componentes/LogRolagens.svelte'
@@ -12,17 +9,16 @@
   import JanelaDados from './componentes/JanelaDados.svelte'
   import Conta from './componentes/Conta.svelte'
   import MenuConta from './componentes/MenuConta.svelte'
-  import Campanhas from './paginas/Campanhas.svelte'
-  import Campanha from './paginas/Campanha.svelte'
-  import Convite from './paginas/Convite.svelte'
-  import Mesa from './paginas/Mesa.svelte'
   import Icone from './componentes/Icone.svelte'
+  import { abrirPagina } from './paginas/abrir'
   import SeletorTema from './componentes/SeletorTema.svelte'
   import Simbolo from './componentes/Simbolo.svelte'
   import { conta } from './lib/conta.svelte'
   import { dados3d } from './lib/dados3d.svelte'
   import { tema } from './lib/tema.svelte'
   import { nomeTema } from './lib/temas'
+
+  const rota = $derived(navegacao.rota)
 
   const estreito = new MediaQuery('max-width: 600px')
 
@@ -67,32 +63,25 @@
   {:else}
     <!-- Recria as páginas quando muda a conta ou o modo (local ↔ nuvem). -->
     {#key conta.versao}
-      {#if navegacao.rota.pagina === 'ficha'}
-        {#key navegacao.rota.id}
-          <Ficha id={navegacao.rota.id} />
-        {/key}
-      {:else if navegacao.rota.pagina === 'criar'}
-        <Criar passo={navegacao.rota.passo} />
-      {:else if navegacao.rota.pagina === 'nivel'}
-        {#key navegacao.rota.id}
-          <PassarNivel id={navegacao.rota.id} passo={navegacao.rota.passo} />
-        {/key}
-      {:else if navegacao.rota.pagina === 'campanhas'}
-        <Campanhas />
-      {:else if navegacao.rota.pagina === 'campanha'}
-        {#key navegacao.rota.id}
-          <Campanha id={navegacao.rota.id} />
-        {/key}
-      {:else if navegacao.rota.pagina === 'convite'}
-        {#key navegacao.rota.id + navegacao.rota.codigo}
-          <Convite id={navegacao.rota.id} codigo={navegacao.rota.codigo} />
-        {/key}
-      {:else if navegacao.rota.pagina === 'mesa'}
-        {#key navegacao.rota.id}
-          <Mesa id={navegacao.rota.id} />
-        {/key}
-      {:else}
+      {#if rota.pagina === 'lista'}
         <ListaAgentes />
+      {:else}
+        <!-- Trocar de página desmonta a antiga antes de o endereço novo chegar a ela. -->
+        {#key rota.pagina}
+          {#await abrirPagina(rota.pagina)}
+            <p class="vazio">Abrindo…</p>
+          {:then Pagina}
+            <!-- Outra ficha, campanha ou mesa começa do zero; o passo da criação muda dentro da mesma página. -->
+            {#key 'id' in rota ? `${rota.id} ${'codigo' in rota ? rota.codigo : ''}` : ''}
+              <Pagina id={'id' in rota ? rota.id : ''} codigo={'codigo' in rota ? rota.codigo : ''} passo={'passo' in rota ? rota.passo : ''} />
+            {/key}
+          {:catch}
+            <div class="painel vazio">
+              <p>Esta parte do site não abriu. Confira a internet e recarregue a página.</p>
+              <button class="botao-primario" onclick={() => location.reload()}>Recarregar a página</button>
+            </div>
+          {/await}
+        {/key}
       {/if}
     {/key}
   {/if}

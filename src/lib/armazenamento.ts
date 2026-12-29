@@ -66,6 +66,8 @@ function normalizar(bruto: Agente): Agente {
 export interface ArmazenamentoAgentes {
   readonly tipo: 'local' | 'nuvem'
   listar(): Promise<Agente[]>
+  /** A lista da última vez, com o que esta página gravou depois; null se ainda não foi lida (só na conta online). */
+  ultimaLista?(): Agente[] | null
   obter(id: string): Promise<Agente | undefined>
   salvar(agente: Agente): Promise<void>
   apagar(id: string): Promise<void>

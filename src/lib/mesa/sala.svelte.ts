@@ -116,6 +116,7 @@ import { Cortador, MapaEmPedacos, ReceptorPedacos } from './pedacos'
 import { Observador, Recebido, type CenaRecortada } from './recorte'
 import * as sinal from './sinal'
 import { imagemDaFicha } from '../foto'
+import { apagarMiniatura, lerMiniatura, salvarMiniatura } from './miniaturas'
 import { apagarLeve, guardarParte, guardarRecebido, lerLeve, lerMetade, lerRecebido, salvarLeve, type MapaLeve, type Metade } from './guardados'
 
 export const LIMITE_PESSOAS = 30
@@ -142,6 +143,8 @@ function fotografar(cena: Cena): Cena {
   }
 }
 const INTERVALO_MOVER = 50
+/** Entre uma leva de miniaturas e outra. */
+const LEVA_MINIATURAS = 120
 const INTERVALO_VISTAS = 100
 /** Sem se mexer por este tempo, o token do jogador parou. */
 const ESPERA_PARAR = 200
@@ -1392,20 +1395,38 @@ export class SalaMestre extends Sala {
     }
   }
 
-  /** Miniaturas por hash, feitas uma de cada vez quando uma lista abre. */
+  /** Miniaturas por hash, lidas ou feitas uma de cada vez quando uma lista abre. */
   miniaturas = $state.raw<Record<string, string>>({})
   private fila: Promise<void> = Promise.resolve()
 
   pedirMiniaturas(hashes: string[]) {
     this.fila = this.fila.then(async () => {
-      for (const hash of new Set(hashes)) {
-        if (this.encerrada || hash in this.miniaturas || this.biblioteca.find((b) => b.hash === hash)?.video) continue
-        const img = await guarda.obterImagem(hash)
-        const mini = img && (await fazerMiniatura(img.blob).catch(() => null))
-        if (this.encerrada) return
-        this.miniaturas = { ...this.miniaturas, [hash]: mini ? URL.createObjectURL(mini) : '' }
+      const videos = new Set(this.biblioteca.filter((b) => b.video).map((b) => b.hash))
+      // Aparecem em levas: a lista inteira confere cada mudança, e com centenas de imagens uma por uma pesaria.
+      let prontas: Record<string, string> = {}
+      let ultima = 0
+      const mostrar = () => {
+        this.miniaturas = { ...this.miniaturas, ...prontas }
+        prontas = {}
+        ultima = performance.now()
       }
-    })
+      for (const hash of new Set(hashes)) {
+        if (this.encerrada) break
+        if (hash in this.miniaturas || videos.has(hash)) continue
+        const mini = (await lerMiniatura(hash)) ?? (await this.novaMiniatura(hash))
+        prontas[hash] = mini ? URL.createObjectURL(mini) : ''
+        if (performance.now() - ultima > LEVA_MINIATURAS) mostrar()
+      }
+      if (this.encerrada) for (const url of Object.values(prontas)) URL.revokeObjectURL(url)
+      else if (Object.keys(prontas).length) mostrar()
+    }).catch((e) => console.error('Falha ao ler as miniaturas', e))
+  }
+
+  private async novaMiniatura(hash: string): Promise<Blob | null> {
+    const img = await guarda.obterImagem(hash)
+    const mini = img && (await fazerMiniatura(img.blob).catch(() => null))
+    if (mini) void salvarMiniatura(hash, mini)
+    return mini
   }
 
   /** Vídeo não tem miniatura: a lista mostra o primeiro quadro dele. */
@@ -2138,6 +2159,7 @@ export class SalaMestre extends Sala {
     this.leves.delete(hash)
     this.previasProntas.delete(hash)
     await apagarLeve(hash)
+    await apagarMiniatura(hash)
     // Um passo antigo poderia pedir de volta a imagem apagada.
     this.historico.limpar()
     this.verHistorico()

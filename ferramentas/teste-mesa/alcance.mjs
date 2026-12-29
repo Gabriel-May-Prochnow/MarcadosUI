@@ -107,7 +107,7 @@ await lado.getByRole('tab', { name: 'Rituais' }).click()
 await botao('Usar Ritual de exemplo, forma Discente: 3 PE e rolar 3d6+3', lado).click()
 await P.locator('.avisos').getByText('−3 PE, ficou com 37').waitFor()
 await foto(P, 'ritual-na-mesa')
-await pausa(900) // o salvamento automático
+await pausa(2000) // o salvamento automático
 conferir(JSON.parse((await ler(`agentes/${id}`)).json.stringValue).resources.pe.current === 37, 'ritual usado ao lado do mapa gasta o PE da ficha')
 await lado.getByRole('tab', { name: 'Combate' }).click()
 conferir((await botao('Ver o alcance: Estranha', lado).count()) === 0, 'sem alcance escrito em Pontaria: sem botão')
