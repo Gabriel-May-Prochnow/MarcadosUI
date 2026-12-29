@@ -264,17 +264,23 @@ async function pagar(nome: string, custo: number, conferirLimite: boolean, limit
     if (!usar || !ehDaFicha(id)) return null
   }
   if (!custo) return { texto: `Usado sem gastar ${sigla}.`, devolver: null }
-  const recurso = ficha.agente.resources[chave]
-  const { scene } = ficha.agente
-  // Os temporários são sempre os primeiros a sair.
+  const saida = tirarPontos(custo)
+  const limite = (ficha.calc?.limitePe ?? 0) + limiteAMais
+  const passou = conferirLimite && custo > limite ? ` Passa do seu limite de ${limite} ${sigla} por turno.` : ''
+  return { ...saida, texto: saida.texto + passou }
+}
+
+/** Tira do PE (ou PD) o que houver, primeiro dos temporários. */
+function tirarPontos(custo: number): Saida {
+  const { chave, sigla } = recursoDoGasto(ficha.agente!)
+  const recurso = ficha.agente!.resources[chave]
+  const { scene } = ficha.agente!
   const temporarios = Math.min(scene.tempPe, custo)
   scene.tempPe -= temporarios
   const { gasto, resta } = contaDoGasto(recurso.current, custo - temporarios)
   recurso.current = resta
-  const limite = (ficha.calc?.limitePe ?? 0) + limiteAMais
-  const passou = conferirLimite && custo > limite ? ` Passa do seu limite de ${limite} ${sigla} por turno.` : ''
   return {
-    texto: `−${gasto + temporarios} ${sigla}${temporarios ? ` (${temporarios} ${temporarios > 1 ? 'temporários' : 'temporário'})` : ''}, ficou com ${resta}${scene.tempPe ? ` e ${scene.tempPe} ${scene.tempPe > 1 ? 'temporários' : 'temporário'}` : ''}.${passou}`,
+    texto: `−${gasto + temporarios} ${sigla}${temporarios ? ` (${temporarios} ${temporarios > 1 ? 'temporários' : 'temporário'})` : ''}, ficou com ${resta}${scene.tempPe ? ` e ${scene.tempPe} ${scene.tempPe > 1 ? 'temporários' : 'temporário'}` : ''}.`,
     devolver: () => {
       ficha.agente!.resources[chave].current += gasto
       ficha.agente!.scene.tempPe += temporarios
@@ -301,13 +307,17 @@ function perderVida(quanto: number): Saida {
   return { texto: `−${gasto} de Vida, ficou com ${resta}.`, devolver: () => (ficha.agente!.resources.pv.current += gasto) }
 }
 
-/** Tira Sanidade da ficha aberta; a perda permanente sai também do máximo. */
+/** Tira Sanidade da ficha aberta; a perda permanente sai também do máximo. Com Determinação, tudo sai dos PD. */
 function perderSanidade({ sanidade, permanente }: CustoDoParanormal): Saida {
   const agente = ficha.agente!
   if (!sanidade && !permanente) return { texto: '', devolver: null }
-  const quanto = `${sanidade} de Sanidade${permanente ? ` e ${permanente} do máximo para sempre` : ''}`
+  const comPD = agente.optionalRules.determination
+  const quanto = comPD ? `mais ${sanidade + permanente} PD` : `${sanidade} de Sanidade${permanente ? ` e ${permanente} do máximo para sempre` : ''}`
   if (ficha.modoTeste || ficha.somenteLeitura) return { texto: `Perderia ${quanto}.`, devolver: null }
-  if (agente.optionalRules.determination) return { texto: `Pela regra comum, perderia ${quanto}. Com Determinação, combine com o mestre.`, devolver: null }
+  if (comPD) {
+    const saida = tirarPontos(sanidade + permanente)
+    return { ...saida, texto: `Custo do Paranormal: ${saida.texto}` }
+  }
   const { san } = agente.resources
   const [antes, maximoAntes] = [san.current, san.maxOverride]
   agente.sanityLost += permanente
@@ -555,11 +565,12 @@ function guardarBonus(chave: ChaveBonus, quantos: number): Saida {
 export function fazerInterludio(i: Interludio) {
   const agente = ficha.agente
   if (!agente || !ficha.calc || ficha.somenteLeitura) return
-  const g = ganhosDoInterludio(i, ficha.calc.limitePe)
+  const g = ganhosDoInterludio(i, ficha.calc.limitePe, agente.optionalRules.determination)
   const saidas: Saida[] = []
   if (i.dormir) saidas.push(ganhar('pv', g.pv))
   if (agente.optionalRules.determination) {
-    if (i.pd) saidas.push(ganhar('pd', i.pd))
+    if (i.relaxar) saidas.push(ganhar('pd', g.pd))
+    if (g.temporarios) saidas.push(ganharTemporarios(g.temporarios))
   } else {
     if (i.dormir) saidas.push(ganhar('pe', g.pe))
     if (i.relaxar) saidas.push(ganhar('san', g.san))

@@ -18,7 +18,13 @@ describe('interlúdio', () => {
   })
 
   it('sem dormir nem relaxar, nada se recupera', () => {
-    expect(ganhosDoInterludio(com({ alimentar: true, exercitar: 1 }), 7)).toEqual({ pv: 0, pe: 0, san: 0, revisar: 0 })
+    expect(ganhosDoInterludio(com({ alimentar: true, exercitar: 1 }), 7)).toEqual({ pv: 0, pe: 0, san: 0, pd: 0, temporarios: 0, revisar: 0 })
+  })
+
+  it('com Determinação, dormir só recupera PV, relaxar recupera PD e o prato favorito dá temporários', () => {
+    const tudo = com({ dormir: true, relaxar: true, juntos: 3, alimentar: true, prato: 'favorito', segundoPrato: 'energetico' })
+    expect(ganhosDoInterludio(tudo, 7, true)).toEqual({ pv: 7, pe: 0, san: 0, pd: 10, temporarios: 2, revisar: 0 })
+    expect(ganhosDoInterludio(com({ relaxar: true, descanso: 'confortavel' }), 7, true).pd).toBe(15)
   })
 
   it('relaxar conta quem relaxa junto, com a própria pessoa', () => {

@@ -6,6 +6,7 @@
     BONUS_GUARDADOS,
     DESCANSOS,
     PRATOS,
+    PRATOS_COM_PD,
     contarAcoes,
     ganhosDoInterludio,
     itensQueAtrapalham,
@@ -32,7 +33,7 @@
 
   const semSanidade = $derived(agente.optionalRules.determination)
   const acoes = $derived(contarAcoes(i))
-  const ganhos = $derived(ganhosDoInterludio(i, calc.limitePe))
+  const ganhos = $derived(ganhosDoInterludio(i, calc.limitePe, semSanidade))
   const atrapalham = $derived(itensQueAtrapalham(agente))
 
   /** Como cada recurso fica: "12 → 20". */
@@ -42,7 +43,7 @@
         { chave: 'pv', nome: 'Vida', ganho: ganhos.pv, vale: i.dormir },
         { chave: 'pe', nome: 'Esforço', ganho: ganhos.pe, vale: i.dormir && !semSanidade },
         { chave: 'san', nome: 'Sanidade', ganho: ganhos.san, vale: i.relaxar && !semSanidade },
-        { chave: 'pd', nome: 'Determinação', ganho: i.pd, vale: semSanidade && i.pd > 0 },
+        { chave: 'pd', nome: 'Determinação', ganho: ganhos.pd, vale: i.relaxar && semSanidade },
       ] satisfies { chave: ChaveRecurso; nome: string; ganho: number; vale: boolean }[]
     )
       .filter((r) => r.vale)
@@ -106,9 +107,9 @@
     <li class:feita={i.relaxar}>
       <label class="cabeca">
         <input type="checkbox" bind:checked={i.relaxar} />
-        <span><strong>Relaxar</strong><small>Recupera Sanidade</small></span>
+        <span><strong>Relaxar</strong><small>{semSanidade ? 'Recupera Determinação' : 'Recupera Sanidade'}</small></span>
       </label>
-      {#if i.relaxar && !semSanidade}
+      {#if i.relaxar}
         <label class="opcao">Quantos relaxam juntos, com você <CampoNumero bind:valor={i.juntos} min={1} max={20} /></label>
       {/if}
     </li>
@@ -120,13 +121,13 @@
       {#if i.alimentar}
         <label class="opcao">Prato
           <select bind:value={i.prato} aria-label="Prato">
-            {#each PRATOS as p (p.chave)}<option value={p.chave}>{p.nome}: {p.efeito}</option>{/each}
+            {#each PRATOS as p (p.chave)}<option value={p.chave}>{p.nome}: {(semSanidade && PRATOS_COM_PD[p.chave]) || p.efeito}</option>{/each}
           </select>
         </label>
         <label class="opcao">Segundo prato (só com Ingrediente Secreto no grupo)
           <select bind:value={i.segundoPrato} aria-label="Segundo prato">
             <option value="">Nenhum</option>
-            {#each PRATOS as p (p.chave)}<option value={p.chave}>{p.nome}: {p.efeito}</option>{/each}
+            {#each PRATOS as p (p.chave)}<option value={p.chave}>{p.nome}: {(semSanidade && PRATOS_COM_PD[p.chave]) || p.efeito}</option>{/each}
           </select>
         </label>
       {/if}
@@ -162,9 +163,6 @@
     </li>
   </ul>
 
-  {#if semSanidade}
-    <label class="opcao pd">Determinação recuperada (combine com o mestre) <CampoNumero bind:valor={i.pd} min={0} max={999} /></label>
-  {/if}
   {#if i.dormir || i.relaxar}
     {#each atrapalham as texto (texto)}<p class="aviso">{texto}</p>{/each}
   {/if}
@@ -172,7 +170,7 @@
     <p class="aviso">Pela regra são até {ACOES_POR_INTERLUDIO} ações por interlúdio. Confirme com o mestre.</p>
   {/if}
 
-  {#if recuperacao.length}
+  {#if recuperacao.length || ganhos.temporarios}
     <dl class="resultado">
       {#each recuperacao as r (r.chave)}
         <div>
@@ -180,12 +178,13 @@
           <dd><strong>+{r.ganho}</strong> {r.antes} → {r.depois}{r.depois === r.max ? ' (cheio)' : ''}</dd>
         </div>
       {/each}
+      {#if ganhos.temporarios}<div><dt>PD temporários</dt><dd><strong>+{ganhos.temporarios}</strong></dd></div>{/if}
     </dl>
   {/if}
 
   {#snippet rodape()}
     <button onclick={onfechar}>Cancelar</button>
-    <button class="botao-primario" onclick={confirmar} disabled={!acoes && !i.pd}><Icone nome="check" tamanho={14} /> Fazer interlúdio</button>
+    <button class="botao-primario" onclick={confirmar} disabled={!acoes}><Icone nome="check" tamanho={14} /> Fazer interlúdio</button>
   {/snippet}
 </Modal>
 
