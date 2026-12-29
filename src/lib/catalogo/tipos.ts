@@ -192,6 +192,9 @@ export interface AtaqueAmeaca {
   quantidade: number
   teste: string
   dano: string
+  /** Crítico: 20/x2 quando não está escrito. */
+  margem?: number
+  multiplicador?: number
 }
 
 /** Ameaça (criatura, pessoa ou animal) para o Escudo do Mestre: só números de regra e livro/página. */

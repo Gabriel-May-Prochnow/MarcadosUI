@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Iniciativa } from './cena'
-import { agirAgora, defesaEscolhida, definirIniciativa, escolherDefesa, esperarParaAgir, gastarDefesa, gruposDaIniciativa, iniciativaVista, passarVez, tirarDaIniciativa } from './iniciativa'
+import { cenaVazia, tokenSchema, type Iniciativa } from './cena'
+import { agirAgora, condicoesAoMudarPv, contarTurnoMorrendo, defesaEscolhida, definirIniciativa, encerrarIniciativa, escolherDefesa, esperarParaAgir, gastarDefesa, gruposDaIniciativa, iniciativaVista, passarVez, tirarDaIniciativa } from './iniciativa'
 
 const ordem = (surpresos: string[], vez: string | null = null): Iniciativa => ({ rodada: 1, vez, ordem: ['a', 'b', 'c'].map((id, i) => ({ id, valor: 20 - i })), surpresos })
 
@@ -109,4 +109,45 @@ it('bloqueio e esquiva: uma defesa por rodada, a escolha continua', () => {
   expect(iniciativaVista(ini, () => true).defesas).toBeUndefined()
   passarVez(ini, 1)
   expect(defesaEscolhida(ini, 'a').usada).toBe(false)
+})
+
+describe('quem cai', () => {
+  const token = (id: string, extra = {}) => tokenSchema.parse({ id, nome: id, imagem: null, cor: '#ffffff', x: 0, y: 0, tamanho: 1, jogadorMove: true, ...extra })
+  const ordem = (...ids: string[]) => ({ rodada: 1, vez: ids[0], ordem: ids.map((id, i) => ({ id, valor: 20 - i })) }) as Iniciativa
+
+  it('a vez pula os caídos, e a rodada muda ao dar a volta', () => {
+    const ini = ordem('a', 'b', 'c')
+    passarVez(ini, 1, (id) => id === 'b')
+    expect(ini.vez).toBe('c')
+    passarVez(ini, 1, (id) => id === 'a')
+    expect([ini.vez, ini.rodada]).toEqual(['b', 2])
+    passarVez(ini, -1, (id) => id === 'a')
+    expect([ini.vez, ini.rodada]).toEqual(['c', 1])
+  })
+
+  it('com todos caídos não fica rodando para sempre', () => {
+    const ini = ordem('a', 'b')
+    passarVez(ini, 1, () => true)
+    expect(ini.vez).not.toBeNull()
+  })
+
+  it('a 0 PV fica inconsciente e morrendo; curado, só acorda', () => {
+    expect(condicoesAoMudarPv(['caido'], 5, 0)).toEqual(['caido', 'inconsciente', 'morrendo'])
+    expect(condicoesAoMudarPv(['inconsciente', 'morrendo'], 5, 0)).toBeNull()
+    expect(condicoesAoMudarPv(['inconsciente', 'morrendo'], 0, 1)).toEqual(['morrendo'])
+    expect(condicoesAoMudarPv([], 5, 3)).toBeNull()
+  })
+
+  it('conta cada turno morrendo uma vez, mesmo voltando a vez', () => {
+    const c = { ...cenaVazia(), tokens: [token('bia', { dono: 'Bia', condicoes: ['morrendo'] }), token('z')], iniciativa: ordem('bia', 'z') }
+    expect(contarTurnoMorrendo(c)?.turnosMorrendo).toBe(1)
+    expect(contarTurnoMorrendo(c)).toBeNull()
+    c.iniciativa.vez = 'z'
+    expect(contarTurnoMorrendo(c)).toBeNull()
+    Object.assign(c.iniciativa, { vez: 'bia', rodada: 2 })
+    expect(contarTurnoMorrendo(c)?.turnosMorrendo).toBe(2)
+    expect(iniciativaVista(c.iniciativa, () => true).contados).toBeUndefined()
+    encerrarIniciativa(c)
+    expect(c.tokens[0].turnosMorrendo).toBe(2)
+  })
 })
