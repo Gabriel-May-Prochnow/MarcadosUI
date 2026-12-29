@@ -246,7 +246,7 @@ Falta:
 - [x] Testar com a conta logada (emuladores, `ferramentas/teste-mesa/descricoes.mjs`).
 - [ ] Terminar uma ficha num celular de verdade.
 - [x] Quantidades de perícias e rituais de Arcano e Holista (Homebrews 1.1, 25/12/2026).
-- [ ] Perícias das origens dos suplementos (Sobrevivendo ao Horror e Arquivos Secretos): precisa dos livros. Por enquanto a pessoa escolhe as duas.
+- [x] Perícias das origens do Sobrevivendo ao Horror (29/12/2026). O catálogo não tem origens dos Arquivos Secretos.
 
 ## Etapa 10: imagem e tema da campanha (25/12/2026, pedido do usuário)
 
@@ -260,7 +260,8 @@ Falta:
 - A ordem de iniciativa passou para o alto do mapa, com a figura de cada um e a de quem é a vez em destaque, para o mestre e os jogadores.
 - [x] Publicar (25/12/2026).
 - [x] Ataques das ameaças do Livro de Regras (versão 1.2): 20 fichas completadas; silhueta, máscara do desespero e os dois enxames não têm teste de ataque.
-- [ ] Ataques das 50 ameaças dos outros livros: 19 do Sobrevivendo ao Horror e 31 dos Arquivos Secretos (01, 02, 04, 05, 06, 07 e 09). Precisa dos PDFs.
+- [x] Ameaças do Sobrevivendo ao Horror (versão 1.3): 14 fichas ganharam ataques, 5 não têm teste de ataque no livro e os outros números foram conferidos (29/12/2026).
+- [ ] Ataques das 31 ameaças dos Arquivos Secretos (01, 02, 04, 05, 06, 07 e 09). Precisa dos PDFs.
 - [x] Tamanho das criaturas colossais conferido no livro: 9 m, 6 quadrados.
 
 ## Etapa 12: alcance dos ataques no mapa (25/12/2026, pedido do usuário)
