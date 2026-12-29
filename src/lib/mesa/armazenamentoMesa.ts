@@ -152,11 +152,22 @@ export function salvarOpcoes(opcoes: OpcoesMesa) {
   return gravarJa('opcoes', opcoes)
 }
 
+const { compare } = new Intl.Collator('pt-BR', { numeric: true })
+const porNome = (a: ItemBiblioteca, b: ItemBiblioteca) => compare(a.nome, b.nome)
+
+/** A lista com mais um item, no lugar em que `listarBiblioteca` o poria; o que tiver o mesmo hash sai. */
+export function comItem(lista: ItemBiblioteca[], item: ItemBiblioteca): ItemBiblioteca[] {
+  const nova = lista.filter((b) => b.hash !== item.hash)
+  const antes = nova.findIndex((b) => porNome(b, item) > 0 || (porNome(b, item) === 0 && b.hash > item.hash))
+  nova.splice(antes < 0 ? nova.length : antes, 0, item)
+  return nova
+}
+
 export async function listarBiblioteca(): Promise<ItemBiblioteca[]> {
   const todas = await (await banco()).getAll('imagens')
   return todas
     .map(({ hash, nome, tipo, tambem, largura, altura, video, animada, duracao, pastas, lado }) => ({ hash, nome, tipo, largura, altura, ...(tambem ? { tambem } : {}), ...(video ? { video } : {}), ...(animada ? { animada } : {}), ...(duracao ? { duracao } : {}), ...(pastas ? { pastas } : {}), ...(lado ? { lado } : {}) }))
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
+    .sort(porNome)
 }
 
 export async function salvarImagem(imagem: ImagemSalva) {
