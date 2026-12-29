@@ -8,7 +8,17 @@ import { ATRIBUTOS_CRIATURA, criaturaVazia, TESTES_CRIATURA, type Criatura } fro
 import { pastaDoTipo } from './biblioteca'
 
 /** Não têm teste de ataque no próprio livro: o dano delas é automático ou vem de outra ação. */
-export const SEM_TESTE_DE_ATAQUE = ['silhueta', 'mascara-do-desespero', 'enxame-de-abelhas', 'enxame-de-ratos']
+export const SEM_TESTE_DE_ATAQUE = [
+  'silhueta',
+  'mascara-do-desespero',
+  'enxame-de-abelhas',
+  'enxame-de-ratos',
+  'sah-o-uivar',
+  'sah-derretido',
+  'sah-melancolia',
+  'sah-rascunho',
+  'sah-enxame-de-tocandiras',
+]
 
 /** "3d20+10" → 3 dados e +10; "-2d20" (dois dados, fica o menor) → 0 dados. */
 export function lerTesteAmeaca(texto: string): TesteMesa {

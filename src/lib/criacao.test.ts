@@ -51,6 +51,8 @@ describe('dados da criação', () => {
     }
     // Do livro básico, só o Amnésico escolhe (com o mestre).
     expect(ORIGENS.filter((o) => o.poder.fonte[0] === 'base' && !o.pericias).map((o) => o.nome)).toEqual(['Amnésico'])
+    // Do Sobrevivendo ao Horror, o Profetizado escolhe uma.
+    expect(ORIGENS.filter((o) => o.poder.fonte[0] === 'sah' && !o.pericias).map((o) => [o.nome, o.fixa])).toEqual([['Profetizado', 'vontade']])
     expect(new Set(ORIGENS.map((o) => o.nome)).size).toBe(ORIGENS.length)
   })
 
@@ -97,7 +99,10 @@ describe('regras da criação', () => {
     expect(periciasDaCriacao(e).livres).toBe(3 + 1 + 1)
     expect(periciasDaCriacao(e).repetidas).toEqual(['ocultismo'])
     // Também quando é o jogador que marca as perícias da origem.
-    expect(periciasDaCriacao(com({ origem: 'Experimento', periciasOrigem: ['ocultismo', 'vontade'], classe: 'Ocultista' })).livres).toBe(3 + 1 + 2)
+    expect(periciasDaCriacao(com({ origem: 'Amnésico', periciasOrigem: ['ocultismo', 'vontade'], classe: 'Ocultista' })).livres).toBe(3 + 1 + 2)
+    const profetizado = com({ origem: 'Profetizado', classe: 'Combatente', opcoesClasse: ['luta', 'fortitude'] })
+    expect(periciasDaCriacao(profetizado).origem).toEqual(['vontade'])
+    expect(periciasDaCriacao({ ...profetizado, periciasOrigem: ['', 'artes'] }).origem).toEqual(['vontade', 'artes'])
     expect(periciasDaCriacao(com({ origem: 'Artista', classe: 'Ocultista' }))).toMatchObject({ livres: 3 + 1, repetidas: [] })
     const militar = com({ origem: 'Militar', classe: 'Combatente', opcoesClasse: ['pontaria', 'fortitude'] })
     expect(periciasDaCriacao(militar).livres).toBe(1 + 1 + 1)

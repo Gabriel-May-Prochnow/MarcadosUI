@@ -19,7 +19,7 @@
     { chave: 'suplementos', nome: 'Suplementos' },
   ] as const
 
-  const textoPericias = (o: Origem) => (o.pericias ? o.pericias.map(nomePericia).join(' e ') : 'Duas perícias à escolha')
+  const textoPericias = (o: Origem) => (o.pericias ? o.pericias.map(nomePericia).join(' e ') : o.fixa ? `${nomePericia(o.fixa)} e uma à escolha` : 'Duas perícias à escolha')
   const visiveis = $derived(
     ORIGENS.filter(
       (o) =>
@@ -70,16 +70,18 @@
             <p>
               {#if o.nome === 'Amnésico'}
                 Nesta origem, quem escolhe as duas perícias é o mestre.
+              {:else if o.fixa}
+                {nomePericia(o.fixa)} já vem com a origem. Escolha a outra, ligada à premonição do personagem.
               {:else}
                 O site ainda não tem as perícias desta origem. Veja no livro ({textoFonte(o.poder.fonte)}) e marque aqui.
               {/if}
             </p>
             <div class="escolhas">
-              {#each [0, 1] as i (i)}
+              {#each o.fixa ? [1] : [0, 1] as i (i)}
                 <select value={e.periciasOrigem[i] ?? ''} onchange={(ev) => mudarPericia(i, ev.currentTarget.value)} aria-label="Perícia {i + 1} da origem">
                   <option value="">Escolha a {i + 1}ª perícia</option>
                   {#each PERICIAS as p (p.chave)}
-                    <option value={p.chave} disabled={e.periciasOrigem[1 - i] === p.chave}>{p.nome}</option>
+                    <option value={p.chave} disabled={(o.fixa ?? e.periciasOrigem[1 - i]) === p.chave}>{p.nome}</option>
                   {/each}
                 </select>
               {/each}
