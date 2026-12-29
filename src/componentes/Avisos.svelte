@@ -157,6 +157,13 @@
       bottom: calc(76px + env(safe-area-inset-bottom));
     }
   }
+  /* Na mesa, os botões da vez ficam embaixo: os avisos vão para o alto, sem cobrir a ordem de iniciativa. */
+  @media (max-width: 700px) {
+    :global(body:has(.vez)) .avisos {
+      top: calc(72px + var(--altura-faixa, 0px) + env(safe-area-inset-top));
+      bottom: auto;
+    }
+  }
   @keyframes entrar {
     from {
       opacity: 0;

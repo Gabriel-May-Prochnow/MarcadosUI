@@ -31,6 +31,7 @@
   import ResultadoPresenca from './ResultadoPresenca.svelte'
   import TestePresenca from './TestePresenca.svelte'
   import FalhaPresenca from './FalhaPresenca.svelte'
+  import ComecoDaVez from './ComecoDaVez.svelte'
   import AtaquesJuntos from './AtaquesJuntos.svelte'
   import DanoRolado from './DanoRolado.svelte'
   import EscolherDefesa from './EscolherDefesa.svelte'
@@ -39,6 +40,7 @@
   import PainelDiario from './PainelDiario.svelte'
   import PainelDados from './PainelDados.svelte'
   import FichaAoLado from './FichaAoLado.svelte'
+  import FichaPronta from './FichaPronta.svelte'
   import Anotacao from './Anotacao.svelte'
   import Atalhos from './Atalhos.svelte'
   import PainelSom from './PainelSom.svelte'
@@ -248,7 +250,22 @@
   const cartaoDoInimigo = $derived(!!inimigoDaVez && !presencaAberta && vezFechada !== vezDoInimigo && nadaPorCima)
 
   const meuAlvo = $derived(sala.cena.tokens.find((t) => sala.alvos.some((a) => a.quem === jogador?.nome && a.id === t.id) && tabuleiro?.mostra(t)))
-  const fichaDaVez = $derived(daVez?.fichaId && minhas.includes(daVez.fichaId) ? daVez.fichaId : null)
+  const minhaFicha = (t: Token | undefined) => (t?.fichaId && minhas.includes(t.fichaId) ? t.fichaId : null)
+  const fichaDaVez = $derived(minhaFicha(daVez))
+  /** No combate, a ficha fica pronta antes da vez: a barra usa ela sem abrir a página. */
+  const fichaPronta = $derived.by(() => {
+    const ordem = sala.cena.iniciativa?.ordem
+    if (!jogador || !ordem || fichaAberta) return null
+    return fichaDaVez ?? jogador.personagens.filter((t) => ordem.some((o) => o.id === t.id)).map(minhaFicha).find(Boolean) ?? null
+  })
+
+  let fichaFalhou = $state(false)
+
+  // O celular vibra quando chega a vez e, mais curto, quando ela é a próxima.
+  const vibrar = $derived(jogador?.suaVez ? `vez ${estaVez}` : jogador?.proximo ? `proximo ${sala.cena.iniciativa?.rodada}` : '')
+  $effect(() => {
+    if (vibrar) navigator.vibrate?.(vibrar.startsWith('vez') ? [120, 80, 120] : 60)
+  })
 
   // Na minha vez, tocar em quem dá para atacar já mira. Tocar de novo no mesmo abre o cartão dele.
   $effect(() => {
@@ -767,14 +784,18 @@
     </div>
   {/if}
   <Esperando {sala} {mestre} {jogador} />
+  {#if mestre?.comecos.length}<ComecoDaVez {mestre} />{/if}
   {#if mestre?.ataquesRolados?.cena === mestre?.cenaId && mestre?.ataquesRolados}{#key mestre.ataquesRolados}<AtaquesJuntos {mestre} />{/key}{/if}
-  {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
+  {#if mestre?.danoRolado}{#key mestre.danoRolado}<DanoRolado {mestre} {selecionados} />{/key}{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
   {#if pedido && (pedido === pedidoFechado || !nadaPorCima)}
     <button class="preparo sua-vez" onclick={() => ((pedidoFechado = ''), sairDoPainel(), (fichaAberta = null))}>Rolar iniciativa</button>
   {/if}
   {#if presenca && !presencaAberta}
     <button class="preparo sua-vez" onclick={abrirPresenca}>{jogador ? (jogador.presencas.length ? 'Fazer o teste de presença' : 'Ver o teste de presença') : mestre?.presencaAPedir ? 'Pedir teste de presença' : `Presença: ${presencaDoMestre?.linhas.filter((l) => l.total !== null).length} de ${presencaDoMestre?.linhas.length} rolaram`}</button>
+  {/if}
+  {#if jogador?.proximo && !sala.pausada && !jogador.semSinal && !jogador.reconectando}
+    <div class="preparo sua-vez" role="status"><span>Você é o próximo</span></div>
   {/if}
   {#if jogador?.suaVez && !barraDaVez}
     <div role="status">
@@ -917,9 +938,11 @@
   {/key}
 {/if}
 
+{#if fichaPronta}{#key fichaPronta}<FichaPronta id={fichaPronta} {campanha} bind:falhou={fichaFalhou} />{/key}{/if}
+
 {#if barraDaVez && daVez && jogador}
   {#key estaVez}
-    <BarraDaVez {jogador} token={daVez} ficha={fichaDaVez} aberta={!!fichaAberta} {campanha} alvo={meuAlvo} {abrirFicha} fechar={() => (vezFechada = estaVez)} />
+    <BarraDaVez {jogador} token={daVez} ficha={fichaDaVez} falhou={fichaFalhou} alvo={meuAlvo} {abrirFicha} fechar={() => (vezFechada = estaVez)} />
   {/key}
 {/if}
 

@@ -11,7 +11,7 @@
   import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
   import { expressaoValida } from '../lib/dados'
   import { danoQuePassa } from '../lib/mesa/acerto'
-  import { lerTesteAmeaca, numerosDoToken } from '../lib/mesa/ameacas'
+  import { numerosDoToken } from '../lib/mesa/ameacas'
   import type { Efeito, Token } from '../lib/mesa/cena'
   import { naArea } from '../lib/mesa/efeitos'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
@@ -39,15 +39,10 @@
   const levam = $derived(dentro.filter((t) => !fora.includes(t.id) && sala.podeMudarFicha(t)))
   const certo = $derived(expressaoValida(dados.expressao) && (!dados.chave || (dados.dt > 0 && dados.dt < 1000)))
 
-  function teste(t: Token, chave: ChaveResistencia) {
-    const texto = ameaca(t)?.[chave]
-    return sala.resistenciaDe(t, chave) ?? (texto ? lerTesteAmeaca(texto) : { dados: 1, bonus: 0 })
-  }
-
   function rolar() {
     const { chave, dt, tipo, metade, expressao } = $state.snapshot(dados)
     ultimo = $state.snapshot(dados)
-    const quem = levam.map((token) => ({ token, teste: chave ? teste(token, chave) : { dados: 1, bonus: 0 } }))
+    const quem = levam.map((token) => ({ token, teste: chave ? sala.testeDeResistencia(token, chave, catalogo) : { dados: 1, bonus: 0 } }))
     rolando = sala.rolarArea(quem, { expressao, tipo, teste: chave ? { chave, dt } : null }, (dano, testes) => {
       rolando = false
       resultado = { dano, tipo, metade, linhas: quem.map(({ token }) => ({ token, total: testes.get(token.id) ?? null, passou: (testes.get(token.id) ?? -Infinity) >= dt })) }

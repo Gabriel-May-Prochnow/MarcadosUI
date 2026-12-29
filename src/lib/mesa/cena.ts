@@ -219,6 +219,8 @@ const iniciativaSchema = z.object({
   defesas: z.array(z.object({ id: z.string().max(40), como: z.enum(['bloqueio', 'esquiva']).nullable(), usada: z.number().int().min(0).max(100_000) })).max(LIMITE_TOKENS).optional(),
   /** Última rodada em que o turno de quem está morrendo foi contado; nunca vai para os jogadores. */
   contados: z.array(z.object({ id: z.string().max(40), rodada: z.number().int().min(1).max(100_000) })).max(LIMITE_TOKENS).optional(),
+  /** Em que rodada cada um já passou pelo começo da vez com Sangrando ou Em chamas (`comeco.ts`). */
+  comecados: z.array(z.object({ id: z.string().max(40), rodada: z.number().int().min(1).max(100_000) })).max(LIMITE_TOKENS).optional(),
 })
 
 /** Um mapa na cena. Tamanho e lugar são os de como ele aparece, já girado. */

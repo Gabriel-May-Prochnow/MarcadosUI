@@ -9,7 +9,7 @@
   import Icone from '../componentes/Icone.svelte'
 
   /** `ataque`: a rolagem é dele; sem ele, é um teste da perícia. */
-  let { pericia, ataque }: { pericia: string; ataque?: Ataque } = $props()
+  let { pericia, ataque, aoRolar }: { pericia: string; ataque?: Ataque; aoRolar?: () => void } = $props()
 
   const agente = $derived(ficha.agente!)
   const especial = $derived(ataque ? ataqueEspecial(agente, pericia) : null)
@@ -31,6 +31,7 @@
     ficha.ultimoUso = { ...ficha.ultimoUso, ...(ataque && usados ? { ataque: uso.ataque, dano: uso.dano } : {}), ...(uso.perito ? { perito: uso.perito } : {}), ...(uso.treino ? { treino: uso.treino } : {}) }
     if (ataque) rolarAtaqueCom(ataque, { ...uso })
     else rolarPericiaCom(pericia, { ...uso })
+    aoRolar?.()
   }
 </script>
 

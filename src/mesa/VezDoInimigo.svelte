@@ -10,7 +10,9 @@
   import { expressaoValida } from '../lib/dados'
   import { porTipo, soAtaques } from '../lib/mesa/criatura'
   import { defesaEscolhida, deJogador, type ModoEspera } from '../lib/mesa/iniciativa'
+  import { ajustesDoAtaque, nomeDosDados, somaDosAjustes } from '../lib/mesa/posicao'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
+  import Ajustes from './Ajustes.svelte'
   import BotaoAtaque from './BotaoAtaque.svelte'
   import CartaoDaVez from './CartaoDaVez.svelte'
   import Esperar from './Esperar.svelte'
@@ -19,14 +21,12 @@
 
   /** Segura o segundo toque, que rolaria de novo. */
   const PAUSA = 800
-  const CHAVE_JUNTOS = 'mesa-juntos'
   /** Em quem cada um ataca, quando o mestre troca; '' = não ataca. */
   let escolhidos = $state<Record<string, string>>({})
   let esperando = $state(false)
-  let juntos = $state(localStorage.getItem(CHAVE_JUNTOS) !== 'nao')
 
   const iguais = $derived(grupoDaVez(mestre.cena, token.id))
-  const agem = $derived(juntos && iguais.length > 1 ? iguais : [token])
+  const agem = $derived(mestre.inimigosJuntos && iguais.length > 1 ? iguais : [token])
   const emGrupo = $derived(agem.length > 1)
 
   const metros = (de: Token, t: Token) => {
@@ -97,6 +97,17 @@
       return alvo && dele && chega(t, dele, alvo) ? [{ token: t, alvo, acao: dele }] : []
     })
 
+  /** Flanco, tiro em quem está no corpo a corpo e condições, menos o que o mestre desligou. */
+  let desligados = $state<string[]>([])
+  const ajustesDe = (a: { token: Token; alvo: Token; acao: Acao }) => (a.acao.teste ? ajustesDoAtaque(mestre.cena, a.token, a.alvo, !a.acao.alcance || a.acao.alcance === 'toque') : [])
+  const ajustes = $derived(token.acoes.filter(rola).flatMap(prontos).flatMap(ajustesDe))
+  const comAjustes = (a: { token: Token; alvo: Token; acao: Acao }): Acao => (a.acao.teste ? { ...a.acao, teste: { ...a.acao.teste, dados: a.acao.teste.dados + somaDosAjustes(ajustesDe(a), desligados) } } : a.acao)
+  /** No grupo, cada um tem os seus: o botão só diz quando são todos iguais. */
+  function avisoDe(quais: ReturnType<typeof prontos>) {
+    const somas = [...new Set(quais.map((a) => somaDosAjustes(ajustesDe(a), desligados)))]
+    return [emGrupo && quais.length ? `${quais.length} de ${agem.length} atacam` : '', somas.length === 1 ? nomeDosDados(somas[0]) : ''].filter(Boolean).join(' · ')
+  }
+
   function atacar(acao: Acao) {
     const ataques = prontos(acao)
     if (esperando || !ataques.length) return
@@ -106,21 +117,20 @@
       ataques.map((a) => {
         // De longe não dá para bloquear.
         const como = emGrupo ? doJogador(a.alvo) : defesa
-        return { ...a, acao: completa(a.acao), defesa: mestre.defesasContra(a.alvo, !a.acao.alcance || a.acao.alcance === 'toque').find((d) => d.como === como) }
+        return { ...a, acao: completa(comAjustes(a)), defesa: mestre.defesasContra(a.alvo, !a.acao.alcance || a.acao.alcance === 'toque').find((d) => d.como === como) }
       }),
     )
     trocada = null
   }
 
   function mudarJuntos(v: boolean) {
-    juntos = v
-    localStorage.setItem(CHAVE_JUNTOS, v ? 'sim' : 'nao')
+    mestre.juntarInimigos(v)
   }
 </script>
 
 <CartaoDaVez nome="Vez do inimigo" titulo="Vez de {token.nome || 'token sem nome'}{emGrupo ? ` e mais ${agem.length - 1}` : ''}" {fechar}>
   {#if iguais.length > 1}
-    <label class="juntos"><input type="checkbox" checked={juntos} onchange={(e) => mudarJuntos(e.currentTarget.checked)} /> Os {iguais.length} agem juntos</label>
+    <label class="juntos"><input type="checkbox" checked={mestre.inimigosJuntos} onchange={(e) => mudarJuntos(e.currentTarget.checked)} /> Os {iguais.length} agem juntos</label>
   {/if}
   {#if token.pv && !emGrupo}<p class="sem">PV {token.pv.atual} de {token.pv.max}{#if token.oculto}{' · '}Escondido: só você vê o que ele faz{/if}</p>{/if}
   {#if rolaveis && emGrupo}
@@ -163,14 +173,15 @@
       </label>
     {/if}
   {/if}
+  <Ajustes {ajustes} bind:desligados />
   {#each porTipo(token.acoes) as g (g.chave)}
     {@const comRolagem = alvo || emGrupo ? g.acoes.filter(rola) : []}
     {#if !simples}<strong class="grupo">{g.nome}</strong>{/if}
     {#if comRolagem.length}
       <ul>
         {#each comRolagem as a (a.id)}
-          {@const n = prontos(a).length}
-          <li><BotaoAtaque nome={nomeComVezes(a, 'Ação')} dano={a.dano} alcance={a.alcance} chega={n > 0} aviso={emGrupo && n ? `${n} de ${agem.length} atacam` : ''} desligado={esperando} usar={() => atacar(a)} /></li>
+          {@const quais = prontos(a)}
+          <li><BotaoAtaque nome={nomeComVezes(a, 'Ação')} dano={a.dano} alcance={a.alcance} chega={quais.length > 0} aviso={avisoDe(quais)} desligado={esperando} usar={() => atacar(a)} /></li>
         {/each}
       </ul>
     {/if}

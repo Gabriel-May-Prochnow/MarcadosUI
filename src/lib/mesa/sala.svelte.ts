@@ -8,7 +8,7 @@ import { deCasas, noChao } from './chao'
 import { gerarCodigo } from '../campanhaMapeamento'
 import { calcular } from '../calculos'
 import { alterarFicha, observarFichasDaCampanha, observarLog, registrarNoLog, type QuemSou } from '../campanhas'
-import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha } from '../condicoes'
+import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha, nomeCondicao } from '../condicoes'
 import type { Agente, ChaveRecurso } from '../esquema'
 import { ajustarAtual, resumoEscudo, type RecursoEscudo } from '../escudo'
 import { expressaoValida, rolarExpressao, rolarTeste } from '../dados'
@@ -19,7 +19,7 @@ import { aoMudarInternet, comInternet, ehFaltaDeInternet, ErroSemInternet, inter
 import { nomePericia } from '../regras'
 import { agenteParaDocumento, documentoParaAgente, PREFIXO_IMAGEM, type DocumentoFicha } from '../nuvemMapeamento'
 import type { AmeacaCatalogo } from '../catalogo/tipos'
-import { atualizarToken, numerosDoToken, tokenDaAmeaca } from './ameacas'
+import { atualizarToken, lerTesteAmeaca, numerosDoToken, tokenDaAmeaca } from './ameacas'
 import { LIMITE_CRIATURAS } from './criatura'
 import * as guarda from './armazenamentoMesa'
 import {
@@ -70,7 +70,7 @@ import type { Risco } from './tracar'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { lerTipos, type Golpe } from './acerto'
-import { agirAgora, condicoesAoMudarPv, contarTurnoMorrendo, defesaEscolhida, encerrarIniciativa, definirIniciativa, deJogador, escolherDefesa, esperarParaAgir, fimDoPrazo, gastarDefesa, gruposDaIniciativa, MODOS_INIMIGOS, passarVez, porNaIniciativa, prazosVencidos, surpreso, type DefesaEspecial, type ModoEspera, type ModoInimigos } from './iniciativa'
+import { agirAgora, condicoesAoMudarPv, contarTurnoMorrendo, defesaEscolhida, encerrarIniciativa, definirIniciativa, deJogador, escolherDefesa, esperarParaAgir, fimDoPrazo, gastarDefesa, gruposDaIniciativa, MODOS_INIMIGOS, passarVez, porNaIniciativa, proximoDaVez, prazosVencidos, surpreso, type DefesaEspecial, type ModoEspera, type ModoInimigos } from './iniciativa'
 import { fazerMiniatura, fazerPrevia, girarImagem, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
 import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
@@ -107,7 +107,10 @@ import {
 import { PASTA_OWLBEAR, type BibliotecaOwlbear, type ImagemPosta, type ItemDeFora } from './owlbear'
 import { aplicarMapaPronto, lerMapaPronto, type MapaPronto } from './mapaPronto'
 import { atravessa, bloqueios, type Segmento } from './visao'
-import { defesasDaFicha, foraDeCombate, nomeComVezes, rolarGolpe, vezesDaAcao } from './ataques'
+import { defesasDaFicha, foraDeCombate, grupoDaVez, nomeComVezes, rolarGolpe, vezesDaAcao } from './ataques'
+import { comecam, DT_SANGRANDO, rolarComeco, type EfeitoDoComeco } from './comeco'
+import { ajustesDoAtaque, type Ajuste } from './posicao'
+import { rituaisDaFicha, type RitualNaMesa } from './rituais'
 import { juntarPresencas, perdaMental, presencaDoToken, resistenciaMental, rotuloDaPresenca, SIGLA_PERDA, type LinhaPresenca, type PedidoPresenca, type Presenca } from './presenca'
 import { lanceDe } from '../dados3d/criticos'
 import { comPontos, sumiu, type Rastro } from './rastro'
@@ -157,6 +160,7 @@ const INTERVALO_FIGURA = 2000
 const LIMITE_ARQUIVOS_DADO = 60
 const DURACAO_ROLAGEM = 9000
 const CHAVE_INIMIGOS = 'mesa-inimigos'
+const CHAVE_JUNTOS = 'mesa-juntos'
 /** Por quanto tempo vale a iniciativa rolada antes de entrar na ordem. */
 const VALE_INICIATIVA = 15 * 60_000
 const DURACAO_SINAL = 3000
@@ -541,6 +545,8 @@ export interface SoDoMestre {
   alcance?: AlcanceDoDano
   /** O total do ataque e o dano por tipo, para comparar com a Defesa e as resistências. */
   golpe?: Golpe
+  /** O teste de resistência que o ritual pede. */
+  ritual?: RitualNaMesa
   /** Vários ataques de uma vez: voltam ao cartão pelo histórico. */
   ataques?: AtaquesRolados
 }
@@ -580,6 +586,13 @@ export interface AreaDeDano {
 }
 
 /** Ficha da campanha, no que interessa à mesa. */
+/** Um efeito do começo da vez, à espera de o mestre confirmar. */
+export interface LinhaDoComeco extends EfeitoDoComeco {
+  id: number
+  cena: string
+  token: string
+}
+
 export interface FichaMesa {
   id: string
   nome: string
@@ -590,6 +603,7 @@ export interface FichaMesa {
   condicoes: string[]
   iniciativa: { valorAtributo: number; bonus: number }
   resistencias: Record<ChaveResistencia, TesteMesa>
+  vigor: number
   nex: number
   /** O que desconta do dano mental. */
   mental: number
@@ -606,6 +620,8 @@ export interface FichaMesa {
   defesa: number
   /** Até onde chega cada ataque, pelo nome. */
   alcances: Map<string, ChaveAlcance | null>
+  /** Os rituais que pedem teste de resistência, pelo nome que aparece na rolagem. */
+  rituais: Map<string, RitualNaMesa>
   /** Outros números da ficha, só para o mestre. */
   resumo: string
   /** Conta e nome do dono. */
@@ -1661,6 +1677,23 @@ export class SalaMestre extends Sala {
     return m
   }
 
+  /** Quem está do lado dele só o mestre sabe: o dono de cada token não vai para os jogadores. */
+  private ajustesDe(jogador: Jogador, vista: Pick<Cena, 'iniciativa'>, cena: Cena): { perto: Ajuste[]; longe: Ajuste[] } {
+    const token = this.vezDe(jogador, vista) && cena.tokens.find((t) => t.id === vista.iniciativa!.vez)
+    if (!token) return { perto: [], longe: [] }
+    const alvo = cena.tokens.find((t) => t.id === jogador.alvo)
+    return { perto: ajustesDoAtaque(cena, token, alvo, true), longe: ajustesDoAtaque(cena, token, alvo, false) }
+  }
+
+  /** Um token dele joga logo depois, na ordem que ele vê: contar com quem ele não vê diria que há mais gente. */
+  private proximoDe(jogador: Jogador, vista: Pick<Cena, 'iniciativa'>, cena: Cena): boolean {
+    const ini = vista.iniciativa
+    if (!ini || this.vezDe(jogador, vista)) return false
+    const juntos = this.inimigosJuntos && ini.vez ? grupoDaVez(cena, ini.vez).map((t) => t.id) : []
+    const vez = proximoDaVez(ini, (id) => juntos.includes(id) || cena.tokens.some((t) => t.id === id && foraDeCombate(t)))
+    return this.vezDe(jogador, { iniciativa: { ...ini, vez } })
+  }
+
   /** `vista`: a cena como ele a recebe. */
   private vezDe(jogador: Jogador, vista: Pick<Cena, 'iniciativa'>): boolean {
     const token = this.viva(this.cenaDe(jogador.nome)).tokens.find((t) => t.id === vista.iniciativa?.vez)
@@ -1737,7 +1770,7 @@ export class SalaMestre extends Sala {
     if (vista.mapa) vista.mapa = { ...vista.mapa, recortado: recebido.serie || undefined }
     const tem = (ids: string[]) => ids.filter((id) => recebido.tokens.has(id))
     if (!seMudou || resumo !== recebido.resumo || serie !== recebido.serie)
-      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, seus: tem(seusTokens), suaVez: this.vezDe(jogador, vista), rolar: tem(this.faltaRolar(jogador, cena)), presencas: this.presencasDe(jogador, onde), defesas: this.defesasDe(jogador, cena).filter((d) => recebido.tokens.has(d.id)), desenhar: this.jogadoresDesenham, animacoes: this.animacoes, parados: this.movimento === 'parado', alvos: this.alvosEm(onde).filter((a) => recebido.tokens.has(a.id)), movido: jogador.movido ?? 0 } satisfies MensagemMestre)
+      jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, seus: tem(seusTokens), suaVez: this.vezDe(jogador, vista), ajustes: this.ajustesDe(jogador, vista, cena), proximo: this.proximoDe(jogador, vista, cena), rolar: tem(this.faltaRolar(jogador, cena)), presencas: this.presencasDe(jogador, onde), defesas: this.defesasDe(jogador, cena).filter((d) => recebido.tokens.has(d.id)), desenhar: this.jogadoresDesenham, animacoes: this.animacoes, parados: this.movimento === 'parado', alvos: this.alvosEm(onde).filter((a) => recebido.tokens.has(a.id)), movido: jogador.movido ?? 0 } satisfies MensagemMestre)
     this.mandarPedacos(jogador, cena, cortador)
   }
 
@@ -1892,6 +1925,32 @@ export class SalaMestre extends Sala {
     })
   }
 
+  /** Os inimigos iguais agem todos juntos; a escolha fica no aparelho. */
+  inimigosJuntos = $state(localStorage.getItem(CHAVE_JUNTOS) !== 'nao')
+
+  juntarInimigos(sim: boolean) {
+    this.inimigosJuntos = sim
+    localStorage.setItem(CHAVE_JUNTOS, sim ? 'sim' : 'nao')
+  }
+
+  /** Sangrando e Em chamas no começo da vez, à espera de o mestre confirmar. */
+  comecos = $state.raw<LinhaDoComeco[]>([])
+  private proximoComeco = 0
+
+  /** Na mesa dos jogadores aparece só o que acontece com os personagens. */
+  private async rolarComecos(cena: string, tokens: Token[]) {
+    const catalogo = tokens.some((t) => t.ameaca) ? await import('../catalogo/ameacas').then((m) => m.AMEACAS, () => null) : null
+    for (const t of tokens) {
+      const efeitos = rolarComeco(t.condicoes, this.fichaDo(t)?.vigor ?? numerosDoToken(t, catalogo)?.atributos.VIG ?? 1)
+      this.comecos = [...this.comecos, ...efeitos.map((e) => ({ ...e, id: ++this.proximoComeco, cena, token: t.id }))]
+      if (!deJogador(t) || t.oculto) continue
+      for (const e of efeitos) {
+        const titulo = e.teste ? `Vigor ${e.teste.total} contra ${DT_SANGRANDO}, ${e.teste.passou ? 'parou de sangrar' : 'continua sangrando'}` : 'Dano de fogo'
+        this.repassar({ t: 'rolagem', rolagem: { nome: `${t.nome || 'Token'}: ${nomeCondicao(e.condicao).toLowerCase()}`, titulo, resultado: e.dano ? `−${e.dano} PV` : 'Passou', critico: false, tokens: [t.id] } }, { cena })
+      }
+    }
+  }
+
   /** Vários ataques rolados de uma vez, à espera de o mestre confirmar. */
   ataquesRolados = $state.raw<AtaquesRolados | null>(null)
 
@@ -1924,9 +1983,10 @@ export class SalaMestre extends Sala {
     return true
   }
 
-  /** Teste de resistência da ficha; undefined = não é de ficha. */
-  resistenciaDe(token: Token, chave: ChaveResistencia): TesteMesa | undefined {
-    return this.fichaDo(token)?.resistencias[chave]
+  /** O teste de resistência deste token: da ficha, do catálogo, da criatura do mestre ou, sem nada, 1d20. */
+  testeDeResistencia(token: Token, chave: ChaveResistencia, catalogo: AmeacaCatalogo[] | null): TesteMesa {
+    const texto = numerosDoToken(token, catalogo)?.[chave]
+    return this.fichaDo(token)?.resistencias[chave] ?? (texto ? lerTesteAmeaca(texto) : { dados: 1, bonus: 0 })
   }
 
   private rolarPor(nome: string, pedido: PedidoRolagem, secreta = false, rotulo = '', tokens: string[] = [], ehDano = false, so?: string, alcance?: AlcanceDoDano, pele: Pele = $state.snapshot(dados3d.pele)) {
@@ -1940,7 +2000,7 @@ export class SalaMestre extends Sala {
   }
 
   /** Dano rolado, à espera de o mestre escolher quem o leva. `de`: tokens de quem rolou; `alvos`: em quem mirava, na `cena`. */
-  danoRolado = $state.raw<{ valor: number; titulo: string; de: string[]; alvos: string[]; cena: string; alcance?: AlcanceDoDano; golpe?: Golpe; /** Do histórico, a pedido do mestre: não importa se acertou. */ escolhido?: boolean } | null>(null)
+  danoRolado = $state.raw<{ valor: number; titulo: string; de: string[]; alvos: string[]; cena: string; alcance?: AlcanceDoDano; golpe?: Golpe; ritual?: RitualNaMesa; /** Do histórico, a pedido do mestre: não importa se acertou. */ escolhido?: boolean } | null>(null)
 
   /** Quem pode levar este dano: só quem está no alcance do ataque. Null = ataque sem alcance conhecido ou feito em outra cena. */
   get alcanceDoDano(): { token: Token; chave: ChaveAlcance; alvos: Token[] } | null {
@@ -1958,7 +2018,7 @@ export class SalaMestre extends Sala {
   /** O dano como está a mesa agora: com os dados ainda rolando, a cena aberta ou quem mira pode mudar. */
   private danoDe(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & SoDoMestre, valor?: number): NonNullable<typeof this.danoRolado> | null {
     if (!valor || valor <= 0) return null
-    return { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance, golpe: r.golpe }
+    return { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance, golpe: r.golpe, ritual: r.ritual }
   }
 
   /** Mostra uma imagem da biblioteca a todos, por cima do mapa; null para de mostrar. */
@@ -2970,11 +3030,14 @@ export class SalaMestre extends Sala {
     let vencidos: { id: string; chave: string }[] = []
     let saem: { token: Token; chave: string }[] = []
     let morrendo: Token | null = null
+    let comecos: Token[] = []
     this.mudarEm(cenaId, (c) => {
       antes?.(c.iniciativa!)
       const caido = (id: string) => c.tokens.some((t) => t.id === id && foraDeCombate(t))
       for (let i = 0; i < quantas; i++) passarVez(c.iniciativa!, sentido, caido)
       if (sentido === 1) morrendo = contarTurnoMorrendo(c, (t) => !!t.fichaId && this.caindo.has(t.fichaId))
+      const { vez } = c.iniciativa!
+      if (sentido === 1 && vez) comecos = comecam(c, this.inimigosJuntos ? [vez, ...grupoDaVez(c, vez).map((t) => t.id)] : [vez])
       vencidos = prazosVencidos(c)
       saem = vencidos.flatMap(({ id, chave }) => {
         const token = c.tokens.find((t) => t.id === id)!
@@ -2994,6 +3057,7 @@ export class SalaMestre extends Sala {
         if (ficha && this.podeMudarFicha(token)) await this.mudarCondicaoDaFicha(ficha, chave, false)
       }
     })()
+    if (comecos.length) void this.rolarComecos(cenaId, comecos)
     const quem = morrendo as Token | null
     if (quem) {
       const ficha = this.fichaDo(quem)
@@ -3162,6 +3226,7 @@ export class SalaMestre extends Sala {
           condicoes: condicoesDaFicha(agente.conditions).filter((c) => c && c.length <= 40).slice(0, 60),
           iniciativa: { valorAtributo, bonus },
           resistencias: { fortitude: resistencia('fortitude'), reflexos: resistencia('reflexos'), vontade: resistencia('vontade') },
+          vigor: agente.attributes.VIG,
           nex: agente.nex,
           mental: resistenciaMental(agente),
           defesasDano: defesasDaFicha(agente),
@@ -3170,6 +3235,7 @@ export class SalaMestre extends Sala {
           ...resumir(agente),
           defesa: calc.defesa,
           alcances: alcancesDaFicha(agente.attacks),
+          rituais: rituaisDaFicha(agente, calc.dtRituais),
           dono: doc.ownerId,
           nomeDono: doc.ownerName,
         })
@@ -3228,12 +3294,14 @@ export class SalaMestre extends Sala {
       dados: dadosDaMesa(r.dice),
       pele: this.peleDe(r.uid),
     }
-    const chave = r.kind === 'attack' ? this.fichas.find((f) => f.id === r.sheetId)?.alcances.get(r.label) : null
+    const ficha = this.fichas.find((f) => f.id === r.sheetId)
+    const ritual = r.kind === 'ritual' ? ficha?.rituais.get(r.label) : undefined
+    const chave = r.kind === 'attack' ? ficha?.alcances.get(r.label) : ritual?.alcance
     const cenas = [...new Set([...this.cenasNoAr, this.cenaId])]
     const alcance = chave ? { tokens: cenas.flatMap((id) => this.viva(id).tokens).filter((t) => t.fichaId === r.sheetId).map((t) => t.id), chave } : undefined
     const golpe = r.attack === null ? undefined : { ataque: r.attack, partes: lerTipos(r.detail) }
-    const separado = r.damage !== null ? this.danoDe({ ...rolagem, alcance, golpe }, r.damage) : null
-    this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, golpe, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) }, () => separado && (this.danoRolado = separado))
+    const separado = r.damage !== null ? this.danoDe({ ...rolagem, alcance, golpe, ritual }, r.damage) : null
+    this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, golpe, ritual, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) }, () => separado && (this.danoRolado = separado))
     if (!secreta) this.repassar({ t: 'rolagem', rolagem })
     if (r.kind === 'skill' && r.label === nomePericia('iniciativa')) this.receberIniciativa(r.sheetId, r.total)
   }
@@ -3761,6 +3829,8 @@ export class SalaJogador extends Sala {
   pvs = $state.raw<string[]>([])
   /** Na iniciativa, é a vez de um token deste jogador. */
   suaVez = $state(false)
+  proximo = $state(false)
+  ajustes = $state.raw<{ perto: Ajuste[]; longe: Ajuste[] }>({ perto: [], longe: [] })
   /** Tokens deste jogador à espera da iniciativa. */
   rolarIniciativa = $state.raw<string[]>([])
   /** Bloqueio e esquiva dos personagens deste jogador, no combate. */
@@ -4010,6 +4080,8 @@ export class SalaJogador extends Sala {
       this.olhos = m.olhos
       this.seus = m.seus
       this.suaVez = m.suaVez
+      this.proximo = m.proximo
+      this.ajustes = m.ajustes
       this.rolarIniciativa = m.rolar
       this.defesas = m.defesas
       this.presencas = m.presencas

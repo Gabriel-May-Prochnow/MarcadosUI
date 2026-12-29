@@ -1,10 +1,14 @@
 <script lang="ts">
   // O dano que acabou de ser rolado: compara o ataque com a Defesa de quem levou, desconta as resistências e
   // espera o mestre confirmar. Só ele vê.
+  import { untrack } from 'svelte'
   import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
+  import { rolarTeste } from '../lib/dados'
   import { acertou, comBloqueio, comEsquiva, danoQuePassa, defesaCom, faltaTipo } from '../lib/mesa/acerto'
   import type { Token } from '../lib/mesa/cena'
+  import { partesDoRitual } from '../lib/mesa/rituais'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
+  import { nomePericia } from '../lib/regras'
   import { nomeDoAlcance } from '../lib/mesa/alcance'
   import Icone from '../componentes/Icone.svelte'
 
@@ -16,6 +20,8 @@
 
   const dano = $derived(mestre.danoRolado!)
   const golpe = $derived(dano.golpe)
+  const ritual = $derived(dano.ritual)
+  const partes = $derived(golpe?.partes ?? (ritual ? partesDoRitual(dano.valor, ritual.tipos) : []))
   // Quem rolou costuma continuar selecionado, e não é ele quem leva.
   const quais = (ids: string[]) => mestre.cena.tokens.filter((t) => ids.includes(t.id) && !dano.de.includes(t.id) && t.pv && mestre.podeMudarFicha(t))
   const alcance = $derived(mestre.alcanceDoDano)
@@ -36,11 +42,30 @@
       () => (catalogo = []),
     )
   })
-  const defesas = (t: Token) => (golpe && mestre.descontosDe(t, catalogo)) || SEM_RESISTENCIA
+  const defesas = (t: Token) => ((golpe || ritual) && mestre.descontosDe(t, catalogo)) || SEM_RESISTENCIA
   /** Bloqueio ou esquiva declarado antes do ataque. */
   const especial = (t: Token) => (golpe?.defesa?.id === t.id ? golpe.defesa : undefined)
+  /** O teste de cada um contra o ritual: a mesa rola quando ele entra na mira, e o mestre pode trocar o resultado. */
+  let testes = $state<Record<string, { total: number; passou: boolean }>>({})
+  $effect(() => {
+    if (!ritual || lendo) return
+    const { chave, dt } = ritual
+    const quem = alvos
+    untrack(() => {
+      for (const t of quem) {
+        if (testes[t.id]) continue
+        const { dados, bonus } = mestre.testeDeResistencia(t, chave, catalogo)
+        const { total } = rolarTeste(dados, bonus)
+        testes[t.id] = { total, passou: total >= dt }
+      }
+    })
+  })
   function passa(t: Token, metade = false) {
-    return comBloqueio(danoQuePassa(dano.valor, golpe?.partes ?? [], defesas(t), metade), especial(t)?.como === 'bloqueio' ? especial(t)!.valor : 0)
+    if (ritual && ritual.passa !== 'confira' && testes[t.id]?.passou) {
+      if (ritual.passa === 'nada') return { valor: 0, motivos: [] }
+      metade = true
+    }
+    return comBloqueio(danoQuePassa(dano.valor, partes, defesas(t), metade), especial(t)?.como === 'bloqueio' ? especial(t)!.valor : 0)
   }
   const nome = (t: Token) => t.nome || 'Token sem nome'
 
@@ -61,7 +86,7 @@
   const cheio = $derived(levam.map((t) => passa(t)))
   const meio = $derived(levam.map((t) => passa(t, true)))
   const descontou = $derived(cheio.some((p) => p.motivos.length))
-  const lendo = $derived(!!golpe && temAmeaca && !catalogo)
+  const lendo = $derived(!!(golpe || ritual) && temAmeaca && !catalogo)
   /** "9", ou "cada um o seu" quando a resistência muda de um para o outro. */
   const quanto = (valores: { valor: number }[]) => (valores.every((v) => v.valor === valores[0].valor) ? String(valores[0].valor) : 'de cada um')
 
@@ -90,7 +115,19 @@
   <button class="botao-icone" onclick={() => (mestre.danoRolado = null)} aria-label="Dispensar este dano" title="Dispensar"><Icone nome="fechar" tamanho={14} /></button>
   {#if fora.length}<span class="quem fora">Fora do alcance ({nomeDoAlcance(alcance!.chave).toLowerCase()}): {fora.map(nome).join(', ')}.</span>{/if}
   {#if alvos.length}
-    {#if sozinho}
+    {#if ritual}
+      <span class="quem">{nomePericia(ritual.chave)} contra DT {ritual.dt}{ritual.passa === 'confira' ? '. Quem passa não leva só metade: confira o ritual.' : ritual.passa === 'nada' ? '. Quem passa não leva dano.' : ''}</span>
+      <ul class="testes">
+        {#each alvos as t, i (t.id)}
+          {@const teste = testes[t.id]}
+          <li>
+            <span>{nome(t)}</span>
+            {#if teste}<button class:passou={teste.passou} onclick={() => (teste.passou = !teste.passou)} title="Tocar para trocar" aria-label="{nome(t)}: {teste.total}, {teste.passou ? 'passou' : 'falhou'}. Tocar para trocar">{teste.total}, {teste.passou ? 'passou' : 'falhou'}</button>{/if}
+            {#if alvos.length > 1}<strong>{cheio[i].valor ? `−${cheio[i].valor}` : '0'}</strong>{/if}
+          </li>
+        {/each}
+      </ul>
+    {:else if sozinho}
       {@const v = veredito(sozinho)}
       <span class="quem">{nome(sozinho)}</span>
       {#if v !== null}<span class="veredito" class:acertou={v}><strong>{v ? 'Acertou' : 'Errou'}</strong> {golpe!.ataque} contra Defesa {defesa(sozinho)!.valor}</span>
@@ -110,17 +147,17 @@
           {#if cheio[i].motivos.length}<li>{levam.length > 1 ? `${nome(t)}: ` : ''}{dano.valor} vira {cheio[i].valor} ({cheio[i].motivos.join(', ')})</li>{/if}
         {/each}
       </ul>
-    {:else if golpe && !errou && levam.some((t) => faltaTipo(golpe.partes, defesas(t)))}
-      <span class="quem">O ataque não diz o tipo de dano: confira as resistências.</span>
+    {:else if (golpe || ritual) && !errou && levam.some((t) => faltaTipo(partes, defesas(t)))}
+      <span class="quem">{ritual ? 'O ritual' : 'O ataque'} não diz o tipo de dano: confira as resistências.</span>
     {/if}
     <div class="botoes">
       {#if errou}
         <button disabled={lendo} onclick={() => tirar(cheio)}>Vale o dano mesmo assim: {quanto(cheio)}</button>
       {:else}
-        <button class="botao-primario" disabled={lendo} onclick={() => tirar(cheio)}>Tirar {quanto(cheio)}</button>
-        {#if meio.some((p) => p.valor)}<button disabled={lendo} onclick={() => tirar(meio)}>Metade: {quanto(meio)}</button>{/if}
+        <button class="botao-primario" disabled={lendo} onclick={() => tirar(cheio)}>{cheio.every((p) => !p.valor) ? 'Ninguém leva dano' : `Tirar ${quanto(cheio)}`}</button>
+        {#if (!ritual || ritual.passa === 'confira') && meio.some((p) => p.valor)}<button disabled={lendo} onclick={() => tirar(meio)}>Metade: {quanto(meio)}</button>{/if}
         {#if descontou}<button onclick={inteiro}>Sem descontar: {dano.valor}</button>{/if}
-        {#if !golpe}<button onclick={curar}>Curar</button>{/if}
+        {#if !golpe && !ritual}<button onclick={curar}>Curar</button>{/if}
       {/if}
     </div>
   {:else}
@@ -160,6 +197,23 @@
     list-style: none;
     margin: 0;
     padding: 0;
+  }
+  .testes {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: var(--space-1);
+  }
+  .testes li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .testes span {
+    flex: 1;
+    min-width: 0;
+  }
+  .testes .passou {
+    color: var(--sucesso);
   }
   .acertou strong {
     color: var(--sucesso);
