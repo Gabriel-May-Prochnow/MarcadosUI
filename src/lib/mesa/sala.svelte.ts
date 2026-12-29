@@ -103,10 +103,17 @@ import {
   type RolagemMesa,
   type PresencaPedida,
   type ResultadoPresenca,
+  type JogoDoJogador,
+  type Titulo,
+  type Fala,
 } from './protocolo'
 import { PASTA_OWLBEAR, type BibliotecaOwlbear, type ImagemPosta, type ItemDeFora } from './owlbear'
 import { aplicarMapaPronto, lerMapaPronto, type MapaPronto } from './mapaPronto'
 import { atravessa, bloqueios, type Segmento } from './visao'
+import { JogoMestre, type PericiaDaFicha, type RolagemDoJogo } from './jogo.svelte'
+import { mudarCaso, type Caso, type MudancaQuadro } from './casos'
+import { comRelogioDaqui } from './contadores'
+import type { TipoAcao } from './investigacao'
 import { defesasDaFicha, foraDeCombate, grupoDaVez, nomeComVezes, rolarGolpe, vezesDaAcao } from './ataques'
 import { comecam, DT_SANGRANDO, rolarComeco, type EfeitoDoComeco } from './comeco'
 import { ajustesDoAtaque, type Ajuste } from './posicao'
@@ -248,6 +255,11 @@ export abstract class Sala {
   fecharBilhete(id: number) {
     this.bilhetes = this.bilhetes.filter((b) => b.id !== id)
   }
+
+  /** Título no meio da tela; `vez` muda a cada um. */
+  titulo = $state.raw<(Titulo & { vez: number }) | null>(null)
+  /** Quem está falando na tela de todos. */
+  fala = $state.raw<Fala | null>(null)
 
   /** Imagens já mostradas, da mais antiga à mais nova. */
   pistas = $state.raw<string[]>([])
@@ -519,6 +531,8 @@ interface Jogador {
   alvo?: string
   pararDepois?: ReturnType<typeof setTimeout>
   corrigirDepois?: ReturnType<typeof setTimeout>
+  /** Últimos testes, investigação e contadores mandados a ele: só vai de novo o que mudou. */
+  jogo?: string
 }
 
 /** O que cada um vê numa cena com jogadores. Uma por cena: o que já foi calculado para uma não serve na outra. */
@@ -604,6 +618,7 @@ export interface FichaMesa {
   iniciativa: { valorAtributo: number; bonus: number }
   resistencias: Record<ChaveResistencia, TesteMesa>
   vigor: number
+  pericias: Record<string, PericiaDaFicha>
   nex: number
   /** O que desconta do dano mental. */
   mental: number
@@ -869,7 +884,7 @@ export class SalaMestre extends Sala {
         console.error('Falha ao acompanhar as fichas na mesa', e),
       ),
       // Só as rolagens públicas: as secretas do mestre nunca vão para a mesa.
-      observarLog(this.db, this.mesa.campaignId, false, false, ({ novas }) => novas.forEach((n) => this.receberRolagem(n)), (e) =>
+      observarLog(this.db, this.mesa.campaignId, false, false, ({ novas }) => novas.forEach((n) => this.jaMostradas.delete(String(n.id)) || this.receberRolagem(n)), (e) =>
         console.error('Falha ao acompanhar as rolagens na mesa', e),
       ),
     )
@@ -909,6 +924,7 @@ export class SalaMestre extends Sala {
     const noAr = this.salvas.get(opcoes?.cenaId ?? '') ?? lista[0]
     this.cenaNoArId = noAr.id
     this.lugares = (opcoes?.lugares ?? []).filter((l) => l.cena !== noAr.id && this.salvas.has(l.cena))
+    this.jogo.abrir(opcoes?.jogo ?? {})
     this.presencas = (opcoes?.presencas ?? []).filter((p) => this.salvas.has(p.cena))
     // Quem já estava no mapa antes de haver este aviso não conta como criatura que apareceu agora.
     this.presencasVistas = new Set(opcoes?.presencasVistas ?? this.cenasNoAr.flatMap((id) => (temNevoa(this.salvas.get(id)!.cena) ? [] : this.salvas.get(id)!.cena.tokens.filter((t) => t.ameaca && !t.oculto).map((t) => this.chaveParado(id, t.id)))))
@@ -1007,7 +1023,7 @@ export class SalaMestre extends Sala {
   }
 
   private salvarOpcoes() {
-    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, lugares: this.lugares, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, movimento: this.movimento, animacoes: this.animacoes, pausada: this.pausada, diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos.filter((m) => !m.criatura), pastas: { cena: this.pastas.cena }, presencas: $state.snapshot(this.presencas), presencasVistas: [...this.presencasVistas].slice(-1000), ...this.copia })
+    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, lugares: this.lugares, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, movimento: this.movimento, animacoes: this.animacoes, pausada: this.pausada, diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos.filter((m) => !m.criatura), pastas: { cena: this.pastas.cena }, presencas: $state.snapshot(this.presencas), presencasVistas: [...this.presencasVistas].slice(-1000), jogo: this.jogo.guardar(), ...this.copia })
   }
 
   /** Mostra ou esconde os PV para os jogadores, em todas as cenas da campanha. */
@@ -1772,6 +1788,7 @@ export class SalaMestre extends Sala {
     if (!seMudou || resumo !== recebido.resumo || serie !== recebido.serie)
       jogador.ligacao.enviar({ t: 'cena', cena: vista, luzes, meus: tem(meus), pvs: tem(pvs), figuras: tem(cena.tokens.filter((t) => this.figuraDoJogador(jogador, t)).map((t) => t.id)), olhos, seus: tem(seusTokens), suaVez: this.vezDe(jogador, vista), ajustes: this.ajustesDe(jogador, vista, cena), proximo: this.proximoDe(jogador, vista, cena), rolar: tem(this.faltaRolar(jogador, cena)), presencas: this.presencasDe(jogador, onde), defesas: this.defesasDe(jogador, cena).filter((d) => recebido.tokens.has(d.id)), desenhar: this.jogadoresDesenham, animacoes: this.animacoes, parados: this.movimento === 'parado', alvos: this.alvosEm(onde).filter((a) => recebido.tokens.has(a.id)), movido: jogador.movido ?? 0 } satisfies MensagemMestre)
     this.mandarPedacos(jogador, cena, cortador)
+    this.mandarJogo(jogador)
   }
 
   /** O que ele estava fazendo na outra cena acaba; o que já viu desta volta. */
@@ -2780,6 +2797,70 @@ export class SalaMestre extends Sala {
     })
   }
 
+  // ---------- Testes, investigação, contadores e quadro ----------
+
+  readonly jogo = new JogoMestre(this)
+  /** Rolagens daqui que já apareceram: o log da campanha as devolve. */
+  private jaMostradas = new Set<string>()
+  private gravarJogoDepois: ReturnType<typeof setTimeout> | undefined
+
+  /** A ficha é desta pessoa: pela conta ou, sem conta, pelo token que o mestre deu a ela. */
+  jogaCom(jogador: { nome: string | null; uid?: string }, id: string): boolean {
+    const ficha = this.fichas.find((f) => f.id === id)
+    if (!ficha || !jogador.nome) return false
+    if (jogador.uid && ficha.dono === jogador.uid) return true
+    return this.cenasNoAr.some((c) => this.viva(c).tokens.some((t) => t.fichaId === id && ehDono(t, { nome: jogador.nome!, uid: jogador.uid }, ficha.dono ?? undefined)))
+  }
+
+  mudou(quadro: boolean) {
+    for (const j of this.jogadores.values()) if (j.nome) this.mandarJogo(j)
+    if (quadro) this.repassar({ t: 'caso', caso: this.jogo.casoParaJogadores() })
+    clearTimeout(this.gravarJogoDepois)
+    this.gravarJogoDepois = setTimeout(() => this.gravarJogo(), 400)
+  }
+
+  private gravarJogo() {
+    if (this.gravarJogoDepois === undefined) return
+    clearTimeout(this.gravarJogoDepois)
+    this.gravarJogoDepois = undefined
+    this.salvarOpcoes().catch((e) => this.aoErro('Não foi possível guardar o jogo neste aparelho', e))
+  }
+
+  private mandarJogo(jogador: Jogador) {
+    const m = this.jogo.paraJogador(jogador)
+    // O tempo que falta muda sozinho: só conta como novidade o que o mestre mexeu.
+    const chave = JSON.stringify({ ...m, contadores: this.jogo.contadores })
+    if (jogador.jogo === chave) return
+    jogador.jogo = chave
+    jogador.ligacao.enviar(m satisfies MensagemMestre)
+  }
+
+  /** Um teste pela ficha, feito aqui: aparece para todos, com os dados de quem joga, e vai para o log da campanha. */
+  rolarFicha({ ficha: id, dados, bonus, rotulo, secreta }: RolagemDoJogo, junto: (total: number, natural: number) => void) {
+    const ficha = this.fichas.find((f) => f.id === id)!
+    const r = rolarTeste(dados, bonus)
+    const jogados = r.dados.map((d) => ({ value: d.valor, sides: d.lados, kept: d.mantido }))
+    const tokens = this.cenasNoAr.flatMap((c) => this.viva(c).tokens).filter((t) => t.fichaId === id && !t.oculto).map((t) => t.id).slice(0, 20)
+    const rolagem: RolagemMesa = { nome: ficha.nome.slice(0, 200), titulo: rotulo.slice(0, 200), resultado: String(r.total), critico: r.natural === 20, tokens, dados: dadosDaMesa(jogados), pele: this.peleDe(ficha.dono ?? undefined) }
+    this.mostrarRolagem({ ...rolagem, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) }, () => junto(r.total, r.natural))
+    if (!secreta) this.repassar({ t: 'rolagem', rolagem })
+    const registro: Rolagem = { sheetId: id, characterName: ficha.nome, createdAt: new Date().toISOString(), kind: 'skill', label: rotulo.slice(0, 200), detail: r.detalhe, dice: jogados, modifier: bonus, total: r.total, attack: null, damage: null, critical: r.natural === 20 }
+    this.registrarRolagem(registro, { uid: this.mesa.gmUid, nome: 'Mestre' }, secreta, secreta ? undefined : (codigo) => this.jaMostradas.add(codigo)).catch((e) => console.error('Falha ao registrar o teste', e))
+  }
+
+  /** Um título no meio da tela de todos. */
+  mostrarTitulo(titulo: string, sub: string) {
+    this.titulo = { titulo, sub, vez: Date.now() }
+    this.repassar({ t: 'titulo', titulo, sub })
+  }
+
+  /** Alguém fala na tela de todos; null = parou. */
+  async falar(fala: Fala | null) {
+    if (fala?.imagem) await this.carregarImagens([fala.imagem])
+    this.fala = fala
+    this.repassar({ t: 'fala', ...(fala ?? { nome: '', imagem: null, texto: '' }) })
+  }
+
   // ---------- Presença Perturbadora ----------
 
   /** Testes pedidos, do mais antigo ao mais novo. */
@@ -3131,8 +3212,9 @@ export class SalaMestre extends Sala {
   }
 
   /** Rolagem da ficha ao lado do mapa: para o log da campanha, agora ou quando a internet voltar. */
-  async registrarRolagem(r: Rolagem, quem: QuemSou, secreta: boolean) {
+  async registrarRolagem(r: Rolagem, quem: QuemSou, secreta: boolean, aoNumerar?: (id: string) => void) {
     const id = gerarCodigo(20)
+    aoNumerar?.(id)
     try {
       await comInternet(() => registrarNoLog(this.db, this.mesa.campaignId, r, quem, secreta, id))
     } catch (e) {
@@ -3227,6 +3309,7 @@ export class SalaMestre extends Sala {
           iniciativa: { valorAtributo, bonus },
           resistencias: { fortitude: resistencia('fortitude'), reflexos: resistencia('reflexos'), vontade: resistencia('vontade') },
           vigor: agente.attributes.VIG,
+          pericias: Object.fromEntries(Object.entries(calc.pericias).map(([c, p]) => [c, { dados: p.valorAtributo, bonus: p.bonus, treinada: (agente.skills[c]?.training ?? 0) > 0 }])),
           nex: agente.nex,
           mental: resistenciaMental(agente),
           defesasDano: defesasDaFicha(agente),
@@ -3253,6 +3336,7 @@ export class SalaMestre extends Sala {
     // A página fechou antes de a perda sair da ficha.
     if (primeira) for (const l of this.presencas.flatMap((p) => p.linhas)) void this.descontarPresenca(l)
     this.conferirPresencas()
+    for (const j of this.jogadores.values()) if (j.nome) this.mandarJogo(j)
     // Com os donos conhecidos, muda quem pode mover cada token.
     if (primeira || novas.length) this.enviarCena()
     novas.forEach((f) => this.aoEntrarFicha(f.nome))
@@ -3301,7 +3385,10 @@ export class SalaMestre extends Sala {
     const alcance = chave ? { tokens: cenas.flatMap((id) => this.viva(id).tokens).filter((t) => t.fichaId === r.sheetId).map((t) => t.id), chave } : undefined
     const golpe = r.attack === null ? undefined : { ataque: r.attack, partes: lerTipos(r.detail) }
     const separado = r.damage !== null ? this.danoDe({ ...rolagem, alcance, golpe, ritual }, r.damage) : null
-    this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, golpe, ritual, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) }, () => separado && (this.danoRolado = separado))
+    this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, golpe, ritual, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) }, () => {
+      if (separado) this.danoRolado = separado
+      this.jogo.receberRolagem(r)
+    })
     if (!secreta) this.repassar({ t: 'rolagem', rolagem })
     if (r.kind === 'skill' && r.label === nomePericia('iniciativa')) this.receberIniciativa(r.sheetId, r.total)
   }
@@ -3404,12 +3491,12 @@ export class SalaMestre extends Sala {
       const img = await guarda.obterImagem(item.hash)
       if (img) imagens.push(img)
     }
-    return montarCopia({ diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos, pastas: this.pastas, cenas: [...this.salvas.values()].map(({ id, nome, pasta, cena }) => ({ id, nome, pasta, cena })), imagens })
+    return montarCopia({ diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos, casos: this.jogo.casos, pastas: this.pastas, cenas: [...this.salvas.values()].map(({ id, nome, pasta, cena }) => ({ id, nome, pasta, cena })), imagens })
   }
 
   /** Acrescenta o que está na cópia; nada do que já existe é trocado. */
   async abrirCopia(arquivo: Blob): Promise<number> {
-    const { cenas, imagens, diario, notas, pistas = [], modelos = [], pastas } = await lerCopia(arquivo)
+    const { cenas, imagens, diario, notas, pistas = [], modelos = [], casos = [], pastas } = await lerCopia(arquivo)
     for (const img of imagens) {
       if (!this.biblioteca.some((b) => b.hash === img.hash)) await guarda.salvarImagem(img)
       // A imagem já está aqui: da cópia, só a pasta e o tamanho que ainda não foram escolhidos.
@@ -3427,6 +3514,7 @@ export class SalaMestre extends Sala {
     const juntar = (meu: string, novo = '') => (!novo.trim() || meu.includes(novo) ? meu : [meu, novo].filter((t) => t.trim()).join('\n\n'))
     this.mudarDiario(juntar(this.diario, diario))
     this.mudarNotas(juntar(this.notas, notas))
+    this.jogo.juntarCasos(casos)
     const igual = (a: Modelo, b: Modelo) => JSON.stringify({ ...a, id: '', pasta: '' }) === JSON.stringify({ ...b, id: '', pasta: '' })
     // A criatura fica com o próprio id, se estiver livre: é por ele que os tokens das cenas a acham.
     const novos = modelos.filter((t) => !this.modelos.some((m) => igual(m, t))).map((t) => ({ ...t, id: t.criatura && !this.modelos.some((m) => m.id === t.id) ? t.id : gerarCodigo(12) }))
@@ -3454,6 +3542,7 @@ export class SalaMestre extends Sala {
   /** Grava já o que estiver pendente (ao trocar de cena ou sair da página). */
   gravar() {
     this.gravarDiario()
+    this.gravarJogo()
     this.gravarOutras()
     if (this.salvarDepois === undefined) return
     clearTimeout(this.salvarDepois)
@@ -3555,6 +3644,8 @@ export class SalaMestre extends Sala {
       jogador.ligacao.enviar(this.mensagemSons())
       jogador.ligacao.enviar(this.pelesDosDados())
       jogador.ligacao.enviar({ t: 'pistas', pistas: this.pistas } satisfies MensagemMestre)
+      jogador.ligacao.enviar({ t: 'caso', caso: this.jogo.casoParaJogadores() } satisfies MensagemMestre)
+      if (this.fala) jogador.ligacao.enviar({ t: 'fala', ...this.fala } satisfies MensagemMestre)
       // Página aberta desde antes dos mapas em pedaços: não sabe montar mapas com névoa.
       if (!m.janela) {
         jogador.ligacao.enviar({ t: 'rolagem', rolagem: { nome: 'Aviso', titulo: 'a mesa mudou.', resultado: 'Recarregue a página', critico: false, tokens: [] } } satisfies MensagemMestre)
@@ -3566,7 +3657,7 @@ export class SalaMestre extends Sala {
     } else if (m.t === 'pedir') {
       const doDado = this.pelesDosDados().peles.some((p) => arquivosDaPele(p).includes(m.imagem)) && dados3d.arquivo(m.imagem)
       if (doDado) return jogador.ligacao.enviarImagem(m.imagem, new Blob([doDado], { type: tipoDoArquivo(doDado)! }), { doDado: true })
-      const precisa = () => m.imagem === this.mostrada || this.pistas.includes(m.imagem) || this.sons.some((s) => s.hash === m.imagem) || jogador.recebido.imagens.has(m.imagem)
+      const precisa = () => m.imagem === this.mostrada || this.pistas.includes(m.imagem) || this.jogo.temImagem(m.imagem) || this.fala?.imagem === m.imagem || this.sons.some((s) => s.hash === m.imagem) || jogador.recebido.imagens.has(m.imagem)
       if (!precisa()) return
       const animado = m.arquivo !== undefined && !!jogador.nome && mapasDa(this.viva(this.cenaDe(jogador.nome))).some((x) => x.imagem === m.imagem && vaiInteiro(x))
       if (animado) return this.mandarMapaAnimado(jogador, m, precisa)
@@ -3590,6 +3681,17 @@ export class SalaMestre extends Sala {
       if (!jogador.nome || Date.now() - jogador.ultimoTrecho < INTERVALO_SINAL) return
       jogador.ultimoTrecho = Date.now()
       this.receberBilhete(jogador.nome, m.texto)
+    } else if (m.t === 'teste') {
+      if (this.jogaCom(jogador, m.ficha)) this.jogo.jogarTeste(m.id, m.ficha, m.pericia)
+    } else if (m.t === 'investigar') {
+      const { t: _, ...acao } = m
+      if (this.jogaCom(jogador, m.ficha)) this.jogo.pedirAcao(acao)
+    } else if (m.t === 'desistir') {
+      if (this.jogo.investigacao?.pedidos.some((p) => p.id === m.id && this.jogaCom(jogador, p.ficha))) this.jogo.devolverAcao(m.id)
+    } else if (m.t === 'quadro') {
+      const vale = !!jogador.nome && this.jogo.quadroLivre && m.caso === this.jogo.casoAtual && this.jogo.mudarQuadro(m.mudanca, jogador.nome)
+      // Recusado: a tela dele volta ao que era.
+      if (!vale) jogador.ligacao.enviar({ t: 'caso', caso: this.jogo.casoParaJogadores() } satisfies MensagemMestre)
     } else if (this.pausada) {
       if (m.t === 'mover') jogador.movido = m.n
       // Nada do mapa anda com a mesa pausada; ao voltar, a cena vai inteira para todos.
@@ -3844,6 +3946,11 @@ export class SalaJogador extends Sala {
   presencaRolando = $state.raw<string[]>([])
   /** Muda a cada falha: mostra a animação. */
   falhaPresenca = $state.raw<(ResultadoPresenca & { vez: number }) | null>(null)
+  /** Testes pedidos, investigação e contadores, na parte deste jogador. */
+  jogo = $state.raw<JogoDoJogador>({ testes: [], investigacao: null, fichas: [], contadores: [], quadroLivre: false })
+  /** O quadro do caso. */
+  caso = $state.raw<Caso | null>(null)
+  private viuQuadro = false
 
   private ligacao: Ligacao | null = null
   private sessao: string | null = null
@@ -4104,6 +4211,17 @@ export class SalaJogador extends Sala {
       this.buscarImagens()
     } else if (m.t === 'presenca') {
       this.receberPresenca(m)
+    } else if (m.t === 'jogo') {
+      const { t: _, ...jogo } = m
+      this.jogo = { ...jogo, contadores: comRelogioDaqui(jogo.contadores, Date.now()) }
+    } else if (m.t === 'caso') {
+      this.caso = m.caso
+      if (this.viuQuadro) this.buscarImagens()
+    } else if (m.t === 'titulo') {
+      this.titulo = { titulo: m.titulo, sub: m.sub, vez: Date.now() }
+    } else if (m.t === 'fala') {
+      this.fala = m.texto ? { nome: m.nome, imagem: m.imagem, texto: m.texto } : null
+      this.buscarImagens()
     } else if (m.t === 'bilhete') {
       this.receberBilhete('Mestre', m.texto)
     } else if (m.t === 'pistas') {
@@ -4141,13 +4259,40 @@ export class SalaJogador extends Sala {
     this.buscarImagens()
   }
 
+  /** As fotos do quadro, como as pistas, só vêm quando ele é aberto. */
+  abrirQuadro() {
+    if (this.viuQuadro) return
+    this.viuQuadro = true
+    this.buscarImagens()
+  }
+
+  /** Mexe no quadro daqui e avisa o mestre, que pode recusar. */
+  mudarQuadro(mudanca: MudancaQuadro) {
+    const novo = this.caso && mudarCaso(this.caso, mudanca, this.nome)
+    if (!novo) return
+    this.caso = novo
+    this.ligacao?.enviar({ t: 'quadro', caso: novo.id, mudanca } satisfies MensagemJogador)
+  }
+
+  rolarTeste(id: string, ficha: string, pericia: string) {
+    this.ligacao?.enviar({ t: 'teste', id, ficha, pericia } satisfies MensagemJogador)
+  }
+
+  investigar(acao: { ficha: string; tipo: TipoAcao; pericia: string; como: string; alvo: string | null }) {
+    this.ligacao?.enviar({ t: 'investigar', ...acao } satisfies MensagemJogador)
+  }
+
+  desistirDaAcao(id: string) {
+    this.ligacao?.enviar({ t: 'desistir', id } satisfies MensagemJogador)
+  }
+
   /** Pede as imagens em uso que faltam e solta as que saíram de uso. */
   private buscarImagens() {
     const cena = this.cena.mapa?.recortado ? soInteiros(this.cena) : this.cena
     // Os mapas animados, por último: na frente, segurariam por minutos as figuras dos tokens.
     const animados = mapasDa(cena).filter(vaiInteiro).map((m) => m.imagem)
     const daCena = imagensDaCena(cena)
-    const usadas = [...daCena.filter((h) => !animados.includes(h)), ...(this.mostrada ? [this.mostrada] : []), ...this.sons.map((s) => s.hash), ...(this.viuPistas ? [...this.pistas].reverse() : []), ...daCena.filter((h) => animados.includes(h))]
+    const usadas = [...daCena.filter((h) => !animados.includes(h)), ...(this.mostrada ? [this.mostrada] : []), ...(this.fala?.imagem ? [this.fala.imagem] : []), ...this.sons.map((s) => s.hash), ...(this.viuQuadro ? (this.caso?.cartoes.flatMap((k) => k.imagem ?? []) ?? []) : []), ...(this.viuPistas ? [...this.pistas].reverse() : []), ...daCena.filter((h) => animados.includes(h))]
     this.soltarImagens(usadas)
     this.soltarPrevias(animados)
     // Com as animações desligadas, o mapa animado que ainda não chegou não vem: basta a imagem parada.

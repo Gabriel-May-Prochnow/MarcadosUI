@@ -566,3 +566,16 @@ Medido em celular simulado (processador 4 vezes mais lento), nunca num aparelho 
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
 - [ ] Testar num celular de verdade.
+
+## Etapa 45: fora do combate (29/12/2026, pedido do usuário: pesquisar e desenvolver melhorias)
+
+A mesa ajudava muito no combate e quase nada na investigação, que é metade do jogo. Pesquisa: módulos de Ordem Paranormal e de sessão para o Foundry, extensões do Owlbear e novidades do Roll20.
+
+- [x] Pedir teste de perícia: a cada um ou em grupo, com DT à vista ou escondida, ou por todos em segredo. Um toque rola pela ficha.
+- [x] Cena de investigação em rodadas, com a urgência do livro: procurar pistas, facilitar, ajudar. O mestre só toca na DT.
+- [x] Quadro do caso: pistas, pessoas, lugares e perguntas, com fotos e fios. Todos mexem, se o mestre deixar.
+- [x] Contadores e cronômetros no alto do mapa, à vista de todos ou só do mestre.
+- [x] Título de cena na tela de todos e fala de personagem, com o rosto.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting), com o ok do usuário.
+- [ ] Testar numa sessão de verdade.

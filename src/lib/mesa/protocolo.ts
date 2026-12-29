@@ -5,6 +5,9 @@ import { z } from 'zod'
 import { rolarExpressao, rolarTeste, type Aleatorio } from '../dados'
 import { peleSchema } from '../dados3d/peles'
 import { MAX_PECAS, type DadoJogado } from '../dados3d/solidos'
+import { casoSchema, mudancaSchema } from './casos'
+import { contadorSchema, LIMITE_CONTADORES } from './contadores'
+import { LETRAS_COMO, TIPOS_ACAO } from './investigacao'
 import { cenaSchema, consertar, LIMITE_PONTOS, LIMITE_LUZES, LIMITE_TOKENS } from './cena'
 
 /** Tamanho do diário do grupo e das anotações do mestre. */
@@ -16,6 +19,8 @@ export const LETRAS_BILHETE = 1000
 export const LETRAS_DO_JOGADOR = 20_000
 /** Sons ao mesmo tempo: uma música, um ambiente e alguns efeitos. */
 export const LIMITE_SONS = 6
+export const LETRAS_FALA = 600
+export const LETRAS_TITULO = 80
 /** Imagens que os jogadores podem rever. */
 export const LIMITE_PISTAS = 40
 /** Mapa animado: vai inteiro para cada jogador, direto do mestre. */
@@ -88,6 +93,14 @@ const doJogador = z.discriminatedUnion('t', [
     /** Este aparelho não abre vídeo WebM. */
     semWebm: z.boolean().optional(),
   }),
+  /** Rola o teste que o mestre pediu para esta ficha. */
+  z.object({ t: z.literal('teste'), id, ficha: z.string().min(1).max(128), pericia: z.string().max(40) }),
+  /** O que este personagem faz na rodada de investigação. */
+  z.object({ t: z.literal('investigar'), ficha: z.string().min(1).max(128), tipo: z.enum(TIPOS_ACAO), pericia: z.string().max(40), como: z.string().max(LETRAS_COMO), alvo: z.string().max(128).nullable() }),
+  /** Mudou de ideia antes de o mestre resolver. */
+  z.object({ t: z.literal('desistir'), id }),
+  /** Mexeu no quadro do caso. */
+  z.object({ t: z.literal('quadro'), caso: id, mudanca: mudancaSchema }),
   /** Não precisa mais do resto deste arquivo. */
   z.object({ t: z.literal('largar'), imagem: hash }),
 ])
@@ -126,6 +139,48 @@ const doMestre = z.discriminatedUnion('t', [
     dados: dadosJogados.optional(),
     pele: peleSchema.optional(),
   }),
+  /** Testes pedidos, investigação e contadores: só a parte de quem recebe. */
+  z.object({
+    t: z.literal('jogo'),
+    testes: z.array(z.object({
+      id,
+      titulo: z.string().max(200),
+      dt: z.number().nullable(),
+      ajuste: z.number(),
+      /** Teste em grupo: quantos sucessos faltam juntar ao todo. */
+      sucessos: z.number().nullable(),
+      feitos: z.number(),
+      falhas: z.number(),
+      fim: z.enum(['feito', 'sucesso', 'falha']).nullable(),
+      pericias: z.array(z.string()).max(60),
+      /** Fichas de quem recebe que podem rolar agora, e todas as dele no teste. */
+      rolar: z.array(z.string()).max(50),
+      minhas: z.array(z.string()).max(50),
+      jogadas: z.array(z.object({ ficha: z.string(), nome: z.string(), pericia: z.string(), total: z.number(), passou: z.boolean().nullable() })).max(60),
+    })).max(20),
+    investigacao: z.object({
+      id,
+      nome: z.string(),
+      rodada: z.number(),
+      rodadas: z.number(),
+      acabou: z.boolean(),
+      quem: z.array(z.object({ ficha: z.string(), nome: z.string(), acoes: z.number(), espera: z.boolean(), /** No próximo teste de procurar pistas. */ bonus: z.number() })).max(50),
+      agir: z.array(z.string()).max(50),
+      minhas: z.array(z.string()).max(50),
+      pedidos: z.array(z.object({ id, ficha: z.string(), tipo: z.enum(TIPOS_ACAO), pericia: z.string() })).max(100),
+      feitos: z.array(z.object({ id, nome: z.string(), tipo: z.enum(TIPOS_ACAO), pericia: z.string(), como: z.string(), rodada: z.number(), total: z.number().nullable(), passou: z.boolean().nullable() })).max(60),
+    }).nullable(),
+    /** Perícias das fichas de quem recebe. */
+    fichas: z.array(z.object({ id: z.string(), nome: z.string(), pericias: z.array(z.object({ chave: z.string(), dados: z.number(), bonus: z.number(), treinada: z.boolean() })).max(60) })).max(50),
+    contadores: z.array(contadorSchema).max(LIMITE_CONTADORES),
+    quadroLivre: z.boolean(),
+  }),
+  /** O quadro do caso, sem o que o mestre escondeu; null = não há. */
+  z.object({ t: z.literal('caso'), caso: casoSchema.nullable() }),
+  /** Título na tela de todos, por alguns segundos. */
+  z.object({ t: z.literal('titulo'), titulo: z.string().max(LETRAS_TITULO), sub: z.string().max(LETRAS_TITULO) }),
+  /** Alguém do mestre falando; texto vazio = parou. */
+  z.object({ t: z.literal('fala'), nome: z.string().max(LETRAS_TITULO), imagem: hash.nullable(), texto: z.string().max(LETRAS_FALA) }),
   /** Recado do mestre só para quem recebe. */
   z.object({ t: z.literal('bilhete'), texto: z.string().max(LETRAS_BILHETE) }),
   /** Imagens já mostradas que os jogadores podem rever, da mais antiga à mais nova. */
@@ -172,6 +227,9 @@ export function comCurva(m: Medida): Medida {
 }
 export type PresencaPedida = Extract<MensagemMestre, { t: 'cena' }>['presencas'][number]
 export type ResultadoPresenca = Omit<Extract<MensagemMestre, { t: 'presenca' }>, 't'>
+export type JogoDoJogador = Omit<Extract<MensagemMestre, { t: 'jogo' }>, 't'>
+export type Titulo = Omit<Extract<MensagemMestre, { t: 'titulo' }>, 't'>
+export type Fala = Omit<Extract<MensagemMestre, { t: 'fala' }>, 't'>
 export type RolagemMesa = Extract<MensagemMestre, { t: 'rolagem' }>['rolagem']
 
 export type PedidoRolagem = z.infer<typeof pedidoRolagem>
