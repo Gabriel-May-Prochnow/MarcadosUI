@@ -5,9 +5,9 @@
 import type { Atributo, ClasseCalculo } from '../regras'
 
 /**
- * Perícias treinadas de cada origem do livro básico (tabela 1.1, p. 19).
- * Origem fora desta lista: o jogador escolhe as duas (Amnésico, pelo livro; as dos
- * suplementos, porque as perícias delas ainda não foram conferidas).
+ * Perícias treinadas de cada origem: tabela 1.1 do livro básico (p. 19) e tabela 1.1 do
+ * Sobrevivendo ao Horror 1.3 (p. 12). Fora desta lista, alguém escolhe: as duas no Amnésico
+ * (o mestre) e uma no Profetizado (`PERICIA_FIXA_ORIGEM`).
  */
 export const PERICIAS_ORIGEM: Record<string, [string, string]> = {
   Acadêmico: ['ciencias', 'investigacao'],
@@ -35,7 +35,30 @@ export const PERICIAS_ORIGEM: Record<string, [string, string]> = {
   Trambiqueiro: ['crime', 'enganacao'],
   Universitário: ['atualidades', 'investigacao'],
   Vítima: ['reflexos', 'vontade'],
+  // Sobrevivendo ao Horror
+  'Amigo dos Animais': ['adestramento', 'percepcao'],
+  Astronauta: ['ciencias', 'fortitude'],
+  'Chef do Outro Lado': ['ocultismo', 'profissao'],
+  Colegial: ['atualidades', 'tecnologia'],
+  Cosplayer: ['artes', 'vontade'],
+  Diplomata: ['atualidades', 'diplomacia'],
+  Explorador: ['fortitude', 'sobrevivencia'],
+  Experimento: ['atletismo', 'fortitude'],
+  'Fanático por Criaturas': ['investigacao', 'ocultismo'],
+  Fotógrafo: ['artes', 'percepcao'],
+  'Inventor Paranormal': ['profissao', 'vontade'],
+  'Jovem Místico': ['ocultismo', 'religiao'],
+  'Legista do Turno da Noite': ['ciencias', 'medicina'],
+  Mateiro: ['percepcao', 'sobrevivencia'],
+  Mergulhador: ['atletismo', 'fortitude'],
+  Motorista: ['pilotagem', 'reflexos'],
+  'Nerd Entusiasta': ['ciencias', 'tecnologia'],
+  Psicólogo: ['intuicao', 'profissao'],
+  'Repórter Investigativo': ['atualidades', 'investigacao'],
 }
+
+/** Origem que dá uma perícia certa e deixa a outra à escolha do jogador. */
+export const PERICIA_FIXA_ORIGEM: Record<string, string> = { Profetizado: 'vontade' }
 
 export interface CriacaoDaClasse {
   /** Papel no grupo, em palavras nossas. */

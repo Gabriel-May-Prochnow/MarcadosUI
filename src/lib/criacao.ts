@@ -22,6 +22,7 @@ import {
   NEX_PODER,
   NEX_TRILHA,
   NEX_VERSATILIDADE,
+  PERICIA_FIXA_ORIGEM,
   PERICIAS_ORIGEM,
   type CriacaoDaClasse,
 } from './catalogo/criacao'
@@ -112,10 +113,12 @@ export interface Origem {
   poder: PoderCatalogo
   /** null = o jogador escolhe as duas. */
   pericias: [string, string] | null
+  /** Perícia certa quando só a outra é à escolha (guardada em `periciasOrigem[1]`). */
+  fixa?: string
 }
 
 export const ORIGENS: Origem[] = PODERES.filter((p) => p.tipo === 'origem' && p.origem)
-  .map((p) => ({ nome: p.origem!, poder: p, pericias: PERICIAS_ORIGEM[p.origem!] ?? null }))
+  .map((p) => ({ nome: p.origem!, poder: p, pericias: PERICIAS_ORIGEM[p.origem!] ?? null, fixa: PERICIA_FIXA_ORIGEM[p.origem!] }))
   .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
 
 export const origemDe = (e: Escolhas): Origem | undefined => ORIGENS.find((o) => o.nome === e.origem)
@@ -183,7 +186,7 @@ export const ehTreinamento = (id: string) => id.endsWith('-treinamento-em-perici
 
 export function periciasDaCriacao(e: Escolhas): PericiasDaCriacao {
   const o = origemDe(e)
-  const origem = o ? [...new Set((o.pericias ?? e.periciasOrigem).filter((p) => CHAVES_PERICIAS.includes(p)))].slice(0, 2) : []
+  const origem = o ? [...new Set((o.pericias ?? (o.fixa ? [o.fixa, e.periciasOrigem[1]] : e.periciasOrigem)).filter((p) => CHAVES_PERICIAS.includes(p)))].slice(0, 2) : []
   const c = criacaoDaClasse(e)
   const classe = c ? [...c.fixas, ...c.opcoes.map((par, i) => par.find((p) => p === e.opcoesClasse[i]) ?? '').filter(Boolean)] : []
   const int = atributosFinais(e).INT
