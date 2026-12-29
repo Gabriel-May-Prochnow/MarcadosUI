@@ -7,6 +7,8 @@ import { confirmar } from './dialogos.svelte'
 import { avisar, ficha, registrarRolagem, type Aviso } from './estado.svelte'
 import { contaDoGasto, custoDaHabilidade, custoDoParanormal, custoDoRitual, dtParaConjurar, recursoDoGasto, type AcaoDoItem, type CustoDoParanormal, type FormaRitual } from './gasto'
 import { NOMES_ATRIBUTOS, nomePericia, type Atributo } from './regras'
+import { comEfeitos, nomeDaHabilidade, somarDano, type Efeito } from './efeitoRolagem'
+import { efeitosNoAtaque } from './habilidadesAutomaticas'
 import { contaDoUso, type ContaDoUso, type Uso } from './habilidadesClasse'
 import type { DadoRolado, Rolagem } from './armazenamento'
 import { calcular } from './calculos'
@@ -86,11 +88,12 @@ export async function rolarPericiaCom(chave: string, uso: Uso) {
   const conta = contaDoUso(ficha.agente, chave, uso)
   if (!conta.textos.length) return rolarPericia(chave)
   const pago = await pagarUso(conta)
-  const p = ficha.calc?.pericias[chave]
+  const p = ficha.calc?.pericias[conta.pericia ?? chave]
   const id = ficha.agente?.id
   if (!pago || !p || !id) return
   const atributo = conta.atributo ?? p.atributo
-  let teste = rolarTeste(ficha.agente!.attributes[atributo], p.bonus + conta.bonusTeste)
+  const somar = (campo: 'teste' | 'dados') => conta.efeitos.reduce((t, e) => t + (e[campo] ?? 0), 0)
+  let teste = rolarTeste(ficha.agente!.attributes[atributo] + somar('dados'), p.bonus + conta.bonusTeste + somar('teste'))
   let textos = conta.textos
   if (conta.dado) {
     const { r, saiu } = somarDado(teste, conta.dado, 'Perito')
@@ -129,15 +132,23 @@ export function rolarAtributo(atributo: Atributo) {
 }
 
 /** O teste e o dano de um ataque, ainda sem os bônus que mudam o teste depois de rolado. */
-function rolarOAtaque(agente: Agente, pericia: { valorAtributo: number; bonus: number }, ataque: Ataque, conta?: ContaDoUso) {
-  return rolarAtaque({
-    valorAtributoPericia: pericia.valorAtributo,
-    bonusPericia: pericia.bonus + (conta?.bonusTeste ?? 0),
+function rolarOAtaque(agente: Agente, daFicha: Ataque, conta?: ContaDoUso) {
+  const { pericias } = calcular(agente)
+  const automaticos = efeitosNoAtaque(agente, daFicha)
+  const efeitos: Efeito[] = [...automaticos.map((a) => a.efeito), ...(conta?.efeitos ?? [])]
+  const ataque = comEfeitos(daFicha, efeitos)
+  const { valorAtributo, atributo: daPericia, bonus } = pericias[conta?.pericia ?? ataque.skill]
+  const trocado = conta?.pericia ? undefined : (conta?.atributo ?? efeitos.find((e) => e.atributo)?.atributo)
+  const atributo = trocado ?? daPericia
+  const r = rolarAtaque({
+    valorAtributoPericia: trocado ? agente.attributes[trocado] : valorAtributo,
+    bonusPericia: bonus + (conta?.bonusTeste ?? 0),
     ataqueBonus: ataque.attackBonus,
     dano: ataque.damage,
     danoExtra: ataque.extraDamage,
     // Bônus fixo: não multiplica no crítico, como o do atributo.
-    valorAtributoDano: (ataque.damageAttr ? agente.attributes[ataque.damageAttr] : 0) + (conta?.bonusDano ?? 0),
+    valorAtributoDano: (ataque.damageAttr ? agente.attributes[ataque.damageAttr] : 0) + (conta?.bonusDano ?? 0) + somarDano(efeitos),
+    maximoNoCritico: efeitos.some((e) => e.maximoNoCritico),
     margemCritico: ataque.critMargin,
     multiplicadorCritico: ataque.critMult,
     tipoDano: ataque.damageType,
@@ -145,15 +156,17 @@ function rolarOAtaque(agente: Agente, pericia: { valorAtributo: number; bonus: n
     dadosAtaque: ataque.attackDice,
     tabelaDano: ataque.damageTable,
   })
+  return { r, atributo, automaticos: automaticos.map((a) => a.nome) }
 }
 
-function doAtaque(ataque: Ataque, r: ResultadoAtaque, teste = r.ataque, conta?: ContaDoUso) {
+function doAtaque(ataque: Ataque, r: ResultadoAtaque, automaticos: string[], teste = r.ataque, conta?: ContaDoUso) {
+  const textos = [...(conta?.textos ?? []), ...(automaticos.length ? [`Já somado: ${automaticos.join(', ')}`] : [])]
   const tabela = r.tabela ? ` (1d${r.tabela.lados} = ${r.tabela.valor}: ${r.tabela.dano})` : ''
   return {
     kind: 'attack' as const,
     label: ataque.name || 'Ataque',
     // A mesa lê os tipos do fim do detalhe, para descontar as resistências.
-    detail: `Ataque ${teste.detalhe} · Dano${tabela} ${r.dano.detalhe}${r.critico ? ' · CRÍTICO' : ''}${conta ? ` · ${conta.textos.join(' · ')}` : ''}${escreverTipos(r.partes)}`,
+    detail: `Ataque ${teste.detalhe} · Dano${tabela} ${r.dano.detalhe}${r.critico ? ' · CRÍTICO' : ''}${textos.map((t) => ` · ${t}`).join('')}${escreverTipos(r.partes)}`,
     dice: converter([...teste.dados, ...r.dano.dados]),
     modifier: teste.bonus,
     total: teste.total,
@@ -166,13 +179,12 @@ function doAtaque(ataque: Ataque, r: ResultadoAtaque, teste = r.ataque, conta?: 
 /** Rola ataque e dano. `conta` e `pago`: as habilidades de classe usadas nele, já pagas. */
 export function rolarAtaqueDaFicha(ataque: Ataque, conta?: ContaDoUso, pago?: Saida) {
   const agente = ficha.agente
-  const pericia = ficha.calc?.pericias[ataque.skill]
-  if (!agente || !pericia) return
+  if (!agente) return
   const { id } = agente
   try {
-    const r = rolarOAtaque(agente, pericia, ataque, conta)
-    const { r: teste, saida } = comBonus(r.ataque, pericia.atributo)
-    registrarRolagem(doAtaque(ataque, r, teste, conta), pago ? () => avisoDe(id, [pago, ...(saida ? [saida] : [])]) : aoGastarBonus(saida))
+    const { r, atributo, automaticos } = rolarOAtaque(agente, ataque, conta)
+    const { r: teste, saida } = comBonus(r.ataque, atributo)
+    registrarRolagem(doAtaque(ataque, r, automaticos, teste, conta), pago ? () => avisoDe(id, [pago, ...(saida ? [saida] : [])]) : aoGastarBonus(saida))
   } catch (e) {
     erro(e, ataque.name || 'Ataque')
   }
@@ -181,27 +193,34 @@ export function rolarAtaqueDaFicha(ataque: Ataque, conta?: ContaDoUso, pago?: Sa
 /** Ataque de uma ficha que não está aberta (a barra "Sua vez" da mesa): só rola, e quem chama manda o resultado. */
 export function rolarAtaqueDe(agente: Agente, ataque: Ataque): Rolagem | null {
   try {
-    const r = rolarOAtaque(agente, calcular(agente).pericias[ataque.skill], ataque)
-    return { ...doAtaque(ataque, r), sheetId: agente.id, characterName: agente.info.name || 'Agente sem nome', createdAt: new Date().toISOString() }
+    const { r, automaticos } = rolarOAtaque(agente, ataque)
+    return { ...doAtaque(ataque, r, automaticos), sheetId: agente.id, characterName: agente.info.name || 'Agente sem nome', createdAt: new Date().toISOString() }
   } catch (e) {
     erro(e, ataque.name || 'Ataque')
     return null
   }
 }
 
-/** Ataque com habilidades de classe (Ataque Especial, Eclético...): gasta o PE e rola. */
-export async function rolarAtaqueCom(ataque: Ataque, uso: Uso) {
-  if (!ficha.agente) return
-  const conta = contaDoUso(ficha.agente, ataque.skill, uso, true)
-  if (!conta.textos.length) return rolarAtaqueDaFicha(ataque)
+/** Ataque com habilidades de classe (Ataque Especial, Eclético...): gasta o PE e rola. True = rolou. */
+export async function rolarAtaqueCom(ataque: Ataque, uso: Uso): Promise<boolean> {
+  if (!ficha.agente) return false
+  const conta = contaDoUso(ficha.agente, ataque.skill, uso, ataque)
+  if (!conta.textos.length) {
+    rolarAtaqueDaFicha(ataque)
+    return true
+  }
   try {
     // Dano escrito errado aparece antes de gastar.
     for (const e of [ataque.damage, ...ataque.damageTable, ataque.extraDamage.replace(/^\+/, ''), ...ataque.additionalDamage.map((d) => d.value)]) if (e.trim()) rolarExpressao(e)
   } catch (e) {
-    return erro(e, ataque.name || 'Ataque')
+    erro(e, ataque.name || 'Ataque')
+    return false
   }
   const pago = await pagarUso(conta)
-  if (pago) rolarAtaqueDaFicha(ataque, conta, comTextos(conta.textos, pago))
+  if (!pago) return false
+  if (uso.opcoes.includes('assassinar')) ficha.alvoAnalisado = false
+  rolarAtaqueDaFicha(ataque, conta, { ...comTextos(conta.textos, pago), seErrar: pago.devolver && conta.aoAcertar ? conta.aoAcertar : undefined })
+  return true
 }
 
 export const NOMES_FORMAS: Record<FormaRitual, string> = {
@@ -234,6 +253,8 @@ interface Saida {
   texto: string
   /** Null: nada saiu. */
   devolver: (() => void) | null
+  /** Habilidade que só se paga quando o ataque acerta: o aviso ganha um botão para devolver o custo dela. */
+  seErrar?: { custo: number; nome: string }
 }
 
 const ehDaFicha = (id: string) => ficha.agente?.id === id
@@ -292,20 +313,19 @@ function perderSanidade({ sanidade, permanente }: CustoDoParanormal): Saida {
 }
 
 /** Texto do aviso e o botão que devolve tudo o que saiu. */
-function avisoDe(id: string, saidas: Saida[]): Pick<Aviso, 'texto' | 'acao'> {
+function avisoDe(id: string, saidas: Saida[]): Pick<Aviso, 'texto' | 'acao' | 'outra'> {
   const texto = saidas.map((s) => s.texto).filter(Boolean).join(' ')
   const devolver = saidas.flatMap((s) => s.devolver ?? [])
   if (!devolver.length) return { texto }
-  return {
-    texto,
-    acao: {
-      nome: 'Desfazer',
-      fazer: () => {
-        if (ehDaFicha(id)) devolver.forEach((d) => d())
-        else avisar({ tipo: 'erro', titulo: 'Não foi desfeito', texto: `A ficha não está mais aberta. Abra e acerte à mão: ${texto}` })
-      },
-    },
+  const naFicha = (fazer: () => void) => () => {
+    if (ehDaFicha(id)) fazer()
+    else avisar({ tipo: 'erro', titulo: 'Não foi desfeito', texto: `A ficha não está mais aberta. Abra e acerte à mão: ${texto}` })
   }
+  const acao = { nome: 'Desfazer', fazer: naFicha(() => devolver.forEach((d) => d())) }
+  const errou = saidas.find((s) => s.seErrar)?.seErrar
+  if (!errou) return { texto, acao }
+  const { chave, sigla } = recursoDoGasto(ficha.agente!)
+  return { texto, acao, outra: { nome: `Errei: devolver ${errou.custo} ${sigla}`, fazer: naFicha(() => (ficha.agente!.resources[chave].current += errou.custo)) } }
 }
 
 /** O teste de Ocultismo ao conjurar vale por escolha da ficha ou porque o mestre exige na campanha. */
@@ -364,9 +384,12 @@ export async function usarRitual(ritual: Ritual, forma: FormaRitual) {
 /** `custo` maior que o da habilidade: quem gasta mais para ter um efeito maior. */
 export async function usarHabilidade(h: Habilidade, custo = custoDaHabilidade(h)) {
   const nome = h.title || 'Habilidade'
+  const analisar = nomeDaHabilidade(h) === 'assassinar'
   // O custo mínimo de uma habilidade sempre pode ser pago, mesmo acima do limite por turno.
   const pago = await pagar(nome, custo, custo > custoDaHabilidade(h))
-  if (pago && ficha.agente) avisar({ tipo: 'info', titulo: nome, ...avisoDe(ficha.agente.id, [pago]) })
+  if (!pago || !ficha.agente) return
+  if (analisar) ficha.alvoAnalisado = true
+  avisar({ tipo: 'info', titulo: nome, ...avisoDe(ficha.agente.id, [pago, ...(analisar ? [{ texto: 'Alvo analisado: o próximo Ataque Furtivo vem com os dados em dobro.', devolver: () => (ficha.alvoAnalisado = false) }] : [])]) })
 }
 
 /** Rola os dados do efeito de um item, sem gastar nada. */
@@ -397,7 +420,7 @@ export async function usarItem(item: Item, acao: AcaoDoItem, custo = acao.custo)
   )
 }
 
-const comLembrete = (aviso: Pick<Aviso, 'texto' | 'acao'>, lembrete: string) => (lembrete ? { ...aviso, texto: `${aviso.texto} ${lembrete}.` } : aviso)
+const comLembrete = (aviso: Pick<Aviso, 'texto' | 'acao' | 'outra'>, lembrete: string) => (lembrete ? { ...aviso, texto: `${aviso.texto} ${lembrete}.` } : aviso)
 
 const NOMES_RECURSOS: Record<ChaveRecurso, string> = { pv: 'Vida', san: 'Sanidade', pe: 'PE', pd: 'PD' }
 

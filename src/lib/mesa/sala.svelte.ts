@@ -2930,7 +2930,7 @@ export class SalaMestre extends Sala {
           iniciativa: { valorAtributo, bonus },
           resistencias: { fortitude: resistencia('fortitude'), reflexos: resistencia('reflexos'), vontade: resistencia('vontade') },
           nex: agente.nex,
-          mental: resistenciaMental(agente),
+          mental: Math.max(resistenciaMental(agente), calc.mental),
           editavel: doc.gmCanEdit,
           ...resumir(agente),
           defesa: calc.defesa,

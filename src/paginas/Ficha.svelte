@@ -174,6 +174,7 @@
     ficha.somenteLeitura = false
     ficha.modoTeste = false
     ficha.bonusArmado = null
+    ficha.alvoAnalisado = false
     ficha.ultimoUso = semUso()
   })
 

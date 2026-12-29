@@ -115,6 +115,8 @@ export const habilidadeSchema = z.object({
   /** Imagem (data URL ou link). */
   image: texto(),
   automation: z.array(automacaoSchema).default([]),
+  /** Entra sozinha nas contas (`habilidadesAutomaticas.ts`). null = a pessoa ainda não disse: pode estar somada à mão. */
+  automatic: z.boolean().nullable().default(null),
   /** PE gastos ao usar. null = lido do catálogo ou da descrição (ver `gasto.ts`); 0 = não gasta. */
   cost: z.number().int().min(0).nullable().default(null),
   /** Entrada do catálogo que originou este registro ('' = criado à mão). */
@@ -272,6 +274,8 @@ export const agenteSchema = z.object({
       expertSkills: z.array(chavePericia).default([]),
       /** Estudo Individual e Expansão de Repertório: os atributos. */
       studyAttributes: z.array(atributo).default([]),
+      /** Aniquilador e Maestro de Arma: nome da arma favorita, igual ao do ataque. */
+      favoriteWeapon: texto(),
     })
     .prefault({}),
   /** Condições: Morrendo / Enlouquecendo, cada uma com 3 marcas. */

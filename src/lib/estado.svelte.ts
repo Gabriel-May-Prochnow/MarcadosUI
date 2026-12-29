@@ -85,6 +85,8 @@ class EstadoFicha {
   bonusArmado = $state<ChaveBonus | null>(null)
   /** Como as habilidades de classe foram usadas da última vez: já vem marcado na próxima. Nunca é gravado. */
   ultimoUso = $state<Uso>(semUso())
+  /** Assassinar: já analisou o alvo; vale para o próximo Ataque Furtivo. Nunca é gravado. */
+  alvoAnalisado = $state(false)
 }
 
 export const ficha = new EstadoFicha()
@@ -99,6 +101,8 @@ export interface Aviso {
   rolagem?: Rolagem
   /** Botão no aviso (ex.: "Desfazer"). Tocar nele fecha o aviso. */
   acao?: { nome: string; fazer: () => void }
+  /** Segundo botão, ao lado do primeiro (ex.: "Errei: devolver 1 PE"). */
+  outra?: { nome: string; fazer: () => void }
 }
 
 let proximoAviso = 1
@@ -158,7 +162,7 @@ export async function carregarLog() {
 }
 
 /** O que acontece quando o resultado aparece; pode somar um texto e um botão ao aviso. */
-export type AoParar = () => Pick<Aviso, 'texto' | 'acao'>
+export type AoParar = () => Pick<Aviso, 'texto' | 'acao' | 'outra'>
 
 /** Definido por `dados3d.svelte.ts`, que depende deste arquivo: joga os dados e depois mostra o resultado. */
 let mostrarRolagem = (r: Rolagem, aoParar?: AoParar, _semAviso?: boolean) => avisar({ tipo: 'rolagem', titulo: r.label, rolagem: r, ...aoParar?.() })

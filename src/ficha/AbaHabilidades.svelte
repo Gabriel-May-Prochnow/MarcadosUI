@@ -11,6 +11,8 @@
   import Card from '../componentes/Card.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
+  import Automaticas from './Automaticas.svelte'
+  import { automaticaDe, ligarAutomatica } from '../lib/habilidadesAutomaticas'
   import ModoTeste from './ModoTeste.svelte'
   import MenuTeste from './MenuTeste.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
@@ -120,6 +122,7 @@
   <MenuTeste />
 </div>
 <ModoTeste {sigla} />
+<Automaticas />
 
 <Catalogo
   aberto={catalogoAberto}
@@ -146,9 +149,10 @@
   {#each habilidades as h (h.id)}
     {@const custo = custoDaHabilidade(h)}
     {@const onde = ondeSeUsa(h)}
+    {@const automatica = automaticaDe(h)}
     <Card titulo={h.title} elemento={h.element}>
       {#snippet cabecalho()}
-        {#if h.automation.length}
+        {#if h.automation.length || (automatica && h.automatic)}
           <span class="auto" title="Altera números da ficha automaticamente"><Icone nome="raio" tamanho={16} /></span>
         {/if}
         {#if onde}
@@ -162,6 +166,12 @@
         {#if h.element}<span class="tag">{h.element}</span>{/if}
         {#if h.description}<p class="texto">{h.description}</p>{/if}
         {#if h.reference}<p class="referencia">{h.reference}</p>{/if}
+        {#if automatica}
+          <label class="ligar">
+            <input type="checkbox" checked={!!h.automatic} disabled={ficha.somenteLeitura} onchange={(e) => ligarAutomatica(agente, h, e.currentTarget.checked)} />
+            <span><strong>Somar sozinha</strong> <small>{automatica.resumo}</small></span>
+          </label>
+        {/if}
         {#if custo}
           <form class="outro" onsubmit={(e) => (e.preventDefault(), usarHabilidade(h, valores[h.id] ?? custo))}>
             <label>Gastar outro valor <CampoNumero bind:valor={() => valores[h.id] ?? custo, (v) => (valores[h.id] = v ?? custo)} min={0} max={99} /> {sigla}</label>
@@ -266,6 +276,20 @@
   .onde {
     color: var(--texto-suave);
     white-space: nowrap;
+  }
+  .ligar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    min-height: 44px;
+  }
+  .ligar span {
+    display: flex;
+    flex-direction: column;
+  }
+  .ligar small {
+    color: var(--texto-suave);
   }
   .usar {
     min-height: 44px;

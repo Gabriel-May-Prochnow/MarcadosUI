@@ -18,7 +18,7 @@
   function definirLimitePe(valor: number) {
     if (!Number.isFinite(valor)) return
     const v = Math.max(0, Math.trunc(valor))
-    agente.peLimitOverride = v === calc.nivel ? null : v
+    agente.peLimitOverride = v === calc.limitePeCalculado ? null : v
   }
 
   /** A afinidade muda o tema da ficha e o do site; o mestre mexendo na ficha de outra pessoa não muda o dele. */
@@ -46,7 +46,7 @@
         type="number"
         value={calc.limitePe}
         onchange={(e) => definirLimitePe(e.currentTarget.valueAsNumber)}
-        title="Pela regra: NEX ÷ 5 = {calc.nivel}"
+        title="Pela regra: {calc.limitePeCalculado}"
         class:manual={agente.peLimitOverride !== null}
       />
     </label>
