@@ -8,11 +8,13 @@
   import { alcanceDoAtaque, noAlcance, type ChaveAlcance } from '../lib/mesa/alcance'
   import type { Token } from '../lib/mesa/cena'
   import { TURNOS_PARA_MORRER, type ModoEspera } from '../lib/mesa/iniciativa'
+  import { nomeDosDados, somaDosAjustes } from '../lib/mesa/posicao'
   import type { SalaJogador } from '../lib/mesa/sala.svelte'
   import { rolarAtaqueDaFicha, usarRitual } from '../lib/rolagens'
   import type { ChaveAba } from '../ficha/secoes'
   import UsarNaRolagem from '../ficha/UsarNaRolagem.svelte'
   import Icone from '../componentes/Icone.svelte'
+  import Ajustes from './Ajustes.svelte'
   import BotaoAtaque from './BotaoAtaque.svelte'
   import CartaoDaVez from './CartaoDaVez.svelte'
   import EscolherDefesa from './EscolherDefesa.svelte'
@@ -66,10 +68,18 @@
     setTimeout(() => (esperando = false), PAUSA)
   }
 
+  /** Flanco, tiro em quem está no corpo a corpo e condições, menos o que a pessoa desligou. */
+  let desligados = $state<string[]>([])
+  const dadosDe = (a: Ataque) => {
+    const alcance = alcanceDoAtaque(a)
+    return somaDosAjustes((alcance ? alcance === 'toque' : a.skill === 'luta') ? jogador.ajustes.perto : jogador.ajustes.longe, desligados)
+  }
+  const comAjustes = (a: Ataque): Ataque => ({ ...a, attackDice: a.attackDice + dadosDe(a) })
+
   function atacar(ataque: Ataque) {
     if (esperando) return
     pausa()
-    rolarAtaqueDaFicha(ataque)
+    rolarAtaqueDaFicha(comAjustes(ataque))
   }
 
   function conjurar(ritual: Ritual, forma: FormaRitual) {
@@ -99,9 +109,10 @@
     <div class="atalhos"><button onclick={() => (mostrarAtaques = true)}>Mostrar os ataques</button></div>
   {:else}
   <p class:sem={!alvo} role="status">{#if alvo}Alvo: <strong>{alvo.nome || 'Token sem nome'}</strong>{:else}Toque no mapa em quem você vai atacar.{/if}</p>
+  {#if agente && tela === 'ataques'}<Ajustes ajustes={[...jogador.ajustes.perto, ...jogador.ajustes.longe]} bind:desligados />{/if}
   {#if agente && especial}
     <div class="titulo"><strong>{especial.name || 'Ataque'}</strong><button onclick={() => (especial = null)}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
-    <UsarNaRolagem pericia={especial.skill} ataque={especial} aoRolar={() => ((especial = null), pausa())} />
+    <UsarNaRolagem pericia={especial.skill} ataque={comAjustes(especial)} aoRolar={() => ((especial = null), pausa())} />
   {:else if agente && tela === 'rituais'}
     <div class="titulo"><span><strong>Rituais</strong> <small class="sem">Você tem {Math.max(0, agente.resources[recursoDoGasto(agente).chave].current)} {recursoDoGasto(agente).sigla}</small></span><button onclick={() => (tela = 'ataques')}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
     <RituaisDaVez {agente} chega={alcanca} desligado={esperando} usar={conjurar} />
@@ -111,7 +122,7 @@
         {#each ataques as a (a.id)}
           {@const usos = nomesDoUso(agente, a.skill, true)}
           <li class="com-raio">
-            <BotaoAtaque nome={a.name || 'Ataque'} dano={a.damage} alcance={alcanceDoAtaque(a)} chega={chega(a)} desligado={esperando} usar={() => atacar(a)} />
+            <BotaoAtaque nome={a.name || 'Ataque'} dano={a.damage} alcance={alcanceDoAtaque(a)} chega={chega(a)} aviso={nomeDosDados(dadosDe(a))} desligado={esperando} usar={() => atacar(a)} />
             {#if usos.length}
               <button class="raio" disabled={!chega(a) || esperando} onclick={() => (especial = a)} aria-label="{usos.join(' ou ')} em {a.name || 'Ataque'}" title={usos.join(' ou ')}><Icone nome="raio" tamanho={18} /></button>
             {/if}

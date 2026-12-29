@@ -124,7 +124,7 @@ function umPasso(ini: Iniciativa, sentido: 1 | -1) {
  */
 export function iniciativaVista(ini: Iniciativa, visivel: (id: string) => boolean): Iniciativa {
   const ordem = ini.ordem.filter((o) => visivel(o.id)).map((o) => ({ id: o.id, valor: null }))
-  const resto = { ordem, pedida: ini.pedida, surpresos: ini.surpresos?.filter(visivel), esperando: ini.esperando?.filter((e) => visivel(e.id)), defesas: undefined, contados: undefined }
+  const resto = { ordem, pedida: ini.pedida, surpresos: ini.surpresos?.filter(visivel), esperando: ini.esperando?.filter((e) => visivel(e.id)), defesas: undefined, contados: undefined, comecados: undefined }
   const i = ini.ordem.findIndex((o) => o.id === ini.vez)
   if (i < 0 || visivel(ini.vez!)) return { ...ini, ...resto }
   const antes = ini.ordem.slice(0, i).findLast((o) => visivel(o.id))

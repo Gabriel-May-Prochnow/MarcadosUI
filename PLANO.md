@@ -541,5 +541,6 @@ Escolha do usuário: "Tudo, na ordem das três levas", cada uma mostrada a ele a
   - [x] "Você é o próximo", com vibração.
   - [ ] Publicar a leva 2 (só hosting).
 - Leva 3, regras do livro:
-  - [ ] Bônus e penalidades no ataque: flanquear, caído, ofuscado, atirar em quem está no corpo a corpo.
-  - [ ] Sangrando e Em chamas no começo da vez.
+  - [x] Bônus e penalidades no ataque: flanquear, condições de quem ataca, atirar em quem está no corpo a corpo.
+  - [x] Sangrando e Em chamas no começo da vez, aplicados num toque.
+  - [ ] Publicar a leva 3 (só hosting).
