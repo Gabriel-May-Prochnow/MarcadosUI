@@ -1,16 +1,12 @@
 <script lang="ts">
   import { NOME_SITE } from '../lib/marca'
-  import { onDestroy, onMount, untrack } from 'svelte'
+  import { untrack } from 'svelte'
   import { armazenamentoAtual, type ArmazenamentoAgentes } from '../lib/armazenamento'
-  import type { Agente } from '../lib/esquema'
   import { enderecoDa, ficha, log } from '../lib/estado.svelte'
-  import { apiCampanhas, conta, usuarioAcesso } from '../lib/conta.svelte'
-  import { podeAdministrar, podeEditar } from '../lib/acesso'
-  import { ativarCampanha } from '../lib/campanhaAtiva.svelte'
-  import { metaDoAgente } from '../lib/nuvemMapeamento'
+  import { conta } from '../lib/conta.svelte'
+  import { manterFicha } from '../lib/fichaAberta.svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import SeletorTema from '../componentes/SeletorTema.svelte'
-  import { semUso } from '../lib/habilidadesClasse'
   import { nomeTema } from '../lib/temas'
   import { ABA_PERICIAS, ABAS_FICHA, SECAO_AGENTE, SEM_RECURSOS, type ChaveSecao, type PedidoAba } from '../ficha/secoes'
   import Icone from '../componentes/Icone.svelte'
@@ -34,15 +30,11 @@
   }
   let { id, compacta = false, origem, pedida }: Props = $props()
 
-  let estado = $state<'carregando' | 'pronto' | 'inexistente'>('carregando')
-  let situacaoSalvamento = $state<'salvo' | 'salvando' | 'erro'>('salvo')
-  let erroSalvamento = $state('')
-
   // O modo (local/nuvem) é fixado ao abrir: a última gravação pendente nunca vai para o outro modo.
   const armazenamento = untrack(() => origem) ?? armazenamentoAtual()
   const naNuvem = armazenamento.tipo === 'nuvem'
+  const aberta = manterFicha(untrack(() => id), armazenamento, { campanhaPropria: untrack(() => !compacta) })
 
-  let dono = $state(true)
   let compartilhamentoAberto = $state(false)
   let temaAberto = $state(false)
 
@@ -54,129 +46,6 @@
     window.scrollTo({ top: 0 })
   }
 
-  /** `updatedAt` da última versão conhecida (carregada, gravada aqui ou recebida ao vivo). */
-  let ultimaVersao = ''
-  let pararDeAcompanhar: (() => void) | undefined
-
-  function atualizarPermissoes(agente: Agente) {
-    if (!naNuvem) return
-    // Na nuvem, só grava quem pode editar (as regras recusariam de qualquer jeito).
-    ficha.somenteLeitura = !podeEditar(metaDoAgente(agente), usuarioAcesso())
-    dono = podeAdministrar(metaDoAgente(agente), usuarioAcesso())
-  }
-
-  // O componente é recriado ({#key}) quando o id muda, então basta carregar ao montar.
-  onMount(async () => {
-    try {
-      const agente = await armazenamento.obter(id)
-      if (agente) atualizarPermissoes(agente)
-      ficha.agente = agente ?? null
-      ultimaVersao = agente?.updatedAt ?? ''
-      estado = agente ? 'pronto' : 'inexistente'
-      // Na conta, a ficha acompanha gravações de outras pessoas (o mestre ajustando PV, outra aba...).
-      if (agente && armazenamento.observar) pararDeAcompanhar = armazenamento.observar(id, receberDeFora)
-    } catch (e) {
-      console.error(e)
-      estado = 'inexistente'
-    }
-  })
-
-  /** Versão nova gravada em outro lugar: entra na tela se não houver alteração local esperando. */
-  function receberDeFora(agente: Agente) {
-    if (agente.updatedAt === ultimaVersao) return
-    if (pendente || situacaoSalvamento === 'salvando') return // a alteração local vence (grava por cima)
-    ultimaVersao = agente.updatedAt
-    ignorarProxima = true
-    atualizarPermissoes(agente)
-    ficha.agente = agente
-  }
-
-  // Numa ficha de campanha (de que a pessoa participa), as rolagens vão para o log da campanha.
-  const campanhaDaFicha = $derived(
-    naNuvem && ficha.agente?.campaignId ? conta.campanhas.find((c) => c.id === ficha.agente?.campaignId) : undefined,
-  )
-  $effect(() => {
-    const c = campanhaDaFicha
-    // Na mesa, quem cuida do destino das rolagens é o painel.
-    if (!c || compacta) return
-    let cancelado = false
-    let desativar: (() => void) | undefined
-    untrack(() => ativarCampanha(c)).then((d) => (cancelado ? d() : (desativar = d)))
-    return () => {
-      cancelado = true
-      desativar?.()
-    }
-  })
-
-  // O mestre pode exigir o teste de Ocultismo na campanha: vale na hora, também com a ficha aberta.
-  // Sem internet, fica o que a cópia das campanhas diz.
-  $effect(() => {
-    const c = campanhaDaFicha
-    ficha.testeExigido = !!c?.ritualTest
-    if (!c) return
-    let parar: (() => void) | undefined
-    let cancelado = false
-    untrack(() => apiCampanhas())
-      .then(({ db, observarCampanha }) => {
-        if (cancelado) return
-        parar = observarCampanha(db, c.id, (nova) => (ficha.testeExigido = !!nova?.ritualTest), (e) => console.error('Falha ao acompanhar a campanha', e))
-      })
-      .catch((e) => console.error('Falha ao acompanhar a campanha', e))
-    return () => {
-      cancelado = true
-      parar?.()
-      ficha.testeExigido = false
-    }
-  })
-
-  // Salvamento automático: qualquer alteração no agente agenda uma gravação.
-  let temporizador: ReturnType<typeof setTimeout> | undefined
-  let primeiraLeitura = true
-  let ignorarProxima = false
-  let pendente: Agente | null = null
-
-  async function gravar() {
-    if (!pendente) return
-    const agente = pendente
-    pendente = null
-    try {
-      await armazenamento.salvar(agente)
-      situacaoSalvamento = 'salvo'
-      erroSalvamento = ''
-    } catch (e) {
-      console.error(e)
-      situacaoSalvamento = 'erro'
-      erroSalvamento = e instanceof Error ? e.message : String(e)
-    }
-  }
-
-  $effect(() => {
-    if (!ficha.agente) return
-    const copia = $state.snapshot(ficha.agente) as Agente
-    if (primeiraLeitura || ignorarProxima || ficha.somenteLeitura) {
-      primeiraLeitura = false
-      ignorarProxima = false
-      return
-    }
-    copia.updatedAt = new Date().toISOString()
-    ultimaVersao = copia.updatedAt
-    pendente = copia
-    situacaoSalvamento = 'salvando'
-    clearTimeout(temporizador)
-    temporizador = setTimeout(() => (ficha.gravacao = gravar()), 400)
-  })
-
-  onDestroy(() => {
-    pararDeAcompanhar?.()
-    clearTimeout(temporizador)
-    if (pendente) ficha.gravacao = gravar()
-    ficha.agente = null
-    ficha.somenteLeitura = false
-    ficha.modoTeste = false
-    ficha.bonusArmado = null
-    ficha.ultimoUso = semUso()
-  })
-
   const textoSalvamento = { salvo: 'Salvo', salvando: 'Salvando…', erro: 'Erro ao salvar' }
 </script>
 
@@ -184,16 +53,16 @@
   {#if !compacta}<title>{ficha.agente?.info.name ? `${ficha.agente.info.name} · ${NOME_SITE}` : NOME_SITE}</title>{/if}
 </svelte:head>
 
-{#if estado === 'carregando'}
+{#if aberta.estado === 'carregando'}
   <p class="vazio">Carregando ficha…</p>
-{:else if estado === 'inexistente' || !ficha.agente}
+{:else if aberta.estado === 'inexistente' || !ficha.agente}
   <div class="vazio painel">
     <p>{naNuvem ? 'Esta ficha não está na sua conta ou não está visível para você.' : 'Esta ficha não está guardada neste aparelho.'}</p>
     {#if !compacta}<a href="#/">Voltar para a lista de agentes</a>{/if}
   </div>
 {:else if compacta}
-  <p class="salvamento {ficha.somenteLeitura ? 'leitura' : situacaoSalvamento}" title={erroSalvamento}>
-    {ficha.somenteLeitura ? 'Somente leitura: o que você mudar aqui não fica' : textoSalvamento[situacaoSalvamento]}
+  <p class="salvamento {ficha.somenteLeitura ? 'leitura' : aberta.salvamento}" title={aberta.erro}>
+    {ficha.somenteLeitura ? 'Somente leitura: o que você mudar aqui não fica' : textoSalvamento[aberta.salvamento]}
   </p>
   <div class="coluna">
     <Status />
@@ -207,16 +76,16 @@
         Somente leitura
       </span>
     {:else}
-      <span class="salvamento {situacaoSalvamento}" title={erroSalvamento}>
-        {textoSalvamento[situacaoSalvamento]}<span class="onde">{naNuvem ? ' na conta' : ' neste aparelho'}</span>
+      <span class="salvamento {aberta.salvamento}" title={aberta.erro}>
+        {textoSalvamento[aberta.salvamento]}<span class="onde">{naNuvem ? ' na conta' : ' neste aparelho'}</span>
       </span>
     {/if}
-    {#if campanhaDaFicha}
-      <a class="link-campanha" href={enderecoDa({ pagina: 'campanha', id: campanhaDaFicha.id })} title="Abrir a página da campanha">
-        <Icone nome="pessoas" tamanho={16} /> <span>{campanhaDaFicha.name}</span>
+    {#if aberta.campanha}
+      <a class="link-campanha" href={enderecoDa({ pagina: 'campanha', id: aberta.campanha.id })} title="Abrir a página da campanha">
+        <Icone nome="pessoas" tamanho={16} /> <span>{aberta.campanha.name}</span>
       </a>
     {/if}
-    {#if dono}
+    {#if aberta.dono}
       <button
         class="acao"
         onclick={() => (temaAberto = true)}

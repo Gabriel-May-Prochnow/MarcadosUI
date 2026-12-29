@@ -1,0 +1,73 @@
+<script lang="ts">
+  // Os rituais da ficha na barra "Sua vez": um toque na forma gasta o PE e rola.
+  import { ordenarPorNome } from '../lib/agentes'
+  import type { Agente, Ritual } from '../lib/esquema'
+  import { custoDoRitual, formasDoRitual, NOMES_FORMAS, recursoDoGasto, type FormaRitual } from '../lib/gasto'
+  import { lerAlcance, type ChaveAlcance } from '../lib/mesa/alcance'
+  import Icone from '../componentes/Icone.svelte'
+
+  let { agente, chega, desligado, usar }: { agente: Agente; /** O alvo está neste alcance? */ chega: (alcance: ChaveAlcance) => boolean; desligado: boolean; usar: (r: Ritual, forma: FormaRitual) => void } = $props()
+
+  const recurso = $derived(recursoDoGasto(agente))
+  const tem = $derived(Math.max(0, agente.resources[recurso.chave].current))
+  const rituais = $derived(ordenarPorNome(agente.rituals.list, (r) => r.name))
+  /** Só avisa: em ritual de área ou em si mesmo o alvo não conta. */
+  function longe(r: Ritual) {
+    const alcance = r.target.trim() && !r.area.trim() ? lerAlcance(r.range) : null
+    return !!alcance && !chega(alcance)
+  }
+</script>
+
+<ul class="rituais">
+  {#each rituais as r (r.id)}
+    <li>
+      <span class="nome"><strong>{r.name || 'Ritual'}</strong> <small class:longe={longe(r)}>{longe(r) ? 'Alvo fora do alcance' : [r.range, r.resistance].filter(Boolean).join(' · ')}</small></span>
+      <div class="formas">
+        {#each formasDoRitual(r) as f (f)}
+          {@const custo = custoDoRitual(r, f)}
+          {@const dados = r.forms[f].trim()}
+          <button disabled={desligado} onclick={() => usar(r, f)} aria-label="Usar {r.name || 'ritual'}, forma {NOMES_FORMAS[f]}: {custo} {recurso.sigla}{dados ? ` e rolar ${dados}` : ''}">
+            <small>{NOMES_FORMAS[f]} <b class:falta={custo > tem}>{custo} {recurso.sigla}</b></small>
+            <span>{#if dados}<Icone nome="d20" tamanho={14} /> {dados}{:else}Usar{/if}</span>
+          </button>
+        {/each}
+      </div>
+    </li>
+  {:else}
+    <li class="sem">A ficha ainda não tem rituais.</li>
+  {/each}
+</ul>
+
+<style>
+  /* Mais forte que as duas colunas do cartão. */
+  ul.rituais.rituais {
+    grid-template-columns: 1fr;
+  }
+  .nome small {
+    color: var(--texto-suave);
+  }
+  .nome .longe,
+  .falta {
+    color: var(--aviso);
+  }
+  .formas {
+    display: flex;
+    gap: var(--space-1);
+    margin-top: 2px;
+  }
+  .formas button {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .formas small {
+    font-size: 12px;
+  }
+</style>

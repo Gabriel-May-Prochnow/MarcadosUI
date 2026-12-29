@@ -8,6 +8,10 @@ import { CUSTO_CIRCULO } from './regras'
 
 export type FormaRitual = 'normal' | 'discente' | 'verdadeiro'
 export const FORMAS_RITUAL: FormaRitual[] = ['normal', 'discente', 'verdadeiro']
+export const NOMES_FORMAS: Record<FormaRitual, string> = { normal: 'Normal', discente: 'Discente', verdadeiro: 'Verdadeiro' }
+
+/** O nome que a rolagem leva: é por ele que a mesa acha o ritual na ficha. */
+export const nomeDaForma = (r: Pick<Ritual, 'name'>, forma: FormaRitual) => `${r.name || 'Ritual'} (${NOMES_FORMAS[forma]})`
 
 /** As formas que o ritual tem: a normal e as que somam custo ou têm dados. */
 export function formasDoRitual(r: Ritual): FormaRitual[] {

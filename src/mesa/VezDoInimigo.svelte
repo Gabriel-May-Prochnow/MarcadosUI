@@ -19,14 +19,12 @@
 
   /** Segura o segundo toque, que rolaria de novo. */
   const PAUSA = 800
-  const CHAVE_JUNTOS = 'mesa-juntos'
   /** Em quem cada um ataca, quando o mestre troca; '' = não ataca. */
   let escolhidos = $state<Record<string, string>>({})
   let esperando = $state(false)
-  let juntos = $state(localStorage.getItem(CHAVE_JUNTOS) !== 'nao')
 
   const iguais = $derived(grupoDaVez(mestre.cena, token.id))
-  const agem = $derived(juntos && iguais.length > 1 ? iguais : [token])
+  const agem = $derived(mestre.inimigosJuntos && iguais.length > 1 ? iguais : [token])
   const emGrupo = $derived(agem.length > 1)
 
   const metros = (de: Token, t: Token) => {
@@ -113,14 +111,13 @@
   }
 
   function mudarJuntos(v: boolean) {
-    juntos = v
-    localStorage.setItem(CHAVE_JUNTOS, v ? 'sim' : 'nao')
+    mestre.juntarInimigos(v)
   }
 </script>
 
 <CartaoDaVez nome="Vez do inimigo" titulo="Vez de {token.nome || 'token sem nome'}{emGrupo ? ` e mais ${agem.length - 1}` : ''}" {fechar}>
   {#if iguais.length > 1}
-    <label class="juntos"><input type="checkbox" checked={juntos} onchange={(e) => mudarJuntos(e.currentTarget.checked)} /> Os {iguais.length} agem juntos</label>
+    <label class="juntos"><input type="checkbox" checked={mestre.inimigosJuntos} onchange={(e) => mudarJuntos(e.currentTarget.checked)} /> Os {iguais.length} agem juntos</label>
   {/if}
   {#if token.pv && !emGrupo}<p class="sem">PV {token.pv.atual} de {token.pv.max}{#if token.oculto}{' · '}Escondido: só você vê o que ele faz{/if}</p>{/if}
   {#if rolaveis && emGrupo}

@@ -5,11 +5,10 @@ import type { Agente, Ataque, ChaveRecurso, Habilidade, Item, Ritual } from './e
 import { ErroExpressao, rolarAtaque, rolarExpressao, rolarTeste, type Dado, type ResultadoAtaque, type ResultadoTeste } from './dados'
 import { confirmar } from './dialogos.svelte'
 import { avisar, ficha, registrarRolagem, type Aviso } from './estado.svelte'
-import { contaDoGasto, custoDaHabilidade, custoDoParanormal, custoDoRitual, dtParaConjurar, recursoDoGasto, type AcaoDoItem, type CustoDoParanormal, type FormaRitual } from './gasto'
+import { contaDoGasto, custoDaHabilidade, custoDoParanormal, custoDoRitual, dtParaConjurar, nomeDaForma, recursoDoGasto, type AcaoDoItem, type CustoDoParanormal, type FormaRitual } from './gasto'
 import { NOMES_ATRIBUTOS, nomePericia, type Atributo } from './regras'
 import { contaDoUso, type ContaDoUso, type Uso } from './habilidadesClasse'
-import type { DadoRolado, Rolagem } from './armazenamento'
-import { calcular } from './calculos'
+import type { DadoRolado } from './armazenamento'
 import { escreverTipos } from './mesa/acerto'
 import { BONUS_GUARDADOS, bonusDe, bonusValeEm, ganhosDoInterludio, limiteDoBonus, recuperar, type ChaveBonus, type Interludio } from './interludio'
 import { gastarUma, textoRestante } from './municao'
@@ -178,17 +177,6 @@ export function rolarAtaqueDaFicha(ataque: Ataque, conta?: ContaDoUso, pago?: Sa
   }
 }
 
-/** Ataque de uma ficha que não está aberta (a barra "Sua vez" da mesa): só rola, e quem chama manda o resultado. */
-export function rolarAtaqueDe(agente: Agente, ataque: Ataque): Rolagem | null {
-  try {
-    const r = rolarOAtaque(agente, calcular(agente).pericias[ataque.skill], ataque)
-    return { ...doAtaque(ataque, r), sheetId: agente.id, characterName: agente.info.name || 'Agente sem nome', createdAt: new Date().toISOString() }
-  } catch (e) {
-    erro(e, ataque.name || 'Ataque')
-    return null
-  }
-}
-
 /** Ataque com habilidades de classe (Ataque Especial, Eclético...): gasta o PE e rola. */
 export async function rolarAtaqueCom(ataque: Ataque, uso: Uso) {
   if (!ficha.agente) return
@@ -202,12 +190,6 @@ export async function rolarAtaqueCom(ataque: Ataque, uso: Uso) {
   }
   const pago = await pagarUso(conta)
   if (pago) rolarAtaqueDaFicha(ataque, conta, comTextos(conta.textos, pago))
-}
-
-export const NOMES_FORMAS: Record<FormaRitual, string> = {
-  normal: 'Normal',
-  discente: 'Discente',
-  verdadeiro: 'Verdadeiro',
 }
 
 const comTeste = (rotulo: string) => (ficha.modoTeste ? `${rotulo} · teste` : rotulo)
@@ -313,7 +295,7 @@ export const fazTesteAoConjurar = () => ficha.testeExigido || !!ficha.agente?.op
 
 /** Conjura: gasta o PE da forma, faz o teste de Ocultismo (se a ficha ou a campanha usam) e rola os dados dela. */
 export async function usarRitual(ritual: Ritual, forma: FormaRitual) {
-  const nome = `${ritual.name || 'Ritual'} (${NOMES_FORMAS[forma]})`
+  const nome = nomeDaForma(ritual, forma)
   try {
     // Dados escritos errado aparecem antes de gastar.
     if (ritual.forms[forma].trim()) rolarExpressao(ritual.forms[forma])

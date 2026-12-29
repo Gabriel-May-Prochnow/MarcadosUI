@@ -38,6 +38,12 @@ export interface RitualCatalogo {
   formas?: [string, string, string]
   /** PE a mais das formas discente e verdadeiro (0 = forma inexistente). */
   custoExtra?: [number, number]
+  /** Tipo do dano, igual em todas as formas ou de cada uma; "Corte + Sangue" = metade de cada. Sem ele, o do elemento; '' = não se sabe. */
+  tipoDano?: string | [string, string, string]
+  /** Os dados são de outra coisa que não a metade para quem passa no teste: a mesa não faz a conta sozinha. */
+  testeEspecial?: boolean
+  /** Formas em que o alvo não tem direito ao teste. */
+  semTeste?: ('normal' | 'discente' | 'verdadeiro')[]
   fonte: Fonte
 }
 

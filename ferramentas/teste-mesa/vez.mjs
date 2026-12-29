@@ -141,8 +141,8 @@ await parte('Vários de uma vez', async () => {
 })
 
 await parte('Ficha e fechar', async () => {
-  await barra().getByRole('button', { name: 'Rituais' }).click()
-  conferir((await B.getByRole('tab', { name: 'Rituais' }).getAttribute('aria-selected')) === 'true', 'Rituais abre a ficha já nos rituais')
+  await barra().getByRole('button', { name: 'Poderes' }).click()
+  conferir((await B.getByRole('tab', { name: 'Poderes' }).getAttribute('aria-selected')) === 'true', 'Poderes abre a ficha já nas habilidades')
   await B.getByRole('button', { name: 'Fechar a ficha' }).click()
   await barra().getByRole('button', { name: 'Fechar o painel' }).click()
   const aviso = B.getByRole('button', { name: 'É a sua vez!' })

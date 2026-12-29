@@ -536,9 +536,10 @@ Escolha do usuário: "Tudo, na ordem das três levas", cada uma mostrada a ele a
   - [x] Inimigo com 0 PV é pulado; personagem com 0 PV fica morrendo, com os três turnos contados.
   - [ ] Publicar a leva 1 (só hosting; as regras do Firestore não mudaram).
 - Leva 2, para os jogadores:
-  - [ ] Ataque Especial e rituais na barra "Sua vez"; o aviso de PE não cobre os botões.
-  - [ ] Ritual com teste de resistência do alvo contra a DT da ficha.
-  - [ ] "Você é o próximo", com vibração.
+  - [x] Ataque Especial e rituais na barra "Sua vez"; o aviso de PE não cobre os botões.
+  - [x] Ritual com teste de resistência do alvo contra a DT da ficha.
+  - [x] "Você é o próximo", com vibração.
+  - [ ] Publicar a leva 2 (só hosting).
 - Leva 3, regras do livro:
   - [ ] Bônus e penalidades no ataque: flanquear, caído, ofuscado, atirar em quem está no corpo a corpo.
   - [ ] Sangrando e Em chamas no começo da vez.

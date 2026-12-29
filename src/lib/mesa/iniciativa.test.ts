@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { cenaVazia, tokenSchema, type Iniciativa } from './cena'
-import { agirAgora, condicoesAoMudarPv, contarTurnoMorrendo, defesaEscolhida, definirIniciativa, encerrarIniciativa, escolherDefesa, esperarParaAgir, gastarDefesa, gruposDaIniciativa, iniciativaVista, passarVez, tirarDaIniciativa } from './iniciativa'
+import { agirAgora, condicoesAoMudarPv, contarTurnoMorrendo, defesaEscolhida, definirIniciativa, encerrarIniciativa, escolherDefesa, esperarParaAgir, gastarDefesa, gruposDaIniciativa, iniciativaVista, passarVez, proximoDaVez, tirarDaIniciativa } from './iniciativa'
 
 const ordem = (surpresos: string[], vez: string | null = null): Iniciativa => ({ rodada: 1, vez, ordem: ['a', 'b', 'c'].map((id, i) => ({ id, valor: 20 - i })), surpresos })
+
+describe('quem é o próximo', () => {
+  it('pula caídos e surpreendidos, dá a volta e não muda a ordem', () => {
+    const ini = ordem(['b'], 'a')
+    expect(proximoDaVez(ini)).toBe('c')
+    expect(proximoDaVez({ ...ini, rodada: 2 }, (id) => id === 'b')).toBe('c')
+    expect(proximoDaVez({ ...ini, vez: 'c' })).toBe('a')
+    expect([ini.rodada, ini.vez]).toEqual([1, 'a'])
+    expect(proximoDaVez(ordem([]))).toBeNull()
+  })
+})
 
 describe('surpreendidos', () => {
   it('não agem na primeira rodada, só na segunda', () => {

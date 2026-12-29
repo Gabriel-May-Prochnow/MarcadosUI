@@ -51,6 +51,14 @@ export function passarVez(ini: Iniciativa, sentido: 1 | -1, pular: (id: string) 
   if (ini.vez) ini.esperando = ini.esperando?.filter((e) => e.id !== ini.vez)
 }
 
+/** Quem joga depois de quem é a vez, sem mudar nada. Null = o combate ainda não começou. */
+export function proximoDaVez(ini: Iniciativa, pular?: (id: string) => boolean): string | null {
+  if (!ini.vez) return null
+  const depois = { ...ini }
+  passarVez(depois, 1, pular)
+  return depois.vez
+}
+
 // ---------- Atrasar e preparar ----------
 
 /** Quem é a vez deixa para agir depois. Quem chama ainda passa a vez. */
