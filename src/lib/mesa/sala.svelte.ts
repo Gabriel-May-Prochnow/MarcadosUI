@@ -112,9 +112,12 @@ import { Pendencias, type Envio } from './pendencias'
 import { Cortador, MapaEmPedacos, ReceptorPedacos } from './pedacos'
 import { Observador, Recebido, type CenaRecortada } from './recorte'
 import * as sinal from './sinal'
+import { imagemDaFicha } from '../foto'
 import { apagarLeve, guardarParte, guardarRecebido, lerLeve, lerMetade, lerRecebido, salvarLeve, type MapaLeve, type Metade } from './guardados'
 
 export const LIMITE_PESSOAS = 30
+/** Quem recarrega a página pode aparecer duas vezes por alguns segundos. */
+const ESPERA_NOME_REPETIDO = 12_000
 /** Depois disto, o mapa animado vai como está. */
 const ESPERA_CONVERSAO = 90_000
 
@@ -478,6 +481,7 @@ interface Jogador {
   id: string
   ligacao: Ligacao
   nome: string | null
+  /** Conta conferida pelas regras do banco no pedido de entrada, nunca pelo que ele diz. */
   uid?: string
   janela?: string
   /** Número do último movimento recebido dele. */
@@ -753,7 +757,7 @@ export class SalaMestre extends Sala {
       await comInternet(() => sinal.marcarAberta(this.db, this.mesa.id, this.sessao))
       if (!vale()) return
       this.pararEntradas?.()
-      this.pararEntradas = sinal.observarEntradas(this.db, this.mesa.id, this.sessao, (id, oferta) => this.receberJogador(id, oferta), this.perdeuConexao)
+      this.pararEntradas = sinal.observarEntradas(this.db, this.mesa.id, this.sessao, (id, oferta, uid) => this.receberJogador(id, oferta, uid), this.perdeuConexao)
       this.acompanhar()
       await this.enviarPendencias()
     } catch (e) {
@@ -2924,7 +2928,7 @@ export class SalaMestre extends Sala {
         fichas.push({
           id,
           nome: agente.info.name || 'Agente sem nome',
-          foto: agente.info.photoUrl,
+          foto: imagemDaFicha(agente.info.photoUrl),
           pv: { atual: Math.max(-9999, Math.min(9999, Math.trunc(agente.resources.pv.current))), max: Math.max(1, Math.min(9999, Math.trunc(calc.pv.max))) },
           condicoes: condicoesDaFicha(agente.conditions).filter((c) => c && c.length <= 40).slice(0, 60),
           iniciativa: { valorAtributo, bonus },
@@ -3169,11 +3173,12 @@ export class SalaMestre extends Sala {
 
   // ---------- Jogadores ----------
 
-  private async receberJogador(entradaId: string, oferta: string) {
+  private async receberJogador(entradaId: string, oferta: string, uid?: string) {
     if (this.jogadores.size >= LIMITE_PESSOAS) return sinal.apagarEntrada(this.db, this.mesa.id, entradaId).catch(() => {})
     const jogador: Jogador = {
       id: gerarCodigo(8),
       nome: null,
+      uid,
       ultimoSinal: 0,
       ultimaFigura: 0,
       arquivosDoDado: 0,
@@ -3229,13 +3234,14 @@ export class SalaMestre extends Sala {
   private async receber(jogador: Jogador, m: MensagemJogador | null) {
     if (!m) return
     if (m.t === 'ola') {
+      if ((m.janela && this.tirados.has(m.janela)) || (jogador.uid && this.tirados.has(jogador.uid))) return this.despedir(jogador)
       jogador.nome = m.nome
-      jogador.uid = m.uid
       jogador.janela = m.janela
       // A mesma janela voltou: a ligação antiga pode levar meio minuto para cair sozinha.
       if (m.janela) for (const j of [...this.jogadores.values()]) if (j !== jogador && j.janela === m.janela) j.ligacao.fechar()
       for (const j of this.comMesmoNome(jogador)) if (j.ligacao.sumida) j.ligacao.fechar()
-      this.conhecidos.set(m.nome, m.uid)
+      this.conhecidos.set(m.nome, jogador.uid)
+      setTimeout(() => this.conferirNomeRepetido(jogador), ESPERA_NOME_REPETIDO)
       this.enviarCenaPara(jogador)
       if (this.diario) jogador.ligacao.enviar({ t: 'diario', texto: this.diario } satisfies MensagemMestre)
       if (this.pausada) jogador.ligacao.enviar({ t: 'pausa', ligada: true } satisfies MensagemMestre)
@@ -3415,6 +3421,35 @@ export class SalaMestre extends Sala {
     return [...this.jogadores.values()].filter((j) => j !== jogador && j.nome && j.nome === jogador.nome)
   }
 
+  /** Dois com o mesmo nome dividem os tokens e os bilhetes: o mestre precisa saber. */
+  private conferirNomeRepetido(jogador: Jogador) {
+    const ligado = (j: Jogador) => [...this.jogadores.values()].includes(j) && !j.ligacao.sumida
+    // A mesma conta em dois aparelhos é a mesma pessoa.
+    if (!ligado(jogador) || !this.comMesmoNome(jogador).some((j) => ligado(j) && (!j.uid || j.uid !== jogador.uid))) return
+    this.aoErro(`Há duas pessoas com o nome ${jogador.nome}`, new Error('As duas controlam os mesmos tokens. Se não for a mesma pessoa em dois aparelhos, tire quem não devia estar em "Quem está na mesa".'))
+  }
+
+  /** Janelas e contas que o mestre tirou nesta sessão: não voltam sozinhas. */
+  private tirados = new Set<string>()
+
+  /** Tira da mesa todos com este nome. Quem ainda tem o link pode abrir a página de novo: só um link novo impede. */
+  tirarDaMesa(nome: string) {
+    for (const j of [...this.jogadores.values()]) {
+      if (j.nome !== nome) continue
+      if (j.janela) this.tirados.add(j.janela)
+      if (j.uid) this.tirados.add(j.uid)
+      this.despedir(j)
+    }
+  }
+
+  private despedir(jogador: Jogador) {
+    jogador.ligacao.enviar({ t: 'tchau', tirado: true } satisfies MensagemMestre)
+    // Sem nome, nada mais do que ele mandar vale; o recado ainda precisa de um instante para chegar.
+    jogador.nome = null
+    this.atualizarPessoas()
+    setTimeout(() => jogador.ligacao.fechar(), 500)
+  }
+
   private atualizarSinal() {
     this.semSinal = [...this.jogadores.values()].flatMap((j) => (j.nome && j.ligacao.sumida ? [j.nome] : []))
   }
@@ -3458,7 +3493,7 @@ export class SalaMestre extends Sala {
 
 // ---------- Jogador ----------
 
-export type SituacaoJogador = 'conectando' | 'aguardando' | 'conectado' | 'falhou' | 'inexistente'
+export type SituacaoJogador = 'tirado' | 'conectando' | 'aguardando' | 'conectado' | 'falhou' | 'inexistente'
 
 export class SalaJogador extends Sala {
   readonly mestre = false
@@ -3521,7 +3556,8 @@ export class SalaJogador extends Sala {
     private db: Firestore,
     private mesaId: string,
     readonly nome: string,
-    private uid?: string,
+    /** Conta aberta agora neste navegador, para o banco conferir. */
+    private uid: () => string | undefined = () => undefined,
   ) {
     super()
   }
@@ -3680,7 +3716,7 @@ export class SalaJogador extends Sala {
         this.pararResposta = undefined
         this.pedacos.limpar()
         this.arquivosPedidos.clear()
-        ligacao.enviar({ t: 'ola', nome: this.nome, uid: this.uid, janela: this.janela } satisfies MensagemJogador)
+        ligacao.enviar({ t: 'ola', nome: this.nome, janela: this.janela } satisfies MensagemJogador)
         this.avisarPele(ligacao)
       },
       aoFechar: caiu,
@@ -3694,7 +3730,7 @@ export class SalaJogador extends Sala {
     try {
       const oferta = await ligacao.criarOferta()
       if (!vale() || !this.sessao) return
-      const parar = await sinal.pedirEntrada(this.db, this.mesaId, this.sessao, oferta, (resposta) => {
+      const parar = await sinal.pedirEntrada(this.db, this.mesaId, this.sessao, oferta, this.uid(), (resposta) => {
         if (vale()) ligacao.aceitar(resposta).catch(caiu)
       })
       if (vale()) this.pararResposta = parar
@@ -3710,6 +3746,12 @@ export class SalaJogador extends Sala {
     if (m.t === 'tchau') {
       this.cancelar()
       this.sons = []
+      if (m.tirado) {
+        this.parar?.()
+        this.jaViu = false
+        this.situacao = 'tirado'
+        return
+      }
       this.mestreSaiu = true
       this.situacao = 'conectando'
     } else if (m.t === 'cena') {

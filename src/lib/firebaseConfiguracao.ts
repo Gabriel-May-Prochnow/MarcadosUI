@@ -10,6 +10,12 @@ const env = import.meta.env
  */
 export const usarEmulador = env.VITE_FIREBASE_EMULADOR === '1'
 
+/**
+ * Chave pública do App Check (reCAPTCHA Enterprise): com ela, o banco pode recusar pedidos que não vêm do
+ * site. Vazia = desligado. Como ligar: `ferramentas/publicar/LEIA-ME.md`.
+ */
+export const chaveAppCheck: string = ''
+
 export const configuracao = {
   apiKey: (usarEmulador ? env.VITE_FIREBASE_API_KEY || 'demo' : env.VITE_FIREBASE_API_KEY) as string | undefined,
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined,

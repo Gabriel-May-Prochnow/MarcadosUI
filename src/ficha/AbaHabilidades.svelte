@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { imagemDaFicha } from '../lib/foto'
   import { descricaoDe } from '../lib/descricoes.svelte'
   import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
@@ -158,7 +159,7 @@
         {/if}
       {/snippet}
       {#snippet detalhes()}
-        {#if h.image}<img class="ilustracao" src={h.image} alt="" />{/if}
+        {#if imagemDaFicha(h.image)}<img class="ilustracao" src={imagemDaFicha(h.image)} alt="" />{/if}
         {#if h.element}<span class="tag">{h.element}</span>{/if}
         {#if h.description}<p class="texto">{h.description}</p>{/if}
         {#if h.reference}<p class="referencia">{h.reference}</p>{/if}

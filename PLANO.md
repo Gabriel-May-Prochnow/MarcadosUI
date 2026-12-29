@@ -523,3 +523,12 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] "Ajustar" abre de novo a mesma foto, de onde a pessoa parou; "Cancelar" não muda nada
 - [x] No dado inteiro, a foto agora fica de frente para o maior número, que é o que aparece ao tirá-lo
 - [ ] Publicar (só hosting)
+
+## Etapa 42: correções de segurança (29/12/2026, pedido do usuário)
+
+- [x] A mesa confia só na conta conferida pelas regras: ninguém mais mexe em ficha fingindo ser outra pessoa.
+- [x] Apagar a campanha ou tirar alguém dela desliga as fichas; quem foi tirado não volta pelo convite antigo, e o mestre pode tirar alguém da mesa.
+- [x] Fotos de endereços de fora não são mais carregadas, e o site só carrega o que está na lista dele.
+- [x] App Check pronto e desligado, para proteger a cota grátis (falta a chave, no console).
+- **As regras do Firestore mudaram**: publicar as regras primeiro e o site logo em seguida; depois, testar o login do Google.
+- [ ] Publicar (regras e hosting).

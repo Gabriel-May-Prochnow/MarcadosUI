@@ -8,7 +8,7 @@
   import Icone from '../componentes/Icone.svelte'
   import Simbolo from '../componentes/Simbolo.svelte'
   import { tema } from '../lib/tema.svelte'
-  import { posicaoDaFoto } from '../lib/foto'
+  import { imagemDaFicha, posicaoDaFoto } from '../lib/foto'
 
   const agente = $derived(ficha.agente!)
   /** No celular os dados ficam recolhidos, para a vida aparecer logo. */
@@ -22,13 +22,13 @@
   <div class="marca-dagua"><Simbolo elemento={tema.daFicha} tamanho={260} selo /></div>
   <div class="foto-area">
     <button class="foto" type="button" onclick={() => (editandoFoto = true)} title={agente.info.photoUrl ? 'Editar foto' : 'Adicionar foto'}>
-      {#if agente.info.photoUrl}
-        <img src={agente.info.photoUrl} alt="Foto do agente" style:object-position={posicaoDaFoto(agente.info.photoFocus)} />
+      {#if imagemDaFicha(agente.info.photoUrl)}
+        <img src={imagemDaFicha(agente.info.photoUrl)} alt="Foto do agente" style:object-position={posicaoDaFoto(agente.info.photoFocus)} />
       {:else}
         <span>+ Foto</span>
       {/if}
     </button>
-    {#if agente.info.photoUrl}
+    {#if imagemDaFicha(agente.info.photoUrl)}
       <button class="botao-icone editar" type="button" title="Editar foto" aria-label="Editar foto" onclick={() => (editandoFoto = true)}>
         <Icone nome="lapis" tamanho={14} />
       </button>

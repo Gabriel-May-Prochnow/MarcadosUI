@@ -41,7 +41,7 @@ const pedidoRolagem = z.discriminatedUnion('tipo', [
 ])
 
 const doJogador = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40), /** Conta, se tiver. */ uid: z.string().max(128).optional(), /** Esta janela: ao reconectar, a ligação antiga dela sai. */ janela: id.optional() }),
+  z.object({ t: z.literal('ola'), nome: z.string().trim().min(1).max(40), /** Esta janela: ao reconectar, a ligação antiga dela sai. */ janela: id.optional() }),
   /** `junto`: tokens levados no mesmo arrasto, que mandam a própria posição. `n`: número deste movimento. */
   mover.extend({ junto: z.array(id).max(LIMITE_TOKENS).optional(), n: z.number().int().min(0).optional() }),
   z.object({ t: z.literal('tchau') }),
@@ -101,8 +101,8 @@ export type Alvo = z.infer<typeof alvo>
 const doMestre = z.discriminatedUnion('t', [
   /** `meus`: tokens que quem recebe pode mover; `olhos`: tokens pelos quais ele enxerga. */
   z.object({ t: z.literal('cena'), cena: cenaSchema, meus: z.array(id).max(LIMITE_TOKENS).default([]), olhos: z.array(id).max(LIMITE_TOKENS).default([]), /** Personagens de quem recebe, mesmo quando não pode mover. */ seus: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cujos PV quem recebe pode mudar. */ pvs: z.array(id).max(LIMITE_TOKENS).default([]), /** Tokens cuja figura quem recebe pode trocar. */ figuras: z.array(id).max(LIMITE_TOKENS).default([]), /** É a vez de um token de quem recebe. */ suaVez: z.boolean().default(false), /** Tokens de quem recebe à espera da iniciativa que o mestre pediu. */ rolar: z.array(id).max(LIMITE_TOKENS).default([]), /** Testes de Presença Perturbadora que os personagens de quem recebe ainda não fizeram; sem o nome da criatura que ele não vê. */ presencas: z.array(z.object({ pedido: id, id, nome: z.string().max(60), criatura: z.string().max(60), dt: z.number().int().min(1).max(999) })).max(LIMITE_TOKENS).default([]), /** No combate, as defesas especiais dos personagens de quem recebe: quanto valem (null = sem treinamento), a escolhida e se já usou nesta rodada. */ defesas: z.array(z.object({ id, bloqueio: z.number().nullable(), esquiva: z.number().nullable(), como: z.enum(['bloqueio', 'esquiva']).nullable(), usada: z.boolean() })).max(LIMITE_TOKENS).default([]), /** Os jogadores podem desenhar. */ desenhar: z.boolean().default(false), /** Último movimento de quem recebe que já está nesta cena. */ movido: z.number().int().min(0).optional(), /** Luzes de tokens que quem recebe não vê. */ luzes: z.array(z.object({ x: posicao, y: posicao, tamanho: z.number().min(0).max(1000), luz: z.number().min(0.1).max(100_000) })).max(LIMITE_TOKENS + LIMITE_LUZES).default([]), /** Os mapas animados se mexem para os jogadores; se não, eles só recebem a imagem parada. */ animacoes: z.boolean().default(true), /** O mestre segurou os tokens dos jogadores. */ parados: z.boolean().default(false), /** Quem cada jogador está mirando. */ alvos: z.array(alvo).max(50).default([]) }),
-  /** O mestre fechou ou recarregou a página. */
-  z.object({ t: z.literal('tchau') }),
+  /** O mestre fechou ou recarregou a página; com `tirado`, ele tirou quem recebe da mesa. */
+  z.object({ t: z.literal('tchau'), tirado: z.boolean().optional() }),
   /** Imagem que o mestre mostra a todos por cima do mapa; null = parou de mostrar. */
   z.object({ t: z.literal('mostrar'), imagem: hash.nullable(), video: z.boolean().default(false) }),
   /** Resultado do teste de Presença Perturbadora de um personagem de quem recebe; os outros jogadores não veem. */

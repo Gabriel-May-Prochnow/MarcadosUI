@@ -2,7 +2,8 @@
 // tokens e nomes não passam por aqui.
 //   mesas/{codigo}                 { name, gmUid, campaignId, aberta }  (o código é o segredo do link;
 //                                  `aberta` = sessão do mestre em andamento, ou null)
-//   mesas/{codigo}/entradas/{id}   { sessao, oferta, resposta? }        (apagada assim que é respondida)
+//   mesas/{codigo}/entradas/{id}   { sessao, oferta, uid?, resposta? }  (apagada assim que é respondida;
+//                                  `uid` = conta de quem pede, conferida pelas regras)
 
 import {
   collection,
@@ -108,13 +109,14 @@ export function observarEntradas(
   db: Firestore,
   mesaId: string,
   sessao: string,
-  aoPedir: (entradaId: string, oferta: string) => void,
+  /** `uid`: a conta que as regras conferiram. É a única em que o mestre acredita. */
+  aoPedir: (entradaId: string, oferta: string, uid?: string) => void,
   aoFalhar: (e: unknown) => void,
 ) {
   return onSnapshot(
     query(collection(db, 'mesas', mesaId, 'entradas'), where('sessao', '==', sessao)),
     (s) => {
-      for (const c of s.docChanges()) if (c.type === 'added') aoPedir(c.doc.id, c.doc.get('oferta') as string)
+      for (const c of s.docChanges()) if (c.type === 'added') aoPedir(c.doc.id, c.doc.get('oferta') as string, c.doc.get('uid') as string | undefined)
     },
     aoFalhar,
   )
@@ -134,10 +136,12 @@ export async function pedirEntrada(
   mesaId: string,
   sessao: string,
   oferta: string,
+  /** Conta aberta neste navegador, se houver. */
+  uid: string | undefined,
   aoResponder: (resposta: string) => void,
 ): Promise<() => void> {
   const ref = doc(db, 'mesas', mesaId, 'entradas', gerarCodigo())
-  await setDoc(ref, { sessao, oferta })
+  await setDoc(ref, { sessao, oferta, ...(uid ? { uid } : {}) })
   let respondida = false
   return onSnapshot(
     ref,

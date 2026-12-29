@@ -3,7 +3,7 @@
   // Trabalha num rascunho: nada muda até "Salvar".
   import type { Agente } from '../lib/esquema'
   import { avisar } from '../lib/estado.svelte'
-  import { arrastarFoto, FOCO_PADRAO, posicaoDaFoto, ZOOM_MAXIMO, ZOOM_MINIMO, type FocoFoto } from '../lib/foto'
+  import { imagemDaFicha, arrastarFoto, FOCO_PADRAO, posicaoDaFoto, ZOOM_MAXIMO, ZOOM_MINIMO, type FocoFoto } from '../lib/foto'
   import { reduzirImagem } from '../lib/imagens'
   import FotoEnquadrada from './FotoEnquadrada.svelte'
   import Icone from './Icone.svelte'
@@ -37,7 +37,7 @@
   }: Props = $props()
 
   // svelte-ignore state_referenced_locally
-  let url = $state(foto.photoUrl)
+  let url = $state(imagemDaFicha(foto.photoUrl))
   // svelte-ignore state_referenced_locally
   let foco = $state<FocoFoto>({ ...(foto.photoFocus ?? FOCO_PADRAO) })
   // svelte-ignore state_referenced_locally

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { posicaoDaFoto } from '../lib/foto'
+  import { imagemDaFicha, posicaoDaFoto } from '../lib/foto'
   import { tema } from '../lib/tema.svelte'
   // Uma ficha no Escudo do Mestre: recursos ao vivo, defesas e resistências.
   // O mestre ajusta PV/SAN/PE/PD só quando a ficha permite ("Mestre pode editar").
@@ -53,8 +53,8 @@
 
 <article class="cartao" data-tema={agente.theme || tema.daPagina} class:morrendo={r.morrendo}>
   <header>
-    {#if agente.info.photoUrl}
-      <img src={agente.info.photoUrl} alt="" style:object-position={posicaoDaFoto(agente.info.photoFocus)} />
+    {#if imagemDaFicha(agente.info.photoUrl)}
+      <img src={imagemDaFicha(agente.info.photoUrl)} alt="" style:object-position={posicaoDaFoto(agente.info.photoFocus)} />
     {:else}
       <span class="sem-foto" aria-hidden="true">{r.nome.slice(0, 1)}</span>
     {/if}

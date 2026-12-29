@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import { imagemDaFicha } from '../lib/foto'
   import { confirmar } from '../lib/dialogos.svelte'
   import { onMount } from 'svelte'
   import type { Agente } from '../lib/esquema'
@@ -453,8 +454,8 @@
       <li class="cartao" data-tema={elemento}>
         <a class="capa" href="#/agente/{encodeURIComponent(agente.id)}" tabindex="-1" aria-hidden="true">
           <span class="selo-capa"><Simbolo {elemento} tamanho={190} selo /></span>
-          {#if agente.info.photoUrl}
-            <FotoEnquadrada url={agente.info.photoUrl} foco={agente.info.photoFocus} />
+          {#if imagemDaFicha(agente.info.photoUrl)}
+            <FotoEnquadrada url={imagemDaFicha(agente.info.photoUrl)} foco={agente.info.photoFocus} />
           {/if}
           <span class="nex">NEX {agente.nex}%</span>
         </a>

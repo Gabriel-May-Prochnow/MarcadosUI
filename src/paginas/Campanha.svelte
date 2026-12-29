@@ -217,10 +217,17 @@
 
   async function retirar(m: Membro) {
     if (!campanha) return
-    if (!(await confirmar(`Tirar ${m.name} da campanha? A ficha dele continua com ele; para voltar, ele precisa de um convite.`, { botao: 'Tirar da campanha', perigo: true }))) return
+    if (!(await confirmar(`Tirar ${m.name} da campanha? A ficha dele continua com ele; para voltar, ele precisa de um convite novo. Os links de convite e da mesa que você já mandou deixam de valer.`, { botao: 'Tirar da campanha', perigo: true }))) return
     executar('Não foi possível tirar o jogador', async () => {
-      const { db, retirarDaCampanha } = await apiCampanhas()
-      await retirarDaCampanha(db, id, m.uid)
+      const { db, retirarDaCampanha, trocarMesaDaCampanha, codigoConvite } = await apiCampanhas()
+      await retirarDaCampanha(db, id, m.uid, quemSou().uid)
+      link = linkConvite(location.href, id, await codigoConvite(db, id))
+      const mesa = await trocarMesaDaCampanha(db, id)
+      avisar(
+        mesa === 'aberta'
+          ? { tipo: 'info', titulo: `${m.name} saiu da campanha`, texto: 'A mesa está aberta e o link dela continua o mesmo. Para trocar, use "Gerar link novo" na mesa.' }
+          : { tipo: 'info', titulo: `${m.name} saiu da campanha`, texto: 'Os links antigos não valem mais. Mande os novos a quem ainda precisar.' },
+      )
     })
   }
 
@@ -230,7 +237,7 @@
     executar('Não foi possível sair', async () => {
       const { db, vincularFicha, retirarDaCampanha } = await apiCampanhas()
       if (vinculadas.length) await vincularFicha(db, id, null, vinculadas.map((f) => f.id))
-      await retirarDaCampanha(db, id, quemSou().uid)
+      await retirarDaCampanha(db, id, quemSou().uid, quemSou().uid)
       await recarregarCampanhas()
       irPara({ pagina: 'campanhas' })
     })

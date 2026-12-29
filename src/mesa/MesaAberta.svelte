@@ -475,6 +475,11 @@
     await tentar('Não foi possível gerar o link', () => trocarLink!())
   }
 
+  async function tirarDaMesa(nome: string) {
+    if (!(await confirmar(`Tirar ${nome} da mesa? Se for alguém que não devia estar aqui, gere também um link novo: com o antigo, a pessoa pode entrar de novo. Para deixar voltar quem saiu por engano, recarregue esta página.`, { botao: 'Tirar da mesa', perigo: true }))) return
+    mestre!.tirarDaMesa(nome)
+  }
+
   function tecla(e: KeyboardEvent) {
     const alvo = e.target as HTMLElement
     // O foco pode ter ido para a página, se o botão clicado sumiu da janela.
@@ -946,7 +951,10 @@
       {#each sala.pessoas as nome, i (i)}
         <li>
           <span>{nome}{#if mestre?.semSinal.includes(nome)}{' '}<small>(sem sinal)</small>{/if}</span>
-          {#if mestre}{@render escrever(nome)}{/if}
+          {#if mestre}
+            {@render escrever(nome)}
+            <button class="escrever" onclick={() => tirarDaMesa(nome)} aria-label="Tirar {nome} da mesa" title="Tirar {nome} da mesa">Tirar</button>
+          {/if}
         </li>
       {/each}
     </ul>

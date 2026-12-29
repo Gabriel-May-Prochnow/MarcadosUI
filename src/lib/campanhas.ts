@@ -40,7 +40,7 @@ import {
   type DocumentoRolagem,
   type Membro,
 } from './campanhaMapeamento'
-import { apagarMesa, mesaDaCampanha } from './mesa/sinal'
+import { apagarMesa, mesaDaCampanha, trocarLinkDaMesa } from './mesa/sinal'
 import type { DocumentoFicha } from './nuvemMapeamento'
 
 export type MudancaCampanha = Partial<Pick<Campanha, 'theme' | 'photo' | 'photoFocus' | 'ritualTest'>>
@@ -167,9 +167,29 @@ export async function vincularFicha(db: Firestore, campanhaId: string, fichaId: 
   await lote.commit()
 }
 
+const fichasDaCampanha = async (db: Firestore, campanhaId: string) =>
+  (await getDocs(query(collection(db, 'agentes'), where('campaignId', '==', campanhaId)))).docs
+
+/**
+ * Troca o link da mesa de quem saiu. Com a mesa aberta não troca, para não derrubar o jogo: devolve
+ * `aberta`, e quem chama avisa o mestre.
+ */
+export async function trocarMesaDaCampanha(db: Firestore, campanhaId: string): Promise<'trocada' | 'aberta' | 'nenhuma'> {
+  const mesa = await mesaDaCampanha(db, campanhaId)
+  if (!mesa) return 'nenhuma'
+  if (mesa.aberta) return 'aberta'
+  await trocarLinkDaMesa(db, mesa)
+  return 'trocada'
+}
+
 /** Tira alguém da campanha (a própria pessoa saindo, ou o mestre retirando). */
-export async function retirarDaCampanha(db: Firestore, campanhaId: string, uid: string) {
+export async function retirarDaCampanha(db: Firestore, campanhaId: string, uid: string, eu: string) {
   const lote = writeBatch(db)
+  if (uid !== eu) {
+    // O mestre tirou: a ficha sai junto e o convite que a pessoa tem deixa de valer.
+    for (const f of await fichasDaCampanha(db, campanhaId)) if (f.get('ownerId') === uid) lote.update(f.ref, { campaignId: null })
+    lote.set(doc(db, 'campanhas', campanhaId, 'privado', 'convite'), { codigo: gerarCodigo() })
+  }
   lote.update(doc(db, 'campanhas', campanhaId), { members: arrayRemove(uid) })
   lote.delete(doc(db, 'campanhas', campanhaId, 'membros', uid))
   await lote.commit()
@@ -190,7 +210,10 @@ async function apagarColecao(db: Firestore, caminho: [string, ...string[]]) {
   }
 }
 
-/** Apaga a campanha inteira (log, convite e jogadores). As fichas continuam com os donos. */
+/**
+ * Apaga a campanha inteira (log, convite e jogadores). As fichas continuam com os donos, desligadas dela,
+ * e o id fica marcado em `campanhasApagadas`: outra campanha com ele daria acesso a quem ainda o usasse.
+ */
 export async function apagarCampanha(db: Firestore, eu: QuemSou, campanha: Campanha) {
   await apagarColecao(db, ['campanhas', campanha.id, 'rolagens'])
   await apagarColecao(db, ['campanhas', campanha.id, 'secretas'])
@@ -201,6 +224,8 @@ export async function apagarCampanha(db: Firestore, eu: QuemSou, campanha: Campa
   const atuais = ((await getDoc(refMestre)).get('campanhas') as string[]) ?? []
   const membros = await getDocs(collection(db, 'campanhas', campanha.id, 'membros'))
   const lote = writeBatch(db)
+  for (const f of await fichasDaCampanha(db, campanha.id)) lote.update(f.ref, { campaignId: null })
+  lote.set(doc(db, 'campanhasApagadas', campanha.id), { gmUid: eu.uid })
   lote.delete(doc(db, 'campanhas', campanha.id))
   for (const m of membros.docs) lote.delete(m.ref)
   lote.set(refMestre, { campanhas: atuais.filter((x) => x !== campanha.id), alterada: campanha.id })
