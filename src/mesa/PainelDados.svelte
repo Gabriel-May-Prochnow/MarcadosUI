@@ -47,7 +47,7 @@
       {#each sala.ultimasRolagens as r (r.id)}
         <li>
           <span>{r.nome}: {r.titulo}</span> <strong class:critico={r.critico}>{r.resultado}</strong>
-          {#if r.dano && mestre}<button class="usar" onclick={() => (mestre.separarDano(r, r.dano), fechar())}>Usar como dano</button>{/if}
+          {#if (r.dano || r.ataques) && mestre}<button class="usar" onclick={() => (mestre.separarDano(r, r.dano), fechar())}>Usar como dano</button>{/if}
         </li>
       {/each}
     </ul>

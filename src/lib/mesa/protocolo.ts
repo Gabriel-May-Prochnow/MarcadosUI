@@ -252,6 +252,16 @@ export function resultadoCurto(r: { total: number; attack: number | null; damage
   return String(r.damage ?? r.total)
 }
 
+/** Vários resultados na mesma linha, sem passar do tamanho que a mensagem aceita. */
+export function resultadosCurtos(lista: string[], letras = 80): string {
+  let texto = lista[0] ?? ''
+  for (const r of lista.slice(1)) {
+    if (`${texto}; ${r}`.length > letras - 2) return `${texto}…`
+    texto += `; ${r}`
+  }
+  return texto
+}
+
 // ---------- Mensagens compridas ----------
 // Um canal de dados só garante mensagens pequenas; uma cena cheia de desenhos passa disso.
 

@@ -31,6 +31,7 @@
   import ResultadoPresenca from './ResultadoPresenca.svelte'
   import TestePresenca from './TestePresenca.svelte'
   import FalhaPresenca from './FalhaPresenca.svelte'
+  import AtaquesJuntos from './AtaquesJuntos.svelte'
   import DanoRolado from './DanoRolado.svelte'
   import EscolherDefesa from './EscolherDefesa.svelte'
   import Esperando from './Esperando.svelte'
@@ -810,6 +811,7 @@
     </div>
   {/if}
   <Esperando {sala} {mestre} {jogador} />
+  {#if mestre?.ataquesRolados?.cena === mestre?.cenaId && mestre?.ataquesRolados}{#key mestre.ataquesRolados}<AtaquesJuntos {mestre} />{/key}{/if}
   {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
   {#if pedido && (pedido === pedidoFechado || !nadaPorCima)}
@@ -993,7 +995,7 @@
 {#if mestre && inimigoDaVez && cartaoDoInimigo}
   {@const token = inimigoDaVez}
   {#key vezDoInimigo}
-    <VezDoInimigo {mestre} {token} ver={(t) => tabuleiro?.irPara(t)} abrir={() => (selecionados = [token.id])} terminar={() => faixa?.passar(1)} esperar={(como) => faixa?.passar(1, como)} fechar={() => (vezFechada = vezDoInimigo)} />
+    <VezDoInimigo {mestre} {token} ver={(t) => tabuleiro?.irPara(t)} abrir={() => (selecionados = [token.id])} terminar={(quantos) => faixa?.passar(1, undefined, quantos)} esperar={(como) => faixa?.passar(1, como)} fechar={() => (vezFechada = vezDoInimigo)} />
   {/key}
 {/if}
 

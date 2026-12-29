@@ -39,6 +39,12 @@
       max-width: calc(100% - 430px - 3 * var(--space-3));
     }
   }
+  /* No celular não cabem os dois: primeiro a confirmação dos ataques, depois o cartão volta como estava. */
+  @media (max-width: 700px) {
+    :global(body:has(.ataques-juntos)) .vez {
+      display: none;
+    }
+  }
   .vez :global(p) {
     margin: 0;
     overflow-wrap: anywhere;

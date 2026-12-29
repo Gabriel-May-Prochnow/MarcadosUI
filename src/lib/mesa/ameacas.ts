@@ -22,6 +22,11 @@ export function danoRolavel(dano: string): string {
   return dano.split(' + ').map((parte) => parte.split(' ')[0]).join('+')
 }
 
+/** "4d4+20 perfuração + 4d10 Sangue" → "perfuração + Sangue". */
+export function tiposDoDano(dano: string): string {
+  return dano.split(' + ').map((parte) => parte.split(' ').slice(1).join(' ')).join(' + ')
+}
+
 /** Lado, em quadrados, pelo tamanho no fim do tipo ("Criatura Grande"). */
 export function ladoDaAmeaca(tipo: string): number {
   if (/Grande/.test(tipo)) return 2
@@ -48,6 +53,10 @@ export function tokenDaAmeaca(a: AmeacaCatalogo): Pick<Token, 'nome' | 'tamanho'
       teste: lerTesteAmeaca(x.teste),
       dano: danoRolavel(x.dano),
       alcance: lerAlcance(x.alcance),
+      vezes: x.quantidade,
+      margem: x.margem ?? 20,
+      multiplicador: x.multiplicador ?? 2,
+      tipoDano: tiposDoDano(x.dano),
     })),
     ameaca: a.id,
   }
@@ -83,8 +92,7 @@ export function criaturaDaAmeaca(a: AmeacaCatalogo, cor: string): Modelo {
   return {
     ...criaturaNova(cor),
     ...token,
-    // O tipo do dano só está no texto do livro; o que se rola não o leva.
-    acoes: token.acoes.map((acao, i) => ({ ...acao, tipo: 'padrao' as const, texto: a.ataques[i].dano === acao.dano ? '' : `Dano: ${a.ataques[i].dano}` })),
+    acoes: token.acoes.map((acao) => ({ ...acao, tipo: 'padrao' as const, texto: '' })),
     ameaca: null,
     criatura: {
       ...criaturaVazia(),

@@ -275,6 +275,14 @@ await parte('Quadro do caso', async () => {
   await P.reload()
   await P.waitForFunction(() => window.mesaTeste?.mestre && document.querySelector('.barra.direita'))
   conferir((await caso(P)).cartoes.length === ks.length && (await caso(P)).fios[0].texto === 'hospedado lá', 'o quadro fica guardado')
+  const daCopia = await P.evaluate(async () => {
+    const s = window.mesaTeste
+    const arquivo = await s.copiaDeSeguranca()
+    s.jogo.apagarCaso()
+    await s.abrirCopia(arquivo.arquivo ?? arquivo)
+    return s.jogo.caso
+  })
+  conferir(daCopia?.cartoes.length === ks.length && daCopia.fios.length === 1, 'a cópia de segurança traz o quadro de volta')
   for (const p of [B, L]) await esperar(p, 'voltou', () => window.mesaTeste.situacao === 'conectado', null, 40_000)
 })
 

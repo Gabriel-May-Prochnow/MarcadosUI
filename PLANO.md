@@ -523,3 +523,35 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] "Ajustar" abre de novo a mesma foto, de onde a pessoa parou; "Cancelar" não muda nada
 - [x] No dado inteiro, a foto agora fica de frente para o maior número, que é o que aparece ao tirá-lo
 - [ ] Publicar (só hosting)
+
+## Etapa 41: combate mais rápido, segunda parte (29/12/2026, pedido do usuário)
+
+Escolha do usuário: "Tudo, na ordem das três levas", cada uma mostrada a ele antes de publicar.
+
+- Leva 1, para o mestre:
+  - [x] Crítico dos inimigos multiplica os dados de dano (antes só era destacado), com a margem do livro.
+  - [x] Ataques ×2 e ×3 num toque, com um só "Tirar" no fim.
+  - [x] Inimigos iguais agem juntos, cada um no personagem mais perto.
+  - [x] O dano dos inimigos tem tipo e desconta as resistências escritas na ficha.
+  - [x] Inimigo com 0 PV é pulado; personagem com 0 PV fica morrendo, com os três turnos contados.
+  - [ ] Publicar a leva 1 (só hosting; as regras do Firestore não mudaram).
+- Leva 2, para os jogadores:
+  - [ ] Ataque Especial e rituais na barra "Sua vez"; o aviso de PE não cobre os botões.
+  - [ ] Ritual com teste de resistência do alvo contra a DT da ficha.
+  - [ ] "Você é o próximo", com vibração.
+- Leva 3, regras do livro:
+  - [ ] Bônus e penalidades no ataque: flanquear, caído, ofuscado, atirar em quem está no corpo a corpo.
+  - [ ] Sangrando e Em chamas no começo da vez.
+
+## Etapa 43: fora do combate (29/12/2026, pedido do usuário: pesquisar e desenvolver melhorias)
+
+A mesa ajudava muito no combate e quase nada na investigação, que é metade do jogo. Pesquisa: módulos de Ordem Paranormal e de sessão para o Foundry, extensões do Owlbear e novidades do Roll20.
+
+- [x] Pedir teste de perícia: a cada um ou em grupo, com DT à vista ou escondida, ou por todos em segredo. Um toque rola pela ficha.
+- [x] Cena de investigação em rodadas, com a urgência do livro: procurar pistas, facilitar, ajudar. O mestre só toca na DT.
+- [x] Quadro do caso: pistas, pessoas, lugares e perguntas, com fotos e fios. Todos mexem, se o mestre deixar.
+- [x] Contadores e cronômetros no alto do mapa, à vista de todos ou só do mestre.
+- [x] Título de cena na tela de todos e fala de personagem, com o rosto.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting), com o ok do usuário.
+- [ ] Testar numa sessão de verdade.
