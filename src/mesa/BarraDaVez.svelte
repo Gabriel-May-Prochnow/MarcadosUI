@@ -146,11 +146,14 @@
     </div>
   {/if}
   {/if}
+  <!-- Presos embaixo do cartão, cobririam o botão de rolar das opções. -->
+  {#if !agente || !especial || semAgir}
   <EscolherDefesa {jogador} token={token.id} />
   <div class="atalhos terminar">
     {#if !semAgir}<Esperar desligado={esperando} {esperar} />{/if}
     <button class="botao-primario" disabled={esperando} onclick={terminar}>Terminar a minha vez</button>
   </div>
+  {/if}
 </CartaoDaVez>
 
 <style>

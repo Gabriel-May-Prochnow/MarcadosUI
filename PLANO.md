@@ -598,3 +598,9 @@ A mesa ajudava muito no combate e quase nada na investigação, que é metade do
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting), com o ok do usuário.
 - [ ] Testar numa sessão de verdade.
+
+## Próximo envio (29/12/2026): as Etapas 41 (levas 2 e 3) a 45 juntas
+
+- [x] Seis PRs juntados e testados em conjunto (60, 62, 63, 64, 65 e 66).
+- [ ] Publicar, com o ok do usuário e a mesa fechada: primeiro as regras do Firestore, logo depois o site.
+- [ ] Testar o login do Google no site publicado, por causa da lista do que o site pode carregar.

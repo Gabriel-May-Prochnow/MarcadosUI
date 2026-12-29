@@ -1519,7 +1519,7 @@
     color: var(--aviso);
   }
   /* Notebook pequeno e tablet: só os ícones, mais juntos. */
-  @media (max-width: 1320px) {
+  @media (max-width: 1400px) {
     .barra > .rotulado {
       padding: 0 5px;
     }

@@ -94,6 +94,8 @@ await Promise.all(
     }
   }),
 )
-if (erros.length) console.log(`Erros no console:\n${erros.join('\n')}`)
+// O aviso de duas pessoas com o mesmo nome é esperado no teste dos dois aparelhos.
+const inesperados = erros.filter((e) => !/As duas controlam os mesmos tokens/.test(e))
+if (inesperados.length) console.log(`Erros no console:\n${inesperados.join('\n')}`)
 await navegador.close()
-process.exit(falhas.length || erros.length ? 1 : 0)
+process.exit(falhas.length || inesperados.length ? 1 : 0)

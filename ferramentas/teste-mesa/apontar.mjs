@@ -170,7 +170,7 @@ await espera(orc, '', 'e o Orc volta ao normal')
 
 console.log('Barra do mestre')
 await P.keyboard.press('Escape')
-for (const width of [1000, 1100, 1219, 1220, 1280, 1330]) {
+for (const width of [1000, 1100, 1219, 1220, 1280, 1330, 1400, 1401]) {
   await P.setViewportSize({ width, height: 700 })
   await P.waitForTimeout(150)
   const b = await P.evaluate(() => [...document.querySelectorAll('.barra')].map((b) => b.getBoundingClientRect()).map((r) => [r.left, r.right]))
