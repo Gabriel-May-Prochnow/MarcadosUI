@@ -1862,7 +1862,7 @@ export class SalaMestre extends Sala {
     // Os próprios PV cada um sempre vê.
     const seus = cena.tokens.filter((t) => this.pvDoJogador(jogador, t))
     for (const t of seus) Object.assign(enviada.tokens.find((x) => x.id === t.id)!, { pv: t.pv, temporarios: t.temporarios })
-    for (const t of cena.tokens) if (t.fonte && !t.oculto && this.luzDoJogador(jogador, t)) enviada.tokens.find((x) => x.id === t.id)!.fonte = t.fonte
+    for (const t of cena.tokens) if (t.fonte && !t.oculto && this.luzDoJogador(jogador, t)) enviada.tokens.find((x) => x.id === t.id)!.fonte = { ...t.fonte, nome: t.fonte.nome || 'Luz' }
     const pvs = seus.filter((t) => this.podeMudarFicha(t)).map((t) => t.id)
     const olhos = this.olhosEm(cena, jogador)
     const mapa = imagemDoConjunto(cena, (hash) => this.biblioteca.find((b) => b.hash === hash), vaiInteiro)

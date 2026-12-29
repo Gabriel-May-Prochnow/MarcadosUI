@@ -8,7 +8,7 @@
   import { rodadasRestantes } from '../lib/mesa/iniciativa'
   import { onMount, tick, untrack } from 'svelte'
   import Icone from '../componentes/Icone.svelte'
-  import { dimensoes, iniciais, LIMITE_PONTOS, mapasDa, medir, vaiInteiro, type MapaNaCena, tamanhoPuxado, transformacaoDaImagem, type Area, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
+  import { dimensoes, iniciais, LIMITE_PONTOS, mapasDa, medir, vaiInteiro, type MapaNaCena, tamanhoPuxado, transformacaoDaImagem, type Area, type Cena, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { animadoEmbaixo, arrumacao, encaixarMapa, mapaEm } from '../lib/mesa/mapas'
   import { nomeCondicao } from '../lib/condicoes'
   import { achatamento, cantosNoChao, ehIsometrica, emCasas, losangoDe, noChao } from '../lib/mesa/chao'
@@ -622,7 +622,7 @@
   function apertar(e: PointerEvent) {
     if (e.button > 1) return
     // O número que estava sendo digitado vale: o cartão dele pode sumir com este clique, antes de o campo avisar.
-    if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur()
+    if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement || document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur()
     noToque = e.pointerType === 'touch'
     dedoNoToken = null
     const p = naArea(e)
@@ -1823,6 +1823,10 @@
     content: '';
     position: absolute;
     inset: -14px;
+  }
+  /* A do tamanho cresce para fora: num token pequeno na tela, ela cobriria o meio dele e arrastar mudaria o tamanho. */
+  .alca[data-alca]::after {
+    inset: -3px -14px -14px -3px;
   }
   .mapa-novo {
     position: absolute;
