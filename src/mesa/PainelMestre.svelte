@@ -12,7 +12,7 @@
   import { gradePelaMarcacao, LIMITE_AREAS, LIMITE_DESENHOS, LIMITE_EFEITOS, LIMITE_LUZES, dentroDoMapa, LETRAS_PINO, LIMITE_ACOES, LIMITE_PAREDES, LIMITE_PINOS, LIMITE_PONTOS, dimensoes, mapasDa, TOKEN_MAX, TOKEN_MIN, vaiInteiro, virarImagem, modeloDe, proximaCor, type Modelo, type Eixo, type Area, type Clima, type Efeito, type Retangulo, type Pino, type Token } from '../lib/mesa/cena'
   import { comMetros, metrosDoEfeito, NOMES_EFEITOS, type Forma } from '../lib/mesa/efeitos'
   import { comPorta, encostar, longeDaParede, luzPerto, paredePerto, salaEncostada, semParede, semRepetir, usarPorta as trocarPorta } from '../lib/mesa/visao'
-  import { definirIniciativa, deJogador, encerrarIniciativa, faltamRolar, rodadasRestantes, tirarDaIniciativa, type ModoInimigos } from '../lib/mesa/iniciativa'
+  import { definirIniciativa, deJogador, faltamRolar, rodadasRestantes, tirarDaIniciativa, type ModoInimigos } from '../lib/mesa/iniciativa'
   import { ehMapaPronto } from '../lib/mesa/mapaPronto'
   import type { ChaveRecurso } from '../lib/esquema'
   import { expressaoValida } from '../lib/dados'
@@ -1609,7 +1609,7 @@
       {#if caidos.length}
         <button onclick={() => sala.alterar((c) => tirarDaIniciativa(c.iniciativa!, caidos))}>Tirar quem caiu ({caidos.length})</button>
       {/if}
-      <button onclick={() => sala.alterar(encerrarIniciativa)}>Encerrar</button>
+      <button onclick={() => sala.encerrarCombate()}>Encerrar</button>
     {/if}
   </section>
 {/if}
