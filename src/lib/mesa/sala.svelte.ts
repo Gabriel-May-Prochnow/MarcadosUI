@@ -118,7 +118,7 @@ import type { TipoAcao } from './investigacao'
 import { defesasDaFicha, foraDeCombate, grupoDaVez, nomeComVezes, rolarGolpe, vezesDaAcao } from './ataques'
 import { comecam, DT_SANGRANDO, rolarComeco, type EfeitoDoComeco } from './comeco'
 import { ajustesDoAtaque, type Ajuste } from './posicao'
-import { rituaisDaFicha, type RitualNaMesa } from './rituais'
+import { lerDt, rituaisDaFicha, type RitualNaMesa } from './rituais'
 import { abaloDaPerda, dadosContraMedo, danoDaLinha, danoParaPD, juntarPresencas, perdaMental, presencaDoToken, resistenciaMental, rotuloDaPresenca, SIGLA_PERDA, type LinhaPresenca, type PedidoPresenca, type Presenca } from './presenca'
 import { lanceDe } from '../dados3d/criticos'
 import { comPontos, sumiu, type Rastro } from './rastro'
@@ -3470,7 +3470,8 @@ export class SalaMestre extends Sala {
       pele: this.peleDe(r.uid),
     }
     const ficha = this.fichas.find((f) => f.id === r.sheetId)
-    const ritual = r.kind === 'ritual' ? ficha?.rituais.get(r.label) : undefined
+    const daFicha = r.kind === 'ritual' ? ficha?.rituais.get(r.label) : undefined
+    const ritual = daFicha && { ...daFicha, dt: daFicha.dt + lerDt(r.detail) }
     const chave = r.kind === 'attack' ? ficha?.alcances.get(r.label) : ritual?.alcance
     const cenas = [...new Set([...this.cenasNoAr, this.cenaId])]
     const alcance = chave ? { tokens: cenas.flatMap((id) => this.viva(id).tokens).filter((t) => t.fichaId === r.sheetId).map((t) => t.id), chave } : undefined

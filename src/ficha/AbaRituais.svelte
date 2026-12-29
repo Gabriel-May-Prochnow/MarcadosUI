@@ -3,9 +3,14 @@
   import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novoRitual, type Ritual } from '../lib/esquema'
-  import { usarRitual } from '../lib/rolagens'
+  import { fazTesteAoConjurar, semAjuste, soltarRitual, usarRitual } from '../lib/rolagens'
+  import { comecarConjuracao } from '../lib/conjuracao.svelte'
+  import { contaDoUso } from '../lib/habilidadesClasse'
+  import BonusOcultismo from './BonusOcultismo.svelte'
+  import ConjuracaoComplexa from './ConjuracaoComplexa.svelte'
+  import OutrasAcoesRituais from './OutrasAcoesRituais.svelte'
   import { FORMAS_RITUAL as FORMAS, formasDoRitual, NOMES_FORMAS, recursoDoGasto } from '../lib/gasto'
-  import { alternarOpcaoDoRitual, contaDoRitual, opcoesDoRitual } from '../lib/conjurar'
+  import { alternarOpcaoDoRitual, comMaisDados, contaDoRitual, opcoesDoRitual } from '../lib/conjurar'
   import NestaCena from './NestaCena.svelte'
   import Automaticas from './Automaticas.svelte'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
@@ -27,17 +32,30 @@
   const sigla = $derived(recursoDoGasto(agente).sigla)
 
   /** Ampliar, Acelerar, Pagar com Vida...: marcadas num ritual, valem para uma conjuração. */
-  const opcoes = $derived(opcoesDoRitual(agente))
   let aberto = $state('')
   let marcadas = $state<string[]>([])
-  const nomesDasOpcoes = $derived([...new Set(opcoes.map((o) => o.nome))])
+  const nomes = (opcoes: { nome: string }[]) => [...new Set(opcoes.map((o) => o.nome))]
+  /** Bônus do teste de Ocultismo à vista, no ritual com este id, e o que foi escolhido: vale para uma conjuração. */
+  let comBonus = $state('')
+  let teste = $state(semAjuste())
+  const pedeTeste = (r: Ritual) => fazTesteAoConjurar() && r.element !== 'Medo'
+  function abrirBonus(r: Ritual) {
+    comBonus = comBonus === r.id ? '' : r.id
+    teste = semAjuste()
+  }
+  const aMais = $derived(comBonus ? contaDoUso(agente, 'ocultismo', teste.uso).custo : 0)
+  /** Com a conjuração complexa ligada, as formas de um toque ficam recolhidas. */
+  const complexa = $derived(agente.optionalRules.complexCasting)
+  let semEtapas = $state('')
   const doRitual = (r: Ritual) => (aberto === r.id ? marcadas : [])
   function abrirOpcoes(r: Ritual) {
     aberto = aberto === r.id ? '' : r.id
     marcadas = []
   }
   async function conjurar(r: Ritual, f: (typeof FORMAS)[number]) {
-    if (await usarRitual(r, f, [...doRitual(r)])) marcadas = []
+    if (!(await usarRitual(r, f, [...doRitual(r)], comBonus === r.id ? { teste: $state.snapshot(teste) } : {}))) return
+    marcadas = []
+    comBonus = ''
   }
   const precos = (c: { pe: number; pv: number }) => [c.pe || !c.pv ? `${c.pe} ${sigla}` : '', c.pv ? `${c.pv} PV` : ''].filter(Boolean).join(' + ')
 
@@ -124,7 +142,14 @@
     />
     <span>
       <strong>Teste de Ocultismo ao conjurar</strong>
-      <small>{ficha.testeExigido ? 'O mestre exige nesta campanha.' : 'Falhar custa Sanidade.'}</small>
+      <small>{ficha.testeExigido ? 'O mestre exige nesta campanha.' : agente.optionalRules.determination ? 'Falhar custa Determinação.' : 'Falhar custa Sanidade.'}</small>
+    </span>
+  </label>
+  <label class="ocultismo">
+    <input type="checkbox" bind:checked={agente.optionalRules.complexCasting} />
+    <span>
+      <strong>Conjuração complexa</strong>
+      <small>Três etapas, uma por rodada. Falhar perde o ritual.</small>
     </span>
   </label>
 </div>
@@ -138,6 +163,19 @@
 <ModoTeste {sigla} />
 <NestaCena soNoCelular />
 <Automaticas />
+<ConjuracaoComplexa />
+
+{#if agente.rituals.prepared.length}
+  <section class="guardados" aria-label="Rituais guardados">
+    <h3>Guardados</h3>
+    {#each agente.rituals.prepared as r (r.id)}
+      <div>
+        <span><strong>{r.name}</strong><small>{[r.dice, `${r.cost} ${sigla} ${r.cost === 1 ? 'preso' : 'presos'}`, r.inWeapon ? 'na arma' : 'solta com uma reação'].filter(Boolean).join(' · ')}</small></span>
+        <button disabled={ficha.somenteLeitura} onclick={() => soltarRitual($state.snapshot(r))} aria-label="Soltar {r.name}">Soltar</button>
+      </div>
+    {/each}
+  </section>
+{/if}
 
 <CatalogoRituais aberto={catalogoAberto} onfechar={() => (catalogoAberto = false)} jaAdicionados={naFicha} onadicionar={usarDoCatalogo} />
 
@@ -145,7 +183,14 @@
   {#each rituais as r (r.id)}
     <Card titulo={r.name} elemento={r.element} resumo="{r.circle}º círculo · {precos(contaDoRitual(agente, r, 'normal'))}">
       {#snippet uso()}
+        {@const opcoes = opcoesDoRitual(agente, r)}
+        {@const nomesDasOpcoes = nomes(opcoes)}
         <div class="conjurar">
+        {#if complexa}
+          <button class="botao-primario comecar" disabled={ficha.somenteLeitura} onclick={() => comecarConjuracao(r)} aria-label="Começar a conjurar {r.name || 'o ritual'}"><Icone nome="ritual" tamanho={16} /> Começar a conjurar</button>
+          <button class="abrir-opcoes simples" aria-expanded={semEtapas === r.id} onclick={() => (semEtapas = semEtapas === r.id ? '' : r.id)}><span>Conjurar sem as etapas</span> <span class="seta"><Icone nome="chevron" tamanho={14} /></span></button>
+        {/if}
+        {#if !complexa || semEtapas === r.id}
         {#if opcoes.length}
           <button class="abrir-opcoes" aria-expanded={aberto === r.id} onclick={() => abrirOpcoes(r)} aria-label="{nomesDasOpcoes.join(' ou ')} em {r.name || 'ritual'}">
             <Icone nome="raio" tamanho={16} /> <span>{nomesDasOpcoes.length > 2 ? `${nomesDasOpcoes.slice(0, 2).join(', ')} e mais ${nomesDasOpcoes.length - 2}` : nomesDasOpcoes.join(' ou ')}</span> <span class="seta"><Icone nome="chevron" tamanho={14} /></span>
@@ -153,19 +198,23 @@
           {#if aberto === r.id}
             <div class="opcoes" role="group" aria-label="Ao conjurar {r.name || 'o ritual'}">
               {#each opcoes as o (o.id)}
-                <button aria-pressed={marcadas.includes(o.id)} onclick={() => (marcadas = alternarOpcaoDoRitual(marcadas, o.id))}>
-                  <span><strong>{o.rotulo}</strong> <small>{o.dica}</small></span>
+                <button aria-pressed={marcadas.includes(o.id)} onclick={() => (marcadas = alternarOpcaoDoRitual(marcadas, o.id, agente))}>
+                  <span><strong>{['fe', 'catalisador'].includes(o.exclusivo ?? '') ? `${o.nome}: ${o.rotulo.toLowerCase()}` : o.rotulo}</strong> <small>{o.dica}</small></span>
                   {#if o.custo}<b>+{o.custo} {sigla}</b>{/if}
                 </button>
               {/each}
             </div>
           {/if}
         {/if}
+        {#if pedeTeste(r)}
+          <button class="abrir-opcoes" aria-expanded={comBonus === r.id} onclick={() => abrirBonus(r)}><Icone nome="d20" tamanho={16} /> <span>Bônus no teste de Ocultismo</span> <span class="seta"><Icone nome="chevron" tamanho={14} /></span></button>
+          {#if comBonus === r.id}<BonusOcultismo bind:teste />{/if}
+        {/if}
         <div class="formas">
         {#each formasDoRitual(r) as f (f)}
           {@const conta = contaDoRitual(agente, r, f, doRitual(r))}
-          {@const custo = precos(conta)}
-          {@const efeito = `${r.forms[f]}${conta.dano ? `+${conta.dano}` : ''}`}
+          {@const custo = precos({ pe: conta.pe + (comBonus === r.id ? aMais : 0), pv: conta.pv })}
+          {@const efeito = `${comMaisDados(r.forms[f], conta.maisDados)}${conta.dano ? `+${conta.dano}` : ''}`}
           <button
             class="forma"
             onclick={() => conjurar(r, f)}
@@ -176,6 +225,7 @@
           </button>
         {/each}
         </div>
+        {/if}
         </div>
       {/snippet}
       {#snippet detalhes()}
@@ -208,6 +258,8 @@
     <p class="vazio">{filtro ? 'Nenhum ritual encontrado.' : 'Nenhum ritual ainda.'}</p>
   {/each}
 </div>
+
+<OutrasAcoesRituais />
 
 <Modal
   aberto={rascunho !== null}
@@ -296,6 +348,7 @@
 <style>
   .topo {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     gap: var(--space-2);
     margin-bottom: var(--space-3);
@@ -312,11 +365,10 @@
   }
   .ocultismo {
     display: flex;
-    flex: 1;
+    flex: 1 1 210px;
     align-items: center;
     gap: var(--space-2);
     min-height: 44px;
-    margin-left: var(--space-3);
     line-height: 1.25;
   }
   .ocultismo input {
@@ -348,6 +400,41 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+  .comecar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 48px;
+  }
+  .simples {
+    border: none;
+    background: none;
+    color: var(--texto-suave);
+  }
+  .guardados {
+    margin-bottom: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--destaque);
+    border-radius: var(--raio);
+  }
+  .guardados h3 {
+    margin: 0;
+  }
+  .guardados div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .guardados small {
+    display: block;
+    color: var(--texto-suave);
+  }
+  .guardados button {
+    flex: none;
+    min-height: 44px;
   }
   .formas {
     display: flex;

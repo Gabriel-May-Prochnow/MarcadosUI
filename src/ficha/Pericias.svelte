@@ -123,7 +123,7 @@
                 </button>
               {/if}
               <button class="rolar-pericia" onclick={() => rolarPericia(def.chave)} title="Rolar {def.nome}" aria-label="Rolar {def.nome}: {dados(c.valorAtributo)}, bônus {c.bonus}">
-                <small>{dados(c.valorAtributo)} · {p.attr}</small>
+                <small>{dados(c.valorAtributo)} · {c.atributo}</small>
                 <strong>{c.bonus >= 0 ? '+' : ''}{c.bonus}</strong>
                 <Icone nome="d20" tamanho={20} />
               </button>

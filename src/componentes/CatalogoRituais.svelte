@@ -10,6 +10,8 @@
     onadicionar,
     jaAdicionados,
     circuloMaximo = 4,
+    titulo = 'Adicionar ritual do catálogo',
+    verbo,
   }: {
     aberto: boolean
     onfechar: () => void
@@ -17,6 +19,9 @@
     jaAdicionados: Set<string>
     /** Mostra só até este círculo. */
     circuloMaximo?: number
+    titulo?: string
+    /** O que o botão de cada ritual faz, no lugar de adicionar. */
+    verbo?: string
   } = $props()
 
   const entradas = $derived(RITUAIS.filter((r) => r.circulo <= circuloMaximo))
@@ -35,7 +40,7 @@
   const etiquetaRitual = (r: RitualCatalogo) => `${r.elemento} ${r.circulo}`
 </script>
 
-<Catalogo {aberto} titulo="Adicionar ritual do catálogo" {onfechar} {entradas} abas={abasCatalogo} etiqueta={etiquetaRitual} {jaAdicionados} {onadicionar}>
+<Catalogo {aberto} {titulo} {verbo} {onfechar} {entradas} abas={abasCatalogo} etiqueta={etiquetaRitual} {jaAdicionados} {onadicionar}>
   {#snippet detalhes(r)}
     {@const formas = r.formas ?? ['', '', '']}
     {@const extra = r.custoExtra ?? [0, 0]}

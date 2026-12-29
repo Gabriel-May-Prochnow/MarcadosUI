@@ -2,7 +2,7 @@
 // Aparecem ao lado do Ataque Especial e do Perito (`UsarNaRolagem.svelte`); a conta é de `contaDoUso`.
 // Livro de Regras, p. 16 a 35 e 114 a 116; Homebrews 1.1.
 
-import { achar, armaDoAtaque, dadoDaArma, ehFavorita, type ArmaDoAtaque, type Efeito } from './efeitoRolagem'
+import { achar, armaDoAtaque, dadoDaArma, ehFavorita, vezes, type ArmaDoAtaque, type Efeito } from './efeitoRolagem'
 import type { Agente, Ataque, Habilidade } from './esquema'
 import { custoDaHabilidade } from './gasto'
 import { NOMES_ATRIBUTOS, type Atributo } from './regras'
@@ -84,6 +84,10 @@ const furtivo: Definicao = {
     return se(!!c.ataque, { id: 'furtivo', rotulo: `+${dados}`, texto: `+${dados} de dano`, efeito: { danoExtra: { dados, multiplica: letal } }, aoAcertar: true })
   },
 }
+
+export const ID_CAOS = 'caos'
+/** Valer-se do Caos: até este valor no dado a mais, a Sanidade cai mesmo passando (Sobrevivendo ao Horror, p. 47). */
+export const limiteDoCaos = (agente: Agente) => (vezes(agente, 'valer-se do caos') > 1 ? 2 : 5)
 
 export const OPCOES: Record<string, Definicao> = {
   // ---------- Ataques ----------
@@ -218,6 +222,10 @@ export const OPCOES: Record<string, Definicao> = {
       ),
   },
   'finta aprimorada': { dica: 'Fintar, com ação de movimento.', opcoes: (c) => se(em(c, 'enganacao') && c.agente.attributes.INT > 0, { id: 'finta', rotulo: `+${c.agente.attributes.INT}`, efeito: { teste: c.agente.attributes.INT } }) },
+  'valer-se do caos': {
+    dica: 'Perde 1d4 de Sanidade se o teste falhar ou se o dado a mais sair baixo.',
+    opcoes: (c) => se(!c.ataque, { id: ID_CAOS, rotulo: '+1d20', custo: 0, texto: '+1d20', efeito: { dados: 1 } }),
+  },
   'lendas e historias': { dica: 'Rolar de novo um teste de informação ou de identificar.', opcoes: (c) => se(em(c, 'ciencias', 'ocultismo', 'atualidades', 'religiao'), { id: 'lendas', rotulo: 'Rolar de novo', texto: 'rolando de novo' }) },
 }
 

@@ -100,7 +100,9 @@ export function calcular(agente: Agente): Calculado {
   const pericias: Record<string, PericiaCalculada> = {}
   for (const def of PERICIAS) {
     const p = agente.skills[def.chave]
-    const atributo = p?.attr ?? def.atributo
+    const daFicha = p?.attr ?? def.atributo
+    const outro = auto.atributos[def.chave]
+    const atributo = outro && agente.attributes[outro] > agente.attributes[daFicha] ? outro : daFicha
     pericias[def.chave] = {
       atributo,
       valorAtributo: agente.attributes[atributo] + auto.dados,

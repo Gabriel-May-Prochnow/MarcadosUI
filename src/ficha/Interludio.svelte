@@ -7,6 +7,8 @@
     DESCANSOS,
     PRATOS,
     PRATOS_COM_PD,
+    circuloDoNex,
+    selosDaFicha,
     contarAcoes,
     ganhosDoInterludio,
     itensQueAtrapalham,
@@ -15,7 +17,12 @@
     recuperar,
   } from '../lib/interludio'
   import type { ChaveRecurso } from '../lib/esquema'
+  import { ritualDoCatalogo, type RitualCatalogo } from '../lib/catalogo'
+  import { dtParaAprender, pontosPresos } from '../lib/conjuracaoComplexa'
+  import { descricaoDe } from '../lib/descricoes.svelte'
+  import CatalogoRituais from '../componentes/CatalogoRituais.svelte'
   import { NOMES_ATRIBUTOS, PERICIAS, nomePericia } from '../lib/regras'
+  import { recursoDoGasto } from '../lib/gasto'
   import { fazerInterludio } from '../lib/rolagens'
   import Modal from '../componentes/Modal.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
@@ -28,8 +35,21 @@
   const calc = $derived(ficha.calc!)
   let i = $state(novoInterludio())
   $effect(() => {
-    if (aberto) i = novoInterludio()
+    if (aberto) {
+      i = novoInterludio()
+      aba = 'descanso'
+    }
   })
+
+  let aba = $state<'descanso' | 'outros'>('descanso')
+  let catalogo = $state(false)
+  const circulo = $derived(circuloDoNex(agente.nex))
+  const selos = $derived(selosDaFicha(agente))
+  const conhecidos = $derived(new Set(agente.rituals.list.map((r) => r.catalogId).filter(Boolean)))
+  function estudar(r: RitualCatalogo) {
+    i.aprender.push({ ritual: { ...ritualDoCatalogo(r), description: descricaoDe(r.id) }, selo: '' })
+    catalogo = false
+  }
 
   const semSanidade = $derived(agente.optionalRules.determination)
   const acoes = $derived(contarAcoes(i))
@@ -49,7 +69,8 @@
       .filter((r) => r.vale)
       .map((r) => {
         const antes = agente.resources[r.chave].current
-        return { ...r, antes, depois: recuperar(antes, r.ganho, calc[r.chave].max), max: calc[r.chave].max }
+        const max = Math.max(0, calc[r.chave].max - (r.chave === recursoDoGasto(agente).chave ? pontosPresos(agente) : 0))
+        return { ...r, antes, depois: recuperar(antes, r.ganho, max), max }
       }),
   )
   const guardar = $derived(
@@ -78,6 +99,37 @@
 {/snippet}
 
 <Modal {aberto} {onfechar} titulo="Interlúdio" largura="560px">
+  <div class="abas" role="tablist" aria-label="Partes do interlúdio">
+    <button role="tab" aria-selected={aba === 'descanso'} onclick={() => (aba = 'descanso')}>Descanso</button>
+    <button role="tab" aria-selected={aba === 'outros'} onclick={() => (aba = 'outros')}>Outros{i.aprender.length ? ` (${i.aprender.length})` : ''}</button>
+  </div>
+  {#if aba === 'outros'}
+    <div class="titulo-acoes">
+      <span class="rotulo">Aprender um ritual</span>
+      <Contagem tem={acoes} total={ACOES_POR_INTERLUDIO} um="ação" varios="ações" />
+    </div>
+    <p class="fraco">Cada tentativa gasta uma ação e pede um teste de Ocultismo: DT 20 no 1º círculo, 25 no 2º, 30 no 3º e 35 no 4º. É preciso ter o texto do ritual, um objeto ligado a ele ou um selo paranormal.</p>
+    <ul class="acoes">
+      {#each i.aprender as e, n (n)}
+        <li class="feita">
+          <div class="cabeca">
+            <span><strong>{e.ritual.name}</strong><small>{e.ritual.element} {e.ritual.circle} · DT {dtParaAprender(e.ritual.circle)}</small></span>
+            <button class="tirar" onclick={() => (i.aprender = i.aprender.filter((_, x) => x !== n))} aria-label="Não estudar {e.ritual.name}">Tirar</button>
+          </div>
+          {#if e.ritual.circle > circulo}<p class="opcao aviso">No NEX {agente.nex}%, um ocultista só chega ao {circulo}º círculo. Confirme com o mestre.</p>{/if}
+          {#if selos.length}
+            <label class="opcao">De onde
+              <select bind:value={e.selo} aria-label="De onde estudar {e.ritual.name}">
+                <option value="">Texto ou objeto do ritual</option>
+                {#each selos as s (s.id)}<option value={s.id}>{s.name}: some, passe ou não</option>{/each}
+              </select>
+            </label>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    <button class="estudar" onclick={() => (catalogo = true)}><Icone nome="livro" tamanho={14} /> {i.aprender.length ? 'Estudar mais um' : 'Escolher o ritual'}</button>
+  {:else}
   <fieldset class="descansos">
     <legend class="rotulo">Qualidade do descanso</legend>
     {#each DESCANSOS as d (d.chave)}
@@ -163,6 +215,7 @@
     </li>
   </ul>
 
+  {/if}
   {#if i.dormir || i.relaxar}
     {#each atrapalham as texto (texto)}<p class="aviso">{texto}</p>{/each}
   {/if}
@@ -188,7 +241,34 @@
   {/snippet}
 </Modal>
 
+<CatalogoRituais aberto={catalogo} titulo="Que ritual você estuda?" verbo="Estudar" onfechar={() => (catalogo = false)} jaAdicionados={conhecidos} onadicionar={estudar} />
+
 <style>
+  .abas {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: var(--space-3);
+  }
+  .abas button {
+    min-height: 44px;
+  }
+  .abas [aria-selected='true'] {
+    border-color: var(--destaque);
+    background: color-mix(in srgb, var(--destaque) 26%, var(--bg-campo));
+  }
+  .fraco {
+    margin: 0 0 var(--space-3);
+    color: var(--texto-suave);
+  }
+  .tirar,
+  .estudar {
+    min-height: 44px;
+  }
+  .estudar {
+    width: 100%;
+    margin-bottom: var(--space-3);
+  }
   fieldset {
     border: none;
     margin: 0 0 var(--space-4);

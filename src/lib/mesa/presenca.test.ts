@@ -4,7 +4,7 @@ import { AMEACAS } from '../catalogo/ameacas'
 import { expressaoValida } from '../dados'
 import { agenteSchema } from '../esquema'
 import { criaturaVazia } from './criatura'
-import { juntarPresencas, perdaMental, presencaDoToken, resistenciaMental, rotuloDaPresenca, ultimaPresenca } from './presenca'
+import { abaloDaPerda, dadosContraMedo, danoDaLinha, danoParaPD, juntarPresencas, perdaMental, presencaDoToken, resistenciaMental, rotuloDaPresenca, ultimaPresenca } from './presenca'
 
 const p = (vd: number, dt: number, dano: string) => ({ vd, dt, dano, nexImune: 30 })
 
@@ -62,6 +62,25 @@ describe('Presença Perturbadora', () => {
     expect(maldicao({ name: 'Proteção Elemental', description: 'Resistência 10 contra um elemento' })).toBe(0)
     expect(maldicao({ name: 'Outra', description: 'Causa 10 de dano mental.' })).toBe(0)
     expect(maldicao({ name: 'Outra', description: 'Gaste 2 PE para receber resistência mental 10.' })).toBe(0)
+  })
+
+  it('com Determinação, os dados descem um passo e caem à metade, para cima', () => {
+    expect(['9d8', '8d6', '3d6', '1d6', '2d4', 'd8'].map(danoParaPD)).toEqual(['5d6', '4d4', '2d4', '1d4', '1d3', '1d6'])
+    // Mais de uma criatura: a metade é do total de dados.
+    expect(danoParaPD('9d8+1d6')).toBe('5d6')
+    expect(danoParaPD('9d8 + 2d6')).toBe('5d6+1d4')
+    expect(danoParaPD('4d6+5')).toBe('2d4+5')
+  })
+
+  it('cada personagem perde pelo dano do recurso dele; pedido de antes vale um dano só', () => {
+    const p = { dano: 30, comPD: { expressao: '5d6', dano: 12 } }
+    expect([danoDaLinha(p, { chave: 'san' }), danoDaLinha(p, { chave: 'pd' }), danoDaLinha({ dano: 30 }, { chave: 'pd' })]).toEqual([30, 12, 30])
+    expect([abaloDaPerda(10, 11, 40), abaloDaPerda(30, 11, 40), abaloDaPerda(40, 11, 40), abaloDaPerda(5, 0, 40)]).toEqual(['enlouquecendo', 'perturbado', '', ''])
+  })
+
+  it('Cicatrizes Psicológicas só dá o dado a quem joga com Determinação', () => {
+    const de = (determination: boolean, title = 'Cicatrizes Psicológicas') => dadosContraMedo(agenteSchema.parse({ optionalRules: { determination }, abilities: [{ title }] }))
+    expect([de(true), de(false), de(true, 'Outra')]).toEqual([1, 0, 0])
   })
 
   it('o Escudo lê do registro o último resultado de cada ficha', () => {

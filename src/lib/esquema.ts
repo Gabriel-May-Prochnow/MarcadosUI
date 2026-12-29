@@ -158,6 +158,23 @@ function corrigirDoCatalogo(r: z.output<typeof ritualSchema>) {
   return { ...r, extraCost: { discente: 3, verdadeiro: 0 }, forms: { ...r.forms, discente: r.forms.discente || r.forms.verdadeiro, verdadeiro: '' } }
 }
 
+export const preparadoSchema = z.object({
+  id: z.string().min(1).default(novoId),
+  /** Com a forma, como na rolagem: "Escudo (Discente)". */
+  name: texto(),
+  element: texto(),
+  /** Expressão dos dados, já com tudo somado; '' = sem dados. */
+  dice: texto(),
+  /** O que a DT de quem resiste tem a mais só nesta conjuração. */
+  dt: inteiro(0),
+  /** PE gastos nele, que só voltam depois de solto. */
+  cost: inteiro(0),
+  /** Lembretes do que ele faz a mais. */
+  note: texto(),
+  /** Guardado numa arma (Conjuração Marcial), e não no corpo. */
+  inWeapon: z.boolean().default(false),
+})
+
 export const armaSchema = z.object({
   damage: texto('1d6'),
   secondaryDamage: texto(),
@@ -315,6 +332,8 @@ export const agenteSchema = z.object({
       determination: z.boolean().default(false),
       /** Teste de Ocultismo ao conjurar, com perda de Sanidade. O mestre pode exigir na campanha (`ritualTest`). */
       ritualTest: z.boolean().default(false),
+      /** Conjuração complexa: rituais em três etapas, uma por rodada. */
+      complexCasting: z.boolean().default(false),
       /** NEX & Experiência: nível separado do NEX. Por ora só guardado. */
       nexLevel: z.boolean().default(false),
       nexText: texto(),
@@ -343,7 +362,12 @@ export const agenteSchema = z.object({
   attacks: z.array(ataqueSchema).default([]),
   abilities: z.array(habilidadeSchema).default([]),
   rituals: z
-    .object({ dt: numeroOuNulo(), list: z.array(ritualSchema.transform(corrigirDoCatalogo)).default([]) })
+    .object({
+      dt: numeroOuNulo(),
+      list: z.array(ritualSchema.transform(corrigirDoCatalogo)).default([]),
+      /** Rituais já conjurados e guardados, à espera da reação que os solta (conjuração complexa). */
+      prepared: z.array(preparadoSchema).default([]),
+    })
     .prefault({}),
   inventory: z
     .object({
@@ -386,6 +410,7 @@ export type Pericia = Agente['skills'][string]
 export type Ataque = z.output<typeof ataqueSchema>
 export type Habilidade = z.output<typeof habilidadeSchema>
 export type Automacao = z.output<typeof automacaoSchema>
+export type RitualPreparado = z.output<typeof preparadoSchema>
 export type Ritual = z.output<typeof ritualSchema>
 export type Item = z.output<typeof itemSchema>
 export type Arma = z.output<typeof armaSchema>

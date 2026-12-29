@@ -57,6 +57,7 @@ const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabilidade>
       botoes: [1, ...(agente.nex >= 65 ? [2] : [])].map((forca) => ({ rotulo: `+${forca}d20`, custo: base * forca, faz: 'cena' as const, forca })),
     }
   },
+  'tracado conjuratorio': cena('Um símbolo de 1,5 m no chão, com uma ação completa. Vale só dentro dele: +2 em Ocultismo, nas resistências e na DT dos seus rituais.', 1),
   'encarar a morte': cena('Em cenas de ação, o limite de PE por turno é maior.', 0),
   'campo protetor': cena('Ao usar esquiva: +5 na Defesa. Tire no começo do seu próximo turno.', 1),
   resgate: cena('Ao curar um aliado: +5 na Defesa para os dois. Tire no começo do seu próximo turno.', 0),

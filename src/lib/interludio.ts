@@ -2,7 +2,8 @@
 // Sobrevivendo ao Horror, p. 104).
 // Quem muda a ficha é `rolagens.ts`; a janela é `src/ficha/Interludio.svelte`.
 
-import type { Agente } from './esquema'
+import type { Agente, Ritual } from './esquema'
+import { semAcento } from './agentes'
 import type { Atributo } from './regras'
 
 export const ACOES_POR_INTERLUDIO = 2
@@ -36,6 +37,13 @@ export const bonusDe = (chave: ChaveBonus) => BONUS_GUARDADOS.find((b) => b.chav
 export const bonusValeEm = (chave: ChaveBonus, atributo: Atributo) => (bonusDe(chave).atributos as readonly Atributo[]).includes(atributo)
 export const limiteDoBonus = (agente: Agente, chave: ChaveBonus) => Math.max(0, agente.attributes[bonusDe(chave).limite])
 
+/** Uma tentativa de aprender um ritual (Sobrevivendo ao Horror, p. 113). */
+export interface Estudo {
+  ritual: Ritual
+  /** Item gasto no estudo: o selo paranormal some, passe ou não. '' = outra fonte. */
+  selo: string
+}
+
 export interface Interludio {
   descanso: Descanso
   dormir: boolean
@@ -53,6 +61,8 @@ export interface Interludio {
   manutencao: number
   /** Uma perícia por vez que revisa o caso. */
   revisar: string[]
+  /** Um por ação gasta: falhando, dá para tentar de novo com outra. */
+  aprender: Estudo[]
 }
 
 export const novoInterludio = (): Interludio => ({
@@ -68,10 +78,11 @@ export const novoInterludio = (): Interludio => ({
   ler: 0,
   manutencao: 0,
   revisar: [],
+  aprender: [],
 })
 
 export function contarAcoes(i: Interludio): number {
-  return +i.dormir + +i.relaxar + +i.alimentar + i.exercitar + i.ler + i.manutencao + i.revisar.length
+  return +i.dormir + +i.relaxar + +i.alimentar + i.exercitar + i.ler + i.manutencao + i.revisar.length + i.aprender.length
 }
 
 /**
@@ -98,6 +109,11 @@ export function ganhosDoInterludio(i: Interludio, limitePe: number, determinacao
 
 /** Soma sem passar do máximo; pontos temporários, já acima dele, ficam como estão. */
 export const recuperar = (atual: number, ganho: number, maximo: number) => Math.max(atual, Math.min(maximo, atual + ganho))
+
+/** O maior círculo que a ficha alcança pelo NEX. Quem não é ocultista só sabe pelo mestre. */
+export const circuloDoNex = (nex: number) => (nex >= 85 ? 4 : nex >= 55 ? 3 : nex >= 25 ? 2 : 1)
+
+export const selosDaFicha = (agente: Agente) => agente.inventory.items.filter((i) => i.catalogId === 'selos-paranormais' || /\bselos? paranorma/.test(semAcento(i.name)))
 
 /** Itens da ficha que atrapalham o descanso. */
 export function itensQueAtrapalham(agente: Agente): string[] {

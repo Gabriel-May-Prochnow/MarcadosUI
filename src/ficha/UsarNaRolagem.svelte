@@ -4,13 +4,27 @@
   import type { Ataque } from '../lib/esquema'
   import { ficha } from '../lib/estado.svelte'
   import { recursoDoGasto } from '../lib/gasto'
-  import { ataqueEspecial, contaDoUso, moverBonus, opcoesDeTeste, usoInicial, type Nivel } from '../lib/habilidadesClasse'
+  import { ataqueEspecial, contaDoUso, moverBonus, opcoesDeTeste, semUso, usoInicial, type Nivel, type Uso } from '../lib/habilidadesClasse'
   import { alternarOpcao, opcoesDeRolagem, type OpcaoDeRolagem } from '../lib/opcoesDeRolagem'
   import { rolarAtaqueCom, rolarPericiaCom } from '../lib/rolagens'
   import Icone from '../componentes/Icone.svelte'
 
   /** `ataque`: a rolagem é dele; sem ele, é um teste da perícia. */
-  let { pericia, ataque, aoRolar }: { pericia: string; ataque?: Ataque; aoRolar?: () => void } = $props()
+  let {
+    pericia,
+    ataque,
+    aoRolar,
+    aoEscolher,
+    fora = [],
+  }: {
+    pericia: string
+    ataque?: Ataque
+    aoRolar?: () => void
+    /** Só escolhe: quem rola é outra tela, que recebe cada mudança. Nada vem marcado. */
+    aoEscolher?: (uso: Uso) => void
+    /** Opções que não valem nesta rolagem. */
+    fora?: string[]
+  } = $props()
 
   const agente = $derived(ficha.agente!)
   const especial = $derived(ataque ? ataqueEspecial(agente, pericia) : null)
@@ -21,8 +35,10 @@
     const dobro = opcoesDeRolagem(ficha.agente!, pericia, ataque ?? null).some((o) => o.id === 'furtivo') && ficha.alvoAnalisado
     return dobro ? { ...u, opcoes: ['furtivo', 'assassinar'] } : u
   }
-  let uso = $state(untrack(() => inicial()))
-  const outras = $derived(opcoesDeRolagem(agente, pericia, ataque ?? null, uso.opcoes))
+  let uso = $state(untrack(() => (aoEscolher ? semUso() : inicial())))
+  $effect(() => aoEscolher?.($state.snapshot(uso)))
+  const outras = $derived(opcoesDeRolagem(agente, pericia, ataque ?? null, uso.opcoes).filter((o) => !fora.includes(o.id)))
+  const nada = $derived(!especial && !opcoes.perito.length && !opcoes.treino.length && opcoes.intelecto === null && !outras.length)
   const grupos = $derived([...new Set(outras.map((o) => o.grupo))].map((nome) => ({ nome, lista: outras.filter((o) => o.grupo === nome) })))
   const conta = $derived(contaDoUso(agente, pericia, uso, ataque ?? false))
   const recurso = $derived(recursoDoGasto(agente))
@@ -33,8 +49,8 @@
   const cheio = (lado: 'ataque' | 'dano') => !!especial && uso[lado] >= especial.maximo
 
   // Aberto no fim da tela, o botão de rolar ficaria atrás da barra de baixo.
-  let painel: HTMLElement
-  onMount(() => painel.scrollIntoView({ block: 'nearest' }))
+  let painel = $state<HTMLElement>()
+  onMount(() => painel?.scrollIntoView({ block: 'nearest' }))
 
   async function rolar() {
     ficha.ultimoUso = { ...ficha.ultimoUso, ...(ataque && usados ? { ataque: uso.ataque, dano: uso.dano } : {}), ...(uso.perito ? { perito: uso.perito } : {}), ...(uso.treino ? { treino: uso.treino } : {}) }
@@ -73,6 +89,7 @@
   </div>
 {/snippet}
 
+{#if !(aoEscolher && nada)}
 <div class="usar" bind:this={painel}>
   {#if especial}
     <div class="grupo" role="group" aria-label="Ataque Especial">
@@ -102,6 +119,7 @@
   {/if}
   {#each grupos as g (g.nome)}{@render opcional(g.nome, g.lista)}{/each}
   {#if conta.aoAcertar}<small>{conta.aoAcertar.nome} só se paga ao acertar: se errar, o aviso devolve.</small>{/if}
+  {#if !aoEscolher}
   <div class="fim">
     <small class:alerta={conta.custo > tem || (conta.custo > limite && !conta.noMinimo)}>
       Você tem {tem} {recurso.sigla}{#if conta.custo > limite && !conta.noMinimo}. Passa do limite de {limite} por turno{/if}
@@ -110,7 +128,9 @@
       <Icone nome="d20" /> Rolar {#if conta.custo}<b>{conta.custo} {recurso.sigla}</b>{/if}
     </button>
   </div>
+  {/if}
 </div>
+{/if}
 
 <style>
   .usar {
