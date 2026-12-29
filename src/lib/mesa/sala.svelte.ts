@@ -2002,7 +2002,7 @@ export class SalaMestre extends Sala {
   // ---------- Biblioteca ----------
 
   /** `pasta` e `lado` (tamanho do token) valem também para uma imagem que já estava na biblioteca. */
-  async guardarNaBiblioteca(arquivo: Blob, nome: string, tipo: guarda.ItemBiblioteca['tipo'], { pasta, sugerida, lado }: { pasta?: string; /** Só para o que ainda não está em nenhuma. */ sugerida?: string; lado?: number } = {}): Promise<guarda.ItemBiblioteca> {
+  async guardarNaBiblioteca(arquivo: Blob, nome: string, tipo: guarda.ItemBiblioteca['tipo'], { pasta, sugerida, lado, abrir = true }: { pasta?: string; /** Só para o que ainda não está em nenhuma. */ sugerida?: string; lado?: number; /** Falso = só guardar: quem abre dezenas de uma vez não vai usar todas agora. */ abrir?: boolean } = {}): Promise<guarda.ItemBiblioteca> {
     const animado = arquivo.type.startsWith('video/')
     if (animado && tipo === 'token') throw new Error('Vídeo não serve como token.')
     const { hash, blob, largura, altura, video, animada, duracao } =
@@ -2019,15 +2019,16 @@ export class SalaMestre extends Sala {
       const destino = pasta || (tipo !== 'som' && !jaTem.pastas?.[tipo] && sugerida)
       if (destino && tipo !== 'som') await this.porNaPasta(tipo, [hash], destino)
       if (lado) await this.mudarItens([hash], () => ({ lado }))
-      await this.carregarImagens([hash])
+      if (abrir) await this.carregarImagens([hash])
       return this.biblioteca.find((b) => b.hash === hash) ?? jaTem
     }
     const item = { hash, nome: nome.trim().slice(0, 80) || 'Sem nome', tipo, largura, altura, ...(video ? { video } : {}), ...(animada ? { animada } : {}), ...(duracao ? { duracao } : {}), ...(pasta || sugerida ? { pastas: { [tipo]: pasta || sugerida } } : {}), ...(lado ? { lado } : {}) }
     await guarda.salvarImagem({ ...item, blob })
     guarda.pedirPersistencia()
-    this.mostrarImagem(hash, blob)
+    if (abrir) this.mostrarImagem(hash, blob)
     if (tipo === 'mapa' && vaiInteiro({ video: !!video, animada })) this.levePronto(hash)
-    this.biblioteca = await guarda.listarBiblioteca()
+    // Sem reler tudo do aparelho: com centenas guardadas, cada imagem nova demoraria mais que a anterior.
+    this.biblioteca = guarda.comItem(this.biblioteca, item)
     return item
   }
 
