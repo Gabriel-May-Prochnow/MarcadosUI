@@ -104,8 +104,6 @@ import {
   type PresencaPedida,
   type ResultadoPresenca,
   type JogoDoJogador,
-  type Titulo,
-  type Fala,
 } from './protocolo'
 import { PASTA_OWLBEAR, type BibliotecaOwlbear, type ImagemPosta, type ItemDeFora } from './owlbear'
 import { aplicarMapaPronto, lerMapaPronto, type MapaPronto } from './mapaPronto'
@@ -256,10 +254,6 @@ export abstract class Sala {
     this.bilhetes = this.bilhetes.filter((b) => b.id !== id)
   }
 
-  /** Título no meio da tela; `vez` muda a cada um. */
-  titulo = $state.raw<(Titulo & { vez: number }) | null>(null)
-  /** Quem está falando na tela de todos. */
-  fala = $state.raw<Fala | null>(null)
 
   /** Imagens já mostradas, da mais antiga à mais nova. */
   pistas = $state.raw<string[]>([])
@@ -2848,19 +2842,6 @@ export class SalaMestre extends Sala {
     this.registrarRolagem(registro, { uid: this.mesa.gmUid, nome: 'Mestre' }, secreta, secreta ? undefined : (codigo) => this.jaMostradas.add(codigo)).catch((e) => console.error('Falha ao registrar o teste', e))
   }
 
-  /** Um título no meio da tela de todos. */
-  mostrarTitulo(titulo: string, sub: string) {
-    this.titulo = { titulo, sub, vez: Date.now() }
-    this.repassar({ t: 'titulo', titulo, sub })
-  }
-
-  /** Alguém fala na tela de todos; null = parou. */
-  async falar(fala: Fala | null) {
-    if (fala?.imagem) await this.carregarImagens([fala.imagem])
-    this.fala = fala
-    this.repassar({ t: 'fala', ...(fala ?? { nome: '', imagem: null, texto: '' }) })
-  }
-
   // ---------- Presença Perturbadora ----------
 
   /** Testes pedidos, do mais antigo ao mais novo. */
@@ -3645,7 +3626,6 @@ export class SalaMestre extends Sala {
       jogador.ligacao.enviar(this.pelesDosDados())
       jogador.ligacao.enviar({ t: 'pistas', pistas: this.pistas } satisfies MensagemMestre)
       jogador.ligacao.enviar({ t: 'caso', caso: this.jogo.casoParaJogadores() } satisfies MensagemMestre)
-      if (this.fala) jogador.ligacao.enviar({ t: 'fala', ...this.fala } satisfies MensagemMestre)
       // Página aberta desde antes dos mapas em pedaços: não sabe montar mapas com névoa.
       if (!m.janela) {
         jogador.ligacao.enviar({ t: 'rolagem', rolagem: { nome: 'Aviso', titulo: 'a mesa mudou.', resultado: 'Recarregue a página', critico: false, tokens: [] } } satisfies MensagemMestre)
@@ -3657,7 +3637,7 @@ export class SalaMestre extends Sala {
     } else if (m.t === 'pedir') {
       const doDado = this.pelesDosDados().peles.some((p) => arquivosDaPele(p).includes(m.imagem)) && dados3d.arquivo(m.imagem)
       if (doDado) return jogador.ligacao.enviarImagem(m.imagem, new Blob([doDado], { type: tipoDoArquivo(doDado)! }), { doDado: true })
-      const precisa = () => m.imagem === this.mostrada || this.pistas.includes(m.imagem) || this.jogo.temImagem(m.imagem) || this.fala?.imagem === m.imagem || this.sons.some((s) => s.hash === m.imagem) || jogador.recebido.imagens.has(m.imagem)
+      const precisa = () => m.imagem === this.mostrada || this.pistas.includes(m.imagem) || this.jogo.temImagem(m.imagem) || this.sons.some((s) => s.hash === m.imagem) || jogador.recebido.imagens.has(m.imagem)
       if (!precisa()) return
       const animado = m.arquivo !== undefined && !!jogador.nome && mapasDa(this.viva(this.cenaDe(jogador.nome))).some((x) => x.imagem === m.imagem && vaiInteiro(x))
       if (animado) return this.mandarMapaAnimado(jogador, m, precisa)
@@ -4217,11 +4197,6 @@ export class SalaJogador extends Sala {
     } else if (m.t === 'caso') {
       this.caso = m.caso
       if (this.viuQuadro) this.buscarImagens()
-    } else if (m.t === 'titulo') {
-      this.titulo = { titulo: m.titulo, sub: m.sub, vez: Date.now() }
-    } else if (m.t === 'fala') {
-      this.fala = m.texto ? { nome: m.nome, imagem: m.imagem, texto: m.texto } : null
-      this.buscarImagens()
     } else if (m.t === 'bilhete') {
       this.receberBilhete('Mestre', m.texto)
     } else if (m.t === 'pistas') {
@@ -4292,7 +4267,7 @@ export class SalaJogador extends Sala {
     // Os mapas animados, por último: na frente, segurariam por minutos as figuras dos tokens.
     const animados = mapasDa(cena).filter(vaiInteiro).map((m) => m.imagem)
     const daCena = imagensDaCena(cena)
-    const usadas = [...daCena.filter((h) => !animados.includes(h)), ...(this.mostrada ? [this.mostrada] : []), ...(this.fala?.imagem ? [this.fala.imagem] : []), ...this.sons.map((s) => s.hash), ...(this.viuQuadro ? (this.caso?.cartoes.flatMap((k) => k.imagem ?? []) ?? []) : []), ...(this.viuPistas ? [...this.pistas].reverse() : []), ...daCena.filter((h) => animados.includes(h))]
+    const usadas = [...daCena.filter((h) => !animados.includes(h)), ...(this.mostrada ? [this.mostrada] : []), ...this.sons.map((s) => s.hash), ...(this.viuQuadro ? (this.caso?.cartoes.flatMap((k) => k.imagem ?? []) ?? []) : []), ...(this.viuPistas ? [...this.pistas].reverse() : []), ...daCena.filter((h) => animados.includes(h))]
     this.soltarImagens(usadas)
     this.soltarPrevias(animados)
     // Com as animações desligadas, o mapa animado que ainda não chegou não vem: basta a imagem parada.

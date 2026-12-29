@@ -151,9 +151,9 @@ await parte('Teste de perícia com o bônus automático', async () => {
 await parte('Tirada da mesa', async () => {
   await P.evaluate(() => window.mesaTeste.tirarDaMesa('Bia'))
   await esperar(B, 'saiu', () => window.mesaTeste.situacao === 'tirado')
-  await P.evaluate(() => window.mesaTeste.mostrarTitulo('Segredo', ''))
+  await P.evaluate(() => window.mesaTeste.jogo.mudarContadores([{ tipo: 'partes', id: 'c1', nome: 'Segredo', visivel: true, total: 4, cheias: 0 }]))
   await B.waitForTimeout(400)
-  conferir(!(await B.getByText('Segredo').count()), 'quem foi tirado não recebe mais nada')
+  conferir(!(await B.getByText('Segredo').count()) && !(await B.evaluate(() => JSON.stringify(window.mesaTeste.jogo ?? '').includes('Segredo'))), 'quem foi tirado não recebe mais nada')
 })
 
 // O Zod pergunta uma vez se pode montar código e, barrado, segue sem isso.

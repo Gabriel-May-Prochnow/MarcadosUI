@@ -594,7 +594,7 @@ A mesa ajudava muito no combate e quase nada na investigação, que é metade do
 - [x] Cena de investigação em rodadas, com a urgência do livro: procurar pistas, facilitar, ajudar. O mestre só toca na DT.
 - [x] Quadro do caso: pistas, pessoas, lugares e perguntas, com fotos e fios. Todos mexem, se o mestre deixar.
 - [x] Contadores e cronômetros no alto do mapa, à vista de todos ou só do mestre.
-- [x] Título de cena na tela de todos e fala de personagem, com o rosto.
+- Título de cena e fala de personagem chegaram a ser feitos e saíram antes de publicar, a pedido do usuário.
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting), com o ok do usuário.
 - [ ] Testar numa sessão de verdade.

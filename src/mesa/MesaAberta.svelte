@@ -53,10 +53,7 @@
   import Bilhete from './Bilhete.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
   import Contadores from './jogo/Contadores.svelte'
-  import FalaNaTela from './jogo/FalaNaTela.svelte'
-  import Narrar from './jogo/Narrar.svelte'
   import QuadroDoCaso from './jogo/QuadroDoCaso.svelte'
-  import TituloNaTela from './jogo/TituloNaTela.svelte'
   import MeuTeste from './jogo/MeuTeste.svelte'
   import MinhaInvestigacao from './jogo/MinhaInvestigacao.svelte'
   import PainelTestes, { type AbaTestes } from './jogo/PainelTestes.svelte'
@@ -77,7 +74,7 @@
   let quadro = $state<QuadroDoCaso>()
   let faixa = $state<FaixaIniciativa>()
   let selecionados = $state<string[]>([])
-  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'apontar' | 'selecao' | 'som' | 'testes' | 'caso' | 'narrar' | null>(null)
+  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'apontar' | 'selecao' | 'som' | 'testes' | 'caso' | null>(null)
   let tipoEfeito = $state<Efeito['tipo']>('circulo')
   let formaNevoa = $state<FormaNevoa>('retangulo')
   let pincel = $state(1)
@@ -157,7 +154,6 @@
     { painel: 'som', icone: 'som', nome: 'Som', tecla: 'N', lugar: 'jogo' },
     { painel: 'diario', icone: 'livro', nome: 'Diário', tecla: 'J', lugar: 'jogo' },
     { painel: 'caso', icone: 'dossie', nome: 'Caso', tecla: 'Q', lugar: 'mais' },
-    { painel: 'narrar', icone: 'bilhete', nome: 'Narrar', tecla: 'L', lugar: 'mais' },
     { painel: 'grade', icone: 'grade', nome: 'Grade', tecla: 'G', lugar: 'mais' },
     { painel: 'selecao', icone: 'selecao', nome: 'Selecionar', tecla: 'S', lugar: 'mais' },
   ] as const
@@ -171,7 +167,7 @@
   const atual = $derived(mestre ? visiveis.find((f) => f.painel === painel && (estreita.current ? f.painel !== 'dados' : f.lugar === 'mais')) : undefined)
 
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
-  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'apontar' || painel === 'selecao' || painel === 'som' || painel === 'testes' || painel === 'caso' || painel === 'narrar' ? null : painel)
+  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'apontar' || painel === 'selecao' || painel === 'som' || painel === 'testes' || painel === 'caso' ? null : painel)
   const pinoDoJogador = $derived(mestre ? undefined : sala.cena.pinos.find((p) => p.id === pino))
   const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0] && tabuleiro?.mostra(t)))
 
@@ -241,9 +237,6 @@
     sairDoPainel()
     if (celular.current) fichaAberta = null
   }
-
-  /** Fala que este jogador já fechou. */
-  let falaFechada = $state.raw<Sala['fala']>(null)
 
   // ---------- Testes, investigação e contadores ----------
 
@@ -334,7 +327,7 @@
   // Clicar num token com um destes abertos troca pelo cartão dele: os dois ficariam no mesmo lugar.
   $effect(() => {
     if (!selecionados.length) return
-    if (painel === 'dados' || painel === 'diario' || painel === 'pessoas' || painel === 'som' || painel === 'testes' || painel === 'narrar' || (painel === 'pino' && lendoPino)) painel = null
+    if (painel === 'dados' || painel === 'diario' || painel === 'pessoas' || painel === 'som' || painel === 'testes' || (painel === 'pino' && lendoPino)) painel = null
     pino = null
   })
 
@@ -921,7 +914,6 @@
     <button onclick={() => (pista = null)}><Icone nome="fechar" /> Fechar</button>
   </div>
 {/if}
-{#if mestre && painel === 'narrar'}<Narrar {mestre} {ocupado} {tentar} fechar={sairDoPainel} />{/if}
 {#if mestre && painel === 'testes'}<PainelTestes {mestre} bind:aba={abaTestes} fechar={sairDoPainel} />{/if}
 {#if painel === 'dados'}<PainelDados {sala} {mestre} fechar={sairDoPainel} />{/if}
 
@@ -1000,13 +992,6 @@
 {/if}
 
 {#if fichaPronta}{#key fichaPronta}<FichaPronta id={fichaPronta} {campanha} bind:falhou={fichaFalhou} />{/key}{/if}
-
-{#if sala.titulo}
-  {#key sala.titulo.vez}<TituloNaTela titulo={sala.titulo.titulo} sub={sala.titulo.sub} fim={() => (sala.titulo = null)} />{/key}
-{/if}
-{#if sala.fala && sala.fala !== falaFechada && !sala.pausada}
-  <FalaNaTela fala={sala.fala} figura={sala.fala.imagem ? sala.imagens[sala.fala.imagem] : undefined} rotulo={mestre ? 'Tirar a fala da tela de todos' : 'Fechar a fala'} fechar={() => (mestre ? mestre.falar(null) : (falaFechada = sala.fala))} />
-{/if}
 
 {#if jogador && testeAberto}
   <MeuTeste {jogador} fechar={() => (testeFechado = chaveTestes)} />

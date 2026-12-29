@@ -1,4 +1,4 @@
-// Fora do combate: testes pedidos, investigação, contadores, quadro do caso, título e fala. O mestre e duas
+// Fora do combate: testes pedidos, investigação, contadores, quadro do caso. O mestre e duas
 // jogadoras com conta e ficha (a Bia no celular).
 import { readFileSync } from 'node:fs'
 import { abrirMestre, entrarNaConta, esperar, gravar, ler, mapaDeTeste, playwright, SITE, vigiar } from './apoio.mjs'
@@ -284,42 +284,6 @@ await parte('Quadro do caso', async () => {
   })
   conferir(daCopia?.cartoes.length === ks.length && daCopia.fios.length === 1, 'a cópia de segurança traz o quadro de volta')
   for (const p of [B, L]) await esperar(p, 'voltou', () => window.mesaTeste.situacao === 'conectado', null, 40_000)
-})
-
-await parte('Título e fala', async () => {
-  await B.keyboard.press('Escape')
-  await P.keyboard.press('Escape')
-  await P.keyboard.press('l')
-  const narrar = regiao(P, 'Narrar')
-  await narrar.getByLabel('Título', { exact: true }).fill('O Hotel Vazio')
-  await narrar.getByLabel('Embaixo').fill('Santos, três da manhã')
-  await botao(narrar, 'Mostrar o título').click()
-  await B.locator('.titulo').waitFor()
-  await B.waitForTimeout(1500)
-  await foto(B, 'jogo-11-titulo-celular')
-  await foto(P, 'jogo-12-titulo')
-  for (const largura of [1000, 1100, 1220, 1280, 1366]) {
-    await P.setViewportSize({ width: largura, height: 800 })
-    const [e, d] = await Promise.all(['.esquerda', '.direita'].map((c) => P.locator(`.barra${c}`).boundingBox()))
-    conferir(e.x + e.width <= d.x, `os botões cabem em ${largura} px`)
-  }
-  await narrar.getByText('Escolher um rosto').click()
-  await P.evaluate(async () => { const s = window.mesaTeste; const b = await (await fetch(Object.values(s.imagens)[0])).blob(); await s.guardarNaBiblioteca(b, 'Recepcionista', 'token') })
-  await botao(narrar, 'Usar Recepcionista').click()
-  conferir((await narrar.getByLabel('Nome').inputValue()) === 'Recepcionista', 'o nome vem do token')
-  await narrar.getByLabel('O que diz').fill('Vocês não deviam ter voltado.')
-  await P.keyboard.press('Enter')
-  await regiao(L, 'Fala').getByText('Vocês não deviam').waitFor()
-  await regiao(B, 'Fala').locator('img').waitFor({ timeout: 15_000 })
-  await B.locator('.titulo').waitFor({ state: 'detached' })
-  await foto(B, 'jogo-13-fala-celular')
-  await foto(P, 'jogo-14-fala')
-  await cabe(B, regiao(B, 'Fala'), 'a fala cabe no celular')
-  await botao(regiao(B, 'Fala'), 'Fechar a fala').click()
-  conferir(!(await regiao(B, 'Fala').count()) && (await regiao(L, 'Fala').count()) === 1, 'cada um fecha a sua')
-  await botao(regiao(P, 'Fala'), 'Tirar a fala').click()
-  await regiao(L, 'Fala').waitFor({ state: 'detached' })
-  conferir(true, 'o mestre tira a de todos')
 })
 
 conferir(!erros.length, `sem erros no console ${erros.join(' | ')}`)

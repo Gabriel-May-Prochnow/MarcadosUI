@@ -19,8 +19,6 @@ export const LETRAS_BILHETE = 1000
 export const LETRAS_DO_JOGADOR = 20_000
 /** Sons ao mesmo tempo: uma música, um ambiente e alguns efeitos. */
 export const LIMITE_SONS = 6
-export const LETRAS_FALA = 600
-export const LETRAS_TITULO = 80
 /** Imagens que os jogadores podem rever. */
 export const LIMITE_PISTAS = 40
 /** Mapa animado: vai inteiro para cada jogador, direto do mestre. */
@@ -177,10 +175,6 @@ const doMestre = z.discriminatedUnion('t', [
   }),
   /** O quadro do caso, sem o que o mestre escondeu; null = não há. */
   z.object({ t: z.literal('caso'), caso: casoSchema.nullable() }),
-  /** Título na tela de todos, por alguns segundos. */
-  z.object({ t: z.literal('titulo'), titulo: z.string().max(LETRAS_TITULO), sub: z.string().max(LETRAS_TITULO) }),
-  /** Alguém do mestre falando; texto vazio = parou. */
-  z.object({ t: z.literal('fala'), nome: z.string().max(LETRAS_TITULO), imagem: hash.nullable(), texto: z.string().max(LETRAS_FALA) }),
   /** Recado do mestre só para quem recebe. */
   z.object({ t: z.literal('bilhete'), texto: z.string().max(LETRAS_BILHETE) }),
   /** Imagens já mostradas que os jogadores podem rever, da mais antiga à mais nova. */
@@ -228,8 +222,6 @@ export function comCurva(m: Medida): Medida {
 export type PresencaPedida = Extract<MensagemMestre, { t: 'cena' }>['presencas'][number]
 export type ResultadoPresenca = Omit<Extract<MensagemMestre, { t: 'presenca' }>, 't'>
 export type JogoDoJogador = Omit<Extract<MensagemMestre, { t: 'jogo' }>, 't'>
-export type Titulo = Omit<Extract<MensagemMestre, { t: 'titulo' }>, 't'>
-export type Fala = Omit<Extract<MensagemMestre, { t: 'fala' }>, 't'>
 export type RolagemMesa = Extract<MensagemMestre, { t: 'rolagem' }>['rolagem']
 
 export type PedidoRolagem = z.infer<typeof pedidoRolagem>
