@@ -8,6 +8,7 @@
   import type { Guardado, SalaMestre } from '../lib/mesa/sala.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
+  import ImportarOwlbear from './ImportarOwlbear.svelte'
   import Miniatura from './Miniatura.svelte'
   import TamanhoToken from './TamanhoToken.svelte'
 
@@ -44,6 +45,7 @@
   let busca = $state('')
   let escolhidos = $state.raw<string[]>([])
   let ocupado = $state(false)
+  let importando = $state(false)
   let recado = $state<{ texto: string; erro?: boolean } | null>(null)
   let levando = $state.raw<string[]>([])
   /** Pasta embaixo do que está sendo arrastado. */
@@ -250,6 +252,7 @@
           <input class="sr-only" type="file" multiple accept={aba.tipo === 'token' ? 'image/*' : 'image/*,video/mp4,video/webm'} onchange={abrirArquivos} disabled={ocupado} aria-label="Abrir imagens de {aba.nome.toLowerCase()}" />
         </label>
       {/if}
+      <button onclick={() => (importando = true)} disabled={ocupado}><Icone nome="baixar" tamanho={16} /> Importar do Owlbear</button>
     </div>
 
     <nav class="pastas" aria-label="Pastas">
@@ -336,6 +339,8 @@
     </section>
   </div>
 </Modal>
+
+{#if importando}<ImportarOwlbear {sala} fechar={() => (importando = false)} />{/if}
 
 {#snippet rodape()}
   <div class="acoes" role="group" aria-label="Com os escolhidos">

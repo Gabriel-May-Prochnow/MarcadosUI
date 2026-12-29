@@ -2,7 +2,7 @@
   // A ordem de iniciativa no alto do mapa: uma figura para cada um, com a de quem é a vez maior e
   // apontada. O mestre passa a vez por aqui.
   import { iniciais, type Token } from '../lib/mesa/cena'
-  import { faltamRolar, surpreso, type ModoEspera } from '../lib/mesa/iniciativa'
+  import { faltamRolar, surpreso, TURNOS_PARA_MORRER, type ModoEspera } from '../lib/mesa/iniciativa'
   import { nomeCondicao } from '../lib/condicoes'
   import { avisar } from '../lib/estado.svelte'
   import type { Sala, SalaMestre } from '../lib/mesa/sala.svelte'
@@ -13,6 +13,7 @@
   const ini = $derived(sala.cena.iniciativa!)
   const fila = $derived(ini.ordem.flatMap((o) => sala.cena.tokens.find((t) => t.id === o.id) ?? []))
   const daVez = $derived(fila.findIndex((t) => t.id === ini.vez))
+  const turnoMorrendo = $derived(fila[daVez]?.condicoes.includes('morrendo') ? fila[daVez].turnosMorrendo : 0)
   let lista: HTMLOListElement
 
   // Só a lista rola: `scrollIntoView` mexeria também na página.
@@ -27,8 +28,8 @@
   /** Quem ainda não rolou, enquanto o combate não começa. */
   const faltam = $derived(mestre && !ini.vez && ini.pedida ? faltamRolar(sala.cena).map((t) => t.nome || 'token sem nome') : [])
 
-  export function passar(sentido: 1 | -1, espera?: ModoEspera) {
-    const acabaram = (espera ? mestre?.esperar(ini.vez!, espera) : mestre?.passarVez(sentido)) ?? []
+  export function passar(sentido: 1 | -1, espera?: ModoEspera, quantas = 1) {
+    const acabaram = (espera ? mestre?.esperar(ini.vez!, espera) : mestre?.passarVez(sentido, undefined, undefined, quantas)) ?? []
     if (acabaram.length) avisar({ tipo: 'info', titulo: 'Condição acabou', texto: acabaram.map((a) => `${a.nome}: ${nomeCondicao(a.chave)}`).join('; ') })
   }
 </script>
@@ -60,7 +61,7 @@
       <button class="botao-icone" onclick={() => passar(-1)} disabled={!ini.vez} aria-label="Voltar a vez" title="Voltar a vez"><Icone nome="voltar" /></button>
     {/if}
     <span class="texto" aria-live="polite">
-      <small>Rodada {ini.rodada}</small>
+      <small>Rodada {ini.rodada}{#if turnoMorrendo}{' · '}<span class="morrendo">morrendo, turno {turnoMorrendo} de {TURNOS_PARA_MORRER}</span>{/if}</small>
       <strong>{daVez >= 0 ? `Vez de ${fila[daVez].nome || 'token sem nome'}` : faltam.length ? `Falta rolar: ${faltam.join(', ')}` : 'Ninguém agiu ainda'}</strong>
     </span>
     {#if mestre}
@@ -204,6 +205,10 @@
   }
   small {
     color: var(--texto-suave);
+  }
+  .morrendo {
+    color: var(--perigo);
+    font-weight: 600;
   }
   .placa button {
     flex: none;

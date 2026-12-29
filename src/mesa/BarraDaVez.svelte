@@ -8,7 +8,7 @@
   import { mensagemAmigavel } from '../lib/mensagens'
   import { alcanceDoAtaque, noAlcance } from '../lib/mesa/alcance'
   import type { Token } from '../lib/mesa/cena'
-  import type { ModoEspera } from '../lib/mesa/iniciativa'
+  import { TURNOS_PARA_MORRER, type ModoEspera } from '../lib/mesa/iniciativa'
   import type { SalaJogador } from '../lib/mesa/sala.svelte'
   import { rolarAtaqueDaFicha, rolarAtaqueDe } from '../lib/rolagens'
   import type { ChaveAba } from '../ficha/secoes'
@@ -47,6 +47,10 @@
   let agente = $state.raw<Agente | null>(null)
   let falhou = $state(false)
   let esperando = $state(false)
+  /** Morrendo ou inconsciente, não ataca; algum efeito pode deixar, então os ataques ficam a um toque. */
+  const morrendo = $derived(token.condicoes.includes('morrendo'))
+  let mostrarAtaques = $state(false)
+  const semAgir = $derived((morrendo || token.condicoes.includes('inconsciente')) && !mostrarAtaques)
 
   $effect(() => {
     const id = ficha
@@ -116,6 +120,11 @@
 </script>
 
 <CartaoDaVez nome="Sua vez" titulo={jogador.personagens.length > 1 && token.nome ? `Sua vez: ${token.nome}` : 'Sua vez'} {fechar}>
+  {#if semAgir}
+    <p role="status"><strong>{morrendo ? 'Você está morrendo' : 'Você está inconsciente'}</strong>{#if morrendo && token.turnosMorrendo}<br />Turno {token.turnosMorrendo} de {TURNOS_PARA_MORRER}{/if}</p>
+    {#if morrendo}<p class="sem">Alguém precisa passar num teste de Medicina, DT 20.</p>{/if}
+    <div class="atalhos"><button onclick={() => (mostrarAtaques = true)}>Mostrar os ataques</button></div>
+  {:else}
   <p class:sem={!alvo} role="status">{#if alvo}Alvo: <strong>{alvo.nome || 'Token sem nome'}</strong>{:else}Toque no mapa em quem você vai atacar.{/if}</p>
   {#if ficha && agente}
     {#if ataques.length}
@@ -140,9 +149,10 @@
       <button onclick={() => abrirFicha(id, 'combate')}><Icone nome="dossie" tamanho={16} /> Ficha</button>
     </div>
   {/if}
+  {/if}
   <EscolherDefesa {jogador} token={token.id} />
   <div class="atalhos terminar">
-    <Esperar desligado={esperando} {esperar} />
+    {#if !semAgir}<Esperar desligado={esperando} {esperar} />{/if}
     <button class="botao-primario" disabled={esperando} onclick={terminar}>Terminar a minha vez</button>
   </div>
 </CartaoDaVez>

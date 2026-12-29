@@ -524,6 +524,25 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] No dado inteiro, a foto agora fica de frente para o maior número, que é o que aparece ao tirá-lo
 - [ ] Publicar (só hosting)
 
+## Etapa 41: combate mais rápido, segunda parte (29/12/2026, pedido do usuário)
+
+Escolha do usuário: "Tudo, na ordem das três levas", cada uma mostrada a ele antes de publicar.
+
+- Leva 1, para o mestre:
+  - [x] Crítico dos inimigos multiplica os dados de dano (antes só era destacado), com a margem do livro.
+  - [x] Ataques ×2 e ×3 num toque, com um só "Tirar" no fim.
+  - [x] Inimigos iguais agem juntos, cada um no personagem mais perto.
+  - [x] O dano dos inimigos tem tipo e desconta as resistências escritas na ficha.
+  - [x] Inimigo com 0 PV é pulado; personagem com 0 PV fica morrendo, com os três turnos contados.
+  - [ ] Publicar a leva 1 (só hosting; as regras do Firestore não mudaram).
+- Leva 2, para os jogadores:
+  - [ ] Ataque Especial e rituais na barra "Sua vez"; o aviso de PE não cobre os botões.
+  - [ ] Ritual com teste de resistência do alvo contra a DT da ficha.
+  - [ ] "Você é o próximo", com vibração.
+- Leva 3, regras do livro:
+  - [ ] Bônus e penalidades no ataque: flanquear, caído, ofuscado, atirar em quem está no corpo a corpo.
+  - [ ] Sangrando e Em chamas no começo da vez.
+
 ## Etapa 42: correções de segurança (29/12/2026, pedido do usuário)
 
 - [x] A mesa confia só na conta conferida pelas regras: ninguém mais mexe em ficha fingindo ser outra pessoa.

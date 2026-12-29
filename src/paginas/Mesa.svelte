@@ -8,6 +8,7 @@
   import { NOME_SITE } from '../lib/marca'
   import { mensagemAmigavel } from '../lib/mensagens'
   import { nomeCondicao } from '../lib/condicoes'
+  import { TURNOS_PARA_MORRER } from '../lib/mesa/iniciativa'
   import { SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
   import type { Mesa } from '../lib/mesa/sinal'
   import { guardarMesa, mesaGuardada } from '../lib/mesa/semInternet'
@@ -83,6 +84,8 @@
     }
     // Quem espera já aparece em `Esperando.svelte`: outro aviso só cobriria o mapa.
     sala.aoTerminarVez = (nome, acabaram, espera) => (!espera || acabaram.length) && avisar({ tipo: 'info', titulo: espera ? 'Condição acabou' : `${nome} terminou a vez`, ...(acabaram.length ? { texto: `Acabou: ${acabaram.map((a) => `${nomeCondicao(a.chave)} (${a.nome})`).join('; ')}` } : {}) })
+    // O primeiro e o segundo turno aparecem na ordem de iniciativa, sem aviso por cima do cartão.
+    sala.aoComecarMorrendo = (nome, turnos) => turnos >= TURNOS_PARA_MORRER && avisar({ tipo: 'erro', titulo: `${nome} começou o terceiro turno morrendo`, texto: 'Pela regra, morre agora. A decisão é sua.' }, 12_000)
     sala.aoAgir = (nome, como) => como === 'preparar' && avisar({ tipo: 'info', titulo: `${nome} usa a ação preparada` }, 10_000)
     sala.aoChegarNoPino = (titulo) => avisar({ tipo: 'info', titulo }, 10_000)
     if (saiu) return

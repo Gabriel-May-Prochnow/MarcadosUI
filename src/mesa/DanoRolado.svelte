@@ -2,8 +2,7 @@
   // O dano que acabou de ser rolado: compara o ataque com a Defesa de quem levou, desconta as resistências e
   // espera o mestre confirmar. Só ele vê.
   import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
-  import { acertou, danoQuePassa, defesaCom, faltaTipo } from '../lib/mesa/acerto'
-  import { numerosDoToken } from '../lib/mesa/ameacas'
+  import { acertou, comBloqueio, comEsquiva, danoQuePassa, defesaCom, faltaTipo } from '../lib/mesa/acerto'
   import type { Token } from '../lib/mesa/cena'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { nomeDoAlcance } from '../lib/mesa/alcance'
@@ -37,13 +36,11 @@
       () => (catalogo = []),
     )
   })
-  const defesas = (t: Token) => (golpe && numerosDoToken(t, catalogo)) || SEM_RESISTENCIA
+  const defesas = (t: Token) => (golpe && mestre.descontosDe(t, catalogo)) || SEM_RESISTENCIA
   /** Bloqueio ou esquiva declarado antes do ataque. */
   const especial = (t: Token) => (golpe?.defesa?.id === t.id ? golpe.defesa : undefined)
   function passa(t: Token, metade = false) {
-    const p = danoQuePassa(dano.valor, golpe?.partes ?? [], defesas(t), metade)
-    const bloqueio = especial(t)?.como === 'bloqueio' ? Math.min(p.valor, especial(t)!.valor) : 0
-    return bloqueio ? { valor: p.valor - bloqueio, motivos: [...p.motivos, `−${bloqueio}, bloqueio`] } : p
+    return comBloqueio(danoQuePassa(dano.valor, golpe?.partes ?? [], defesas(t), metade), especial(t)?.como === 'bloqueio' ? especial(t)!.valor : 0)
   }
   const nome = (t: Token) => t.nome || 'Token sem nome'
 
@@ -51,8 +48,7 @@
     const normal = mestre.defesaDe(t)
     if (normal === null) return null
     const d = defesaCom(normal, mestre.condicoesDe(t), dano.alcance ? dano.alcance.chave === 'toque' : null)
-    const esquiva = especial(t)?.como === 'esquiva' ? especial(t)!.valor : 0
-    return esquiva ? { valor: d.valor + esquiva, motivos: [...d.motivos, `+${esquiva}, esquiva`] } : d
+    return comEsquiva(d, especial(t)?.como === 'esquiva' ? especial(t)!.valor : 0)
   }
 
   /** "Usar como dano", no histórico: o mestre já decidiu que vale. */
