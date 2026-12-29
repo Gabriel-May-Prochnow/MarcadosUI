@@ -51,6 +51,13 @@ const acaoSchema = z.object({
   tipo: z.enum(CHAVES_TIPO_ACAO).optional(),
   /** O que ela faz. */
   texto: z.string().max(LETRAS_ACAO).optional(),
+  /** Quantos ataques de uma vez; sem isto, vale o "×2" do nome (`vezesDaAcao`). */
+  vezes: z.number().int().min(1).max(10).optional(),
+  /** Crítico: 20/x2 quando não está escrito. */
+  margem: z.number().int().min(2).max(20).optional(),
+  multiplicador: z.number().int().min(1).max(10).optional(),
+  /** Tipo do dano; com mais de um grupo de dados, na ordem: "Perfuração + Sangue". */
+  tipoDano: z.string().max(80).optional(),
 })
 
 export const tokenSchema = z.object({
@@ -102,6 +109,8 @@ export const tokenSchema = z.object({
   condicoes: z.array(z.string().min(1).max(40)).max(60).default([]),
   /** Condições com hora de acabar: a última rodada delas, contada pela iniciativa. */
   prazos: z.array(z.object({ chave: z.string().min(1).max(40), fim: z.number().int().min(1).max(200_000) })).max(60).default([]),
+  /** Quantos turnos começou morrendo nesta cena; o de uma ficha são as marcas dela. */
+  turnosMorrendo: z.number().int().min(0).max(3).optional(),
   /** Com os PV liberados na mesa, os deste token aparecem para os jogadores. */
   pvVisivel: z.boolean().default(true),
   /** Até onde enxerga, em metros, com a visão por personagem ligada; null = sem limite. */
@@ -208,6 +217,8 @@ const iniciativaSchema = z.object({
   esperando: z.array(z.object({ id: z.string().max(40), como: z.enum(['atrasar', 'preparar']) })).max(LIMITE_TOKENS).optional(),
   /** Como cada um se defende do próximo ataque e a última rodada em que já se defendeu; nunca vai para os jogadores. */
   defesas: z.array(z.object({ id: z.string().max(40), como: z.enum(['bloqueio', 'esquiva']).nullable(), usada: z.number().int().min(0).max(100_000) })).max(LIMITE_TOKENS).optional(),
+  /** Última rodada em que o turno de quem está morrendo foi contado; nunca vai para os jogadores. */
+  contados: z.array(z.object({ id: z.string().max(40), rodada: z.number().int().min(1).max(100_000) })).max(LIMITE_TOKENS).optional(),
 })
 
 /** Um mapa na cena. Tamanho e lugar são os de como ele aparece, já girado. */

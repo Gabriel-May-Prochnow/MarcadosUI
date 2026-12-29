@@ -1,9 +1,12 @@
 <script lang="ts">
   // A vez de um token do mestre: em quem ele ataca (o personagem mais perto já vem escolhido), os ataques
-  // num toque e o fim da vez.
+  // num toque e o fim da vez. Os inimigos iguais que vêm em seguida na ordem agem todos juntos.
   import { noAlcance } from '../lib/mesa/alcance'
+  import { tokenDaAmeaca } from '../lib/mesa/ameacas'
+  import { acaoCompleta, grupoDaVez, nomeComVezes } from '../lib/mesa/ataques'
   import { noChao } from '../lib/mesa/chao'
   import type { Acao, Token } from '../lib/mesa/cena'
+  import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
   import { expressaoValida } from '../lib/dados'
   import { porTipo, soAtaques } from '../lib/mesa/criatura'
   import { defesaEscolhida, deJogador, type ModoEspera } from '../lib/mesa/iniciativa'
@@ -12,58 +15,140 @@
   import CartaoDaVez from './CartaoDaVez.svelte'
   import Esperar from './Esperar.svelte'
 
-  let { mestre, token, ver, abrir, terminar, esperar, fechar }: { mestre: SalaMestre; token: Token; ver: (t: Token) => void; /** O cartão completo do token. */ abrir: () => void; terminar: () => void; esperar: (como: ModoEspera) => void; fechar: () => void } = $props()
+  let { mestre, token, ver, abrir, terminar, esperar, fechar }: { mestre: SalaMestre; token: Token; ver: (t: Token) => void; /** O cartão completo do token. */ abrir: () => void; /** Quantos da ordem acabam a vez agora. */ terminar: (quantos: number) => void; esperar: (como: ModoEspera) => void; fechar: () => void } = $props()
 
   /** Segura o segundo toque, que rolaria de novo. */
   const PAUSA = 800
-  let escolhido = $state<string | null>(null)
+  const CHAVE_JUNTOS = 'mesa-juntos'
+  /** Em quem cada um ataca, quando o mestre troca; '' = não ataca. */
+  let escolhidos = $state<Record<string, string>>({})
   let esperando = $state(false)
+  let juntos = $state(localStorage.getItem(CHAVE_JUNTOS) !== 'nao')
 
-  const metros = (t: Token) => {
+  const iguais = $derived(grupoDaVez(mestre.cena, token.id))
+  const agem = $derived(juntos && iguais.length > 1 ? iguais : [token])
+  const emGrupo = $derived(agem.length > 1)
+
+  const metros = (de: Token, t: Token) => {
     const { tamanho, metros } = mestre.cena.grade
-    return Math.max(0, noChao(mestre.cena.grade, t.x - token.x, t.y - token.y) / tamanho - (t.tamanho + Math.max(1, token.tamanho)) / 2) * metros
+    return Math.max(0, noChao(mestre.cena.grade, t.x - de.x, t.y - de.y) / tamanho - (t.tamanho + Math.max(1, de.tamanho)) / 2) * metros
   }
   const emPe = (t: Token) => !t.pv || t.pv.atual > 0
   /** Do mais perto ao mais longe, com os personagens de pé primeiro. */
-  const alvos = $derived(
+  const alvosDe = (de: Token) =>
     mestre.cena.tokens
-      .filter((t) => t.id !== token.id && !t.objeto)
-      .map((t) => ({ t, metros: metros(t), ordem: (deJogador(t) ? 0 : 2) + (emPe(t) ? 0 : 1) }))
-      .sort((a, b) => a.ordem - b.ordem || a.metros - b.metros),
+      .filter((t) => t.id !== de.id && !t.objeto)
+      .map((t) => ({ t, metros: metros(de, t), ordem: (deJogador(t) ? 0 : 2) + (emPe(t) ? 0 : 1) }))
+      .sort((a, b) => a.ordem - b.ordem || a.metros - b.metros)
+  const quem = $derived(
+    agem.map((t) => {
+      const alvos = alvosDe(t)
+      const escolha = escolhidos[t.id]
+      return { t, alvos, alvo: emGrupo && escolha === '' ? undefined : (alvos.find((a) => a.t.id === escolha) ?? alvos[0])?.t }
+    }),
   )
-  const alvo = $derived((alvos.find((a) => a.t.id === escolhido) ?? alvos[0])?.t)
+  const alvo = $derived(quem[0].alvo)
+  /** "Em Roberto: Zumbi e Zumbi 2. Em Oliver: Zumbi 3" */
+  const resumo = $derived(
+    [...new Set(quem.map((q) => q.alvo?.id))].map((id) => {
+      const deles = quem.filter((q) => q.alvo?.id === id)
+      const em = deles[0].alvo
+      return `${em ? `Em ${em.nome || 'token sem nome'}` : 'Não atacam'}: ${deles.map((q) => q.t.nome).join(', ')}`
+    }).join('. '),
+  )
   const distancia = (m: number) => (m < 0.5 ? 'ao lado' : `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`)
-  const chega = (a: Acao) => !alvo || !a.alcance || noAlcance(mestre.cena, token, a.alcance).some((t) => t.id === alvo.id)
+  const chega = (de: Token, a: Acao, em: Token) => !a.alcance || noAlcance(mestre.cena, de, a.alcance).some((t) => t.id === em.id)
+
+  // Crítico e tipo do dano dos tokens postos no mapa antes de a ação guardar isso.
+  let ameaca = $state.raw<AmeacaCatalogo>()
+  $effect(() => {
+    const id = token.ameaca
+    if (!id || token.acoes.every((a) => a.vezes !== undefined)) return
+    import('../lib/catalogo/ameacas').then(
+      (m) => (ameaca = m.AMEACAS.find((a) => a.id === id)),
+      (e) => console.error('Falha ao ler o catálogo de ameaças', e),
+    )
+  })
+  const completa = (a: Acao) => acaoCompleta(a, ameaca, (x) => tokenDaAmeaca(x).acoes)
 
   /** Bloqueio ou esquiva de quem é atacado: a que o jogador deixou escolhida, ou a que o mestre marcar. */
-  const defesas = $derived(alvo ? mestre.defesasContra(alvo, true) : [])
-  const doJogador = $derived(alvo ? defesaEscolhida(mestre.cena.iniciativa, alvo.id).como : null)
+  const defesas = $derived(alvo && !emGrupo ? mestre.defesasContra(alvo, true) : [])
+  const doJogador = (t: Token) => defesaEscolhida(mestre.cena.iniciativa, t.id).como
   let trocada = $state<{ alvo: string; como: string } | null>(null)
-  const defesa = $derived((trocada && trocada.alvo === alvo?.id ? defesas.find((d) => d.como === trocada!.como)?.como : defesas.find((d) => d.como === doJogador)?.como) ?? '')
+  const defesa = $derived((trocada && trocada.alvo === alvo?.id ? defesas.find((d) => d.como === trocada!.como)?.como : defesas.find((d) => alvo && d.como === doJogador(alvo))?.como) ?? '')
+  /** No grupo valem as que os jogadores deixaram escolhidas. */
+  const defendem = $derived(
+    emGrupo
+      ? [...new Set(quem.flatMap((q) => q.alvo ?? []))].flatMap((t) => {
+          const como = mestre.defesasContra(t, true).find((d) => d.como === doJogador(t))?.como
+          return como ? [`${t.nome || 'Token'} usa ${como}`] : []
+        })
+      : [],
+  )
 
   const rola = (a: Acao) => !!a.teste || expressaoValida(a.dano)
   const rolaveis = $derived(token.acoes.some(rola))
   const simples = $derived(soAtaques(token.acoes))
 
+  /** Quem faz este ataque agora: tem alvo, chega nele e tem a mesma ação. */
+  const prontos = (acao: Acao) =>
+    quem.flatMap(({ t, alvo }) => {
+      const dele = t.id === token.id ? acao : t.acoes.find((a) => a.nome === acao.nome && rola(a))
+      return alvo && dele && chega(t, dele, alvo) ? [{ token: t, alvo, acao: dele }] : []
+    })
+
   function atacar(acao: Acao) {
-    if (esperando || !alvo) return
+    const ataques = prontos(acao)
+    if (esperando || !ataques.length) return
     esperando = true
     setTimeout(() => (esperando = false), PAUSA)
-    // De longe não dá para bloquear.
-    const vale = mestre.defesasContra(alvo, !acao.alcance || acao.alcance === 'toque').find((d) => d.como === defesa)
+    mestre.atacarCom(
+      ataques.map((a) => {
+        // De longe não dá para bloquear.
+        const como = emGrupo ? doJogador(a.alvo) : defesa
+        return { ...a, acao: completa(a.acao), defesa: mestre.defesasContra(a.alvo, !a.acao.alcance || a.acao.alcance === 'toque').find((d) => d.como === como) }
+      }),
+    )
     trocada = null
-    mestre.atacarCom(token, acao, alvo, vale)
+  }
+
+  function mudarJuntos(v: boolean) {
+    juntos = v
+    localStorage.setItem(CHAVE_JUNTOS, v ? 'sim' : 'nao')
   }
 </script>
 
-<CartaoDaVez nome="Vez do inimigo" titulo="Vez de {token.nome || 'token sem nome'}" {fechar}>
-  {#if token.pv}<p class="sem">PV {token.pv.atual} de {token.pv.max}{#if token.oculto}{' · '}Escondido: só você vê o que ele faz{/if}</p>{/if}
-  {#if rolaveis && alvo}
+<CartaoDaVez nome="Vez do inimigo" titulo="Vez de {token.nome || 'token sem nome'}{emGrupo ? ` e mais ${agem.length - 1}` : ''}" {fechar}>
+  {#if iguais.length > 1}
+    <label class="juntos"><input type="checkbox" checked={juntos} onchange={(e) => mudarJuntos(e.currentTarget.checked)} /> Os {iguais.length} agem juntos</label>
+  {/if}
+  {#if token.pv && !emGrupo}<p class="sem">PV {token.pv.atual} de {token.pv.max}{#if token.oculto}{' · '}Escondido: só você vê o que ele faz{/if}</p>{/if}
+  {#if rolaveis && emGrupo}
+    <!-- Fechado, o cartão fica baixo e não cobre a luta. -->
+    <details class="alvos">
+      <summary>{resumo}</summary>
+    <div class="grupo-alvos" role="group" aria-label="Em quem cada um ataca">
+      {#each quem as { t, alvos, alvo } (t.id)}
+        <div class="alvo">
+          <label>
+            <span class="de">{t.nome}</span>
+            <select aria-label="Alvo de {t.nome}" value={alvo?.id ?? ''} onchange={(e) => (escolhidos[t.id] = e.currentTarget.value)}>
+              {#each alvos as a (a.t.id)}<option value={a.t.id}>{a.t.nome || 'Token sem nome'}, {distancia(a.metros)}</option>{/each}
+              <option value="">Não ataca</option>
+            </select>
+          </label>
+          <button onclick={() => ver(t)} aria-label="Ver {t.nome} no mapa">Ver</button>
+        </div>
+      {/each}
+    </div>
+    </details>
+    {#if defendem.length}<p class="sem">{defendem.join('; ')} no primeiro ataque.</p>{/if}
+  {:else if rolaveis && alvo}
     <div class="alvo">
       <label>
         Alvo
-        <select value={alvo.id} onchange={(e) => (escolhido = e.currentTarget.value)}>
-          {#each alvos as a (a.t.id)}<option value={a.t.id}>{a.t.nome || 'Token sem nome'}, {distancia(a.metros)}</option>{/each}
+        <select value={alvo.id} onchange={(e) => (escolhidos[token.id] = e.currentTarget.value)}>
+          {#each quem[0].alvos as a (a.t.id)}<option value={a.t.id}>{a.t.nome || 'Token sem nome'}, {distancia(a.metros)}</option>{/each}
         </select>
       </label>
       <button onclick={() => ver(alvo)}>Ver</button>
@@ -79,12 +164,13 @@
     {/if}
   {/if}
   {#each porTipo(token.acoes) as g (g.chave)}
-    {@const comRolagem = alvo ? g.acoes.filter(rola) : []}
+    {@const comRolagem = alvo || emGrupo ? g.acoes.filter(rola) : []}
     {#if !simples}<strong class="grupo">{g.nome}</strong>{/if}
     {#if comRolagem.length}
       <ul>
         {#each comRolagem as a (a.id)}
-          <li><BotaoAtaque nome={a.nome || 'Ação'} dano={a.dano} alcance={a.alcance} chega={chega(a)} desligado={esperando} usar={() => atacar(a)} /></li>
+          {@const n = prontos(a).length}
+          <li><BotaoAtaque nome={nomeComVezes(a, 'Ação')} dano={a.dano} alcance={a.alcance} chega={n > 0} aviso={emGrupo && n ? `${n} de ${agem.length} atacam` : ''} desligado={esperando} usar={() => atacar(a)} /></li>
         {/each}
       </ul>
     {/if}
@@ -100,8 +186,8 @@
   <!-- Lado a lado: o cartão fica baixo e não cobre quem está lutando. -->
   <div class="atalhos">
     <button onclick={abrir}>Cartão completo</button>
-    <Esperar {esperar} />
-    <button class="botao-primario" onclick={terminar}>Terminar esta vez</button>
+    {#if !emGrupo}<Esperar {esperar} />{/if}
+    <button class="botao-primario" onclick={() => terminar(agem.length)}>{emGrupo ? `Terminar a vez dos ${agem.length}` : 'Terminar esta vez'}</button>
   </div>
 </CartaoDaVez>
 
@@ -110,6 +196,26 @@
     display: flex;
     align-items: flex-end;
     gap: var(--space-2);
+  }
+  .alvos summary {
+    font-weight: 400;
+  }
+  .grupo-alvos {
+    margin-top: var(--space-2);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    /* Muitos iguais: a lista rola, e os ataques continuam à vista. */
+    max-height: 184px;
+    overflow-y: auto;
+  }
+  .de {
+    flex: 0 1 40%;
+    overflow-wrap: anywhere;
+  }
+  .juntos {
+    flex: none;
+    min-height: 32px;
   }
   label {
     display: flex;

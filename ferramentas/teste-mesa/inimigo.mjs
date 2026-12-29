@@ -126,6 +126,8 @@ await parte('Surpreendidos', async () => {
 })
 
 await parte('A vez do inimigo', async () => {
+  // Os dois zumbis agiriam juntos (ver `grupo.mjs`); aqui é um de cada vez.
+  await inimigo.getByLabel('Os 2 agem juntos').click()
   const alvo = inimigo.getByLabel('Alvo')
   conferir((await alvo.locator('option:checked').textContent()).startsWith('Roberto, 3 m'), 'o personagem mais perto já vem escolhido')
   conferir(await inimigo.getByRole('button', { name: /Garras/ }).isDisabled(), 'as garras não alcançam')

@@ -41,10 +41,12 @@ export function tirarDaIniciativa(ini: Iniciativa, ids: string[]) {
 /** Está sem agir por surpresa? Só na primeira rodada. */
 export const surpreso = (ini: Iniciativa | null, id: string): boolean => ini?.rodada === 1 && !!ini.surpresos?.includes(id)
 
-/** Passa a vez (1) ou volta (-1), pulando os surpreendidos. Ao dar a volta na lista, a rodada muda. */
-export function passarVez(ini: Iniciativa, sentido: 1 | -1) {
+/** Passa a vez (1) ou volta (-1), pulando os surpreendidos e quem `pular` disser (quem já caiu). Ao dar a volta na lista, a rodada muda. */
+export function passarVez(ini: Iniciativa, sentido: 1 | -1, pular: (id: string) => boolean = () => false) {
+  // Com todos caídos não há em quem parar: duas voltas bastam, porque a surpresa acaba na primeira.
+  let passos = 2 * ini.ordem.length + 1
   do umPasso(ini, sentido)
-  while (ini.vez && surpreso(ini, ini.vez))
+  while (ini.vez && --passos > 0 && (surpreso(ini, ini.vez) || pular(ini.vez)))
   // A vez dele voltou: a ação que esperava se perdeu.
   if (ini.vez) ini.esperando = ini.esperando?.filter((e) => e.id !== ini.vez)
 }
@@ -114,7 +116,7 @@ function umPasso(ini: Iniciativa, sentido: 1 | -1) {
  */
 export function iniciativaVista(ini: Iniciativa, visivel: (id: string) => boolean): Iniciativa {
   const ordem = ini.ordem.filter((o) => visivel(o.id)).map((o) => ({ id: o.id, valor: null }))
-  const resto = { ordem, pedida: ini.pedida, surpresos: ini.surpresos?.filter(visivel), esperando: ini.esperando?.filter((e) => visivel(e.id)), defesas: undefined }
+  const resto = { ordem, pedida: ini.pedida, surpresos: ini.surpresos?.filter(visivel), esperando: ini.esperando?.filter((e) => visivel(e.id)), defesas: undefined, contados: undefined }
   const i = ini.ordem.findIndex((o) => o.id === ini.vez)
   if (i < 0 || visivel(ini.vez!)) return { ...ini, ...resto }
   const antes = ini.ordem.slice(0, i).findLast((o) => visivel(o.id))
@@ -156,6 +158,37 @@ export function gruposDaIniciativa(quem: { token: Pick<Token, 'id' | 'nome' | 'f
 export const faltamRolar = (cena: Cena): Token[] =>
   cena.iniciativa ? cena.tokens.filter((t) => deJogador(t) && cena.iniciativa!.ordem.some((o) => o.id === t.id && o.valor === null)) : []
 
+// ---------- Morrendo ----------
+
+/** Turnos começados morrendo na mesma cena que matam. */
+export const TURNOS_PARA_MORRER = 3
+
+/**
+ * Começou a vez de alguém morrendo? Conta uma vez por rodada, mesmo que o mestre volte a vez. Devolve quem é.
+ * `caindo`: acabou de cair, e a condição ainda está sendo gravada.
+ */
+export function contarTurnoMorrendo(cena: Cena, caindo: (t: Token) => boolean = () => false): Token | null {
+  const ini = cena.iniciativa
+  const t = ini?.vez ? cena.tokens.find((t) => t.id === ini.vez) : undefined
+  if (!ini || !t || !deJogador(t) || !(t.condicoes.includes('morrendo') || caindo(t)) || ini.contados?.some((c) => c.id === t.id && c.rodada >= ini.rodada)) return null
+  ini.contados = [...(ini.contados ?? []).filter((c) => c.id !== t.id), { id: t.id, rodada: ini.rodada }]
+  t.turnosMorrendo = Math.min(TURNOS_PARA_MORRER, (t.turnosMorrendo ?? 0) + 1)
+  return t
+}
+
+/**
+ * O que muda nas condições quando os PV passam de `antes` para `agora`: a 0, cai inconsciente e morrendo; ao
+ * recuperar 1 PV, acorda, mas morrendo só acaba com Medicina ou um efeito que diga isso. Null = nada muda.
+ */
+export function condicoesAoMudarPv(condicoes: string[], antes: number, agora: number): string[] | null {
+  if (antes > 0 && agora <= 0) {
+    const faltam = ['inconsciente', 'morrendo'].filter((c) => !condicoes.includes(c))
+    return faltam.length ? [...condicoes, ...faltam] : null
+  }
+  if (antes <= 0 && agora > 0 && condicoes.includes('inconsciente')) return condicoes.filter((c) => c !== 'inconsciente')
+  return null
+}
+
 // ---------- Condições com prazo ----------
 
 /** Já agiu nesta rodada, ou é a vez dele? Quem está fora da ordem age no fim da rodada. */
@@ -186,6 +219,8 @@ export function prazosVencidos(cena: Cena): { id: string; chave: string }[] {
 
 /** Acaba a contagem; o que faltava das condições fica guardado para a próxima. */
 export function encerrarIniciativa(cena: Cena) {
+  // Os turnos morrendo são os de uma cena só; quem ainda está morrendo continua com os dele.
+  for (const t of cena.tokens) if (!t.fichaId && !t.condicoes.includes('morrendo')) t.turnosMorrendo = undefined
   for (const t of cena.tokens) t.prazos = t.prazos.map((p) => ({ ...p, fim: rodadasRestantes(cena.iniciativa, t, p.chave)! }))
   cena.iniciativa = null
 }
