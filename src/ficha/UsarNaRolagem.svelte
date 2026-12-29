@@ -5,17 +5,26 @@
   import { ficha } from '../lib/estado.svelte'
   import { recursoDoGasto } from '../lib/gasto'
   import { ataqueEspecial, contaDoUso, moverBonus, opcoesDeTeste, usoInicial, type Nivel } from '../lib/habilidadesClasse'
+  import { alternarOpcao, opcoesDeRolagem, type OpcaoDeRolagem } from '../lib/opcoesDeRolagem'
   import { rolarAtaqueCom, rolarPericiaCom } from '../lib/rolagens'
   import Icone from '../componentes/Icone.svelte'
 
   /** `ataque`: a rolagem é dele; sem ele, é um teste da perícia. */
-  let { pericia, ataque }: { pericia: string; ataque?: Ataque } = $props()
+  let { pericia, ataque, aoRolar }: { pericia: string; ataque?: Ataque; aoRolar?: () => void } = $props()
 
   const agente = $derived(ficha.agente!)
   const especial = $derived(ataque ? ataqueEspecial(agente, pericia) : null)
   const opcoes = $derived(opcoesDeTeste(agente, pericia))
-  let uso = $state(untrack(() => usoInicial(ficha.agente!, pericia, !!ataque, ficha.ultimoUso)))
-  const conta = $derived(contaDoUso(agente, pericia, uso, !!ataque))
+  function inicial() {
+    const u = usoInicial(ficha.agente!, pericia, ataque ?? false, ficha.ultimoUso)
+    // Alvo já analisado: o Ataque Furtivo vem marcado, em dobro.
+    const dobro = opcoesDeRolagem(ficha.agente!, pericia, ataque ?? null).some((o) => o.id === 'furtivo') && ficha.alvoAnalisado
+    return dobro ? { ...u, opcoes: ['furtivo', 'assassinar'] } : u
+  }
+  let uso = $state(untrack(() => inicial()))
+  const outras = $derived(opcoesDeRolagem(agente, pericia, ataque ?? null, uso.opcoes))
+  const grupos = $derived([...new Set(outras.map((o) => o.grupo))].map((nome) => ({ nome, lista: outras.filter((o) => o.grupo === nome) })))
+  const conta = $derived(contaDoUso(agente, pericia, uso, ataque ?? false))
   const recurso = $derived(recursoDoGasto(agente))
   const tem = $derived(Math.max(0, agente.resources[recurso.chave].current))
   const limite = $derived(ficha.calc!.limitePe)
@@ -27,10 +36,14 @@
   let painel: HTMLElement
   onMount(() => painel.scrollIntoView({ block: 'nearest' }))
 
-  function rolar() {
+  async function rolar() {
     ficha.ultimoUso = { ...ficha.ultimoUso, ...(ataque && usados ? { ataque: uso.ataque, dano: uso.dano } : {}), ...(uso.perito ? { perito: uso.perito } : {}), ...(uso.treino ? { treino: uso.treino } : {}) }
-    if (ataque) rolarAtaqueCom(ataque, { ...uso })
-    else rolarPericiaCom(pericia, { ...uso })
+    // O alvo analisado vale para um ataque só.
+    if (!ataque) void rolarPericiaCom(pericia, { ...uso })
+    else if (await rolarAtaqueCom(ataque, { ...uso })) uso.opcoes = uso.opcoes.filter((id) => id !== 'assassinar')
+    // Desistiu na pergunta do PE: as opções continuam à vista.
+    else return
+    aoRolar?.()
   }
 </script>
 
@@ -41,6 +54,19 @@
       {#each lista as n (n.valor)}
         <button aria-pressed={uso[chave] === n.valor} onclick={() => (uso[chave] = uso[chave] === n.valor ? 0 : n.valor)}>
           <strong>{n.rotulo}</strong><small>{n.custo} {recurso.sigla}</small>
+        </button>
+      {/each}
+    </div>
+  </div>
+{/snippet}
+
+{#snippet opcional(nome: string, lista: OpcaoDeRolagem[])}
+  <div class="grupo" role="group" aria-label={nome}>
+    <span class="nome">{nome} <small>{lista[0].dica}</small></span>
+    <div class="niveis" class:muitas={lista.length > 5}>
+      {#each lista as o (o.id)}
+        <button aria-pressed={uso.opcoes.includes(o.id)} onclick={() => (uso.opcoes = alternarOpcao(outras, uso.opcoes, o.id))}>
+          <strong>{o.rotulo}</strong><small>{o.custo ? `${o.custo} ${recurso.sigla}` : 'sem custo'}</small>
         </button>
       {/each}
     </div>
@@ -74,12 +100,14 @@
       </div>
     </div>
   {/if}
+  {#each grupos as g (g.nome)}{@render opcional(g.nome, g.lista)}{/each}
+  {#if conta.aoAcertar}<small>{conta.aoAcertar.nome} só se paga ao acertar: se errar, o aviso devolve.</small>{/if}
   <div class="fim">
     <small class:alerta={conta.custo > tem || (conta.custo > limite && !conta.noMinimo)}>
       Você tem {tem} {recurso.sigla}{#if conta.custo > limite && !conta.noMinimo}. Passa do limite de {limite} por turno{/if}
     </small>
-    <button class="botao-primario" onclick={rolar} aria-label="Rolar {ataque?.name ?? 'a perícia'} gastando {conta.custo} {recurso.sigla}">
-      <Icone nome="d20" /> Rolar <b>{conta.custo} {recurso.sigla}</b>
+    <button class="botao-primario" onclick={rolar} aria-label="Rolar {ataque?.name ?? 'a perícia'} {conta.custo ? `gastando ${conta.custo} ${recurso.sigla}` : 'sem gastar'}">
+      <Icone nome="d20" /> Rolar {#if conta.custo}<b>{conta.custo} {recurso.sigla}</b>{/if}
     </button>
   </div>
 </div>
@@ -149,15 +177,18 @@
     gap: 6px;
   }
   .niveis button {
-    flex: 1 1 0;
+    flex: 1 1 62px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    min-width: 62px;
+    min-width: min-content;
     min-height: 48px;
     padding: var(--space-1);
     line-height: 1.25;
     background: var(--bg-campo);
+  }
+  .muitas button {
+    flex-basis: 30%;
   }
   .niveis [aria-pressed='true'] {
     border-color: var(--destaque);

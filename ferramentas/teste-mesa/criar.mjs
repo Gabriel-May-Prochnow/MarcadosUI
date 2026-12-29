@@ -174,7 +174,7 @@ for (const [aparelho, opcoes] of Object.entries({ computador: { viewport: { widt
   await p.getByText('Afinidade com Morte').waitFor()
   await botao('Criar ficha').click()
   await p.waitForURL('**/#/agente/*')
-  const campo = p.getByLabel('Afinidade')
+  const campo = p.getByRole('combobox', { name: /^Afinidade/ })
   confere(`${aparelho}: a ficha nasce com a afinidade e o tema`, (await campo.inputValue()) === 'morte' && (await temaAgora()) === 'morte morte')
   await campo.selectOption('energia')
   confere(`${aparelho}: na ficha, trocar também muda os dois`, (await temaAgora()) === 'energia energia')

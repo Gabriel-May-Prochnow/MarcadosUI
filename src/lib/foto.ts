@@ -44,3 +44,6 @@ export function arrastarFoto(foco: FocoFoto, dx: number, dy: number, foto: Medid
     y: eixo(foco.y, dy, foto.altura, moldura.altura),
   }
 }
+
+/** Só imagem guardada dentro da ficha: um endereço de fora contaria a outro site quem abriu a ficha, e quando. */
+export const imagemDaFicha = (url: string): string => (/^data:image\//i.test(url) ? url : '')

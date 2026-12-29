@@ -176,7 +176,7 @@
     await fazer(async () => {
       for (const f of lista) {
         const nome = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
-        novos.push((await sala.guardarNaBiblioteca(f, nome, tipo, { pasta: pasta || undefined })).hash)
+        novos.push((await sala.guardarNaBiblioteca(f, nome, tipo, { pasta: pasta || undefined, abrir: false })).hash)
       }
     })
     // Já escolhidos: o próximo passo costuma ser dar o tamanho ou guardar numa pasta.

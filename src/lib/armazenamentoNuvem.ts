@@ -101,6 +101,11 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
   const imagensGravadas = new Map<string, Set<string>>()
   /** Imagens já baixadas de cada ficha (para acompanhar ao vivo sem baixar tudo de novo). */
   const imagensBaixadas = new Map<string, Map<string, string>>()
+  /** Fichas da última lista: voltar para ela mostra estas na hora, enquanto a conta responde. */
+  let naLista: Map<string, Agente> | null = null
+  const lembrarNaLista = (a: Agente) => {
+    if (a.ownerId === usuario.uid) naLista?.set(a.id, a)
+  }
 
   async function baixarImagens(id: string, hashes: Iterable<string>): Promise<Map<string, string>> {
     const mapa = new Map<string, string>()
@@ -137,8 +142,11 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
           console.error(`Ficha ${id} ilegível na nuvem`, e)
         }
       }
+      naLista = new Map(agentes.map((a) => [a.id, a]))
       return agentes
     },
+
+    ultimaLista: () => naLista && [...naLista.values()],
 
     async obter(id) {
       // As regras recusam ler ficha inexistente ou invisível para você: para o site, as duas "não existem".
@@ -171,7 +179,9 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
           imagensBaixadas.set(id, conhecidas)
           imagensGravadas.set(id, new Set(hashes))
           try {
-            aoMudar(await documentoParaAgente(d, conhecidas))
+            const agente = await documentoParaAgente(d, conhecidas)
+            lembrarNaLista(agente)
+            aoMudar(agente)
           } catch (e) {
             console.error(`Ficha ${id} ilegível na nuvem`, e)
           }
@@ -183,6 +193,8 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
     async salvar(agenteOriginal) {
       let agente = agenteOriginal
       const id = agente.id
+      // Antes de qualquer espera: quem volta para a lista já vê o que mudou.
+      if (existentes.get(id)?.meta.ownerId === usuario.uid) lembrarNaLista(agente)
       if (!existentes.has(id)) {
         // Pode existir sem estar no cache (ex.: "substituir" na importação): confere uma vez.
         const s = await getDoc(doc(colecao, id)).catch(() => null)
@@ -236,6 +248,7 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
         await setDoc(doc(colecao, id), documento)
       }
       lembrar(id, documento)
+      lembrarNaLista(agente)
       for (const hash of gravadas) {
         if (!imagens.has(hash)) await deleteDoc(doc(db, 'agentes', id, 'imagens', hash))
       }
@@ -255,6 +268,7 @@ export function criarArmazenamentoNuvem(db: Firestore, usuario: UsuarioNuvem): A
       await lote.commit()
       existentes.delete(id)
       imagensGravadas.delete(id)
+      naLista?.delete(id)
     },
 
     async versoes() {

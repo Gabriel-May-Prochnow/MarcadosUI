@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { imagemDaFicha } from '../lib/foto'
   import { avisar } from '../lib/estado.svelte'
   import { reduzirImagem } from '../lib/imagens'
 
@@ -28,11 +29,11 @@
 
 <div class="campo-imagem">
   <button type="button" class="miniatura" onclick={() => entrada?.click()} title={valor ? 'Trocar imagem' : 'Adicionar imagem'}>
-    {#if valor}<img src={valor} alt={rotulo} />{:else}<span>+</span>{/if}
+    {#if imagemDaFicha(valor)}<img src={imagemDaFicha(valor)} alt={rotulo} />{:else}<span>+</span>{/if}
   </button>
   <div class="acoes">
     <span class="rotulo">{rotulo}</span>
-    {#if valor}<button type="button" class="remover" onclick={() => (valor = '')}>Remover</button>{/if}
+    {#if imagemDaFicha(valor)}<button type="button" class="remover" onclick={() => (valor = '')}>Remover</button>{/if}
   </div>
   <input
     bind:this={entrada}

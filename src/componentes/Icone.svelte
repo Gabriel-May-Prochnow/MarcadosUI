@@ -54,6 +54,7 @@
     | 'ritual'
     | 'inventario'
     | 'dossie'
+    | 'bilhete'
     | 'pericia'
     | 'vida'
     | 'descanso'
@@ -209,6 +210,8 @@
     <circle cx="12" cy="12" r="9.5" /><path d="M12 2.5 20.2 16.8H3.8z M12 21.5 3.8 7.2h16.4z" stroke-width="1.3" /><circle cx="12" cy="12" r="1.6" fill="currentColor" />
   {:else if nome === 'inventario'}
     <path d="M3 8h18v12H3z M8.5 8V4h7v4 M3 13h6.5 M14.5 13H21 M9.5 11.5h5v3.5h-5z" />
+  {:else if nome === 'bilhete'}
+    <path d="M3.5 4.5h17v11.5H11L6 20.5V16H3.5z M7.5 8.7h9 M7.5 12h6" />
   {:else if nome === 'dossie'}
     <path d="M3 5.5h6.5l2 2.5H21v12H3z M7 12.5h10 M7 16h6" />
   {:else if nome === 'pericia'}

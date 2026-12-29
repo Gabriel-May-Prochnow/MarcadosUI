@@ -72,7 +72,12 @@ export function podeAdministrar(ficha: MetaFicha, u: Usuario): boolean {
  */
 export function alteracaoPermitida(antes: MetaFicha, depois: MetaFicha, u: Usuario): boolean {
   if (podeAdministrar(antes, u)) return depois.ownerId === antes.ownerId && campanhaDaFichaValida(antes, depois, u)
+  if (podeDesligar(antes, u) && depois.campaignId === null) return mesmosControles({ ...antes, campaignId: null }, depois)
   if (!podeEditar(antes, u)) return false
+  return mesmosControles(antes, depois)
+}
+
+function mesmosControles(antes: MetaFicha, depois: MetaFicha): boolean {
   return (
     depois.ownerId === antes.ownerId &&
     depois.campaignId === antes.campaignId &&
@@ -80,6 +85,11 @@ export function alteracaoPermitida(antes: MetaFicha, depois: MetaFicha, u: Usuar
     depois.gmCanEdit === antes.gmCanEdit &&
     depois.anyoneCanEdit === antes.anyoneCanEdit
   )
+}
+
+/** O mestre só pode desligar a ficha da campanha dele, sem mudar mais nada. */
+export function podeDesligar(ficha: MetaFicha, u: Usuario): boolean {
+  return u.permitido && ehMestreDaFicha(ficha, u)
 }
 
 /** Criar: logado, permitido e dono da ficha nova. */
@@ -137,6 +147,7 @@ export function podeMestrarMesa(c: MetaCampanha, u: Usuario): boolean {
 }
 
 /** Pedir entrada não exige login: basta o link, e só na sessão que o mestre está com aberta. */
-export function podePedirEntrada(mesa: { aberta: string | null }, sessao: string): boolean {
-  return mesa.aberta !== null && mesa.aberta === sessao
+/** `conta`: a que a pessoa diz ser, se disser; tem de ser a que está aberta. */
+export function podePedirEntrada(mesa: { aberta: string | null }, sessao: string, conta?: string, u?: Pick<Usuario, 'uid'>): boolean {
+  return mesa.aberta !== null && mesa.aberta === sessao && (conta === undefined || (!!u?.uid && u.uid === conta))
 }

@@ -30,6 +30,9 @@
         {#if aviso.acao}
           <button class="acao" onclick={() => (aviso.acao?.fazer(), fecharAviso(aviso.id))}><Icone nome="desfazer" tamanho={16} /> {aviso.acao.nome}</button>
         {/if}
+        {#if aviso.outra}
+          <button class="acao" onclick={() => (aviso.outra?.fazer(), fecharAviso(aviso.id))}>{aviso.outra.nome}</button>
+        {/if}
       </div>
       <button class="botao-icone" onclick={() => fecharAviso(aviso.id)} aria-label="Fechar aviso">
         <Icone nome="fechar" tamanho={14} />
@@ -143,6 +146,7 @@
   }
   .acao {
     display: inline-flex;
+    vertical-align: top;
     align-items: center;
     gap: var(--space-1);
     min-height: 40px;
@@ -155,6 +159,13 @@
   @media (max-width: 760px) {
     .avisos {
       bottom: calc(76px + env(safe-area-inset-bottom));
+    }
+  }
+  /* Na mesa, os botões da vez ficam embaixo: os avisos vão para o alto, sem cobrir a ordem de iniciativa. */
+  @media (max-width: 700px) {
+    :global(body:has(.vez)) .avisos {
+      top: calc(72px + var(--altura-faixa, 0px) + env(safe-area-inset-top));
+      bottom: auto;
     }
   }
   @keyframes entrar {

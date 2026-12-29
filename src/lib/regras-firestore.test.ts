@@ -415,7 +415,49 @@ comEmulador('firestore.rules (emulador)', () => {
     lote.delete(doc(db, 'campanhas', 'camp1'))
     lote.delete(doc(db, 'campanhas', 'camp1', 'membros', 'dono'))
     lote.set(doc(db, 'mestres', 'mestre'), { campanhas: [], alterada: 'camp1' })
+    lote.set(doc(db, 'campanhasApagadas', 'camp1'), { gmUid: 'mestre' })
+    for (const id of ['publica', 'privada']) lote.update(doc(db, 'agentes', id), { campaignId: null })
     await assertSucceeds(lote.commit())
+    await assertFails(getDoc(doc(db, 'agentes', 'publica')))
+  })
+
+  it('campanha apagada não volta: quem refizesse uma com o mesmo id leria as fichas ainda ligadas a ela', async () => {
+    const db = como('mestre')
+    await deleteDoc(doc(db, 'campanhas', 'camp1', 'privado', 'convite'))
+    const apagar = (marcar: boolean) => {
+      const lote = writeBatch(db)
+      lote.delete(doc(db, 'campanhas', 'camp1'))
+      lote.delete(doc(db, 'campanhas', 'camp1', 'membros', 'dono'))
+      lote.set(doc(db, 'mestres', 'mestre'), { campanhas: [], alterada: 'camp1' })
+      if (marcar) lote.set(doc(db, 'campanhasApagadas', 'camp1'), { gmUid: 'mestre' })
+      return lote.commit()
+    }
+    // Sem a marca, não apaga; e ninguém marca uma campanha viva, nem a dos outros.
+    await assertFails(apagar(false))
+    await assertFails(setDoc(doc(db, 'campanhasApagadas', 'camp1'), { gmUid: 'mestre' }))
+    await assertFails(setDoc(doc(como('jogador'), 'campanhasApagadas', 'outra'), { gmUid: 'jogador' }))
+    await assertSucceeds(apagar(true))
+    await assertFails(criarCampanha(como('jogador'), 'jogador', 'camp1', null))
+    await assertFails(getDoc(doc(como('jogador'), 'agentes', 'publica')))
+    await assertFails(deleteDoc(doc(db, 'campanhasApagadas', 'camp1')))
+    await assertSucceeds(criarCampanha(como('jogador'), 'jogador', 'nova', null))
+  })
+
+  it('tirar da campanha: o mestre desliga a ficha e troca o convite, e o antigo não vale mais', async () => {
+    const db = como('mestre')
+    // Só desligar, e só a ficha da campanha dele.
+    await assertFails(updateDoc(doc(db, 'agentes', 'publica'), { campaignId: null, gmCanEdit: false }))
+    await assertFails(updateDoc(doc(db, 'agentes', 'publica'), { campaignId: 'outra' }))
+    await assertFails(updateDoc(doc(como('jogador'), 'agentes', 'publica'), { campaignId: null }))
+    const lote = writeBatch(db)
+    lote.update(doc(db, 'campanhas', 'camp1'), { members: [] })
+    lote.delete(doc(db, 'campanhas', 'camp1', 'membros', 'dono'))
+    for (const id of ['publica', 'privada']) lote.update(doc(db, 'agentes', id), { campaignId: null })
+    lote.set(doc(db, 'campanhas', 'camp1', 'privado', 'convite'), { codigo: `novo-${CODIGO}` })
+    await assertSucceeds(lote.commit())
+    await assertFails(getDoc(doc(db, 'agentes', 'publica')))
+    await assertFails(entrar(como('dono'), 'dono', 'camp1', []))
+    await assertSucceeds(entrar(como('dono'), 'dono', 'camp1', [], `novo-${CODIGO}`))
   })
 
   it('descrições do catálogo: o grupo lê; cada gravação muda uma descrição só; ninguém apaga', async () => {
@@ -485,6 +527,11 @@ comEmulador('firestore.rules (emulador)', () => {
       await assertFails(setDoc(nova('pedido-2123456789012345'), { sessao: 's1', oferta: 'o', resposta: 'r' }))
       await assertFails(setDoc(nova('pedido-3123456789012345'), { sessao: 's1', oferta: 'x'.repeat(20001) }))
       await assertFails(setDoc(nova(ENTRADA), { sessao: 's1', oferta: 'trocada' }))
+      // A conta no pedido é sempre a de quem está logado.
+      await assertFails(setDoc(nova('pedido-6123456789012345'), { sessao: 's1', oferta: 'o', uid: 'mestre' }))
+      const doJogador = (id: string) => doc(como('jogador'), 'mesas', MESA, 'entradas', id)
+      await assertFails(setDoc(doJogador('pedido-7123456789012345'), { sessao: 's1', oferta: 'o', uid: 'dono' }))
+      await assertSucceeds(setDoc(doJogador('pedido-8123456789012345'), { sessao: 's1', oferta: 'o', uid: 'jogador' }))
       await updateDoc(doc(como('mestre'), 'mesas', MESA), { aberta: null })
       await assertFails(setDoc(nova('pedido-4123456789012345'), { sessao: 's1', oferta: 'o' }))
       await assertFails(setDoc(nova('pedido-5123456789012345'), { sessao: null, oferta: 'o' }))

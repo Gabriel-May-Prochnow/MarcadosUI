@@ -31,6 +31,7 @@
   import ResultadoPresenca from './ResultadoPresenca.svelte'
   import TestePresenca from './TestePresenca.svelte'
   import FalhaPresenca from './FalhaPresenca.svelte'
+  import ComecoDaVez from './ComecoDaVez.svelte'
   import AtaquesJuntos from './AtaquesJuntos.svelte'
   import DanoRolado from './DanoRolado.svelte'
   import EscolherDefesa from './EscolherDefesa.svelte'
@@ -39,6 +40,7 @@
   import PainelDiario from './PainelDiario.svelte'
   import PainelDados from './PainelDados.svelte'
   import FichaAoLado from './FichaAoLado.svelte'
+  import FichaPronta from './FichaPronta.svelte'
   import Anotacao from './Anotacao.svelte'
   import Atalhos from './Atalhos.svelte'
   import PainelSom from './PainelSom.svelte'
@@ -50,6 +52,12 @@
   import Sons from './Sons.svelte'
   import Bilhete from './Bilhete.svelte'
   import Tabuleiro from './Tabuleiro.svelte'
+  import Contadores from './jogo/Contadores.svelte'
+  import QuadroDoCaso from './jogo/QuadroDoCaso.svelte'
+  import MeuTeste from './jogo/MeuTeste.svelte'
+  import MinhaInvestigacao from './jogo/MinhaInvestigacao.svelte'
+  import PainelTestes, { type AbaTestes } from './jogo/PainelTestes.svelte'
+  import { fimDoTeste } from '../lib/mesa/testes'
 
   let {
     sala,
@@ -63,9 +71,10 @@
 
   let tabuleiro = $state<Tabuleiro>()
   let controles = $state<PainelMestre>()
+  let quadro = $state<QuadroDoCaso>()
   let faixa = $state<FaixaIniciativa>()
   let selecionados = $state<string[]>([])
-  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'apontar' | 'selecao' | 'som' | null>(null)
+  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'apontar' | 'selecao' | 'som' | 'testes' | 'caso' | null>(null)
   let tipoEfeito = $state<Efeito['tipo']>('circulo')
   let formaNevoa = $state<FormaNevoa>('retangulo')
   let pincel = $state(1)
@@ -135,6 +144,7 @@
     { painel: 'parede', icone: 'parede', nome: 'Paredes', tecla: 'P', lugar: 'preparo' },
     { painel: 'pino', icone: 'pino', nome: 'Pinos', tecla: 'K', lugar: 'preparo' },
     { painel: 'iniciativa', icone: 'iniciativa', nome: 'Iniciativa', tecla: 'I', lugar: 'jogo' },
+    { painel: 'testes', icone: 'pericia', nome: 'Testes', tecla: 'E', lugar: 'jogo' },
     { painel: 'dados', icone: 'd20', nome: 'Dados', tecla: 'B', lugar: 'jogo' },
     { painel: 'regua', icone: 'regua', nome: 'Régua', tecla: 'R', lugar: 'jogo' },
     { painel: 'apontar', icone: 'apontar', nome: 'Apontar', tecla: 'X', lugar: 'jogo' },
@@ -143,11 +153,12 @@
     { painel: 'imagem', icone: 'imagem', nome: 'Imagem', tecla: 'V', lugar: 'jogo' },
     { painel: 'som', icone: 'som', nome: 'Som', tecla: 'N', lugar: 'jogo' },
     { painel: 'diario', icone: 'livro', nome: 'Diário', tecla: 'J', lugar: 'jogo' },
+    { painel: 'caso', icone: 'dossie', nome: 'Caso', tecla: 'Q', lugar: 'mais' },
     { painel: 'grade', icone: 'grade', nome: 'Grade', tecla: 'G', lugar: 'mais' },
     { painel: 'selecao', icone: 'selecao', nome: 'Selecionar', tecla: 'S', lugar: 'mais' },
   ] as const
   type Ferramenta = (typeof FERRAMENTAS)[number]
-  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'apontar' || f.painel === 'dados' || f.painel === 'diario' || (f.painel === 'desenho' && sala.jogadoresDesenham)))
+  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'apontar' || f.painel === 'dados' || f.painel === 'diario' || (f.painel === 'caso' && !!jogador?.caso && !celular.current) || (f.painel === 'desenho' && sala.jogadoresDesenham)))
   /** No celular, os botões do jogador só cabem lado a lado mais estreitos. */
   const cheia = $derived(!!jogador?.personagens.length && sala.jogadoresDesenham)
   const deLugar = (lugar: Ferramenta['lugar']) => visiveis.filter((f) => f.lugar === lugar)
@@ -156,7 +167,7 @@
   const atual = $derived(mestre ? visiveis.find((f) => f.painel === painel && (estreita.current ? f.painel !== 'dados' : f.lugar === 'mais')) : undefined)
 
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
-  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'apontar' || painel === 'selecao' || painel === 'som' ? null : painel)
+  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'apontar' || painel === 'selecao' || painel === 'som' || painel === 'testes' || painel === 'caso' ? null : painel)
   const pinoDoJogador = $derived(mestre ? undefined : sala.cena.pinos.find((p) => p.id === pino))
   const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0] && tabuleiro?.mostra(t)))
 
@@ -227,6 +238,32 @@
     if (celular.current) fichaAberta = null
   }
 
+  // ---------- Testes, investigação e contadores ----------
+
+  let abaTestes = $state<AbaTestes>('teste')
+  const noJogo = $derived(!!jogador && !sala.pausada && !jogador.semSinal && !jogador.reconectando)
+  const meusTestes = $derived(noJogo ? jogador!.jogo.testes.filter((t) => t.minhas.length) : [])
+  const chaveTestes = $derived(meusTestes.map((t) => t.id).join())
+  let testeFechado = $state('')
+  const testeAberto = $derived(!!chaveTestes && chaveTestes !== testeFechado && nadaPorCima && !presencaAberta)
+  const investigacao = $derived(noJogo && jogador!.jogo.investigacao?.minhas.length ? jogador!.jogo.investigacao : null)
+  /** Cada rodada abre de novo. */
+  const chaveInvestigacao = $derived(investigacao ? `${investigacao.id} ${investigacao.rodada}` : '')
+  let investigacaoFechada = $state('')
+  /** Para o mestre, com o painel fechado: o que espera por ele. */
+  const doMestre = $derived.by((): { aba: AbaTestes; texto: string }[] => {
+    if (!mestre || comoJogador || painel === 'testes') return []
+    const { testes, investigacao: i } = mestre.jogo
+    return [
+      ...testes.slice(-1).map((t) => ({ aba: 'teste' as const, texto: fimDoTeste(t) ? 'Ver o resultado do teste' : `Teste: ${new Set(t.jogadas.map((j) => j.ficha)).size} de ${t.quem.length} rolaram` })),
+      ...(i ? [{ aba: 'investigar' as const, texto: i.pedidos.length ? `Investigação: ${i.pedidos.length === 1 ? '1 ação espera' : `${i.pedidos.length} ações esperam`} você` : `Investigação, rodada ${i.rodada}` }] : []),
+    ]
+  })
+  function abrirTestes(aba: AbaTestes) {
+    abaTestes = aba
+    if (painel !== 'testes') abrir('testes')
+  }
+
   // ---------- A minha vez ----------
 
   const daVez = $derived(jogador?.suaVez ? jogador.personagens.find((t) => t.id === sala.cena.iniciativa?.vez) : undefined)
@@ -235,7 +272,8 @@
   let vezFechada = $state('')
   const naMinhaVez = $derived(!!daVez && !!jogador && !jogador.semSinal && !jogador.reconectando && !sala.pausada && estaVez !== vezFechada)
   /** No celular a barra dá lugar ao que se abre por cima do mapa. */
-  const barraDaVez = $derived(naMinhaVez && !presencaAberta && !painel && !pinoDoJogador && !(celular.current && (fichaAberta || doJogador)))
+  const barraDaVez = $derived(naMinhaVez && !presencaAberta && !testeAberto && !painel && !pinoDoJogador && !(celular.current && (fichaAberta || doJogador)))
+  const investigacaoAberta = $derived(!!investigacao && chaveInvestigacao !== investigacaoFechada && nadaPorCima && !presencaAberta && !testeAberto && !barraDaVez)
   /** O mestre pediu e este jogador ainda não rolou. */
   let pedidoFechado = $state('')
   const pedido = $derived(jogador && !jogador.semSinal && !jogador.reconectando && !sala.pausada ? jogador.rolarIniciativa.join() : '')
@@ -248,7 +286,22 @@
   const cartaoDoInimigo = $derived(!!inimigoDaVez && !presencaAberta && vezFechada !== vezDoInimigo && nadaPorCima)
 
   const meuAlvo = $derived(sala.cena.tokens.find((t) => sala.alvos.some((a) => a.quem === jogador?.nome && a.id === t.id) && tabuleiro?.mostra(t)))
-  const fichaDaVez = $derived(daVez?.fichaId && minhas.includes(daVez.fichaId) ? daVez.fichaId : null)
+  const minhaFicha = (t: Token | undefined) => (t?.fichaId && minhas.includes(t.fichaId) ? t.fichaId : null)
+  const fichaDaVez = $derived(minhaFicha(daVez))
+  /** No combate, a ficha fica pronta antes da vez: a barra usa ela sem abrir a página. */
+  const fichaPronta = $derived.by(() => {
+    const ordem = sala.cena.iniciativa?.ordem
+    if (!jogador || !ordem || fichaAberta) return null
+    return fichaDaVez ?? jogador.personagens.filter((t) => ordem.some((o) => o.id === t.id)).map(minhaFicha).find(Boolean) ?? null
+  })
+
+  let fichaFalhou = $state(false)
+
+  // O celular vibra quando chega a vez e, mais curto, quando ela é a próxima.
+  const vibrar = $derived(jogador?.suaVez ? `vez ${estaVez}` : jogador?.proximo ? `proximo ${sala.cena.iniciativa?.rodada}` : '')
+  $effect(() => {
+    if (vibrar) navigator.vibrate?.(vibrar.startsWith('vez') ? [120, 80, 120] : 60)
+  })
 
   // Na minha vez, tocar em quem dá para atacar já mira. Tocar de novo no mesmo abre o cartão dele.
   $effect(() => {
@@ -274,7 +327,7 @@
   // Clicar num token com um destes abertos troca pelo cartão dele: os dois ficariam no mesmo lugar.
   $effect(() => {
     if (!selecionados.length) return
-    if (painel === 'dados' || painel === 'diario' || painel === 'pessoas' || painel === 'som' || (painel === 'pino' && lendoPino)) painel = null
+    if (painel === 'dados' || painel === 'diario' || painel === 'pessoas' || painel === 'som' || painel === 'testes' || (painel === 'pino' && lendoPino)) painel = null
     pino = null
   })
 
@@ -307,11 +360,14 @@
   function voltarUm() {
     if (jogador?.vendoImagem) return void (jogador.vendoImagem = false)
     if (pista) return void (pista = null)
-    if (toque && fichaAberta) return void (fichaAberta = null)
+    if (painel === 'caso' && quadro?.voltar()) return
+    if (painel !== 'caso' && toque && fichaAberta) return void (fichaAberta = null)
     if (!selecionados.length && !alcance) {
       if (presencaAberta) fecharPresenca()
+      else if (testeAberto) testeFechado = chaveTestes
       else if (barraDaVez) vezFechada = estaVez
       else if (cartaoDoInimigo) vezFechada = vezDoInimigo
+      else if (investigacaoAberta) investigacaoFechada = chaveInvestigacao
       else if (pedido && nadaPorCima) pedidoFechado = pedido
     }
     sairDoPainel()
@@ -330,7 +386,7 @@
     if (mestre) dados3d.lerMeus().then(() => mestre.avisarPelesDosDados())
   })
 
-  const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || barraDaVez || cartaoDoInimigo || presencaAberta || (!!pedido && pedido !== pedidoFechado) || !!(jogador?.mostrada && jogador.vendoImagem))
+  const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || barraDaVez || cartaoDoInimigo || presencaAberta || testeAberto || investigacaoAberta || (!!pedido && pedido !== pedidoFechado) || !!(jogador?.mostrada && jogador.vendoImagem))
   $effect(() => {
     void fechados
     const { CloseWatcher } = window as { CloseWatcher?: new () => EventTarget & { destroy(): void } }
@@ -476,6 +532,11 @@
     await tentar('Não foi possível gerar o link', () => trocarLink!())
   }
 
+  async function tirarDaMesa(nome: string) {
+    if (!(await confirmar(`Tirar ${nome} da mesa? Se for alguém que não devia estar aqui, gere também um link novo: com o antigo, a pessoa pode entrar de novo. Para deixar voltar quem saiu por engano, recarregue esta página.`, { botao: 'Tirar da mesa', perigo: true }))) return
+    mestre!.tirarDaMesa(nome)
+  }
+
   function tecla(e: KeyboardEvent) {
     const alvo = e.target as HTMLElement
     // O foco pode ter ido para a página, se o botão clicado sumiu da janela.
@@ -483,6 +544,8 @@
     const digitando = alvo.closest('input:not([type=checkbox], [type=range]), select, textarea')
     const letra = e.key.toLowerCase()
     const comCtrl = e.ctrlKey || e.metaKey
+    // O quadro cobre o mapa: os atalhos dele não valem.
+    if (painel === 'caso' && e.key !== 'Escape') return
     if (mestre && !digitando && comCtrl) {
       if (letra === 'z' || letra === 'y') {
         e.preventDefault()
@@ -686,6 +749,7 @@
 {/if}
 
 <div class="avisos" class:afastado={painel === 'pessoas' || (painel === 'som' && !mestre)}>
+  <Contadores lista={mestre ? mestre.jogo.contadores.filter((c) => c.visivel || !comoJogador) : jogador!.jogo.contadores} mudar={mestre && !comoJogador ? (lista) => mestre.jogo.mudarContadores(lista) : undefined} />
   {#if comoJogador}
     <div class="preparo" role="status">
       <label class="como">
@@ -762,8 +826,9 @@
     </div>
   {/if}
   <Esperando {sala} {mestre} {jogador} />
+  {#if mestre?.comecos.length}<ComecoDaVez {mestre} />{/if}
   {#if mestre?.ataquesRolados?.cena === mestre?.cenaId && mestre?.ataquesRolados}{#key mestre.ataquesRolados}<AtaquesJuntos {mestre} />{/key}{/if}
-  {#if mestre?.danoRolado}<DanoRolado {mestre} {selecionados} />{/if}
+  {#if mestre?.danoRolado}{#key mestre.danoRolado}<DanoRolado {mestre} {selecionados} />{/key}{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
   {#if pedido && (pedido === pedidoFechado || !nadaPorCima)}
     <button class="preparo sua-vez" onclick={() => ((pedidoFechado = ''), sairDoPainel(), (fichaAberta = null))}>Rolar iniciativa</button>
@@ -771,6 +836,16 @@
   {#if presenca && !presencaAberta}
     <button class="preparo sua-vez" onclick={abrirPresenca}>{jogador ? (jogador.presencas.length ? 'Fazer o teste de presença' : 'Ver o teste de presença') : mestre?.presencaAPedir ? 'Pedir teste de presença' : `Presença: ${presencaDoMestre?.linhas.filter((l) => l.total !== null).length} de ${presencaDoMestre?.linhas.length} rolaram`}</button>
   {/if}
+  {#if jogador?.proximo && !sala.pausada && !jogador.semSinal && !jogador.reconectando}
+    <div class="preparo sua-vez" role="status"><span>Você é o próximo</span></div>
+  {/if}
+  {#if chaveTestes && !testeAberto}
+    <button class="preparo sua-vez" onclick={() => ((testeFechado = ''), sairDoPainel(), celular.current && (fichaAberta = null))}>{meusTestes.some((t) => t.rolar.length) ? 'Fazer o teste pedido' : 'Ver o teste'}</button>
+  {/if}
+  {#if investigacao && !investigacaoAberta && !barraDaVez}
+    <button class="preparo sua-vez" onclick={() => ((investigacaoFechada = ''), sairDoPainel(), celular.current && (fichaAberta = null))}>{investigacao.agir.length ? 'Investigação: escolha o que fazer' : `Investigação, rodada ${investigacao.rodada}`}</button>
+  {/if}
+  {#each doMestre as d (d.aba)}<button class="preparo sua-vez" onclick={() => abrirTestes(d.aba)}>{d.texto}</button>{/each}
   {#if jogador?.suaVez && !barraDaVez}
     <div role="status">
       <button class="preparo sua-vez" onclick={() => {
@@ -807,12 +882,6 @@
   </div>
 {/if}
 
-{#if pista && !jogador?.vendoImagem && sala.imagens[pista]}
-  <div class="mostrada" role="dialog" aria-label="Pista">
-    <img src={sala.imagens[pista]} alt="Mostrada antes pelo mestre" />
-    <button onclick={() => (pista = null)}><Icone nome="fechar" /> Fechar</button>
-  </div>
-{/if}
 
 {#if jogador && !painel && pinoDoJogador}
   <section class="painel cartao-mesa" aria-label="Anotação">
@@ -834,8 +903,18 @@
 
 {#if fichaAberta}<FichaAoLado id={fichaAberta} pedida={abaPedida} noMapa={!!daFichaAberta} vendo={alcance?.ataque?.id} verAlcance={verAlcanceDaFicha} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
 
-{#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} verPista={(hash) => (mestre ? tentar('Não foi possível mostrar a imagem', () => mestre.mostrarATodos(hash)) : (pista = hash))} fechar={sairDoPainel} />{/if}
+{#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} abrirQuadro={mestre || jogador?.caso ? () => (painel = 'caso') : undefined} verPista={(hash) => (mestre ? tentar('Não foi possível mostrar a imagem', () => mestre.mostrarATodos(hash)) : (pista = hash))} fechar={sairDoPainel} />{/if}
 {#if painel === 'som' && (mestre || sala.sons.length)}<PainelSom {mestre} fechar={sairDoPainel} {ocupado} {tentar} bind:volume />{/if}
+{#if painel === 'caso'}
+  <QuadroDoCaso bind:this={quadro} {mestre} {jogador} {ocupado} {tentar} fechar={sairDoPainel} ver={(hash) => (mestre ? tentar('Não foi possível abrir a imagem', async () => (await mestre.carregarImagens([hash]), (pista = hash))) : (pista = hash))} />
+{/if}
+{#if pista && !jogador?.vendoImagem && sala.imagens[pista]}
+  <div class="mostrada" role="dialog" aria-label="Pista">
+    <img src={sala.imagens[pista]} alt="Mostrada antes pelo mestre" />
+    <button onclick={() => (pista = null)}><Icone nome="fechar" /> Fechar</button>
+  </div>
+{/if}
+{#if mestre && painel === 'testes'}<PainelTestes {mestre} bind:aba={abaTestes} fechar={sairDoPainel} />{/if}
 {#if painel === 'dados'}<PainelDados {sala} {mestre} fechar={sairDoPainel} />{/if}
 
 {#if !mestre && sala.pausada}
@@ -912,9 +991,17 @@
   {/key}
 {/if}
 
+{#if fichaPronta}{#key fichaPronta}<FichaPronta id={fichaPronta} {campanha} bind:falhou={fichaFalhou} />{/key}{/if}
+
+{#if jogador && testeAberto}
+  <MeuTeste {jogador} fechar={() => (testeFechado = chaveTestes)} />
+{:else if jogador && investigacaoAberta}
+  {#key chaveInvestigacao}<MinhaInvestigacao {jogador} fechar={() => (investigacaoFechada = chaveInvestigacao)} />{/key}
+{/if}
+
 {#if barraDaVez && daVez && jogador}
   {#key estaVez}
-    <BarraDaVez {jogador} token={daVez} ficha={fichaDaVez} aberta={!!fichaAberta} {campanha} alvo={meuAlvo} {abrirFicha} fechar={() => (vezFechada = estaVez)} />
+    <BarraDaVez {jogador} token={daVez} ficha={fichaDaVez} falhou={fichaFalhou} alvo={meuAlvo} {abrirFicha} fechar={() => (vezFechada = estaVez)} />
   {/key}
 {/if}
 
@@ -925,7 +1012,7 @@
   {/key}
 {/if}
 
-{#if jogador && pedido && pedido !== pedidoFechado && nadaPorCima && !barraDaVez && !presencaAberta}
+{#if jogador && pedido && pedido !== pedidoFechado && nadaPorCima && !barraDaVez && !presencaAberta && !testeAberto && !investigacaoAberta}
   <PedidoIniciativa {jogador} fechar={() => (pedidoFechado = pedido)} />
 {/if}
 
@@ -948,7 +1035,10 @@
       {#each sala.pessoas as nome, i (i)}
         <li>
           <span>{nome}{#if mestre?.semSinal.includes(nome)}{' '}<small>(sem sinal)</small>{/if}</span>
-          {#if mestre}{@render escrever(nome)}{/if}
+          {#if mestre}
+            {@render escrever(nome)}
+            <button class="escrever" onclick={() => tirarDaMesa(nome)} aria-label="Tirar {nome} da mesa" title="Tirar {nome} da mesa">Tirar</button>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -1414,7 +1504,10 @@
     color: var(--aviso);
   }
   /* Notebook pequeno e tablet: só os ícones, mais juntos. */
-  @media (max-width: 1320px) {
+  @media (max-width: 1400px) {
+    .barra > .rotulado {
+      padding: 0 5px;
+    }
     .direita .botao-primario span {
       display: none;
     }

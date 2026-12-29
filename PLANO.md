@@ -514,7 +514,7 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] O mestre confere antes: mais ou menos paredes, portas fechadas, abertas ou vãos livres, e um toque tira o que não é parede. Desfazer volta tudo.
 - [x] A névoa abre sozinha, pelo que o token de cada jogador enxerga, ou sala por sala, com um toque do mestre ("Sala", no painel Névoa).
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 27/12/2026, 00:14 (5111c2e).
 
 ## Etapa 40: recortar a foto no dado (27/12/2026, pedido do usuário)
 
@@ -522,7 +522,7 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] O dado pronto aparece ao lado, em 3D, no d20, d12, d10, d8, d6 e d4, em cada face ou no dado inteiro
 - [x] "Ajustar" abre de novo a mesma foto, de onde a pessoa parou; "Cancelar" não muda nada
 - [x] No dado inteiro, a foto agora fica de frente para o maior número, que é o que aparece ao tirá-lo
-- [ ] Publicar (só hosting)
+- [x] Publicar (só hosting): no ar em 27/12/2026, 15:34 (1aadea8)
 
 ## Etapa 41: combate mais rápido, segunda parte (29/12/2026, pedido do usuário)
 
@@ -536,9 +536,71 @@ Escolha do usuário: "Tudo, na ordem das três levas", cada uma mostrada a ele a
   - [x] Inimigo com 0 PV é pulado; personagem com 0 PV fica morrendo, com os três turnos contados.
   - [ ] Publicar a leva 1 (só hosting; as regras do Firestore não mudaram).
 - Leva 2, para os jogadores:
-  - [ ] Ataque Especial e rituais na barra "Sua vez"; o aviso de PE não cobre os botões.
-  - [ ] Ritual com teste de resistência do alvo contra a DT da ficha.
-  - [ ] "Você é o próximo", com vibração.
+  - [x] Ataque Especial e rituais na barra "Sua vez"; o aviso de PE não cobre os botões.
+  - [x] Ritual com teste de resistência do alvo contra a DT da ficha.
+  - [x] "Você é o próximo", com vibração.
+  - [ ] Publicar a leva 2 (só hosting).
 - Leva 3, regras do livro:
-  - [ ] Bônus e penalidades no ataque: flanquear, caído, ofuscado, atirar em quem está no corpo a corpo.
-  - [ ] Sangrando e Em chamas no começo da vez.
+  - [x] Bônus e penalidades no ataque: flanquear, condições de quem ataca, atirar em quem está no corpo a corpo.
+  - [x] Sangrando e Em chamas no começo da vez, aplicados num toque.
+  - [ ] Publicar a leva 3 (só hosting).
+
+## Etapa 42: correções de segurança (29/12/2026, pedido do usuário)
+
+- [x] A mesa confia só na conta conferida pelas regras: ninguém mais mexe em ficha fingindo ser outra pessoa.
+- [x] Apagar a campanha ou tirar alguém dela desliga as fichas; quem foi tirado não volta pelo convite antigo, e o mestre pode tirar alguém da mesa.
+- [x] Fotos de endereços de fora não são mais carregadas, e o site só carrega o que está na lista dele.
+- [x] App Check pronto e desligado, para proteger a cota grátis (falta a chave, no console).
+- **As regras do Firestore mudaram**: publicar as regras primeiro e o site logo em seguida; depois, testar o login do Google.
+- [ ] Publicar (regras e hosting).
+
+## Etapa 43: site mais rápido (29/12/2026, pedido do usuário)
+
+Medido em celular simulado (processador 4 vezes mais lento), nunca num aparelho de verdade.
+
+- [x] Neblina da mesa: de 93% para 11% do processador do jogador, com o mesmo desenho.
+- [x] Ficha na conta: seis toques seguidos na vida viram uma gravação só. O que faltava gravar ao fechar a página não se perde.
+- [x] Voltar da ficha para a lista: de 1,3 s para 0,05 s (4G fraco).
+- [x] Primeira visita: de 4,0 para 3,0 s no 4G fraco e de 1,45 para 0,94 s no 4G bom. Entrar direto na mesa continua em 4,5 s.
+- [x] Biblioteca da mesa: reabrir com 400 imagens, de 7,8 s para 0,6 s até todas as miniaturas aparecerem. A primeira vez continua igual.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).
+- [ ] Testar num celular de verdade.
+
+## Etapa 44: poderes de trilha e outras habilidades automáticas (29/12/2026, pedido do usuário)
+
+Pedido: "automatizações como o Ataque Furtivo de Infiltrador e coisas assim", para um dia ter todas as habilidades necessárias do jogo.
+
+- [x] Leva 1, ataques: Ataque Furtivo, Assassinar, Técnica Secreta, Disparo Letal, Ataque Extra, Revidar e outros, escolhidos ao rolar; Técnica Letal, Mira de Elite, Balística Avançada e outros somam sozinhos.
+- [x] Leva 2, perícias e defesa: 110%, Hacker, Saber é Poder, Gatuno, Reflexos Defensivos e outros.
+- [x] Leva 3, rituais: Ampliar, Acelerar, Camuflar Ocultismo, Poder do Flagelo, Mestre e Especialista em Elemento, Ritual Predileto, Ritual Potente, Tatuagem Ritualística, Presença Poderosa.
+- [x] Leva 4, cura e cena: Paramédico, Técnica Medicinal, Duro de Matar, Abraçar a Dor, Sentido Tático, Discurso Motivador, Encarar a Morte, Campo Protetor, Inquebrável e PE temporários.
+- [ ] Publicar (só hosting; as regras do Firestore não mudaram).
+- [ ] Reenviar o programa ao Pixel: até lá, as fichas prontas do backup perdem os campos novos (`automatic`, `choice`, `favoriteWeapon`, `scene`).
+
+Falta automatizar:
+
+- Do livro básico: Afortunado (rolar de novo um 1 no dano), Sangue Fervente (+1 em Agilidade ou Força quando machucado), Sangue Vivo (cura acelerada), Escapar da Morte, Anatomia Insana, Manipular Entropia, Causalidade Fortuita e o bônus do Discurso Motivador e do Resgate nas fichas dos aliados.
+- Vida temporária na ficha (Sanguessuga e Invólucros); hoje ela só existe no token da mesa.
+- Do Homebrews 1.1, por o texto deixar dúvida: Ataque Brutal, Caçador Primordial, Exército de um Homem, a Presença do Pente Amaldiçoado, as cartas do Cartomante e os invólucros do Xamã. O usuário decide como cada um funciona.
+- Sobrevivendo ao Horror e Arquivos Secretos: esperam os PDFs.
+- Limites de uso (uma vez por rodada, por cena): a ficha só lembra.
+
+## Etapa 45: fora do combate (29/12/2026, pedido do usuário: pesquisar e desenvolver melhorias)
+
+A mesa ajudava muito no combate e quase nada na investigação, que é metade do jogo. Pesquisa: módulos de Ordem Paranormal e de sessão para o Foundry, extensões do Owlbear e novidades do Roll20.
+
+- [x] Pedir teste de perícia: a cada um ou em grupo, com DT à vista ou escondida, ou por todos em segredo. Um toque rola pela ficha.
+- [x] Cena de investigação em rodadas, com a urgência do livro: procurar pistas, facilitar, ajudar. O mestre só toca na DT.
+- [x] Quadro do caso: pistas, pessoas, lugares e perguntas, com fotos e fios. Todos mexem, se o mestre deixar.
+- [x] Contadores e cronômetros no alto do mapa, à vista de todos ou só do mestre.
+- Título de cena e fala de personagem chegaram a ser feitos e saíram antes de publicar, a pedido do usuário.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting), com o ok do usuário.
+- [ ] Testar numa sessão de verdade.
+
+## Próximo envio (29/12/2026): as Etapas 41 (levas 2 e 3) a 45 juntas
+
+- [x] Seis PRs juntados e testados em conjunto (60, 62, 63, 64, 65 e 66).
+- [ ] Publicar, com o ok do usuário e a mesa fechada: primeiro as regras do Firestore, logo depois o site.
+- [ ] Testar o login do Google no site publicado, por causa da lista do que o site pode carregar.

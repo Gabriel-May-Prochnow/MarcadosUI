@@ -3,8 +3,9 @@
 // Quem gasta e rola é `rolagens.ts`; as opções aparecem em `src/ficha/UsarNaRolagem.svelte`.
 
 import { semAcento } from './agentes'
-import type { Agente, Habilidade } from './esquema'
-import { nomeSimples } from './gasto'
+import { achar, nomeDaHabilidade, type Efeito } from './efeitoRolagem'
+import type { Agente, Ataque, Habilidade } from './esquema'
+import { ondeAparece, opcoesDeRolagem, opcoesValidas } from './opcoesDeRolagem'
 import { ATRIBUTOS, GRAUS_TREINO, PERICIAS, nomePericia, type Atributo } from './regras'
 
 /** NEX em que Ataque Especial e Perito melhoram: um PE a mais em cada um. */
@@ -22,9 +23,7 @@ export const LIMITE_PERITO = 2
 
 export const etapaDoNex = (nex: number) => Math.max(1, NEX_MELHORA.filter((n) => nex >= n).length)
 
-/** Nome da habilidade sem o NEX da frente e sem o que vem entre parênteses. */
-export const nomeDaHabilidade = (h: Pick<Habilidade, 'title'>) => nomeSimples(h.title).replace(/\s*[(:].*$/, '').trim()
-const achar = (agente: Agente, titulo: string) => agente.abilities.find((h) => nomeDaHabilidade(h) === titulo)
+export { nomeDaHabilidade }
 
 /** A classe escrita na ficha. A das contas começa em Combatente em toda ficha, então sozinha ela não prova nada. */
 function ehDaClasse(agente: Agente, classe: string): boolean {
@@ -138,9 +137,15 @@ export interface Uso {
   perito: number
   treino: number
   intelecto: boolean
+  /** Ids das outras habilidades (`opcoesDeRolagem.ts`). */
+  opcoes: string[]
 }
 
-export const semUso = (): Uso => ({ ataque: 0, dano: 0, perito: 0, treino: 0, intelecto: false })
+export const semUso = (): Uso => ({ ataque: 0, dano: 0, perito: 0, treino: 0, intelecto: false, opcoes: [] })
+
+/** A rolagem é de um ataque: com ele, entram as habilidades que dependem da arma. */
+type DeAtaque = boolean | Ataque
+const oAtaque = (a: DeAtaque) => (typeof a === 'object' ? a : null)
 
 export interface ContaDoUso {
   custo: number
@@ -152,6 +157,12 @@ export interface ContaDoUso {
   dado: string
   /** Atributo que troca o da perícia. */
   atributo: Atributo | null
+  /** Perícia que troca a do teste. */
+  pericia: string | null
+  /** O que as outras habilidades mudam. */
+  efeitos: Efeito[]
+  /** Quanto do custo só é pago se o ataque acertar, e de que habilidade. */
+  aoAcertar: { custo: number; nome: string } | null
   /** O que foi usado, para o aviso e o log. */
   textos: string[]
 }
@@ -159,9 +170,9 @@ export interface ContaDoUso {
 const sinal = (n: number) => `+${n}`
 
 /** Confere o que foi escolhido com o que a ficha tem agora e soma tudo. `ataque`: a rolagem é de um ataque. */
-export function contaDoUso(agente: Agente, pericia: string, uso: Uso, ataque = false): ContaDoUso {
+export function contaDoUso(agente: Agente, pericia: string, uso: Uso, ataque: DeAtaque = false): ContaDoUso {
   const custos: { custo: number; minimo: number }[] = []
-  const r: ContaDoUso = { custo: 0, noMinimo: true, bonusTeste: 0, bonusDano: 0, dado: '', atributo: null, textos: [] }
+  const r: ContaDoUso = { custo: 0, noMinimo: true, bonusTeste: 0, bonusDano: 0, dado: '', atributo: null, pericia: null, efeitos: [], aoAcertar: null, textos: [] }
 
   const especial = ataque ? ataqueEspecial(agente, pericia) : null
   if (especial) {
@@ -195,6 +206,15 @@ export function contaDoUso(agente: Agente, pericia: string, uso: Uso, ataque = f
     r.atributo = 'INT'
     r.textos.push('Conhecimento Aplicado: com Intelecto')
   }
+  // Nas perícias, `ataque` true sem o ataque não mostra nada: não dá para saber a arma.
+  for (const o of ataque === true ? [] : opcoesValidas(agente, pericia, oAtaque(ataque), uso.opcoes)) {
+    if (o.custo) custos.push({ custo: o.custo, minimo: o.custo })
+    r.efeitos.push(o.efeito)
+    r.atributo ??= o.efeito.atributo ?? null
+    r.pericia ??= o.efeito.pericia ?? null
+    if (o.aoAcertar && o.custo) r.aoAcertar = { custo: o.custo, nome: o.grupo }
+    r.textos.push(o.texto ? `${o.grupo}: ${o.texto}` : o.grupo)
+  }
 
   r.custo = custos.reduce((t, c) => t + c.custo, 0)
   r.noMinimo = custos.length <= 1 && custos.every((c) => c.custo === c.minimo)
@@ -202,21 +222,24 @@ export function contaDoUso(agente: Agente, pericia: string, uso: Uso, ataque = f
 }
 
 /** Nomes do que dá para usar nesta rolagem; vazio = não há o que mostrar. */
-export function nomesDoUso(agente: Agente, pericia: string, ataque = false): string[] {
+export function nomesDoUso(agente: Agente, pericia: string, ataque: DeAtaque = false): string[] {
   const o = opcoesDeTeste(agente, pericia)
   return [
     ataque && ataqueEspecial(agente, pericia) && 'Ataque Especial',
     o.perito.length && 'Perito',
     o.treino.length && o.nomeTreino,
     o.intelecto !== null && 'Conhecimento Aplicado',
+    ...(ataque === true ? [] : new Set(opcoesDeRolagem(agente, pericia, oAtaque(ataque)).map((x) => x.grupo))),
   ].filter((n): n is string => !!n)
 }
 
 /** O que vem marcado ao abrir as opções: a habilidade principal, no menor custo ou como foi usada da última vez. */
-export function usoInicial(agente: Agente, pericia: string, ataque: boolean, ultimo: Uso): Uso {
+export function usoInicial(agente: Agente, pericia: string, ataque: DeAtaque, ultimo: Uso): Uso {
   const uso = semUso()
   const especial = ataque ? ataqueEspecial(agente, pericia) : null
   if (especial) return { ...uso, ...(ultimo.ataque + ultimo.dano ? { ataque: ultimo.ataque, dano: ultimo.dano } : { ataque: 1 }) }
+  // Sem Ataque Especial, a habilidade de ataque que mais se usa.
+  if (oAtaque(ataque) && opcoesDeRolagem(agente, pericia, oAtaque(ataque)).some((x) => x.id === 'furtivo')) return { ...uso, opcoes: ['furtivo'] }
   const o = opcoesDeTeste(agente, pericia)
   if (o.perito.length) return { ...uso, perito: Math.min(ultimo.perito || 1, o.perito.length) }
   if (o.treino.length) return { ...uso, treino: (o.treino.find((n) => n.valor === ultimo.treino) ?? o.treino[0]).valor }
@@ -233,5 +256,5 @@ const ONDE: Record<string, 'Combate' | 'Perícias'> = {
   'estudo ampliado': 'Perícias',
   'conhecimento aplicado': 'Perícias',
 }
-export const ondeSeUsa = (h: Habilidade) => ONDE[nomeDaHabilidade(h)] ?? null
+export const ondeSeUsa = (h: Habilidade) => ONDE[nomeDaHabilidade(h)] ?? ondeAparece(nomeDaHabilidade(h))
 

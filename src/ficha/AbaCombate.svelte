@@ -16,10 +16,14 @@
   import Modal from '../componentes/Modal.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import AcoesItem from './AcoesItem.svelte'
+  import NestaCena from './NestaCena.svelte'
   import BonusGuardados from './BonusGuardados.svelte'
   import GastarMunicao from './GastarMunicao.svelte'
   import UsarNaRolagem from './UsarNaRolagem.svelte'
+  import Automaticas from './Automaticas.svelte'
   import { nomesDoUso } from '../lib/habilidadesClasse'
+  import { comEfeitos } from '../lib/efeitoRolagem'
+  import { descreverEfeito, efeitosNoAtaque, pedeFavorita } from '../lib/habilidadesAutomaticas'
   import ModoTeste from './ModoTeste.svelte'
 
   const agente = $derived(ficha.agente!)
@@ -27,8 +31,6 @@
   const mesa = getContext<MesaDaFicha | undefined>(MESA_DA_FICHA)
   let filtro = $state('')
   let expressao = $state('')
-  /** Ataque com as opções das habilidades de classe à vista. */
-  let usando = $state('')
 
   const ataques = $derived(
     ordenarPorNome(
@@ -84,6 +86,11 @@
     }
   }
 
+  const fixo = (lista: ReturnType<typeof efeitosNoAtaque>) => {
+    const soma = lista.reduce((t, a) => t + (a.efeito.dano ?? 0), 0)
+    return soma ? `${soma > 0 ? '+' : '−'}${Math.abs(soma)}` : ''
+  }
+
   function textoDano(a: Ataque) {
     const attr = a.damageAttr ? `+${a.damageAttr}` : ''
     const extra = a.extraDamage.trim() ? `+${a.extraDamage.trim().replace(/^\+/, '')}` : ''
@@ -109,25 +116,33 @@
 </div>
 
 <ModoTeste sigla={recursoDoGasto(agente).sigla} />
+<NestaCena soNoCelular />
 <BonusGuardados />
+<Automaticas />
+{#if pedeFavorita(agente) && !ficha.somenteLeitura}
+  <label class="favorita">
+    <span><strong>Arma favorita</strong> <small>Usada pelos poderes da sua trilha.</small></span>
+    <select bind:value={agente.classChoices.favoriteWeapon}>
+      <option value="">Escolher</option>
+      {#each [...new Set([...agente.attacks.map((a) => a.name), agente.classChoices.favoriteWeapon])].filter(Boolean) as nome (nome)}<option>{nome}</option>{/each}
+    </select>
+  </label>
+{/if}
 
 <div class="lista">
   {#each ataques as ataque (ataque.id)}
     {@const arma = ataque.itemId ? agente.inventory.items.find((i) => i.id === ataque.itemId) : undefined}
     {@const acoesDaArma = arma ? acoesDoItem(arma) : []}
-    {@const usos = nomesDoUso(agente, ataque.skill, true)}
+    {@const usos = nomesDoUso(agente, ataque.skill, ataque)}
+    {@const automaticos = efeitosNoAtaque(agente, ataque)}
+    {@const pronto = comEfeitos(ataque, automaticos.map((a) => a.efeito))}
     {#snippet uso()}
       <div class="usos">
-        {#if usos.length}
-          <button class="abrir-usos" aria-expanded={usando === ataque.id} onclick={() => (usando = usando === ataque.id ? '' : ataque.id)} aria-label="{usos.join(' ou ')} em {ataque.name}">
-            <Icone nome="raio" tamanho={16} /> {usos.join(' ou ')} <span class="seta"><Icone nome="chevron" tamanho={14} /></span>
-          </button>
-          {#if usando === ataque.id}<UsarNaRolagem pericia={ataque.skill} {ataque} />{/if}
-        {/if}
+        {#if usos.length}<UsarNaRolagem pericia={ataque.skill} {ataque} />{/if}
         {#if acoesDaArma.length}<AcoesItem item={arma!} acoes={acoesDaArma} />{/if}
       </div>
     {/snippet}
-    <Card uso={acoesDaArma.length || usos.length ? uso : undefined} titulo={ataque.name} resumo="Dano {textoDano(ataque)} · Crítico {ataque.critMargin < 20 ? `${ataque.critMargin}/` : ''}x{ataque.critMult}">
+    <Card uso={acoesDaArma.length || usos.length ? uso : undefined} dica={[...usos, ...acoesDaArma.map((a) => a.nome)].join(', ')} titulo={ataque.name} resumo="Dano {textoDano(pronto)}{fixo(automaticos)} · Crítico {pronto.critMargin < 20 ? `${pronto.critMargin}/` : ''}x{pronto.critMult}">
       {#snippet cabecalho()}
         {@const alcance = alcanceDoAtaque(ataque)}
         {#if mesa?.noMapa && alcance}
@@ -150,6 +165,7 @@
           <dt>Alcance</dt><dd>{ataque.range}</dd>
           <dt>Perícia</dt><dd>{nomePericia(ataque.skill)}</dd>
           <dt>Atributo de dano</dt><dd>{ataque.damageAttr ? NOMES_ATRIBUTOS[ataque.damageAttr] : 'Nenhum'}</dd>
+          {#each automaticos as a (a.nome)}<dt>{a.nome}</dt><dd>{descreverEfeito(a.efeito)} (já somado)</dd>{/each}
           {#each ataque.additionalDamage.filter((d) => d.value.trim()) as d (d.id)}
             <dt>Dano adicional</dt>
             <dd>{d.value}{d.damageType ? ` · ${d.damageType}` : ''}{d.multipliesOnCrit ? ' · multiplica no crítico' : ''}</dd>
@@ -315,6 +331,24 @@
     gap: var(--space-2);
     margin-top: var(--space-4);
   }
+  .favorita {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+  .favorita span {
+    display: flex;
+    flex-direction: column;
+  }
+  .favorita small {
+    color: var(--texto-suave);
+  }
+  .favorita select {
+    max-width: 55%;
+    min-height: 44px;
+  }
   .rolar-ataque {
     display: inline-flex;
     align-items: center;
@@ -329,25 +363,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-  }
-  .abrir-usos {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 44px;
-    text-align: left;
-  }
-  .abrir-usos > :global(svg) {
-    color: var(--destaque-forte);
-  }
-  .seta {
-    display: inline-grid;
-    margin-left: auto;
-    transform: rotate(-90deg);
-    transition: transform 0.15s;
-  }
-  [aria-expanded='true'] .seta {
-    transform: none;
   }
   .rolar[aria-pressed='true'],
   .rolar:hover:not(:disabled) {

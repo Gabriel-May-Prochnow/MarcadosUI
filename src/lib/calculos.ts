@@ -1,6 +1,7 @@
 // Valores derivados da ficha. Funções puras: recebem o agente e devolvem números.
 // Nada daqui é salvo; tudo é recalculado a cada mudança.
 
+import { categoriaDoItem, numerosAutomaticos } from './habilidadesAutomaticas'
 import { pacotesCheios } from './municao'
 import type { Agente, ChaveRecurso } from './esquema'
 import { CLASSES, LIMITES_PATENTE, PERICIAS, type AlvoAutomacao, type Atributo } from './regras'
@@ -9,6 +10,8 @@ export interface PericiaCalculada {
   atributo: Atributo
   valorAtributo: number
   bonus: number
+  /** Habilidades que somam sozinhas: "Gatuno +5". */
+  origens: string[]
 }
 
 export interface MaximoCalculado {
@@ -20,8 +23,13 @@ export interface MaximoCalculado {
 }
 
 export interface Calculado {
+  /** Dados de d20 a mais nos testes de perícia, já contados em cada uma. */
+  dados: number
   nivel: number
   limitePe: number
+  limitePeCalculado: number
+  /** Resistência a dano mental das habilidades que somam sozinhas. */
+  mental: number
   pv: MaximoCalculado
   san: MaximoCalculado
   pe: MaximoCalculado
@@ -85,6 +93,8 @@ export function calcular(agente: Agente): Calculado {
   const nivel = nivelDoNex(agente.nex)
   const base = maximosDaClasse(agente, nivel)
   const res = agente.resources
+  const pv = maximo(base.pv + bonusAutomacao(agente, 'pv.max', nivel), res.pv.maxOverride)
+  const auto = numerosAutomaticos(agente, res.pv.current <= pv.max / 2)
 
   const pericias: Record<string, PericiaCalculada> = {}
   for (const def of PERICIAS) {
@@ -92,8 +102,9 @@ export function calcular(agente: Agente): Calculado {
     const atributo = p?.attr ?? def.atributo
     pericias[def.chave] = {
       atributo,
-      valorAtributo: agente.attributes[atributo],
-      bonus: (p?.training ?? 0) + (p?.other ?? 0),
+      valorAtributo: agente.attributes[atributo] + auto.dados,
+      bonus: (p?.training ?? 0) + (p?.other ?? 0) + (auto.pericias[def.chave] ?? 0),
+      origens: auto.origens[def.chave] ?? [],
     }
   }
 
@@ -101,22 +112,28 @@ export function calcular(agente: Agente): Calculado {
   let cargaAtual = 0
   for (const item of agente.inventory.items) {
     cargaAtual += item.spaces * pacotesCheios(item)
-    if (item.category >= 1) itensPorCategoria[item.category - 1] += item.qty
+    const categoria = categoriaDoItem(agente, item)
+    if (categoria >= 1) itensPorCategoria[categoria - 1] += item.qty
   }
-  const cargaMax = agente.inventory.maxLoadOverride ?? cargaMaxima(agente.attributes.FOR)
+  const cargaMax = agente.inventory.maxLoadOverride ?? cargaMaxima(agente.attributes.FOR + auto.carga)
 
-  const limitePe = agente.peLimitOverride ?? nivel
-  const dtRituaisCalculada = 10 + limitePe + agente.attributes.PRE
+  const limitePeCalculado = nivel + auto.limitePe
+  const limitePe = agente.peLimitOverride ?? limitePeCalculado
+  // O que aumenta o limite de PE não aumenta a DT.
+  const dtRituaisCalculada = 10 + (agente.peLimitOverride ?? nivel) + agente.attributes.PRE + auto.dtRituais
 
   const san = maximo(Math.max(0, base.san + bonusAutomacao(agente, 'san.max', nivel) - agente.sanityLost), res.san.maxOverride)
-  const pe = maximo(base.pe + bonusAutomacao(agente, 'pe.max', nivel), res.pe.maxOverride)
-  const bloqueioCalculado = pericias.fortitude.bonus
+  const pe = maximo(base.pe + bonusAutomacao(agente, 'pe.max', nivel) + auto.pe, res.pe.maxOverride)
+  const bloqueioCalculado = pericias.fortitude.bonus + auto.bloqueio
   const esquivaCalculada = Math.max(0, pericias.reflexos.bonus)
 
   return {
     nivel,
     limitePe,
-    pv: maximo(base.pv + bonusAutomacao(agente, 'pv.max', nivel), res.pv.maxOverride),
+    limitePeCalculado,
+    mental: auto.mental,
+    dados: auto.dados,
+    pv,
     san,
     pe,
     pd: maximo(san.max + pe.max, res.pd.maxOverride),
@@ -125,7 +142,8 @@ export function calcular(agente: Agente): Calculado {
       agente.attributes.AGI +
       agente.defense.equip +
       agente.defense.other +
-      bonusAutomacao(agente, 'defesa', nivel),
+      bonusAutomacao(agente, 'defesa', nivel) +
+      auto.defesa,
     bloqueio: agente.defense.blockOverride ?? bloqueioCalculado,
     bloqueioCalculado,
     esquiva: agente.defense.evadeOverride ?? esquivaCalculada,

@@ -10,8 +10,9 @@ rules_version = '2';
 //   campanhas/{id}/rolagens/{id}  rolagem do log compartilhado (mestre e jogadores leem)
 //   campanhas/{id}/secretas/{id}  rolagem secreta do mestre (só ele lê)
 //   mestres/{uid}                 { campanhas: [ids], alterada }: campanhas que a pessoa mestra (limite de 3)
+//   campanhasApagadas/{id}        { gmUid }: ids que não podem voltar a ser campanha (fichas ainda ligadas a eles)
 //   mesas/{codigo}                { name, gmUid, campaignId, aberta }: mesa virtual da campanha
-//   mesas/{codigo}/entradas/{id}  { sessao, oferta, resposta? }: encontro entre o mestre e um jogador
+//   mesas/{codigo}/entradas/{id}  { sessao, oferta, uid?, resposta? }: encontro entre o mestre e um jogador
 //   agentes/{id}                  ficha: JSON do agente + campos de controle
 //   agentes/{id}/imagens/{hash}   { dados }: imagens da ficha (data URL)
 //   usuarios/{uid}                { fichas: [ids], alterada }: fichas de que a pessoa é dona (limite de 5)
@@ -172,6 +173,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/campanhas/$(id)/membros/$(uid);
     }
 
+    function caminhoApagada(id) {
+      return /databases/$(database)/documents/campanhasApagadas/$(id);
+    }
+
     // Tema, imagem e regra opcional (teste de Ocultismo ao conjurar) podem faltar: as campanhas antigas não têm. A imagem vai embutida (data URL).
     function aparenciaValida(d) {
       return d.get('ritualTest', false) is bool
@@ -232,6 +237,16 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Marca de campanha apagada: o mestre dela grava no mesmo lote em que a apaga, e nunca sai.
+    match /campanhasApagadas/{id} {
+      allow read, update, delete: if false;
+      allow create: if permitido()
+        && request.resource.data.keys().hasOnly(['gmUid'])
+        && request.resource.data.gmUid == request.auth.uid
+        && ehMestreDe(id)
+        && !existsAfter(caminhoCampanha(id));
+    }
+
     match /campanhas/{id} {
       // O nome e o mestre não são segredo dentro do grupo (quem abre o convite vê o nome antes de entrar).
       allow read: if permitido();
@@ -240,6 +255,7 @@ service cloud.firestore {
         && campanhaValida(request.resource.data)
         && request.resource.data.gmUid == request.auth.uid
         && request.resource.data.members.size() == 0
+        && !exists(caminhoApagada(id))
         && getAfter(caminhoMestre()).data.campanhas.hasAny([id])
         && getAfter(caminhoMestre()).data.campanhas.size() <= limiteCampanhas()
         && existsAfter(/databases/$(database)/documents/campanhas/$(id)/privado/convite);
@@ -269,7 +285,8 @@ service cloud.firestore {
 
       // Apagar: o mestre, num lote que também a tira de mestres/{uid}.
       allow delete: if permitido() && ehMestreDaCampanha(resource.data)
-        && !getAfter(caminhoMestre()).data.campanhas.hasAny([id]);
+        && !getAfter(caminhoMestre()).data.campanhas.hasAny([id])
+        && existsAfter(caminhoApagada(id));
 
       match /privado/{doc} {
         allow read, delete: if permitido() && ehMestreDaCampanha(campanha(id));
@@ -370,7 +387,9 @@ service cloud.firestore {
         allow list, delete: if mestreDaMesa();
         // Só enquanto o mestre está com a mesa aberta, e para a sessão atual.
         allow create: if entrada.size() >= 20
-          && request.resource.data.keys().hasOnly(['sessao', 'oferta'])
+          && request.resource.data.keys().hasOnly(['sessao', 'oferta', 'uid'])
+          // A conta de quem pede: só a que está mesmo aberta. O mestre só acredita nesta.
+          && (!('uid' in request.resource.data) || (logado() && request.resource.data.uid == request.auth.uid))
           && request.resource.data.sessao is string
           && request.resource.data.sessao == mesa(id).aberta
           && request.resource.data.oferta is string && request.resource.data.oferta.size() <= 20000;
@@ -396,6 +415,9 @@ service cloud.firestore {
           && campanhaDaFichaValida(resource.data, request.resource.data))
         || (podeEditar(resource.data)
             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposDeControle()))
+        // O mestre desliga a ficha da campanha dele (ao tirar o jogador ou apagar a campanha), e mais nada.
+        || (permitido() && ehMestreDe(resource.data.campaignId) && request.resource.data.campaignId == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['campaignId']))
       );
 
       allow delete: if permitido() && ehDono(resource.data);

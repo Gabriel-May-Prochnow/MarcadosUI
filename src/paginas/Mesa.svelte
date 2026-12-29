@@ -101,8 +101,9 @@
     if (!limpo) return
     localStorage.setItem(CHAVE_NOME, limpo)
     const { db } = await api()
+    const { servicos } = await import('../lib/firebase')
     if (saiu || jogador) return
-    jogador = new SalaJogador(db, id, limpo, conta.permitido ? conta.usuario?.uid : undefined)
+    jogador = new SalaJogador(db, id, limpo, () => servicos().auth.currentUser?.uid)
     jogador.iniciar()
     estado = 'jogador'
   }
@@ -189,6 +190,9 @@
         </form>
       {:else if jogador?.situacao === 'aguardando'}
         <p>O mestre ainda não abriu a mesa. Você entra sozinho quando ele abrir.</p>
+      {:else if jogador?.situacao === 'tirado'}
+        <p>O mestre tirou você da mesa. Se foi engano, fale com ele.</p>
+        <a href="#/">Ir para o início</a>
       {:else if jogador?.situacao === 'inexistente'}
         <p>Este link não vale mais. Peça um link novo ao mestre.</p>
       {:else if jogador?.situacao === 'falhou'}

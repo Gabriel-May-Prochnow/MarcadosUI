@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { imagemDaFicha } from '../lib/foto'
   import { descricaoDe } from '../lib/descricoes.svelte'
   import { avisarJanela, confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
@@ -295,7 +296,7 @@
         {#if acoesDele.length}<AcoesItem {item} acoes={acoesDele} />{/if}
       </div>
     {/snippet}
-    <Card uso={ehMunicao(item) || acoesDele.length ? usoDoItem : undefined} titulo={item.qty > 1 ? `${item.name} (x${item.qty})` : item.name}>
+    <Card uso={ehMunicao(item) || acoesDele.length ? usoDoItem : undefined} dica={[ehMunicao(item) ? 'Gastar munição' : '', ...acoesDele.map((a) => a.nome)].filter(Boolean).join(', ')} titulo={item.qty > 1 ? `${item.name} (x${item.qty})` : item.name}>
       {#snippet cabecalho()}
         {#if item.weapon}
           <span class="resumo">{item.weapon.damage} · x{item.weapon.critMult}</span>
@@ -341,7 +342,7 @@
             {#if item.weapon.ammunition}<dt>Munição</dt><dd>{item.weapon.ammunition}</dd>{/if}
           {/if}
         </dl>
-        {#if item.image}<img class="ilustracao" src={item.image} alt="" />{/if}
+        {#if imagemDaFicha(item.image)}<img class="ilustracao" src={imagemDaFicha(item.image)} alt="" />{/if}
         {#if item.description}<p class="texto">{item.description}</p>{/if}
         {#if item.reference}<p class="referencia">{item.reference}</p>{/if}
         {#if item.mods.length}

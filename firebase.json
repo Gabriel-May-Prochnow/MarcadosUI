@@ -21,6 +21,18 @@
           {
             "key": "Cache-Control",
             "value": "no-cache"
+          },
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self' 'sha256-Q/1gVmIBEy3UXOR2FWQXPgpkHCjPG18Bm5fXOln6Flo=' https://apis.google.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://www.google.com/images/cleardot.gif; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://images.owlbear.rodeo https://*.googleapis.com https://apis.google.com https://www.google.com/recaptcha/; worker-src 'self' blob:; frame-src https://marcadosui.firebaseapp.com https://marcadosui.web.app https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
           }
         ]
       },
@@ -39,6 +51,18 @@
           {
             "key": "Cache-Control",
             "value": "no-cache"
+          },
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self' 'sha256-Q/1gVmIBEy3UXOR2FWQXPgpkHCjPG18Bm5fXOln6Flo=' https://apis.google.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://www.google.com/images/cleardot.gif; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://images.owlbear.rodeo https://*.googleapis.com https://apis.google.com https://www.google.com/recaptcha/; worker-src 'self' blob:; frame-src https://marcadosui.firebaseapp.com https://marcadosui.web.app https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
           }
         ]
       }

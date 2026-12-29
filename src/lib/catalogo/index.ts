@@ -121,6 +121,8 @@ export function habilidadeDoCatalogo(p: PoderCatalogo): Habilidade {
     title: p.nome,
     element: etiquetaPoder(p),
     automation: (p.automacao ?? []).map((a) => ({ target: a.target, perNex: a.perNex ?? 0, flat: a.flat ?? 0 })),
+    // Poder novo na ficha: ninguém somou à mão ainda.
+    automatic: true,
     catalogId: p.id,
     reference: [textoFonte(p.fonte), p.requisitos && `Pré-requisito: ${p.requisitos}`, p.custo]
       .filter(Boolean)

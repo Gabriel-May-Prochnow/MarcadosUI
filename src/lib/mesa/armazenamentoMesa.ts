@@ -5,6 +5,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { semPastas, type Pastas } from './biblioteca'
 import { imagensDaCena, lerCena, type Cena, type Modelo } from './cena'
 import type { Lugar } from './divisao'
+import type { JogoGuardado } from './jogo.svelte'
 import type { PedidoPresenca } from './presenca'
 
 export interface CenaSalva {
@@ -85,6 +86,8 @@ export interface OpcoesMesa {
   /** Testes de Presença Perturbadora pedidos, e as criaturas (cena e token) para as quais o mestre já foi avisado. */
   presencas?: PedidoPresenca[]
   presencasVistas?: string[]
+  /** Testes pedidos, investigação, contadores e quadros dos casos. */
+  jogo?: JogoGuardado
   /** Última cópia de segurança e última vez que o mestre deixou para depois. */
   copiaEm?: string
   copiaAdiadaEm?: string
@@ -152,11 +155,22 @@ export function salvarOpcoes(opcoes: OpcoesMesa) {
   return gravarJa('opcoes', opcoes)
 }
 
+const { compare } = new Intl.Collator('pt-BR', { numeric: true })
+const porNome = (a: ItemBiblioteca, b: ItemBiblioteca) => compare(a.nome, b.nome)
+
+/** A lista com mais um item, no lugar em que `listarBiblioteca` o poria; o que tiver o mesmo hash sai. */
+export function comItem(lista: ItemBiblioteca[], item: ItemBiblioteca): ItemBiblioteca[] {
+  const nova = lista.filter((b) => b.hash !== item.hash)
+  const antes = nova.findIndex((b) => porNome(b, item) > 0 || (porNome(b, item) === 0 && b.hash > item.hash))
+  nova.splice(antes < 0 ? nova.length : antes, 0, item)
+  return nova
+}
+
 export async function listarBiblioteca(): Promise<ItemBiblioteca[]> {
   const todas = await (await banco()).getAll('imagens')
   return todas
     .map(({ hash, nome, tipo, tambem, largura, altura, video, animada, duracao, pastas, lado }) => ({ hash, nome, tipo, largura, altura, ...(tambem ? { tambem } : {}), ...(video ? { video } : {}), ...(animada ? { animada } : {}), ...(duracao ? { duracao } : {}), ...(pastas ? { pastas } : {}), ...(lado ? { lado } : {}) }))
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
+    .sort(porNome)
 }
 
 export async function salvarImagem(imagem: ImagemSalva) {
@@ -218,8 +232,10 @@ export async function mudarCriaturas(novas: Modelo[], tiradas: string[] = []) {
 /** Nome de uma cena ou de um modelo (de qualquer campanha) que usa a imagem, ou null se ela pode ser apagada. */
 export async function quemUsa(hash: string): Promise<string | null> {
   const cenas = await (await banco()).getAll('cenas')
-  const modelos = (await (await banco()).getAll('opcoes')).flatMap((o) => o.modelos ?? [])
-  return cenas.find((c) => imagensDaCena(lerCena(c.cena).cena).includes(hash))?.nome ?? modelos.find((t) => t.imagem === hash)?.nome ?? null
+  const opcoes = await (await banco()).getAll('opcoes')
+  const modelos = opcoes.flatMap((o) => o.modelos ?? [])
+  const casos = opcoes.flatMap((o) => o.jogo?.casos ?? [])
+  return cenas.find((c) => imagensDaCena(lerCena(c.cena).cena).includes(hash))?.nome ?? modelos.find((t) => t.imagem === hash)?.nome ?? casos.find((c) => c.cartoes.some((k) => k.imagem === hash))?.nome ?? null
 }
 
 export async function apagarImagem(hash: string) {

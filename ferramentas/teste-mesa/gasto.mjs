@@ -1,6 +1,6 @@
 // Gasto automático de PE: rituais e habilidades, PE insuficiente, desfazer, modo teste e Determinação.
 // Ficha neste aparelho: basta `npm run dev`, sem emuladores. Computador, celular e tela pequena.
-import { playwright, SITE, vigiar } from './apoio.mjs'
+import { abrirCartao, playwright, SITE, vigiar } from './apoio.mjs'
 
 const { chromium, devices } = playwright()
 const navegador = await chromium.launch()
@@ -48,22 +48,27 @@ async function rodar(aparelho, opcoes) {
 
   await secao('Rituais')
   await foto('rituais')
+  await abrirCartao(p, 'Decadência inventada')
   await botao('Usar Decadência inventada, forma Discente: 3 PE e rolar 3d8+3').click()
   await avisos.getByText('ficou com 17').waitFor()
   confere('o ritual rola e gasta o PE da forma', (await pe()) === 17 && (await avisos.locator('.rolagem').count()) === 1)
   await foto('gastou')
   await botao('Desfazer').click()
   confere('desfazer devolve o PE', (await pe()) === 20)
+  await abrirCartao(p, 'Decadência inventada')
   await botao(/^Usar Decadência inventada, forma Verdadeiro/).click()
   await avisos.getByText('Passa do seu limite de 5 PE por turno.').waitFor()
+  await abrirCartao(p, 'Sem dados')
   await botao('Usar Sem dados, forma Normal: 10 PE').click()
   confere('ritual sem dados também gasta', (await pe()) === 4)
 
+  await abrirCartao(p, 'Sem dados')
   await botao('Usar Sem dados, forma Normal: 10 PE').click()
   await p.getByText('custa 10 PE e você tem 4').waitFor()
   await foto('insuficiente')
   await p.getByRole('button', { name: 'Cancelar' }).click()
   confere('PE insuficiente pergunta, e cancelar não gasta', (await pe()) === 4)
+  await abrirCartao(p, 'Sem dados')
   await botao('Usar Sem dados, forma Normal: 10 PE').click()
   await botao('Usar assim mesmo').click()
   await avisos.getByText('ficou com 0').waitFor()
@@ -74,6 +79,7 @@ async function rodar(aparelho, opcoes) {
   await p.getByRole('menuitem', { name: /^Modo teste/ }).click()
   await p.getByText('usar não gasta PE').waitFor()
   await foto('teste')
+  await abrirCartao(p, 'Decadência inventada')
   await botao(/^Usar Decadência inventada, forma Normal/).click()
   await avisos.getByText('Modo teste: nenhum PE foi gasto').waitFor()
   confere('modo teste rola sem gastar', (await pe()) === 4 && (await avisos.getByText('(Normal) · teste').count()) === 1)
@@ -104,10 +110,12 @@ async function rodar(aparelho, opcoes) {
   await p.waitForTimeout(700) // o salvamento automático
   await p.reload()
   await secao('Rituais')
+  await abrirCartao(p, 'Decadência inventada')
   await botao(/^Usar Decadência inventada, forma Normal/).waitFor()
   confere('fica gravado, e o modo teste não', (await pe()) === 1 && !(await p.getByText('usar não gasta').count()))
 
   await p.evaluate(async () => ((await import('/src/lib/estado.svelte.ts')).ficha.agente.optionalRules.determination = true))
+  await abrirCartao(p, 'Decadência inventada')
   await botao('Usar Decadência inventada, forma Normal: 1 PD e rolar 2d8+2').click()
   await avisos.getByText('ficou com 8').waitFor()
   confere('com Determinação, gasta PD', true)

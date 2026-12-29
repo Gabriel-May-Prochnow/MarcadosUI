@@ -51,6 +51,14 @@ export function passarVez(ini: Iniciativa, sentido: 1 | -1, pular: (id: string) 
   if (ini.vez) ini.esperando = ini.esperando?.filter((e) => e.id !== ini.vez)
 }
 
+/** Quem joga depois de quem é a vez, sem mudar nada. Null = o combate ainda não começou. */
+export function proximoDaVez(ini: Iniciativa, pular?: (id: string) => boolean): string | null {
+  if (!ini.vez) return null
+  const depois = { ...ini }
+  passarVez(depois, 1, pular)
+  return depois.vez
+}
+
 // ---------- Atrasar e preparar ----------
 
 /** Quem é a vez deixa para agir depois. Quem chama ainda passa a vez. */
@@ -116,7 +124,7 @@ function umPasso(ini: Iniciativa, sentido: 1 | -1) {
  */
 export function iniciativaVista(ini: Iniciativa, visivel: (id: string) => boolean): Iniciativa {
   const ordem = ini.ordem.filter((o) => visivel(o.id)).map((o) => ({ id: o.id, valor: null }))
-  const resto = { ordem, pedida: ini.pedida, surpresos: ini.surpresos?.filter(visivel), esperando: ini.esperando?.filter((e) => visivel(e.id)), defesas: undefined, contados: undefined }
+  const resto = { ordem, pedida: ini.pedida, surpresos: ini.surpresos?.filter(visivel), esperando: ini.esperando?.filter((e) => visivel(e.id)), defesas: undefined, contados: undefined, comecados: undefined }
   const i = ini.ordem.findIndex((o) => o.id === ini.vez)
   if (i < 0 || visivel(ini.vez!)) return { ...ini, ...resto }
   const antes = ini.ordem.slice(0, i).findLast((o) => visivel(o.id))

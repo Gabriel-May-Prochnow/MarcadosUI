@@ -102,7 +102,10 @@ describe('administrar, criar e campos de controle', () => {
     expect(alteracaoPermitida(antes, antes, mestre)).toBe(true)
     expect(alteracaoPermitida(antes, { ...antes, gmCanEdit: false }, mestre)).toBe(false)
     expect(alteracaoPermitida(antes, { ...antes, private: true }, mestre)).toBe(false)
-    expect(alteracaoPermitida(antes, { ...antes, campaignId: null }, mestre)).toBe(false)
+    // Desligar da campanha dele pode; junto com outra mudança, não.
+    expect(alteracaoPermitida(antes, { ...antes, campaignId: null }, mestre)).toBe(true)
+    expect(alteracaoPermitida(antes, { ...antes, campaignId: null, private: true }, mestre)).toBe(false)
+    expect(alteracaoPermitida(antes, { ...antes, campaignId: 'outra' }, mestre)).toBe(false)
   })
 
   it('quem não pode editar não grava nada', () => {
@@ -176,5 +179,9 @@ describe('mesa virtual', () => {
     expect(podePedirEntrada({ aberta: 's1' }, 's1')).toBe(true)
     expect(podePedirEntrada({ aberta: 's2' }, 's1')).toBe(false)
     expect(podePedirEntrada({ aberta: null }, '')).toBe(false)
+    // A conta no pedido é sempre a que está aberta.
+    expect(podePedirEntrada({ aberta: 's1' }, 's1', 'dono', dono)).toBe(true)
+    expect(podePedirEntrada({ aberta: 's1' }, 's1', 'mestre', dono)).toBe(false)
+    expect(podePedirEntrada({ aberta: 's1' }, 's1', 'mestre', { uid: null })).toBe(false)
   })
 })
