@@ -630,7 +630,9 @@ A mesa ajudava muito no combate e quase nada na investigação, que é metade do
 - [x] DT do teste de Ocultismo conferida com o Livro de Regras (p. 119 e 121), nos quatro círculos e nas três formas, agora com teste.
 - [x] Os 82 rituais do Livro de Regras conferidos com o PDF (versão 1.2): elemento, círculo, custo das formas, dados, alcance, alvo, duração e resistência. Os +3 PE de Desacelerar Impacto passam para a forma discente, também nas fichas que já o têm.
 - [x] Custos em PE dos poderes e das maldições do mesmo livro conferidos, sem erro.
-- [ ] Rituais do Sobrevivendo ao Horror e dos Arquivos Secretos: precisam dos livros.
-- [ ] Conjuração Complexa e desastres paranormais (Sobrevivendo ao Horror): estudar no livro e propor o que fazer.
+- [x] Os 16 rituais do Sobrevivendo ao Horror (v1.3, p. 48 a 56) conferidos com o PDF, sem erro.
+- [ ] Rituais dos Arquivos Secretos: precisam dos livros.
+- Estudo da Conjuração Complexa (Sobrevivendo ao Horror, p. 114 a 118): a DT continua 20 + custo, e afinidade não dispensa o teste em nenhum dos dois livros, só os componentes. Ritual desconhecido: +5 na DT. Aprender em campo (p. 113): DT 20, 25, 30 e 35 por círculo.
+- [ ] Propostas à espera da escolha do usuário: perda em PD com Determinação (p. 105), bônus no teste (componente consumido, ação extra, Traçado Conjuratório, Olhar Sinistro), Conjuração Complexa, desastres, aprender em campo e regra da casa para afinidade.
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting).
