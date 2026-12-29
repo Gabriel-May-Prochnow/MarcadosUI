@@ -36,6 +36,17 @@ export function defesaCom(defesa: number, condicoes: string[], corpoACorpo: bool
   return { valor: defesa - Math.max(5, tira), motivos }
 }
 
+type Conta = { valor: number; motivos: string[] }
+
+/** A Defesa de agora, com a esquiva declarada antes do ataque. */
+export const comEsquiva = (d: Conta, esquiva: number): Conta => (esquiva ? { valor: d.valor + esquiva, motivos: [...d.motivos, `+${esquiva}, esquiva`] } : d)
+
+/** O dano que passa, com o bloqueio declarado antes do ataque. */
+export function comBloqueio(p: Conta, bloqueio: number): Conta {
+  const segura = Math.min(p.valor, bloqueio)
+  return segura > 0 ? { valor: p.valor - segura, motivos: [...p.motivos, `−${segura}, bloqueio`] } : p
+}
+
 const MARCA = ' · Tipos de dano: '
 
 /** " · Tipos de dano: 14 Balístico + 6 Sangue", no fim do detalhe da rolagem; vazio se nenhum tem tipo. */
