@@ -604,3 +604,11 @@ A mesa ajudava muito no combate e quase nada na investigação, que é metade do
 - [x] Seis PRs juntados e testados em conjunto (60, 62, 63, 64, 65 e 66).
 - [ ] Publicar, com o ok do usuário e a mesa fechada: primeiro as regras do Firestore, logo depois o site.
 - [ ] Testar o login do Google no site publicado, por causa da lista do que o site pode carregar.
+
+## Etapa 46: testes nas anotações e quadro no jeito do Canva (29/12/2026, pedidos do usuário)
+
+- [x] Testes prontos nas notas do mestre e nos pinos: um toque pede na hora do jogo.
+- [x] Quadro do caso: todos adicionam, editam e apagam; imagens e PDF de qualquer um; texto, formas, cores, tamanho, giro, camadas, trancar, duplicar, alinhar sozinho, Desfazer e Refazer.
+- As regras do Firestore não mudaram. Entrou a dependência `pdfjs-dist`, baixada só por quem abre um PDF.
+- [ ] Publicar (só hosting), com o ok do usuário.
+- [ ] Testar num celular de verdade.
