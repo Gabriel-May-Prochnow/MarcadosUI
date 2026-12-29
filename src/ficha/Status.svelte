@@ -7,6 +7,7 @@
   import { ELEMENTOS_AFINIDADE, NEX_AFINIDADE, nomeTema, temaDaAfinidade, type Afinidade } from '../lib/temas'
   import Condicoes from '../componentes/Condicoes.svelte'
   import BarraRecurso from './BarraRecurso.svelte'
+  import NestaCena from './NestaCena.svelte'
   import BonusGuardados from './BonusGuardados.svelte'
   import Interludio from './Interludio.svelte'
   import Icone from '../componentes/Icone.svelte'
@@ -90,6 +91,8 @@
       <BarraRecurso chave="pe" icone="esforco" rotulo="Esforço" cor="var(--pe)" />
     {/if}
   </div>
+
+  <NestaCena />
 
   <div class="descanso">
     {#if !ficha.somenteLeitura}

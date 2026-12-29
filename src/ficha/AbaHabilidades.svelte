@@ -6,13 +6,17 @@
   import { usarHabilidade } from '../lib/rolagens'
   import { custoDaHabilidade, custoSugerido, recursoDoGasto } from '../lib/gasto'
   import { ondeSeUsa } from '../lib/habilidadesClasse'
+  import { acaoDaHabilidade } from '../lib/acoesDeHabilidade'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { ALVOS_AUTOMACAO, ELEMENTOS, LIMITE_NOME } from '../lib/regras'
   import Card from '../componentes/Card.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
+  import AcaoDaHabilidade from './AcaoDaHabilidade.svelte'
+  import EscolhaDaHabilidade from './EscolhaDaHabilidade.svelte'
+  import NestaCena from './NestaCena.svelte'
   import Automaticas from './Automaticas.svelte'
-  import { automaticaDe, ligarAutomatica } from '../lib/habilidadesAutomaticas'
+  import { automaticaDe, escolhaDe, ligarAutomatica } from '../lib/habilidadesAutomaticas'
   import ModoTeste from './ModoTeste.svelte'
   import MenuTeste from './MenuTeste.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
@@ -122,6 +126,7 @@
   <MenuTeste />
 </div>
 <ModoTeste {sigla} />
+<NestaCena soNoCelular />
 <Automaticas />
 
 <Catalogo
@@ -150,14 +155,22 @@
     {@const custo = custoDaHabilidade(h)}
     {@const onde = ondeSeUsa(h)}
     {@const automatica = automaticaDe(h)}
-    <Card titulo={h.title} elemento={h.element}>
+    {@const acao = acaoDaHabilidade(agente, h)}
+    {@const pedeEscolha = !!automatica?.escolha && !escolhaDe(h)}
+    {#snippet uso()}
+      <div class="usos">
+        {#if pedeEscolha}<EscolhaDaHabilidade {h} tipo={automatica!.escolha!} />{/if}
+        {#if acao}<AcaoDaHabilidade {h} {acao} />{/if}
+      </div>
+    {/snippet}
+    <Card titulo={h.title} elemento={h.element} uso={(acao || pedeEscolha) && !ficha.somenteLeitura ? uso : undefined}>
       {#snippet cabecalho()}
         {#if h.automation.length || (automatica && h.automatic)}
           <span class="auto" title="Altera números da ficha automaticamente"><Icone nome="raio" tamanho={16} /></span>
         {/if}
         {#if onde}
           <small class="onde">Use em <b>{onde}</b></small>
-        {:else if custo}
+        {:else if custo && !acao}
           <button class="usar" onclick={() => usarHabilidade(h)} aria-label="Usar {h.title || 'habilidade'}: {custo} {sigla}">Usar <b>{custo} {sigla}</b></button>
         {/if}
       {/snippet}
@@ -166,7 +179,8 @@
         {#if h.element}<span class="tag">{h.element}</span>{/if}
         {#if h.description}<p class="texto">{h.description}</p>{/if}
         {#if h.reference}<p class="referencia">{h.reference}</p>{/if}
-        {#if automatica}
+        {#if automatica?.escolha && !pedeEscolha}<EscolhaDaHabilidade {h} tipo={automatica.escolha} />{/if}
+        {#if automatica && !automatica.cena}
           <label class="ligar">
             <input type="checkbox" checked={!!h.automatic} disabled={ficha.somenteLeitura} onchange={(e) => ligarAutomatica(agente, h, e.currentTarget.checked)} />
             <span><strong>Somar sozinha</strong> <small>{automatica.resumo}</small></span>
@@ -272,6 +286,13 @@
   .auto {
     color: var(--aviso);
     display: inline-grid;
+  }
+  .usos {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
   .onde {
     color: var(--texto-suave);

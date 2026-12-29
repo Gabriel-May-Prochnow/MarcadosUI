@@ -4,7 +4,10 @@
   import { ficha } from '../lib/estado.svelte'
   import { novoRitual, type Ritual } from '../lib/esquema'
   import { NOMES_FORMAS, usarRitual } from '../lib/rolagens'
-  import { custoDoRitual, FORMAS_RITUAL as FORMAS, formasDoRitual, recursoDoGasto } from '../lib/gasto'
+  import { FORMAS_RITUAL as FORMAS, formasDoRitual, recursoDoGasto } from '../lib/gasto'
+  import { alternarOpcaoDoRitual, contaDoRitual, opcoesDoRitual } from '../lib/conjurar'
+  import NestaCena from './NestaCena.svelte'
+  import Automaticas from './Automaticas.svelte'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { expressaoValida } from '../lib/dados'
   import { ALCANCES_RITUAL, CUSTO_CIRCULO, ELEMENTOS, EXECUCOES, LIMITE_NOME } from '../lib/regras'
@@ -22,6 +25,21 @@
   let filtro = $state('')
 
   const sigla = $derived(recursoDoGasto(agente).sigla)
+
+  /** Ampliar, Acelerar, Pagar com Vida...: marcadas num ritual, valem para uma conjuração. */
+  const opcoes = $derived(opcoesDoRitual(agente))
+  let aberto = $state('')
+  let marcadas = $state<string[]>([])
+  const nomesDasOpcoes = $derived([...new Set(opcoes.map((o) => o.nome))])
+  const doRitual = (r: Ritual) => (aberto === r.id ? marcadas : [])
+  function abrirOpcoes(r: Ritual) {
+    aberto = aberto === r.id ? '' : r.id
+    marcadas = []
+  }
+  async function conjurar(r: Ritual, f: (typeof FORMAS)[number]) {
+    if (await usarRitual(r, f, [...doRitual(r)])) marcadas = []
+  }
+  const precos = (c: { pe: number; pv: number }) => [c.pe || !c.pv ? `${c.pe} ${sigla}` : '', c.pv ? `${c.pv} PV` : ''].filter(Boolean).join(' + ')
 
   const rituais = $derived(
     ordenarPorNome(
@@ -118,6 +136,8 @@
   <MenuTeste />
 </div>
 <ModoTeste {sigla} />
+<NestaCena soNoCelular />
+<Automaticas />
 
 <CatalogoRituais aberto={catalogoAberto} onfechar={() => (catalogoAberto = false)} jaAdicionados={naFicha} onadicionar={usarDoCatalogo} />
 
@@ -125,23 +145,47 @@
   {#each rituais as r (r.id)}
     <Card titulo={r.name} elemento={r.element}>
       {#snippet uso()}
+        <div class="conjurar">
+        {#if opcoes.length}
+          <button class="abrir-opcoes" aria-expanded={aberto === r.id} onclick={() => abrirOpcoes(r)} aria-label="{nomesDasOpcoes.join(' ou ')} em {r.name || 'ritual'}">
+            <Icone nome="raio" tamanho={16} /> <span>{nomesDasOpcoes.length > 2 ? `${nomesDasOpcoes.slice(0, 2).join(', ')} e mais ${nomesDasOpcoes.length - 2}` : nomesDasOpcoes.join(' ou ')}</span> <span class="seta"><Icone nome="chevron" tamanho={14} /></span>
+          </button>
+          {#if aberto === r.id}
+            <div class="opcoes" role="group" aria-label="Ao conjurar {r.name || 'o ritual'}">
+              {#each opcoes as o (o.id)}
+                <button aria-pressed={marcadas.includes(o.id)} onclick={() => (marcadas = alternarOpcaoDoRitual(marcadas, o.id))}>
+                  <span><strong>{o.rotulo}</strong> <small>{o.dica}</small></span>
+                  {#if o.custo}<b>+{o.custo} {sigla}</b>{/if}
+                </button>
+              {/each}
+            </div>
+          {/if}
+        {/if}
+        <div class="formas">
         {#each formasDoRitual(r) as f (f)}
-          {@const custo = custoDoRitual(r, f)}
+          {@const conta = contaDoRitual(agente, r, f, doRitual(r))}
+          {@const custo = precos(conta)}
+          {@const efeito = `${r.forms[f]}${conta.dano ? `+${conta.dano}` : ''}`}
           <button
             class="forma"
-            onclick={() => usarRitual(r, f)}
-            aria-label="Usar {r.name || 'ritual'}, forma {NOMES_FORMAS[f]}: {custo} {sigla}{r.forms[f].trim() ? ` e rolar ${r.forms[f]}` : ''}"
+            onclick={() => conjurar(r, f)}
+            aria-label="Usar {r.name || 'ritual'}, forma {NOMES_FORMAS[f]}: {custo}{r.forms[f].trim() ? ` e rolar ${efeito}` : ''}"
           >
-            <span class="nome-forma">{NOMES_FORMAS[f]} <b class="custo">{custo} {sigla}</b></span>
-            <span class="efeito">{#if r.forms[f].trim()}<Icone nome="d20" tamanho={14} /> {r.forms[f]}{:else}Usar{/if}</span>
+            <span class="nome-forma">{NOMES_FORMAS[f]} <b class="custo">{custo}</b></span>
+            <span class="efeito">{#if r.forms[f].trim()}<Icone nome="d20" tamanho={14} /> {efeito}{:else}Usar{/if}</span>
           </button>
         {/each}
+        </div>
+        </div>
       {/snippet}
       {#snippet detalhes()}
+        {@const conta = contaDoRitual(agente, r, 'normal')}
         <p class="elemento">{r.element} {r.circle}</p>
         <dl>
           <dt>Custo</dt>
-          <dd>{custoDoRitual(r)} {sigla}</dd>
+          <dd>{conta.custo} {sigla}</dd>
+          {#if conta.dt}<dt>DT</dt><dd>{calc.dtRituais + conta.dt}</dd>{/if}
+          {#if conta.automaticos.length}<dt>Já somado</dt><dd>{conta.automaticos.join('; ')}</dd>{/if}
           <dt>Execução</dt><dd>{r.execution}</dd>
           <dt>Alcance</dt><dd>{r.range}</dd>
           {#if r.target}<dt>Alvo</dt><dd>{r.target}</dd>{/if}
@@ -297,6 +341,66 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+  }
+  .conjurar {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .formas {
+    display: flex;
+    gap: 6px;
+  }
+  .abrir-opcoes {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    text-align: left;
+  }
+  .abrir-opcoes span:not(.seta) {
+    flex: 1;
+  }
+  .abrir-opcoes :global(svg) {
+    flex: none;
+  }
+  .seta {
+    display: inline-grid;
+    transform: rotate(-90deg);
+    transition: transform 0.15s;
+  }
+  [aria-expanded='true'] .seta {
+    transform: none;
+  }
+  .opcoes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 6px;
+  }
+  .opcoes button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 48px;
+    text-align: left;
+    line-height: 1.25;
+  }
+  .opcoes button span {
+    display: flex;
+    flex-direction: column;
+  }
+  .opcoes small {
+    color: var(--texto-suave);
+  }
+  .opcoes b {
+    white-space: nowrap;
+  }
+  .opcoes [aria-pressed='true'] {
+    border-color: var(--destaque);
+    background: color-mix(in srgb, var(--destaque) 26%, var(--bg-campo));
   }
   .forma {
     flex: 1 1 0;

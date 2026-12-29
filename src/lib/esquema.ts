@@ -117,6 +117,8 @@ export const habilidadeSchema = z.object({
   automation: z.array(automacaoSchema).default([]),
   /** Entra sozinha nas contas (`habilidadesAutomaticas.ts`). null = a pessoa ainda não disse: pode estar somada à mão. */
   automatic: z.boolean().nullable().default(null),
+  /** O elemento ou o ritual escolhido, nas habilidades que pedem um (Mestre em Elemento, Ritual Predileto). */
+  choice: texto(),
   /** PE gastos ao usar. null = lido do catálogo ou da descrição (ver `gasto.ts`); 0 = não gasta. */
   cost: z.number().int().min(0).nullable().default(null),
   /** Entrada do catálogo que originou este registro ('' = criado à mão). */
@@ -276,6 +278,17 @@ export const agenteSchema = z.object({
       studyAttributes: z.array(atributo).default([]),
       /** Aniquilador e Maestro de Arma: nome da arma favorita, igual ao do ataque. */
       favoriteWeapon: texto(),
+    })
+    .prefault({}),
+  /** O que vale só até o fim da cena. */
+  scene: z
+    .object({
+      /** Habilidades em uso, pelo nome simples; repetida = conta mais vezes. */
+      effects: z.array(texto()).default([]),
+      /** PE (ou PD) temporários: são gastos primeiro. */
+      tempPe: z.number().int().min(0).default(0),
+      /** Quantos já vieram das habilidades que têm um máximo por cena. */
+      tempGained: z.number().int().min(0).default(0),
     })
     .prefault({}),
   /** Condições: Morrendo / Enlouquecendo, cada uma com 3 marcas. */

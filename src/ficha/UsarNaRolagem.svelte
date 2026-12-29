@@ -174,11 +174,11 @@
     gap: 6px;
   }
   .niveis button {
-    flex: 1 1 0;
+    flex: 1 1 62px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    min-width: 62px;
+    min-width: min-content;
     min-height: 48px;
     padding: var(--space-1);
     line-height: 1.25;

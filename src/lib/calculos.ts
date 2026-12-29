@@ -23,6 +23,8 @@ export interface MaximoCalculado {
 }
 
 export interface Calculado {
+  /** Dados de d20 a mais nos testes de perícia, já contados em cada uma. */
+  dados: number
   nivel: number
   limitePe: number
   limitePeCalculado: number
@@ -91,7 +93,8 @@ export function calcular(agente: Agente): Calculado {
   const nivel = nivelDoNex(agente.nex)
   const base = maximosDaClasse(agente, nivel)
   const res = agente.resources
-  const auto = numerosAutomaticos(agente)
+  const pv = maximo(base.pv + bonusAutomacao(agente, 'pv.max', nivel), res.pv.maxOverride)
+  const auto = numerosAutomaticos(agente, res.pv.current <= pv.max / 2)
 
   const pericias: Record<string, PericiaCalculada> = {}
   for (const def of PERICIAS) {
@@ -99,7 +102,7 @@ export function calcular(agente: Agente): Calculado {
     const atributo = p?.attr ?? def.atributo
     pericias[def.chave] = {
       atributo,
-      valorAtributo: agente.attributes[atributo],
+      valorAtributo: agente.attributes[atributo] + auto.dados,
       bonus: (p?.training ?? 0) + (p?.other ?? 0) + (auto.pericias[def.chave] ?? 0),
       origens: auto.origens[def.chave] ?? [],
     }
@@ -129,7 +132,8 @@ export function calcular(agente: Agente): Calculado {
     limitePe,
     limitePeCalculado,
     mental: auto.mental,
-    pv: maximo(base.pv + bonusAutomacao(agente, 'pv.max', nivel), res.pv.maxOverride),
+    dados: auto.dados,
+    pv,
     san,
     pe,
     pd: maximo(san.max + pe.max, res.pd.maxOverride),

@@ -16,6 +16,7 @@
   import Modal from '../componentes/Modal.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import AcoesItem from './AcoesItem.svelte'
+  import NestaCena from './NestaCena.svelte'
   import BonusGuardados from './BonusGuardados.svelte'
   import GastarMunicao from './GastarMunicao.svelte'
   import UsarNaRolagem from './UsarNaRolagem.svelte'
@@ -117,6 +118,7 @@
 </div>
 
 <ModoTeste sigla={recursoDoGasto(agente).sigla} />
+<NestaCena soNoCelular />
 <BonusGuardados />
 <Automaticas />
 {#if pedeFavorita(agente) && !ficha.somenteLeitura}
