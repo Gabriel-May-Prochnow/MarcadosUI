@@ -1,6 +1,6 @@
 // Habilidades de classe na rolagem: Ataque Especial, Perito, Eclético e Estudo Individual.
 // Ficha neste aparelho: basta `npm run dev`, sem emuladores. Computador, celular e tela pequena.
-import { playwright, SITE, vigiar } from './apoio.mjs'
+import { abrirCartao, playwright, SITE, vigiar } from './apoio.mjs'
 
 const { chromium, devices } = playwright()
 const navegador = await chromium.launch()
@@ -49,7 +49,8 @@ async function rodar(aparelho, opcoes) {
   await abrir({ info: { name: 'Celeste', class: 'Combatente' }, nex: 55, attributes: { AGI: 2, FOR: 3 }, skills: { luta: { training: 10 } }, attacks })
   await secao('Combate')
   await foto('combate')
-  await botao('Ataque Especial em Katana').click()
+  confere('fechado, o cartão esconde o Ataque Especial', (await p.getByRole('group', { name: 'Ataque Especial' }).count()) === 0)
+  await abrirCartao(p, 'Katana')
   confere('abre no menor custo', (await botao('Rolar Katana gastando 2 PE').count()) === 1)
   await botao('Mais dano').click()
   await botao('Mais dano').click()
@@ -66,7 +67,8 @@ async function rodar(aparelho, opcoes) {
   await avisos.locator('.rolagem').waitFor()
   confere('o botão de sempre rola sem gastar', (await pe()) === 20)
   await fecharAvisos()
-  await botao('Ataque Especial em Fuzil de assalto').click()
+  await abrirCartao(p, 'Fuzil de assalto')
+  confere('um cartão aberto por vez', (await p.locator('.card.aberto').count()) === 1)
   confere('lembra como foi usado', (await botao('Rolar Fuzil de assalto gastando 4 PE').count()) === 1)
   await p.evaluate(async () => ((await import('/src/lib/estado.svelte.ts')).ficha.agente.resources.pe.current = 1))
   await botao('Rolar Fuzil de assalto gastando 4 PE').click()
@@ -76,7 +78,7 @@ async function rodar(aparelho, opcoes) {
   // ---------- Arcano ----------
   await abrir({ info: { name: 'Roberto', class: 'Arcano Égide Paranormal' }, nex: 65, attacks })
   await secao('Combate')
-  await botao('Ataque Especial em Katana').click()
+  await abrirCartao(p, 'Katana')
   await botao('Mais ataque').click()
   await botao('Mais dano').click()
   await foto('arcano')

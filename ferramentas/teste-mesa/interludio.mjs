@@ -1,6 +1,6 @@
 // Interlúdio (descanso, ações e bônus guardados), PE das maldições e munição por cena.
 // Ficha neste aparelho: basta `npm run dev`, sem emuladores. Computador, celular e tela pequena.
-import { playwright, SITE, vigiar } from './apoio.mjs'
+import { abrirCartao, playwright, SITE, vigiar } from './apoio.mjs'
 
 const { chromium, devices } = playwright()
 const navegador = await chromium.launch()
@@ -130,6 +130,7 @@ async function rodar(aparelho, opcoes) {
   await secao('Combate')
   const pe = async () => Number(celular ? (await p.locator('.faixa strong').last().textContent()).split('/')[0] : await recurso('Esforço'))
   await foto('combate')
+  await abrirCartao(p, 'Katana')
   await botao('Usar Antielemento: 2 PE').click()
   confere('maldição da arma gasta o PE', (await pe()) === 3)
   await botao('Rolar 4d8 de Antielemento, sem gastar').click()
@@ -154,8 +155,10 @@ async function rodar(aparelho, opcoes) {
 
   await secao(celular ? 'Itens' : 'Inventário')
   await foto('itens')
+  await abrirCartao(p, 'Balas curtas')
   await botao('Repor Balas curtas').click()
   confere('repor abre um pacote', (await p.getByText('Dá para 2 cenas').count()) === 1)
+  await abrirCartao(p, 'Colete')
   await botao(/^Usar Regenerativa: 1 PE e recuperar 1d12 de Vida/).click()
   await avisos.getByText(/\+\d+ de Vida, ficou com \d+/).waitFor()
   await avisos.getByText('−1 PE').waitFor()

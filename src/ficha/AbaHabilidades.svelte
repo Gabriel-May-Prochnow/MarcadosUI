@@ -164,7 +164,7 @@
         {#if acao}<AcaoDaHabilidade {h} {acao} />{/if}
       </div>
     {/snippet}
-    <Card titulo={h.title} elemento={h.element} uso={(acao || pedeEscolha) && !ficha.somenteLeitura ? uso : undefined}>
+    <Card titulo={h.title} elemento={h.element} resumo={pedeEscolha ? (automatica!.escolha === 'ritual' ? 'Falta escolher o ritual' : 'Falta escolher o elemento') : ''} dica={acao && !ficha.somenteLeitura ? 'Abra para usar' : ''} uso={(acao || pedeEscolha) && !ficha.somenteLeitura ? uso : undefined}>
       {#snippet cabecalho()}
         {#if h.automation.length || (automatica && h.automatic)}
           <span class="auto" title="Altera números da ficha automaticamente"><Icone nome="raio" tamanho={16} /></span>

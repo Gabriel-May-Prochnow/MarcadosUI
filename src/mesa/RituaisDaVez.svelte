@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Os rituais da ficha na barra "Sua vez": um toque na forma gasta o PE e rola.
+  // Os rituais da ficha na barra "Sua vez": tocar no nome mostra as formas, e tocar na forma gasta o PE e rola.
   import { ordenarPorNome } from '../lib/agentes'
   import type { Agente, Ritual } from '../lib/esquema'
   import { contaDoRitual } from '../lib/conjurar'
@@ -12,6 +12,8 @@
   const recurso = $derived(recursoDoGasto(agente))
   const tem = $derived(Math.max(0, agente.resources[recurso.chave].current) + agente.scene.tempPe)
   const rituais = $derived(ordenarPorNome(agente.rituals.list, (r) => r.name))
+  /** Só as formas de um ritual à vista por vez. */
+  let aberto = $state('')
   /** Só avisa: em ritual de área ou em si mesmo o alvo não conta. */
   function longe(r: Ritual) {
     const alcance = r.target.trim() && !r.area.trim() ? lerAlcance(r.range) : null
@@ -22,7 +24,11 @@
 <ul class="rituais">
   {#each rituais as r (r.id)}
     <li>
-      <span class="nome"><strong>{r.name || 'Ritual'}</strong> <small class:longe={longe(r)}>{longe(r) ? 'Alvo fora do alcance' : [r.range, r.resistance].filter(Boolean).join(' · ')}</small></span>
+      <button class="abrir" aria-expanded={aberto === r.id} onclick={() => (aberto = aberto === r.id ? '' : r.id)}>
+        <span class="seta"><Icone nome="chevron" tamanho={14} /></span>
+        <span class="nome"><strong>{r.name || 'Ritual'}</strong> <small class:longe={longe(r)}>{longe(r) ? 'Alvo fora do alcance' : [r.range, r.resistance].filter(Boolean).join(' · ')}</small></span>
+      </button>
+      {#if aberto === r.id}
       <div class="formas">
         {#each formasDoRitual(r) as f (f)}
           {@const conta = contaDoRitual(agente, r, f)}
@@ -34,6 +40,7 @@
           </button>
         {/each}
       </div>
+      {/if}
     </li>
   {:else}
     <li class="sem">A ficha ainda não tem rituais.</li>
@@ -44,6 +51,24 @@
   /* Mais forte que as duas colunas do cartão. */
   ul.rituais.rituais {
     grid-template-columns: 1fr;
+  }
+  .abrir {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    min-height: 44px;
+    padding: 4px var(--space-2);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .seta {
+    flex: none;
+    display: inline-grid;
+    transform: rotate(-90deg);
+  }
+  [aria-expanded='true'] .seta {
+    transform: none;
   }
   .nome small {
     color: var(--texto-suave);

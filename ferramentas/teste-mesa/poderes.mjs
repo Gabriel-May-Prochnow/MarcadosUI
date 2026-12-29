@@ -1,6 +1,6 @@
 // Poderes nos rituais e efeitos na própria ficha: Ampliar, Poder do Flagelo, descontos, Paramédico, Sentido Tático, Duro de Matar...
 // Ficha neste aparelho: basta `npm run dev`, sem emuladores. Computador, celular e tela pequena.
-import { playwright, SITE, vigiar } from './apoio.mjs'
+import { abrirCartao, playwright, SITE, vigiar } from './apoio.mjs'
 
 const { chromium, devices } = playwright()
 const navegador = await chromium.launch()
@@ -49,6 +49,8 @@ async function rodar(aparelho, opcoes) {
   const rituals = { list: [{ name: 'Decadência', element: 'Morte', circle: 2, forms: { normal: '2d8' } }, { name: 'Luz', element: 'Energia', circle: 1 }] }
   await abrir({ info: { name: 'Dalila', class: 'Ocultista' }, nex: 65, attributes: { INT: 3 }, abilities: [{ title: 'Ampliar Ritual' }, { title: 'Poder do Flagelo' }, { title: 'Camuflar Ocultismo' }, { title: 'Mestre em Elemento (Morte)' }, { title: 'Ritual Potente' }, { title: 'Especialista em Elemento' }], rituals })
   await secao('Rituais')
+  confere('fechado, o cartão esconde as formas', (await botao(/, forma /).count()) === 0)
+  await abrirCartao(p, 'Decadência')
   confere('sem conferir, o custo é o do ritual', (await botao('Usar Decadência, forma Normal: 3 PE e rolar 2d8').count()) === 1)
   await p.getByRole('button', { name: 'Conferir' }).last().click()
   await botao('Guardar escolhas').click()
@@ -67,6 +69,7 @@ async function rodar(aparelho, opcoes) {
   confere('Desfazer devolve a Vida', (await pv()) === pvAntes)
   await fecharAvisos()
   await secao(/Poderes|Habilidades/)
+  await abrirCartao(p, 'Especialista em Elemento')
   await p.getByLabel('Elemento de Especialista em Elemento').selectOption('Morte')
 
   // ---------- Cura e efeitos de cena ----------
@@ -74,23 +77,29 @@ async function rodar(aparelho, opcoes) {
   await secao(/Poderes|Habilidades/)
   await foto('acoes')
   const [pe0, pv0] = [await pe(), await pv()]
+  confere('fechados, os cartões escondem os botões', (await botao(/^Paramédico: /).count()) === 0)
+  await abrirCartao(p, 'Duro de Matar')
   await p.getByLabel('Dano sofrido, para Duro de Matar').fill('21')
   await botao(/^Tirar metade/).click()
   await avisos.getByText('De 21 para 10 de dano').waitFor()
   confere('Duro de Matar tira metade e gasta 2 PE', (await pe()) === pe0 - 2 && (await pv()) === pv0 - 10)
   await fecharAvisos()
+  await abrirCartao(p, 'Paramédico')
   await botao('Paramédico: 4d10+2, 4 PE').click()
   await avisos.getByRole('button', { name: 'Curar em mim' }).click()
   await avisos.getByText(/de Vida, ficou com/).waitFor()
   confere('Paramédico cura quem usa, sem passar do máximo', (await pv()) > pv0 - 10 && (await pv()) <= pv0 && (await pe()) === pe0 - 6)
   await fecharAvisos()
+  await abrirCartao(p, 'Gladiador Paranormal')
   await botao('Gladiador Paranormal: +2 PE').click()
   await avisos.getByText('+2 PE temporários').waitFor()
   await fecharAvisos()
+  await abrirCartao(p, 'Sentido Tático')
   await botao('Sentido Tático: Usar, 2 PE').click()
   await avisos.getByText('(2 temporários)').waitFor()
   confere('os temporários saem primeiro', (await pe()) === pe0 - 6)
   await fecharAvisos()
+  await abrirCartao(p, 'Discurso Motivador')
   await botao('Discurso Motivador: +1d20, 4 PE').click()
   await fecharAvisos()
   if (celular) await secao('Perícias')

@@ -143,7 +143,7 @@
 
 <div class="lista">
   {#each rituais as r (r.id)}
-    <Card titulo={r.name} elemento={r.element}>
+    <Card titulo={r.name} elemento={r.element} resumo="{r.circle}º círculo · {precos(contaDoRitual(agente, r, 'normal'))}">
       {#snippet uso()}
         <div class="conjurar">
         {#if opcoes.length}
