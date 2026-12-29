@@ -3,7 +3,7 @@ import { criarAgente } from './agentes'
 import { calcular } from './calculos'
 import { PODERES, RITUAIS, habilidadeDoCatalogo, ritualDoCatalogo } from './catalogo'
 import { habilidadeSchema, novaModificacao, novoItem, ritualSchema, type Item, type Modificacao } from './esquema'
-import { acoesDoItem, contaDoGasto, custoDaHabilidade, custoDoParanormal, custoDoRitual, custoNoTexto, formasDoRitual, recursoDoGasto } from './gasto'
+import { acoesDoItem, contaDoGasto, custoDaHabilidade, custoDoParanormal, custoDoRitual, custoNoTexto, dtParaConjurar, formasDoRitual, recursoDoGasto } from './gasto'
 
 const habilidade = (h: object) => habilidadeSchema.parse(h)
 const ritual = (r: object) => ritualSchema.parse(r)
@@ -23,6 +23,26 @@ describe('custo do ritual', () => {
     expect(formasDoRitual(ritual({ extraCost: { discente: 2 } }))).toEqual(['normal', 'discente'])
     expect(formasDoRitual(ritual({ forms: { verdadeiro: '5d6' } }))).toEqual(['normal', 'verdadeiro'])
     for (const r of RITUAIS) expect(custoDoRitual(ritualDoCatalogo(r))).toBeGreaterThan(0)
+  })
+})
+
+describe('rituais do catálogo', () => {
+  const doCatalogo = (id: string) => ritualDoCatalogo(RITUAIS.find((r) => r.id === id)!)
+  const dts = (id: string) => formasDoRitual(doCatalogo(id)).map((f) => dtParaConjurar(doCatalogo(id), custoDoRitual(doCatalogo(id), f)))
+  it('a DT de cada círculo é a do livro (p. 119 e 121)', () => {
+    expect(dts('amaldicoar-arma')).toEqual([21, 23, 26])
+    expect(dts('eco-espiral')).toEqual([23, 26, 30])
+    expect(dts('contato-paranormal')).toEqual([26, 30, 35])
+    expect(dts('controle-mental')).toEqual([30, 35, 40])
+    expect(dts('canalizar-o-medo')).toEqual([null])
+  })
+  it('Desacelerar Impacto tem forma discente, também nas fichas que já o tinham', () => {
+    expect(formasDoRitual(doCatalogo('desacelerar-impacto'))).toEqual(['normal', 'discente'])
+    const antiga = (r: object) => criarAgente({ rituals: { list: [{ name: 'x', ...r }] } }).rituals.list[0].extraCost
+    const extraCost = { discente: 0, verdadeiro: 3 }
+    expect(antiga({ catalogId: 'desacelerar-impacto', extraCost })).toEqual({ discente: 3, verdadeiro: 0 })
+    expect(antiga({ catalogId: 'desacelerar-impacto', extraCost: { discente: 1, verdadeiro: 3 } })).toEqual({ discente: 1, verdadeiro: 3 })
+    expect(antiga({ extraCost })).toEqual(extraCost)
   })
 })
 

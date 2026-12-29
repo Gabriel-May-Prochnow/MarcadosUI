@@ -152,6 +152,12 @@ export const ritualSchema = z.object({
   reference: texto(),
 })
 
+/** O catálogo dizia que os +3 PE de Desacelerar Impacto eram da forma verdadeira; no livro são da discente. */
+function corrigirDoCatalogo(r: z.output<typeof ritualSchema>) {
+  if (r.catalogId !== 'desacelerar-impacto' || r.extraCost.discente !== 0 || r.extraCost.verdadeiro !== 3) return r
+  return { ...r, extraCost: { discente: 3, verdadeiro: 0 }, forms: { ...r.forms, discente: r.forms.discente || r.forms.verdadeiro, verdadeiro: '' } }
+}
+
 export const armaSchema = z.object({
   damage: texto('1d6'),
   secondaryDamage: texto(),
@@ -337,7 +343,7 @@ export const agenteSchema = z.object({
   attacks: z.array(ataqueSchema).default([]),
   abilities: z.array(habilidadeSchema).default([]),
   rituals: z
-    .object({ dt: numeroOuNulo(), list: z.array(ritualSchema).default([]) })
+    .object({ dt: numeroOuNulo(), list: z.array(ritualSchema.transform(corrigirDoCatalogo)).default([]) })
     .prefault({}),
   inventory: z
     .object({
