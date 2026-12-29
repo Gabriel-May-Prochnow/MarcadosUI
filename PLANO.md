@@ -612,3 +612,15 @@ A mesa ajudava muito no combate e quase nada na investigação, que é metade do
 - As regras do Firestore não mudaram. Entrou a dependência `pdfjs-dist`, baixada só por quem abre um PDF.
 - [ ] Publicar (só hosting), com o ok do usuário.
 - [ ] Testar num celular de verdade.
+
+## Etapa 47: tipos de luz nos tokens (29/12/2026, pedido do usuário)
+
+- [x] "Emite luz" no cartão de qualquer token, com o tipo: vela, isqueiro, lamparina, tocha, luz do celular, lanterna e sinalizador. As distâncias são sugestões: o livro não traz.
+- [x] Editar, criar e apagar tipos (distância, forma, largura do facho e cor), ou ajustar só num token.
+- [x] A lanterna ilumina para um lado só, vira para onde o personagem anda e pode ser apontada pela bolinha amarela.
+- [x] O jogador acende, apaga e aponta a própria luz; o tipo quem escolhe é o mestre.
+- [x] As luzes paradas do mapa também usam os tipos.
+- [x] Correções: num token pequeno na tela, arrastar mudava o tamanho dele; Ctrl+Z não valia logo depois de escolher numa lista.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting): o usuário já autorizou.
+- [ ] Testar numa sessão de verdade.

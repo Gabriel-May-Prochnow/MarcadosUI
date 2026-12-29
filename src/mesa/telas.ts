@@ -1,7 +1,7 @@
 import type { Area, MapaNaCena } from '../lib/mesa/cena'
 import { imagemDaTela } from '../lib/mesa/pedacos'
 import { partesDoTraco } from '../lib/mesa/pincel'
-import type { Vista } from '../lib/mesa/visao'
+import { contornoDoAlcance, type Vista } from '../lib/mesa/visao'
 
 // Névoa e visão pintadas numa tela fora da página e mostradas como imagem: mover um token ou o mapa não refaz
 // a conta de centenas de áreas. Imagem, e não a própria tela, porque sem placa de vídeo ela pesa a cada quadro.
@@ -120,9 +120,7 @@ export function pintarVista(g: Pincel, v: Vista) {
   g.save()
   for (const w of v.luz ? [v, v.luz] : [v]) {
     if (w.raio === null) continue
-    g.beginPath()
-    g.ellipse(w.de.x, w.de.y, w.raio, w.raio / w.achatado, 0, 0, 2 * Math.PI)
-    g.clip()
+    g.clip(new Path2D(contornoDoAlcance(w, w.raio)))
   }
   if (v.luz) {
     area(v.luz)
@@ -134,7 +132,7 @@ export function pintarVista(g: Pincel, v: Vista) {
 }
 
 const mesmaVista = (a: Vista, b: Vista): boolean =>
-  a.d === b.d && a.raio === b.raio && a.de.x === b.de.x && a.de.y === b.de.y && (a.luz && b.luz ? mesmaVista(a.luz, b.luz) : a.luz === b.luz)
+  a.d === b.d && a.raio === b.raio && a.de.x === b.de.x && a.de.y === b.de.y && a.cone?.rumo === b.cone?.rumo && a.cone?.abertura === b.cone?.abertura && a.cone?.perto === b.cone?.perto && (a.luz && b.luz ? mesmaVista(a.luz, b.luz) : a.luz === b.luz)
 export const mesmasVistas = (a: Vista[] | undefined, b: Vista[]) => a?.length === b.length && b.every((v, i) => mesmaVista(a[i], v))
 
 /** Lugares já vistos neste mapa, enquanto a mesa está aberta. */

@@ -21,7 +21,9 @@ export function cenaDeTeste(extra: Partial<Cena> = {}): Cena {
 export const token = (id: string, p: Ponto, extra: Partial<Token> = {}): Token => tokenSchema.parse({ id, nome: id, imagem: null, cor: '#ffffff', tamanho: 1, jogadorMove: true, ...p, ...extra })
 let n = 0
 export const parede = (x1: number, y1: number, x2: number, y2: number, porta: Parede['porta'] = null): Parede => ({ id: `p${n++}`, x1, y1, x2, y2, porta })
-export const luz = (p: Ponto, metros: number): Cena['luzes'][number] => ({ id: `l${n++}`, ...p, metros })
+export const luz = (p: Ponto, metros: number, lado: { abertura?: number; rumo?: number } = {}): Cena['luzes'][number] => ({ id: `l${n++}`, ...p, metros, ...lado })
+/** Lanterna: ilumina `metros` para o lado `rumo`. */
+export const lanterna = (metros: number, rumo: number, abertura = 60): Partial<Token> => ({ luz: metros, fonte: { tipo: null, nome: 'Lanterna', metros, abertura, rumo, cor: '#ffffff' } })
 
 /** Distância do ponto ao segmento. */
 function distancia(p: Ponto, s: Segmento): number {
@@ -48,9 +50,17 @@ export function gabarito(c: Cena, olhos: string[]) {
   }
   const corpo = (t: Token) => (t.tamanho * c.grade.tamanho) / 2
   const luzes = [
-    ...c.tokens.filter((t) => t.luz !== null && !t.oculto).map((t) => ({ x: t.x, y: t.y, raio: t.luz! * pixels + corpo(t) })),
-    ...c.luzes.map((l) => ({ x: l.x, y: l.y, raio: l.metros * pixels + 0.05 * c.grade.tamanho })),
+    ...c.tokens.filter((t) => t.luz !== null && !t.oculto).map((t) => ({ x: t.x, y: t.y, raio: t.luz! * pixels + corpo(t), perto: corpo(t), lado: t.fonte })),
+    ...c.luzes.map((l) => ({ x: l.x, y: l.y, raio: l.metros * pixels + 0.05 * c.grade.tamanho, perto: 0.05 * c.grade.tamanho, lado: l })),
   ]
+  // O leque pelo produto escalar, e não pelo ângulo de cada ponto como em `visao.ts`.
+  const noLeque = (l: (typeof luzes)[number], p: Ponto) => {
+    const [dx, dy] = [p.x - l.x, p.y - l.y]
+    const longe = Math.hypot(dx, dy)
+    if ((l.lado?.abertura ?? 360) >= 360 || longe <= l.perto) return true
+    const [rumo, meia] = [((l.lado!.rumo ?? 0) * Math.PI) / 180, ((l.lado!.abertura ?? 360) * Math.PI) / 360]
+    return dx * Math.cos(rumo) + dy * Math.sin(rumo) >= longe * Math.cos(meia)
+  }
   const quem = c.tokens.filter((t) => olhos.includes(t.id))
   const coberto = c.nevoa.ligada ? conferirNevoa(c.nevoa.areas) : () => false
   return (p: Ponto) =>
@@ -59,7 +69,7 @@ export function gabarito(c: Cena, olhos: string[]) {
       quem.some((t) => {
         if (t.alcance === null && !c.escuro) return alcanca(t, p, Infinity)
         if (alcanca(t, p, (t.alcance ?? 0) * pixels + corpo(t))) return true
-        return alcanca(t, p, Infinity) && luzes.some((l) => alcanca(l, p, l.raio))
+        return alcanca(t, p, Infinity) && luzes.some((l) => noLeque(l, p) && alcanca(l, p, l.raio))
       }))
 }
 const CASA_POR_METRO = (c: Cena) => c.grade.tamanho / c.grade.metros
@@ -189,5 +199,9 @@ export function cenaSorteada(semente: number): { cena: Cena; olhos: string[]; ti
     luzes: Array.from({ length: Math.floor(numero(4)) }, () => luz(lugar(), um([1, 3, 6, 10]))),
     nevoa: { ligada: sim(0.3), areas },
   })
-  return { cena, tipo, olhos: sim(0.7) ? ['a'] : ['a', 'b'] }
+  const olhos = sim(0.7) ? ['a'] : ['a', 'b']
+  // Por último, para os outros sorteios continuarem os mesmos: metade das luzes aponta para um lado só.
+  for (const t of tokens) if (t.luz !== null && sim(0.5)) Object.assign(t, lanterna(t.luz, Math.floor(numero(360)), um([20, 60, 90, 200])))
+  for (const l of cena.luzes) if (sim(0.5)) Object.assign(l, { rumo: Math.floor(numero(360)), abertura: um([20, 60, 90, 200]) })
+  return { cena, tipo, olhos }
 }

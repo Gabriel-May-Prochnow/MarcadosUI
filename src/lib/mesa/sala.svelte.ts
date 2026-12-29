@@ -61,7 +61,9 @@ import {
   vaiInteiro,
   type MapaNaCena,
   type Parede,
+  type TipoLuz,
 } from './cena'
+import { acender, acompanharTipo, fonteDe, juntarTipos, lerTipos, rumoPara, temLado } from './luzes'
 import { arrumacao, cabem, guardarMapas, imagemDoConjunto, lugarDoMapaNovo, mapaDaParede } from './mapas'
 import { juntarPastas, lerPasta, nomeDePasta, pastaDoTipo, semPastas, type Pastas, type TipoPasta } from './biblioteca'
 import { acharGrade } from './acharGrade'
@@ -69,7 +71,7 @@ import { lerMapa, paredesDosRiscos, type Leitura, type Passagens } from './achar
 import type { Risco } from './tracar'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
-import { lerTipos, type Golpe } from './acerto'
+import { lerTipos as lerDanos, type Golpe } from './acerto'
 import { agirAgora, condicoesAoMudarPv, contarTurnoMorrendo, defesaEscolhida, encerrarIniciativa, definirIniciativa, deJogador, escolherDefesa, esperarParaAgir, fimDoPrazo, gastarDefesa, gruposDaIniciativa, MODOS_INIMIGOS, passarVez, porNaIniciativa, proximoDaVez, prazosVencidos, surpreso, type DefesaEspecial, type ModoEspera, type ModoInimigos } from './iniciativa'
 import { fazerMiniatura, fazerPrevia, girarImagem, LADO_DOCUMENTO, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
 import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
@@ -336,6 +338,7 @@ export abstract class Sala {
   /** `encaixar` troca, só desta vez, a escolha da grade (Shift ao soltar). */
   soltar(id: string, encaixar = this.cena.grade.encaixar) {
     const tokens = this.arrastados()
+    const de = this.arrasto?.de
     this.arrastando = []
     this.arrasto = null
     this.medir(null)
@@ -343,13 +346,26 @@ export abstract class Sala {
     this.envioPendente = undefined
     const token = tokens.find((t) => t.id === id)
     if (!token) return
-    this.levarAte(tokens, token, posicaoFinal(this.cena, token, token.x, token.y, encaixar))
+    this.levarAte(tokens, token, posicaoFinal(this.cena, token, token.x, token.y, encaixar), de)
   }
 
-  private levarAte(tokens: Token[], guia: Token, p: { x: number; y: number }) {
+  /** `de` = de onde o guia saiu. */
+  private levarAte(tokens: Token[], guia: Token, p: { x: number; y: number }, de = { x: guia.x, y: guia.y }) {
     if (!this.barrado(tokens, p.x - guia.x, p.y - guia.y)) this.deslocar(tokens, p.x - guia.x, p.y - guia.y)
     tokens.forEach((t) => this.avisarMovimento(t, tokens))
+    // A lanterna aponta para onde se anda.
+    const [dx, dy] = [guia.x - de.x, guia.y - de.y]
+    if (Math.hypot(dx, dy) < 1) return
+    for (const t of tokens) if (temLado(t.fonte)) this.virarAoAndar(t, rumoPara(this.cena.grade, dx, dy))
   }
+
+  /** Pode acender, apagar e apontar a luz deste token? */
+  abstract podeMudarLuz(token: Token): boolean
+
+  protected abstract virarAoAndar(token: Token, rumo: number): void
+
+  /** Vira a luz para este lado. `parou` = soltou a alça; no meio do gesto, os outros recebem de vez em quando. */
+  abstract apontarLuz(token: Token, rumo: number, parou?: boolean): void
 
   /** Anda um quadrado (setas do teclado). Nos losangos: direita e baixo descem, esquerda e cima sobem. */
   passo(id: string, dx: number, dy: number, grupo: string[] = [id]) {
@@ -750,6 +766,31 @@ export class SalaMestre extends Sala {
   movimento = $state<guarda.Movimento>('livre')
   /** Tokens guardados para usar de novo: os modelos desta campanha e as criaturas do mestre, que servem em todas. */
   modelos = $state.raw<Modelo[]>([])
+  /** Tipos de luz desta campanha. */
+  tiposDeLuz = $state.raw<TipoLuz[]>(lerTipos(undefined))
+  private mudouTipos = false
+
+  /** Muda a lista; `mudado` = o tipo que era e como ficou, para as luzes desta cena que o usam. */
+  async mudarTiposDeLuz(lista: TipoLuz[] | null, mudado?: { antes: TipoLuz; agora: TipoLuz }) {
+    this.tiposDeLuz = lerTipos(lista)
+    this.mudouTipos = !!lista
+    if (mudado) this.alterar((c) => acompanharTipo(c, mudado.antes, mudado.agora), `tipo-luz-${mudado.agora.id}`)
+    await this.salvarOpcoes()
+  }
+
+  podeMudarLuz(token: Token) {
+    return !!fonteDe(token)
+  }
+
+  /** Faz parte do movimento: sai junto com ele no Desfazer. */
+  protected virarAoAndar(token: Token, rumo: number) {
+    token.fonte!.rumo = rumo
+  }
+
+  apontarLuz(token: Token, rumo: number) {
+    if (token.fonte) this.alterar(() => (token.fonte!.rumo = rumo), `rumo-${token.id}`)
+  }
+
   /** Pastas de cada lista, com as vazias. */
   pastas = $state.raw<Pastas>(semPastas())
   /** Tokens copiados, prontos para colar. */
@@ -911,6 +952,8 @@ export class SalaMestre extends Sala {
     this.diario = opcoes?.diario ?? ''
     this.notas = opcoes?.notas ?? ''
     this.pistas = opcoes?.pistas ?? []
+    this.tiposDeLuz = lerTipos(opcoes?.tiposDeLuz)
+    this.mudouTipos = !!opcoes?.tiposDeLuz
     this.copia = { copiaEm: opcoes?.copiaEm, copiaAdiadaEm: opcoes?.copiaAdiadaEm }
     this.modelos = porNome([...(opcoes?.modelos ?? []), ...(await guarda.listarCriaturas())].flatMap((t) => consertar(modeloSchema, t) ?? []))
     // Antes do resto: abrir a cena já grava as opções, e as pastas vazias se perderiam.
@@ -1022,7 +1065,7 @@ export class SalaMestre extends Sala {
   }
 
   private salvarOpcoes() {
-    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, lugares: this.lugares, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, movimento: this.movimento, animacoes: this.animacoes, pausada: this.pausada, diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos.filter((m) => !m.criatura), pastas: { cena: this.pastas.cena }, presencas: $state.snapshot(this.presencas), presencasVistas: [...this.presencasVistas].slice(-1000), jogo: this.jogo.guardar(), ...this.copia })
+    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, lugares: this.lugares, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, movimento: this.movimento, animacoes: this.animacoes, pausada: this.pausada, diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos.filter((m) => !m.criatura), tiposDeLuz: this.mudouTipos ? this.tiposDeLuz : undefined, pastas: { cena: this.pastas.cena }, presencas: $state.snapshot(this.presencas), presencasVistas: [...this.presencasVistas].slice(-1000), jogo: this.jogo.guardar(), ...this.copia })
   }
 
   /** Mostra ou esconde os PV para os jogadores, em todas as cenas da campanha. */
@@ -1819,6 +1862,7 @@ export class SalaMestre extends Sala {
     // Os próprios PV cada um sempre vê.
     const seus = cena.tokens.filter((t) => this.pvDoJogador(jogador, t))
     for (const t of seus) Object.assign(enviada.tokens.find((x) => x.id === t.id)!, { pv: t.pv, temporarios: t.temporarios })
+    for (const t of cena.tokens) if (t.fonte && !t.oculto && this.luzDoJogador(jogador, t)) enviada.tokens.find((x) => x.id === t.id)!.fonte = { ...t.fonte, nome: t.fonte.nome || 'Luz' }
     const pvs = seus.filter((t) => this.podeMudarFicha(t)).map((t) => t.id)
     const olhos = this.olhosEm(cena, jogador)
     const mapa = imagemDoConjunto(cena, (hash) => this.biblioteca.find((b) => b.hash === hash), vaiInteiro)
@@ -1885,6 +1929,11 @@ export class SalaMestre extends Sala {
     if (this.movimento === 'parado') return false
     const vez = this.movimento === 'vez' ? this.viva(this.cenaDe(jogador.nome)).iniciativa?.vez : null
     return (!vez || vez === token.id) && this.jogadorMoveria(jogador, token)
+  }
+
+  /** Fora da vez e com o token preso, a pessoa ainda acende, apaga e aponta a própria luz. */
+  private luzDoJogador(jogador: Jogador, token: Token): boolean {
+    return !!jogador.nome && (ehDono(token, { nome: jogador.nome, uid: jogador.uid }, this.fichaDo(token)?.dono ?? undefined) || this.jogadorMoveria(jogador, token))
   }
 
   /** Sem contar a vez nem a trava geral. */
@@ -3417,7 +3466,7 @@ export class SalaMestre extends Sala {
     const chave = r.kind === 'attack' ? ficha?.alcances.get(r.label) : ritual?.alcance
     const cenas = [...new Set([...this.cenasNoAr, this.cenaId])]
     const alcance = chave ? { tokens: cenas.flatMap((id) => this.viva(id).tokens).filter((t) => t.fichaId === r.sheetId).map((t) => t.id), chave } : undefined
-    const golpe = r.attack === null ? undefined : { ataque: r.attack, partes: lerTipos(r.detail) }
+    const golpe = r.attack === null ? undefined : { ataque: r.attack, partes: lerDanos(r.detail) }
     const separado = r.damage !== null ? this.danoDe({ ...rolagem, alcance, golpe, ritual }, r.damage) : null
     this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, golpe, ritual, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) }, () => {
       if (separado) this.danoRolado = separado
@@ -3525,12 +3574,12 @@ export class SalaMestre extends Sala {
       const img = await guarda.obterImagem(item.hash)
       if (img) imagens.push(img)
     }
-    return montarCopia({ diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos, casos: this.jogo.casos, pastas: this.pastas, cenas: [...this.salvas.values()].map(({ id, nome, pasta, cena }) => ({ id, nome, pasta, cena })), imagens })
+    return montarCopia({ diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos, casos: this.jogo.casos, tiposDeLuz: this.mudouTipos ? this.tiposDeLuz : undefined, pastas: this.pastas, cenas: [...this.salvas.values()].map(({ id, nome, pasta, cena }) => ({ id, nome, pasta, cena })), imagens })
   }
 
   /** Acrescenta o que está na cópia; nada do que já existe é trocado. */
   async abrirCopia(arquivo: Blob): Promise<number> {
-    const { cenas, imagens, diario, notas, pistas = [], modelos = [], casos = [], pastas } = await lerCopia(arquivo)
+    const { cenas, imagens, diario, notas, pistas = [], modelos = [], casos = [], tiposDeLuz, pastas } = await lerCopia(arquivo)
     for (const img of imagens) {
       if (!this.biblioteca.some((b) => b.hash === img.hash)) await guarda.salvarImagem(img)
       // A imagem já está aqui: da cópia, só a pasta e o tamanho que ainda não foram escolhidos.
@@ -3549,6 +3598,7 @@ export class SalaMestre extends Sala {
     this.mudarDiario(juntar(this.diario, diario))
     this.mudarNotas(juntar(this.notas, notas))
     this.jogo.juntarCasos(casos)
+    if (tiposDeLuz) await this.mudarTiposDeLuz(juntarTipos(this.tiposDeLuz, tiposDeLuz))
     const igual = (a: Modelo, b: Modelo) => JSON.stringify({ ...a, id: '', pasta: '' }) === JSON.stringify({ ...b, id: '', pasta: '' })
     // A criatura fica com o próprio id, se estiver livre: é por ele que os tokens das cenas a acham.
     const novos = modelos.filter((t) => !this.modelos.some((m) => igual(m, t))).map((t) => ({ ...t, id: t.criatura && !this.modelos.some((m) => m.id === t.id) ? t.id : gerarCodigo(12) }))
@@ -3793,6 +3843,14 @@ export class SalaMestre extends Sala {
       if (token && !token.oculto && this.jogadorMove(jogador, token)) this.mudarEm(onde, () => virarImagem(token, m.eixo))
       // Recusado: a tela dele volta ao que era.
       else this.enviarCenaPara(jogador)
+    } else if (m.t === 'luz') {
+      const onde = this.cenaDe(jogador.nome)
+      const token = this.viva(onde).tokens.find((t) => t.id === m.id)
+      if (!token || token.oculto || !token.fonte || !this.luzDoJogador(jogador, token)) return this.enviarCenaPara(jogador)
+      this.mudarSemDesfazer(onde, () => {
+        if (m.acesa !== undefined) acender(token, m.acesa)
+        if (m.rumo !== undefined) token.fonte!.rumo = m.rumo
+      })
     } else if (m.t === 'regua') {
       if (!jogador.nome) return
       jogador.medindo = m.medida?.de ?? null
@@ -4209,6 +4267,9 @@ export class SalaJogador extends Sala {
         if (!adiantado) this.movidos.delete(meu.id)
         const novo = (adiantado || this.arrastando.includes(meu.id)) && m.cena.tokens.find((t) => t.id === meu.id)
         if (novo) Object.assign(novo, { x: meu.x, y: meu.y })
+        // Virando a lanterna agora, ou o lado novo ainda não chegou ao mestre.
+        const lado = (novo || this.virando === meu.id) && m.cena.tokens.find((t) => t.id === meu.id)?.fonte
+        if (lado && meu.fonte) lado.rumo = meu.fonte.rumo
       }
       // Quem reconecta com a mesa pausada recebe a pausa logo depois da cena.
       this.pausada = false
@@ -4463,6 +4524,34 @@ export class SalaJogador extends Sala {
   apontar(x: number, y: number) {
     this.mostrarSinal({ x, y, nome: this.nome })
     this.ligacao?.enviar({ t: 'apontar', x, y } satisfies MensagemJogador)
+  }
+
+  podeMudarLuz(token: Token) {
+    // O nome da luz só vem para quem pode mexer nela.
+    return this.situacao === 'conectado' && !this.semSinal && !!token.fonte?.nome
+  }
+
+  acenderLuz(token: Token, sim: boolean) {
+    if (!this.podeMudarLuz(token)) return
+    acender(token, sim)
+    this.ligacao?.enviar({ t: 'luz', id: token.id, acesa: sim } satisfies MensagemJogador)
+  }
+
+  protected virarAoAndar(token: Token, rumo: number) {
+    this.apontarLuz(token, rumo)
+  }
+
+  /** Token cuja luz está sendo virada agora. */
+  private virando: string | null = null
+  private ultimoRumo = 0
+
+  apontarLuz(token: Token, rumo: number, parou = true) {
+    if (!this.podeMudarLuz(token)) return
+    token.fonte!.rumo = rumo
+    this.virando = parou ? null : token.id
+    if (!parou && Date.now() - this.ultimoRumo < 150) return
+    this.ultimoRumo = Date.now()
+    this.ligacao?.enviar({ t: 'luz', id: token.id, rumo } satisfies MensagemJogador)
   }
 
   virar(token: Token, eixo: Eixo) {

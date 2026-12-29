@@ -47,6 +47,7 @@
   import TopoCartao from './TopoCartao.svelte'
   import SemInternet from './SemInternet.svelte'
   import { internet } from '../lib/internet.svelte'
+  import { temLado } from '../lib/mesa/luzes'
   import VirarImagem from './VirarImagem.svelte'
   import VerComo from './VerComo.svelte'
   import Sons from './Sons.svelte'
@@ -323,6 +324,8 @@
     })
   })
 
+  /** A luz que o personagem leva: ele mesmo acende e apaga. */
+  const minhaLuz = $derived(jogador && doJogador && jogador.podeMudarLuz(doJogador) ? doJogador.fonte! : null)
   const podeVirar = $derived(!!jogador && !!doJogador?.imagem && jogador.podeMover(doJogador) && !jogador.semSinal)
 
   $effect(() => {
@@ -930,7 +933,7 @@
   <div class="pausa" role="status"><p>O mestre pausou a mesa.</p></div>
 {/if}
 
-{#if !painel && !pinoDoJogador && doJogador && (!doJogador.objeto || doJogador.condicoes.length || doJogador.pv || podeMirar || podeVirar || minhas.includes(doJogador.fichaId ?? '') || jogador?.figuras.includes(doJogador.id))}
+{#if !painel && !pinoDoJogador && doJogador && (!doJogador.objeto || doJogador.condicoes.length || doJogador.pv || podeMirar || podeVirar || minhaLuz || minhas.includes(doJogador.fichaId ?? '') || jogador?.figuras.includes(doJogador.id))}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
     <TopoCartao titulo={doJogador.nome || 'Token sem nome'} fechar={sairDoPainel} />
     {#if doJogador.pv && jogador?.pvs.includes(doJogador.id) && !jogador.semSinal}
@@ -969,6 +972,10 @@
           }}
         />
       </label>
+    {/if}
+    {#if minhaLuz}
+      <button aria-pressed={doJogador.luz !== null} onclick={() => jogador!.acenderLuz(doJogador, doJogador.luz === null)}>{doJogador.luz === null ? 'Acender' : 'Apagar'}: {minhaLuz.nome}</button>
+      {#if doJogador.luz !== null && temLado(minhaLuz)}<p>A luz aponta para onde você anda. Para virar parado, puxe a bolinha amarela no mapa.</p>{/if}
     {/if}
     {#if podeVirar}<VirarImagem virar={(eixo) => jogador!.virar(doJogador, eixo)} />{/if}
     {#if !doJogador.objeto}<AlcanceToken token={doJogador.id} visto={alcance} ver={(v) => (alcance = v)} alvos={alcancados} />{/if}

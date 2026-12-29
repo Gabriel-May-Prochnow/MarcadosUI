@@ -21,6 +21,8 @@
   import { pastaDoTipo, SEM_TIPO, TIPOS_TOKEN, type TipoPasta, type TipoToken } from '../lib/mesa/biblioteca'
   import { salaNoPonto } from '../lib/mesa/salas'
   import type { Guardado, SalaMestre } from '../lib/mesa/sala.svelte'
+  import { metrosValidos, rumoPara } from '../lib/mesa/luzes'
+  import LuzDoToken from './LuzDoToken.svelte'
   import { gerarCodigo } from '../lib/campanhaMapeamento'
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
@@ -182,6 +184,8 @@
   }
 
   let automatica = $state<NevoaAutomatica>()
+  /** Tipo das próximas luzes paradas; null = em volta, quatro quadrados. */
+  let tipoDaLuz = $state<string | null>(null)
   let modoNevoa = $state<'revelar' | 'cobrir'>('revelar')
   let quadradosMarcados = $state(3)
   const iso = $derived(ehIsometrica(sala.cena.grade))
@@ -303,9 +307,11 @@
       if (sala.cena.luzes.length >= LIMITE_LUZES) return avisar({ tipo: 'erro', titulo: 'Muitas luzes', texto: 'Apague algumas para continuar.' })
       const { tamanho, metros } = sala.cena.grade
       const raio = noChao(sala.cena.grade, de.x - ate.x, de.y - ate.y)
-      // Um clique só: quatro quadrados.
+      // Um clique só: a distância do tipo ou quatro quadrados.
       const id = novoId()
-      sala.alterar((c) => c.luzes.push({ id, ...livre(de), metros: Math.max(0.1, Math.min(100_000, raio < folga ? metros * 4 : Math.round((raio / tamanho) * metros * 10) / 10)) }))
+      const tipo = sala.tiposDeLuz.find((t) => t.id === tipoDaLuz)
+      const jeito = tipo && { tipo: tipo.id, abertura: tipo.abertura, cor: tipo.cor, rumo: raio < folga ? 0 : rumoPara(sala.cena.grade, ate.x - de.x, ate.y - de.y) }
+      sala.alterar((c) => c.luzes.push({ id, ...livre(de), metros: metrosValidos(raio < folga ? (tipo?.metros ?? metros * 4) : Math.round((raio / tamanho) * metros * 10) / 10), ...jeito }))
       luz = id
       return
     }
@@ -809,21 +815,8 @@
           }}
         />
       </label>
-      <label>
-        Ilumina até, em metros
-        <input
-          type="number"
-          min="0"
-          step="any"
-          placeholder="Não ilumina"
-          value={token.luz}
-          oninput={(e) => {
-            const n = e.currentTarget.valueAsNumber
-            sala.alterar(() => (token.luz = n > 0 ? Math.max(0.1, Math.min(100_000, n)) : null), 'luz')
-          }}
-        />
-      </label>
     {/if}
+    {#key token.id}<LuzDoToken {sala} {token} />{/key}
     <label class="opcao">
       <input
         type="checkbox"
@@ -1150,7 +1143,7 @@
     </label>
   </section>
 {:else if painel === 'parede'}
-  <PainelParedes {sala} bind:modo={modoParede} {luz} {jogadores} {ocupado} fechar={sair} automatica={() => abrirPainel('automatica')} {verTela} {treinar} {sairDoTreino} />
+  <PainelParedes {sala} bind:modo={modoParede} bind:tipoDaLuz {luz} {jogadores} {ocupado} fechar={sair} automatica={() => abrirPainel('automatica')} {verTela} {treinar} {sairDoTreino} />
 {:else if painel === 'automatica'}
   <NevoaAutomatica
     bind:this={automatica}

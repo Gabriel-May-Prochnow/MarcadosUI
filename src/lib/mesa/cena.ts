@@ -37,6 +37,26 @@ export const TABULEIRO_VAZIO = { largura: 2100, altura: 1400 }
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
 const posicao = z.number().min(-100_000).max(100_000)
 
+const corLuz = z.string().regex(/^#[0-9a-f]{6}$/i)
+/** Cor de uma luz sem cor escolhida. */
+export const COR_DA_LUZ = '#ffd08a'
+/** Menos que isto, a luz de um lado só viraria um risco. */
+export const ABERTURA_MIN = 10
+/** Em graus: 360 = em volta; menos = para um lado só, como a lanterna. */
+const abertura = z.number().min(ABERTURA_MIN).max(360)
+/** Para onde aponta, em graus no chão: 0 = direita, 90 = para baixo na tela. */
+const rumo = z.number().min(0).max(360)
+
+/** Tipo de luz que o mestre escolhe para um token (`luzes.ts`). */
+export const tipoLuzSchema = z.object({ id: z.string().min(1).max(40), nome: z.string().max(40), metros: z.number().min(0.1).max(100_000), abertura, cor: corLuz })
+export type TipoLuz = z.infer<typeof tipoLuzSchema>
+
+/** A luz que um token leva, acesa ou não. Para quem não pode mexer nela, vai sem o nome. */
+const fonteSchema = tipoLuzSchema.omit({ id: true }).extend({ tipo: z.string().max(40).nullable().default(null), abertura: abertura.default(360), cor: corLuz.default(COR_DA_LUZ), rumo: rumo.default(0) })
+export type Fonte = z.infer<typeof fonteSchema>
+/** O que a tela precisa saber de uma luz, além da distância. */
+export const focoSchema = z.object({ abertura, rumo, cor: corLuz })
+
 export type TesteMesa = z.infer<typeof testeSchema>
 
 /** O que o mestre rola pelo token com um clique: um ataque, por exemplo. */
@@ -116,8 +136,10 @@ export const tokenSchema = z.object({
   pvVisivel: z.boolean().default(true),
   /** Até onde enxerga, em metros, com a visão por personagem ligada; null = sem limite. */
   alcance: z.number().min(0).max(100_000).nullable().default(null),
-  /** Até onde ilumina, em metros (tocha, lanterna); null = não é luz. */
+  /** Até onde ilumina agora, em metros; null = não ilumina. */
   luz: z.number().min(0.1).max(100_000).nullable().default(null),
+  /** A luz que leva, também quando está apagada. */
+  fonte: fonteSchema.nullable().optional(),
   /** Só o mestre vê. Em token de ficha, vale a da ficha. */
   defesa: z.number().int().min(-99).max(999).nullable().default(null),
   /** Só o mestre vê. */
@@ -202,7 +224,7 @@ const pinoSchema = z.object({
 })
 
 /** Luz parada no mapa: lustre, fogueira, poste. */
-const luzSchema = z.object({ id: z.string().min(1).max(40), x: posicao, y: posicao, metros: z.number().min(0.1).max(100_000) })
+const luzSchema = z.object({ id: z.string().min(1).max(40), x: posicao, y: posicao, metros: z.number().min(0.1).max(100_000), tipo: z.string().max(40).nullable().optional(), abertura: abertura.optional(), rumo: rumo.optional(), cor: corLuz.optional() })
 
 const iniciativaSchema = z.object({
   rodada: z.number().int().min(1).max(100_000),
@@ -615,6 +637,8 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
     iniciativa: null,
     ameaca: null,
     criatura: null,
+    // Dos outros, só o que a luz acesa mostra; o que está apagado, só quem pode acender sabe.
+    ...(t.fonte ? { fonte: t.luz === null ? null : { ...t.fonte, tipo: null, nome: '' } } : {}),
     pv: mostrarPv && t.pvVisivel ? t.pv : null,
     temporarios: mostrarPv && t.pvVisivel ? t.temporarios : 0,
     machucado: mostrarMachucado && t.pvVisivel && metadeDosPv(t),
@@ -685,6 +709,8 @@ export function transformar(cena: Cena, { ponto, fx, fy, giro = 0 }: Transformac
   for (const t of [...cena.tokens, ...cena.pinos, ...cena.luzes]) {
     if (!vai({ x: t.x, y: t.y, l: 0, a: 0 })) continue
     Object.assign(t, em(t.x, t.y))
+    const lado = 'metros' in t ? t : 'fonte' in t ? t.fonte : null
+    if (giro && lado?.rumo !== undefined) lado.rumo = (lado.rumo + giro * 90) % 360
     if (giro && 'objeto' in t && t.objeto) t.angulo = (t.angulo + giro * 90) % 360
   }
   for (const r of cena.nevoa.areas) {

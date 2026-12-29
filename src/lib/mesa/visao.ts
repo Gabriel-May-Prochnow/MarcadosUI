@@ -1,6 +1,6 @@
 // Paredes, portas e o que cada token enxerga. Puro, testado no Vitest.
 
-import { dimensoes, TOKEN_MIN, tokenSchema, type Cena, type Parede, type Token } from './cena'
+import { COR_DA_LUZ, dimensoes, TOKEN_MIN, tokenSchema, type Cena, type Parede, type Token } from './cena'
 import { achatamento } from './chao'
 
 export interface Segmento {
@@ -148,8 +148,21 @@ export function atravessa(paredes: Segmento[], a: Ponto, b: Ponto): boolean {
 /** Tudo que ilumina: tokens à mostra e as luzes paradas do mapa. */
 export const fontesDeLuz = (cena: Pick<Cena, 'tokens' | 'luzes'>): Token[] => [
   ...cena.tokens.filter((t) => t.luz !== null && !t.oculto),
-  ...cena.luzes.map((l) => tokenSchema.parse({ id: `luz-${l.id}`, nome: '', imagem: null, cor: '#ffffff', jogadorMove: false, x: l.x, y: l.y, tamanho: TOKEN_MIN, luz: l.metros })),
+  ...cena.luzes.map((l) => tokenSchema.parse({ id: `luz-${l.id}`, nome: '', imagem: null, cor: '#ffffff', jogadorMove: false, x: l.x, y: l.y, tamanho: TOKEN_MIN, luz: l.metros, fonte: { nome: '', metros: l.metros, ...focoDaLuz(l) } })),
 ]
+
+/** Para onde a luz vai e a cor dela; sem nada escrito, em volta. */
+export const focoDaLuz = (f: { abertura?: number; rumo?: number; cor?: string } | null | undefined) => ({ abertura: f?.abertura ?? 360, rumo: f?.rumo ?? 0, cor: f?.cor ?? COR_DA_LUZ })
+export type Foco = ReturnType<typeof focoDaLuz>
+
+/** A luz de um lado só: o leque e, em volta de quem a leva, o próprio lugar dele. */
+export interface Cone {
+  rumo: number
+  abertura: number
+  /** Em pixels do mapa. */
+  perto: number
+}
+export const coneDaLuz = ({ abertura, rumo }: Pick<Foco, 'abertura' | 'rumo'>, perto: number): Cone | undefined => (abertura < 360 ? { rumo, abertura, perto } : undefined)
 
 /** `areaVisivel` que lembra os lugares já calculados, enquanto as paredes forem as mesmas. */
 export function comMemoria(paredes: Segmento[], contorno: Contorno): (de: Ponto) => Ponto[] {
@@ -177,6 +190,8 @@ export interface Vista {
   raio: number | null
   /** Na grade isométrica, quantas vezes o círculo do raio aparece encolhido na altura (`chao.ts`); 1 = visto de cima. */
   achatado: number
+  /** Só ilumina para um lado. */
+  cone?: Cone
   /** Só vale o pedaço que esta luz também alcança. */
   luz?: Vista
 }
@@ -185,13 +200,13 @@ export interface Vista {
 export function vistasDe(cena: Cena, olhos: string[], de: (t: Token) => Ponto, areaDe = comMemoria(bloqueios(cena), dimensoes(cena))): Vista[] {
   const achatado = achatamento(cena.grade)
   const pixels = (metros: number) => (metros / cena.grade.metros) * cena.grade.tamanho
-  const vista = (t: Token, raio: number | null): Vista => {
+  const vista = (t: Token, raio: number | null, cone?: Cone): Vista => {
     const p = de(t)
     const area = areaDe(p)
-    return { id: t.id, de: { x: p.x, y: p.y }, area, raio, achatado, d: area.map((q, i) => `${i ? 'L' : 'M'}${q.x} ${q.y}`).join('') + 'Z' }
+    return { id: t.id, de: { x: p.x, y: p.y }, area, raio, achatado, d: area.map((q, i) => `${i ? 'L' : 'M'}${q.x} ${q.y}`).join('') + 'Z', ...(cone && { cone }) }
   }
   const corpo = (t: Token) => (t.tamanho * cena.grade.tamanho) / 2
-  const luzes = fontesDeLuz(cena).map((t) => vista(t, pixels(t.luz!) + corpo(t)))
+  const luzes = fontesDeLuz(cena).map((t) => vista(t, pixels(t.luz!) + corpo(t), coneDaLuz(focoDaLuz(t.fonte), corpo(t))))
   return olhos.flatMap((id) => {
     const t = cena.tokens.find((x) => x.id === id)
     if (!t) return []
@@ -208,8 +223,27 @@ const PARTES = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7], [0.5, 0.5], [0
 /** O ponto está a até `folga` do círculo que a vista alcança? */
 const noRaio = (v: Vista, p: Ponto, folga = 0) => Math.hypot(p.x - v.de.x, (p.y - v.de.y) * v.achatado) <= v.raio! + folga
 
+/** O ponto está no alcance, sem contar as paredes? No de uma luz de um lado só, dentro do leque dela. */
+export function noAlcance(v: Pick<Vista, 'de' | 'raio' | 'achatado' | 'cone'>, p: Ponto): boolean {
+  const [dx, dy] = [p.x - v.de.x, (p.y - v.de.y) * v.achatado]
+  const longe = Math.hypot(dx, dy)
+  if (v.raio !== null && longe > v.raio) return false
+  if (!v.cone || longe <= v.cone.perto) return true
+  const desvio = Math.abs((((Math.atan2(dy, dx) * 180) / Math.PI - v.cone.rumo) % 360 + 540) % 360 - 180)
+  return desvio <= v.cone.abertura / 2
+}
+
+/** O contorno do alcance (círculo ou leque), em texto de SVG, para a tela cortar e desenhar igual. */
+export function contornoDoAlcance({ de, achatado, cone }: Pick<Vista, 'de' | 'achatado' | 'cone'>, raio: number): string {
+  const circulo = (r: number) => `M${de.x - r} ${de.y}A${r} ${r / achatado} 0 1 1 ${de.x + r} ${de.y}A${r} ${r / achatado} 0 1 1 ${de.x - r} ${de.y}Z`
+  if (!cone) return circulo(raio)
+  const na = (graus: number) => `${de.x + Math.cos((graus * Math.PI) / 180) * raio} ${de.y + (Math.sin((graus * Math.PI) / 180) * raio) / achatado}`
+  const [a, b] = [cone.rumo - cone.abertura / 2, cone.rumo + cone.abertura / 2]
+  return `M${de.x} ${de.y}L${na(a)}A${raio} ${raio / achatado} 0 ${cone.abertura > 180 ? 1 : 0} 1 ${na(b)}Z${circulo(Math.min(cone.perto, raio))}`
+}
+
 function pontoNaVista(v: Vista, p: Ponto): boolean {
-  return (v.raio === null || noRaio(v, p)) && enxerga(v.area, p) && (!v.luz || pontoNaVista(v.luz, p))
+  return noAlcance(v, p) && enxerga(v.area, p) && (!v.luz || pontoNaVista(v.luz, p))
 }
 
 /** Alguma parte de um token (centro e meio lado) aparece nesta vista? `conta`: a parte está fora da névoa. */
