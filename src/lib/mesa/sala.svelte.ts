@@ -103,6 +103,7 @@ import {
   type PresencaPedida,
   type ResultadoPresenca,
 } from './protocolo'
+import { PASTA_OWLBEAR, type BibliotecaOwlbear, type ImagemPosta, type ItemDeFora } from './owlbear'
 import { aplicarMapaPronto, lerMapaPronto, type MapaPronto } from './mapaPronto'
 import { atravessa, bloqueios, type Segmento } from './visao'
 import { juntarPresencas, perdaMental, presencaDoToken, resistenciaMental, rotuloDaPresenca, SIGLA_PERDA, type LinhaPresenca, type PedidoPresenca, type Presenca } from './presenca'
@@ -611,6 +612,17 @@ export interface Guardado {
   /** Do token, em quadrados. */
   lado: number
   modelo?: Modelo
+}
+
+/** Como terminou uma importação. */
+export interface ResultadoImportacao {
+  /** Como cada imagem ficou na biblioteca. */
+  hashes: Map<string, string>
+  novos: number
+  repetidos: number
+  falhas: { nome: string; motivo: string }[]
+  /** Acabou o espaço do aparelho no meio. */
+  semEspaco: boolean
 }
 
 function mapaNaCena(c: Cena, item: guarda.ItemBiblioteca) {
@@ -1944,6 +1956,79 @@ export class SalaMestre extends Sala {
     if (tipo === 'mapa' && vaiInteiro({ video: !!video, animada })) this.levePronto(hash)
     this.biblioteca = await guarda.listarBiblioteca()
     return item
+  }
+
+  /**
+   * Traz muitas imagens de fora, uma por vez. O que já está na biblioteca fica como o mestre deixou, então dá
+   * para importar de novo. Uma imagem com defeito não impede as outras; sem espaço no aparelho, para ali.
+   */
+  async importarItens(itens: ItemDeFora[], aoAndar: (feitos: number) => void = () => {}, parou = () => false): Promise<ResultadoImportacao> {
+    const r: ResultadoImportacao = { hashes: new Map(), novos: 0, repetidos: 0, falhas: [], semEspaco: false }
+    const guardados = new Map(this.biblioteca.map((b) => [b.hash, { tipo: b.tipo, tambem: b.tambem }]))
+    for (const [i, { id, nome, tipo, pasta, lado, abrir }] of itens.entries()) {
+      if (parou() || this.encerrada) break
+      aoAndar(i)
+      try {
+        const arquivo = await abrir()
+        const video = arquivo.type.startsWith('video/')
+        if (video && tipo === 'token') throw new Error('Vídeo não serve como token.')
+        const pronta = video ? await prepararVideo(arquivo) : tipo === 'mapa' ? await prepararMapa(arquivo) : await prepararImagem(arquivo, tipo === 'token' ? LADO_TOKEN : LADO_IMAGEM)
+        const { hash } = pronta
+        const jaTem = guardados.get(hash)
+        const outraLista = !!jaTem && jaTem.tipo !== tipo && !jaTem.tambem?.includes(tipo)
+        if (!jaTem) await guarda.salvarImagem({ ...pronta, nome: nome.trim().slice(0, 80) || 'Sem nome', tipo, ...(pasta ? { pastas: { [tipo]: pasta } } : {}), ...(lado ? { lado } : {}) })
+        else if (outraLista) {
+          const guardada = await guarda.obterImagem(hash)
+          if (guardada) await guarda.salvarImagem({ ...guardada, tambem: [...(guardada.tambem ?? []), tipo], pastas: { ...(pasta ? { [tipo]: pasta } : {}), ...guardada.pastas }, lado: guardada.lado ?? lado })
+        }
+        if (!jaTem || outraLista) {
+          guardados.set(hash, jaTem ? { ...jaTem, tambem: [...(jaTem.tambem ?? []), tipo] } : { tipo, tambem: undefined })
+          r.novos++
+        } else r.repetidos++
+        r.hashes.set(id, hash)
+      } catch (e) {
+        if ((e as DOMException).name === 'QuotaExceededError') {
+          r.semEspaco = true
+          break
+        }
+        r.falhas.push({ nome, motivo: e instanceof Error ? e.message : String(e) })
+      }
+    }
+    guarda.pedirPersistencia()
+    this.biblioteca = await guarda.listarBiblioteca()
+    this.completarPastas()
+    await guarda.salvarPastasDaBiblioteca(this.pastas)
+    return r
+  }
+
+  /** Cria as cenas do Owlbear. A que já veio antes, pelo nome, não entra de novo. A cena aberta não muda. */
+  async importarCenas(cenas: BibliotecaOwlbear['cenas'], hashes: Map<string, string>): Promise<{ novas: number; repetidas: number; incompletas: string[] }> {
+    const r = { novas: 0, repetidas: 0, incompletas: [] as string[] }
+    if (!cenas.length) return r
+    const pasta = await this.criarPasta('cena', PASTA_OWLBEAR)
+    const antes = new Set([...this.salvas.values()].filter((c) => c.pasta === pasta).map((c) => c.nome))
+    for (const { nome, imagens, montar } of cenas) {
+      const nova = this.cenaNova(nome)
+      if (antes.has(nova.nome)) {
+        r.repetidas++
+        continue
+      }
+      const postas = new Map<string, ImagemPosta>()
+      for (const id of imagens) {
+        const item = this.biblioteca.find((b) => b.hash === hashes.get(id))
+        if (item) postas.set(id, { hash: item.hash, video: item.video, animada: item.animada, transparente: !item.video && (await this.transparente(item.hash)) })
+      }
+      if (postas.size < imagens.length) r.incompletas.push(nova.nome)
+      // Nenhuma imagem entrou: seria uma cena vazia.
+      if (imagens.length && !postas.size) continue
+      nova.cena = montar(postas, () => gerarCodigo(12))
+      nova.pasta = pasta
+      await guarda.salvarCena(nova)
+      this.salvas.set(nova.id, nova)
+      r.novas++
+    }
+    this.listarNomes()
+    return r
   }
 
   private async mudarItens(hashes: string[], mudar: Parameters<typeof guarda.mudarItens>[1]) {
