@@ -8,11 +8,12 @@
 
 <script lang="ts">
   import { confirmar } from '../lib/dialogos.svelte'
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import type { Agente } from '../lib/esquema'
   import {
     apagarAgente,
     armazenamentoLocal,
+    armazenamentoAtual,
     listarAgentes,
     obterAgente,
     salvarAgente,
@@ -31,7 +32,7 @@
     nomeArquivoExportacao,
     type ErroImportacao,
   } from '../lib/importacao'
-  import { avisar, irPara } from '../lib/estado.svelte'
+  import { avisar, ficha, irPara } from '../lib/estado.svelte'
   import { temRascunho } from '../criacao/rascunho.svelte'
   import { reduzirSeGrande } from '../lib/imagens'
   import Simbolo from '../componentes/Simbolo.svelte'
@@ -88,6 +89,15 @@
     }
     try {
       if (naNuvem) {
+        // Quem volta da ficha vê logo a lista que já tinha, com o que mudou nela; a da conta chega em seguida.
+        await tick()
+        const deAntes = carregando && armazenamentoAtual().ultimaLista?.()
+        if (deAntes) {
+          agentes = deAntes
+          carregando = false
+        }
+        // A última mudança da ficha ainda pode estar indo; sem internet, ela não chega nunca.
+        await Promise.race([ficha.gravacao, new Promise((ok) => setTimeout(ok, 1000))])
         // A lista e a contagem mudam juntas na tela.
         const [lista, total] = await Promise.all([listarAgentes(), usadas()])
         agentes = lista

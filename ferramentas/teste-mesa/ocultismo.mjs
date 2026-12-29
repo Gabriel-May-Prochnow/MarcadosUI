@@ -102,7 +102,7 @@ async function rodar(aparelho, opcoes) {
   await avisos.getByText('−1 de Sanidade').waitFor()
   confere('Medo não rola teste', !(await avisos.getByText('Ocultismo, DT').count()))
   await igual('Medo tira a Sanidade sempre', pe - 3, Math.min(san - 1, max - 1), max - 1)
-  await p.waitForTimeout(700) // o salvamento automático
+  await p.waitForTimeout(2000) // o salvamento automático
   confere('a perda fica gravada na conta', JSON.parse((await ler(`agentes/${ficha}`)).json.stringValue).sanityLost === 1)
   await limpar()
 

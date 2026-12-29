@@ -32,6 +32,20 @@ function semInternet(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [svelte(), semInternet()],
+  build: {
+    rolldownOptions: {
+      output: {
+        // O que quase nunca muda fica em arquivos próprios: uma versão nova do site não faz baixar tudo de novo.
+        codeSplitting: {
+          groups: [
+            { name: 'conta', test: /node_modules[\\/](@?firebase|re2js)[\\/]/ },
+            { name: 'base', test: /node_modules[\\/](svelte|zod|idb|esm-env|clsx)[\\/]/ },
+            { name: 'simbolos', test: /src[\\/]lib[\\/]simbolos\.ts/ },
+          ],
+        },
+      },
+    },
+  },
   test: {
     // Só os testes deste checkout: as cópias em .claude/worktrees (sessões paralelas) ficam de fora.
     include: ['src/**/*.test.ts', 'ferramentas/**/*.test.ts'],

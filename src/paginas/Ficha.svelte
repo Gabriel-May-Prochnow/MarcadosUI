@@ -7,6 +7,7 @@
   import { apiCampanhas, conta, usuarioAcesso } from '../lib/conta.svelte'
   import { podeAdministrar, podeEditar } from '../lib/acesso'
   import { ativarCampanha } from '../lib/campanhaAtiva.svelte'
+  import { esquecerNaoSalva, guardarNaoSalva, lerNaoSalva, oQueMudou, porCima, recuperar } from '../lib/naoSalvas'
   import { metaDoAgente } from '../lib/nuvemMapeamento'
   import { MediaQuery } from 'svelte/reactivity'
   import SeletorTema from '../componentes/SeletorTema.svelte'
@@ -57,6 +58,11 @@
   /** `updatedAt` da última versão conhecida (carregada, gravada aqui ou recebida ao vivo). */
   let ultimaVersao = ''
   let pararDeAcompanhar: (() => void) | undefined
+  /** A ficha como está na conta: o que difere dela é o que falta salvar. */
+  let naConta: Agente | null = null
+  /** Versões gravadas por esta página: quando voltam da conta, não são novidade. */
+  const minhas = new Set<string>()
+  const uid = untrack(() => conta.usuario?.uid ?? '')
 
   function atualizarPermissoes(agente: Agente) {
     if (!naNuvem) return
@@ -70,8 +76,14 @@
     try {
       const agente = await armazenamento.obter(id)
       if (agente) atualizarPermissoes(agente)
-      ficha.agente = agente ?? null
+      const faltou = agente && naNuvem && !ficha.somenteLeitura ? lerNaoSalva(uid, id) : null
+      const recuperada = faltou && recuperar(agente!, faltou)
+      naConta = agente ?? null
+      ficha.agente = recuperada || (agente ?? null)
       ultimaVersao = agente?.updatedAt ?? ''
+      // A página fechou antes de salvar: a mudança entra agora e é gravada como qualquer outra.
+      if (recuperada) primeiraLeitura = false
+      else if (faltou) esquecerNaoSalva(uid, id)
       estado = agente ? 'pronto' : 'inexistente'
       // Na conta, a ficha acompanha gravações de outras pessoas (o mestre ajustando PV, outra aba...).
       if (agente && armazenamento.observar) pararDeAcompanhar = armazenamento.observar(id, receberDeFora)
@@ -83,8 +95,18 @@
 
   /** Versão nova gravada em outro lugar: entra na tela se não houver alteração local esperando. */
   function receberDeFora(agente: Agente) {
-    if (agente.updatedAt === ultimaVersao) return
-    if (pendente || situacaoSalvamento === 'salvando') return // a alteração local vence (grava por cima)
+    if (agente.updatedAt === ultimaVersao || minhas.has(agente.updatedAt)) return
+    const daqui = pendente ?? (situacaoSalvamento === 'erro' ? ($state.snapshot(ficha.agente) as Agente) : null)
+    if (daqui && naConta) {
+      // Há mudança daqui esperando: ela entra por cima, e o que o outro mudou no resto não se perde.
+      const juntas = porCima(agente, oQueMudou(naConta, daqui))
+      naConta = agente
+      atualizarPermissoes(agente)
+      ficha.agente = juntas
+      return
+    }
+    if (situacaoSalvamento === 'salvando') return // a gravação que está indo passa por cima
+    naConta = agente
     ultimaVersao = agente.updatedAt
     ignorarProxima = true
     atualizarPermissoes(agente)
@@ -132,15 +154,25 @@
   // Salvamento automático: qualquer alteração no agente agenda uma gravação.
   let temporizador: ReturnType<typeof setTimeout> | undefined
   let primeiraLeitura = true
+  /** Cada gravação na conta manda a ficha inteira: vários toques seguidos viram uma só. */
+  const ESPERA = naNuvem ? 1200 : 400
+  /** Quem não para de mexer também é salvo de tempos em tempos. */
+  const ESPERA_MAXIMA = 6000
+  let desdeQuando = 0
   let ignorarProxima = false
   let pendente: Agente | null = null
 
   async function gravar() {
     if (!pendente) return
+    clearTimeout(temporizador)
     const agente = pendente
     pendente = null
+    minhas.add(agente.updatedAt)
     try {
       await armazenamento.salvar(agente)
+      naConta = agente
+      if (naNuvem) esquecerNaoSalva(uid, id, agente.updatedAt)
+      if (pendente) return
       situacaoSalvamento = 'salvo'
       erroSalvamento = ''
     } catch (e) {
@@ -160,16 +192,28 @@
     }
     copia.updatedAt = new Date().toISOString()
     ultimaVersao = copia.updatedAt
+    if (!pendente) desdeQuando = Date.now()
     pendente = copia
     situacaoSalvamento = 'salvando'
     clearTimeout(temporizador)
-    temporizador = setTimeout(() => (ficha.gravacao = gravar()), 400)
+    temporizador = setTimeout(() => (ficha.gravacao = gravar()), Math.max(0, Math.min(ESPERA, desdeQuando + ESPERA_MAXIMA - Date.now())))
   })
+
+  /** A página foi escondida ou está fechando: grava já, e guarda aqui o que a conta talvez não receba a tempo. */
+  function gravarJa() {
+    if (!ficha.agente || ficha.somenteLeitura || situacaoSalvamento === 'salvo') return
+    if (naNuvem && naConta) {
+      const agora = pendente ?? ($state.snapshot(ficha.agente) as Agente)
+      const mudancas = oQueMudou(naConta, agora)
+      if (mudancas.length) guardarNaoSalva(uid, id, { quando: pendente?.updatedAt ?? ultimaVersao, mudancas })
+    }
+    if (pendente) ficha.gravacao = gravar()
+  }
 
   onDestroy(() => {
     pararDeAcompanhar?.()
     clearTimeout(temporizador)
-    if (pendente) ficha.gravacao = gravar()
+    gravarJa()
     ficha.agente = null
     ficha.somenteLeitura = false
     ficha.modoTeste = false
@@ -179,6 +223,9 @@
 
   const textoSalvamento = { salvo: 'Salvo', salvando: 'Salvando…', erro: 'Erro ao salvar' }
 </script>
+
+<svelte:document onvisibilitychange={() => document.visibilityState === 'hidden' && gravarJa()} />
+<svelte:window onpagehide={gravarJa} />
 
 <svelte:head>
   {#if !compacta}<title>{ficha.agente?.info.name ? `${ficha.agente.info.name} · ${NOME_SITE}` : NOME_SITE}</title>{/if}

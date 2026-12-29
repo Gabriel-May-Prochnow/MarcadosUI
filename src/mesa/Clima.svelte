@@ -11,12 +11,13 @@
   $effect(() => {
     const g = tela?.getContext('2d')
     if (!tela || !g) return
-    // Desenha pequeno e estica: o mapa pode ter milhares de pixels.
-    const escala = Math.min(1, 1000 / Math.max(largura, altura))
+    // Desenha pequeno e estica: o mapa pode ter milhares de pixels. A neblina já é borrada, e em 1000 pontos
+    // as nuvens grandes ocupavam o processador inteiro de um celular.
+    const escala = Math.min(1, (tipo === 'neblina' ? 250 : 1000) / Math.max(largura, altura))
     const [l, a] = [Math.round(largura * escala), Math.round(altura * escala)]
     tela.width = l
     tela.height = a
-    const quadrado = Math.max(4, lado * escala)
+    const quadrado = Math.max(tipo === 'neblina' ? 1 : 4, lado * escala)
     const gotas = Array.from({ length: QUANTOS[tipo] }, () => ({ x: Math.random() * l, y: Math.random() * a, v: 0.6 + Math.random() * 0.8 }))
     const parado = matchMedia('(prefers-reduced-motion: reduce)').matches
     let antes = performance.now()
