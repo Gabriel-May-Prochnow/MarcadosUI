@@ -636,7 +636,7 @@ A mesa ajudava muito no combate e quase nada na investigação, que é metade do
 - Estudo da Conjuração Complexa (Sobrevivendo ao Horror, p. 114 a 118): a DT continua 20 + custo, e afinidade não dispensa o teste em nenhum dos dois livros, só os componentes. Ritual desconhecido: +5 na DT. Aprender em campo (p. 113): DT 20, 25, 30 e 35 por círculo.
 - [x] As propostas foram para a Etapa 49. Afinidade: o usuário pediu para ignorar.
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting).
+- [x] Publicar (só hosting): no ar em 29/12/2026, 14:18 (325c617).
 
 ## Etapa 49: Determinação, conjuração complexa e aprender rituais (29/12/2026, pedido do usuário)
 
@@ -648,6 +648,7 @@ Regras do Sobrevivendo ao Horror (v1.3), p. 104 a 118. Opcionais: nada muda em q
 - [x] Conjuração complexa, opção da ficha: três etapas, materiais, componentes, ações extras, rituais guardados. Também na barra "Sua vez".
 - [x] Ritual desconhecido, com desastre, em "Outras ações com rituais".
 - [x] Aprender ritual no interlúdio, aba "Outros".
-- [ ] Exigir a conjuração complexa pela campanha: só se o usuário pedir (muda as regras do Firestore).
+- [ ] Exigir a conjuração complexa pela campanha: o usuário prefere por ficha, por enquanto.
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting), com a Etapa 48: o usuário já autorizou.
+- [x] Publicar (só hosting), com a Etapa 48: no ar em 29/12/2026, 14:18 (325c617).
+- [x] Teste de Ocultismo e conjuração complexa numa parte fechada da aba Rituais, "Regras opcionais" (pedido do usuário, 29/12/2026).

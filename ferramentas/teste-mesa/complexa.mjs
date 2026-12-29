@@ -72,7 +72,11 @@ async function rodar(aparelho, opcoes) {
   await limpar()
 
   // ---------- Conjuração complexa ----------
+  confere('as regras opcionais começam fechadas', !(await p.getByRole('checkbox', { name: /Conjuração complexa/ }).count()))
+  await botao(/^Regras opcionais/).click()
   await p.getByRole('checkbox', { name: /Conjuração complexa/ }).check()
+  await foto('regras')
+  await botao(/^Regras opcionais.*Teste de Ocultismo e Conjuração complexa/).click()
   await abrirCartao(p, 'Decadência inventada')
   confere('as formas simples ficam recolhidas', !(await botao(/^Usar Decadência inventada/).count()))
   await botao(/^Começar a conjurar/).click()

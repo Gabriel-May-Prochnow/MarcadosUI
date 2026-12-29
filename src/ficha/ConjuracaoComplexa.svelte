@@ -130,7 +130,7 @@
         {@render escolha(!c.simbolo.length, 'Símbolo comum', 'Sem efeito a mais', () => (c.simbolo = []))}
         {#each elementos as el (el)}
           <div class="grupo" role="group" aria-label={MATERIAIS[el]} style:--el="var(--el-{el.toLowerCase()})">
-            <span class="material">{MATERIAIS[el]}{#if MATERIAIS[el] !== el} <small>{el}</small>{/if}</span>
+            <span class="material">{MATERIAIS[el]}{#if MATERIAIS[el] !== el}{' '}<small>{el}</small>{/if}</span>
             {#each efeitosDoSimbolo(c.ritual, el) as e (e.id)}
               {@render escolha(c.simbolo.includes(e.id), e.nome, '', () => (c.simbolo = alternarEfeito(c.simbolo, e.id, limite)))}
             {/each}
