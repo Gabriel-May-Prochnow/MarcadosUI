@@ -83,6 +83,7 @@ await P.keyboard.press('Escape')
 await esperar(P, 'as fichas chegaram', () => window.mesaTeste.fichas.length === 2)
 
 let dano = 0
+let danoPd = 0 // a Lia usa Determinação: os dados dela são outros
 await parte('O aviso ao revelar', async () => {
   await criatura('zumbi-de-sangue', 9, 5, true)
   await P.evaluate(async () => {
@@ -94,11 +95,11 @@ await parte('O aviso ao revelar', async () => {
   conferir(!(await pedir.count()), 'criatura escondida não avisa')
   await P.evaluate(() => window.mesaTeste.alterar((c) => (c.tokens.find((t) => t.ameaca).oculto = false)))
   await pedir.waitFor()
-  conferir((await pedir.getByLabel('DT de Vontade').inputValue()) === '15' && (await pedir.getByLabel('Dano mental').inputValue()) === '2d6', 'DT e dano da criatura')
+  conferir((await pedir.getByLabel('DT de Vontade').inputValue()) === '15' && (await pedir.getByLabel(/^Dano mental(?! \(PD\))/).inputValue()) === '2d6', 'DT e dano da criatura')
   conferir((await pedir.getByText('Resistência mental 1').count()) === 1, 'o mestre vê a resistência mental antes de pedir')
   await criatura('aberracao-de-carne', 11, 5)
   await esperar(P, 'a segunda criatura', () => document.querySelector('[aria-label="Pedir teste de presença"]')?.textContent.includes('Aberração'))
-  conferir((await pedir.getByLabel('Dano mental').inputValue()) === '3d6+1d6', 'com duas, vale a de VD mais alto e +1d6')
+  conferir((await pedir.getByLabel(/^Dano mental(?! \(PD\))/).inputValue()) === '3d6+1d6', 'com duas, vale a de VD mais alto e +1d6')
   await foto(P, 'presenca-1-pedir')
 })
 
@@ -107,6 +108,8 @@ await parte('Os testes', async () => {
   await resultado.waitFor()
   dano = await P.evaluate(() => window.mesaTeste.presencas[0].dano)
   conferir(dano >= 4 && dano <= 24, 'o dano rola uma vez')
+  danoPd = await P.evaluate(() => window.mesaTeste.presencas[0].comPD?.dano ?? -1)
+  conferir(danoPd >= 1 && danoPd <= 12, `e outro para quem usa PD (${danoPd})`)
   await teste(B).getByText('DT 15').waitFor()
   await teste(L).getByText('DT 15').waitFor()
   await foto(B, 'presenca-2-botao')
@@ -126,7 +129,7 @@ await parte('Os testes', async () => {
   await B.locator('.falha').waitFor({ state: 'detached' })
   await teste(L).getByRole('button', { name: 'Rolar Vontade' }).click()
   await teste(L).getByText('Celeste passou').waitFor()
-  await ate('quem passou perde metade, dos PD', async () => (await naFicha(lia, 'pd')) === 30 - Math.floor(dano / 2) && (await naFicha(lia, 'san')) === 40)
+  await ate('quem passou perde metade, dos PD', async () => (await naFicha(lia, 'pd')) === 30 - Math.floor(danoPd / 2) && (await naFicha(lia, 'san')) === 40)
   conferir(!(await L.locator('.falha').count()), 'sem animação para quem passou')
 })
 
@@ -182,7 +185,7 @@ await parte('Criatura do mestre', async () => {
     await s.usarModelo(await s.salvarCriatura(c), 455, 385)
   })
   await pedir.getByText('Devorador de Ecos').first().waitFor()
-  conferir((await pedir.getByLabel('DT de Vontade').inputValue()) === '27' && (await pedir.getByLabel('Dano mental').inputValue()) === '3d8', 'avisa com a DT e o dano que o mestre escreveu')
+  conferir((await pedir.getByLabel('DT de Vontade').inputValue()) === '27' && (await pedir.getByLabel(/^Dano mental(?! \(PD\))/).inputValue()) === '3d8', 'avisa com a DT e o dano que o mestre escreveu')
   await pedir.getByRole('button', { name: 'Pedir o teste' }).click()
   await teste(B).getByText('DT 27').waitFor()
   conferir(!(await B.evaluate(() => JSON.stringify(window.mesaTeste.cena))).includes('nexImune'), 'os números da criatura não vão para os jogadores')

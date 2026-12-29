@@ -3,6 +3,7 @@
   import { ordenarPorNome } from '../lib/agentes'
   import type { Agente, Ritual } from '../lib/esquema'
   import { contaDoRitual } from '../lib/conjurar'
+  import { comecarConjuracao } from '../lib/conjuracao.svelte'
   import { formasDoRitual, NOMES_FORMAS, recursoDoGasto, type FormaRitual } from '../lib/gasto'
   import { lerAlcance, type ChaveAlcance } from '../lib/mesa/alcance'
   import Icone from '../componentes/Icone.svelte'
@@ -28,7 +29,9 @@
         <span class="seta"><Icone nome="chevron" tamanho={14} /></span>
         <span class="nome"><strong>{r.name || 'Ritual'}</strong> <small class:longe={longe(r)}>{longe(r) ? 'Alvo fora do alcance' : [r.range, r.resistance].filter(Boolean).join(' · ')}</small></span>
       </button>
-      {#if aberto === r.id}
+      {#if aberto === r.id && agente.optionalRules.complexCasting}
+        <button class="comecar botao-primario" disabled={desligado} onclick={() => comecarConjuracao(r)}>Começar a conjurar, em três rodadas</button>
+      {:else if aberto === r.id}
       <div class="formas">
         {#each formasDoRitual(r) as f (f)}
           {@const conta = contaDoRitual(agente, r, f)}
@@ -61,6 +64,11 @@
     padding: 4px var(--space-2);
     text-align: left;
     overflow-wrap: anywhere;
+  }
+  .comecar {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 2px;
   }
   .seta {
     flex: none;

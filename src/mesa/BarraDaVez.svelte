@@ -22,6 +22,7 @@
   import EscolherDefesa from './EscolherDefesa.svelte'
   import Esperar from './Esperar.svelte'
   import RituaisDaVez from './RituaisDaVez.svelte'
+  import ConjuracaoComplexa from '../ficha/ConjuracaoComplexa.svelte'
 
   let {
     jogador,
@@ -111,6 +112,7 @@
     <div class="atalhos"><button onclick={() => (mostrarAtaques = true)}>Mostrar os ataques</button></div>
   {:else}
   <p class:sem={!alvo} role="status">{#if alvo}Alvo: <strong>{alvo.nome || 'Token sem nome'}</strong>{:else}Toque no mapa em quem você vai atacar.{/if}</p>
+  {#if agente}<ConjuracaoComplexa />{/if}
   {#if agente && tela === 'ataques'}<Ajustes ajustes={[...jogador.ajustes.perto, ...jogador.ajustes.longe]} bind:desligados />{/if}
   {#if agente && especial}
     <div class="titulo"><strong>{especial.name || 'Ataque'}</strong><button onclick={() => (especial = null)}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>

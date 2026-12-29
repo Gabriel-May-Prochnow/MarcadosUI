@@ -7,11 +7,13 @@
   let { mestre, pedido, fechar }: { mestre: SalaMestre; pedido: PedidoPresenca; fechar: () => void } = $props()
 
   const faltam = $derived(pedido.linhas.filter((l) => l.total === null))
+  const soPD = $derived(pedido.linhas.every((l) => l.chave === 'pd'))
+  const rolados = $derived([...(pedido.comPD && soPD ? [] : [`${pedido.dano} (${pedido.expressao})`]), ...(pedido.comPD ? [`${pedido.comPD.dano} (${pedido.comPD.expressao}) para quem usa PD`] : [])])
   const atual = (l: PedidoPresenca['linhas'][number]) => mestre.fichas.find((f) => f.id === l.ficha)
 </script>
 
 <CartaoDaVez nome="Resultado da presença" titulo="Presença Perturbadora, DT {pedido.dt}" {fechar}>
-  <p class="sem">{pedido.criaturas.map((c) => c.nome).join(', ')}. Dano mental: {pedido.dano} ({pedido.expressao})</p>
+  <p class="sem">{pedido.criaturas.map((c) => c.nome).join(', ')}. Dano mental: {rolados.join(' e ')}</p>
   <div class="linhas">
     {#each pedido.linhas as l (l.token)}
       {@const ficha = atual(l)}
@@ -21,6 +23,7 @@
           {#if l.resistiu}<small class="sem">A resistência mental segurou {l.resistiu}</small>{/if}
           {#if l.total !== null && l.perda && ficha && !ficha.editavel}<small class="sem">Não saiu da ficha: ela não deixa o mestre mudar</small>
           {:else if l.tirado && ficha?.recursos.find((r) => r.chave === l.chave)?.atual === 0}<small class="zerou">Ficou com 0 {SIGLA_PERDA[l.chave]}</small>{/if}
+          {#if l.abalo}<small class="sem">{l.abalo === 'enlouquecendo' ? 'Perdeu mais PD do que tinha: enlouquecendo' : 'Menos da metade dos PD: perturbado'}, se usarem Insanidade e Loucura</small>{/if}
         </span>
         {#if l.total === null}
           <button onclick={() => mestre.testarPresenca(pedido.id, l.token)} aria-label="Rolar por {l.nome}">Rolar por ele</button>

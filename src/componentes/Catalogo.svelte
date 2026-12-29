@@ -37,6 +37,7 @@
     jaAdicionados = new Set<string>(),
     ordem = (e: E) => e.nome,
     comNaoOficiais = false,
+    verbo = 'Adicionar',
   }: {
     aberto: boolean
     titulo: string
@@ -54,6 +55,8 @@
     jaAdicionados?: Set<string>
     /** Começa com o material não oficial ligado (criação de ficha com classe do homebrew). */
     comNaoOficiais?: boolean
+    /** O que o botão de cada entrada faz. */
+    verbo?: string
   } = $props()
 
   // Livros oficiais começam ligados; material não oficial (homebrew) só aparece se a pessoa ligar.
@@ -232,10 +235,10 @@
               type="button"
               class="botao-primario adicionar"
               onclick={() => onadicionar(e)}
-              aria-label="Adicionar {e.nome}"
-              title="Adicionar à ficha"
+              aria-label="{verbo} {e.nome}"
+              title={verbo === 'Adicionar' ? 'Adicionar à ficha' : verbo}
             >
-              <Icone nome="mais" tamanho={16} />
+              {#if verbo === 'Adicionar'}<Icone nome="mais" tamanho={16} />{:else}{verbo}{/if}
             </button>
           </div>
           {#if comDescricoes && descricaoDe(e.id) && editando?.id !== e.id}

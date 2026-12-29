@@ -33,7 +33,7 @@ export interface Calculado {
   pv: MaximoCalculado
   san: MaximoCalculado
   pe: MaximoCalculado
-  /** Determinação (regra opcional). Sem fórmula própria: soma SAN e PE máximos até ser editada. */
+  /** Determinação (Sobrevivendo ao Horror, p. 104): tabela da classe, com o que aumenta PE. O que aumenta Sanidade não conta. */
   pd: MaximoCalculado
   defesa: number
   bloqueio: number
@@ -68,8 +68,8 @@ export function bonusAutomacao(agente: Agente, alvo: AlvoAutomacao, nivel: numbe
   return total
 }
 
-/** PV, PE e SAN máximos pela classe (sem automações nem override). */
-export function maximosDaClasse(agente: Agente, nivel: number): Record<Exclude<ChaveRecurso, 'pd'>, number> {
+/** PV, PE, SAN e PD máximos pela classe (sem automações nem override). */
+export function maximosDaClasse(agente: Agente, nivel: number): Record<ChaveRecurso, number> {
   const c = CLASSES[agente.info.classCalc]
   const { VIG, PRE } = agente.attributes
   const niveisExtras = nivel - 1
@@ -77,6 +77,7 @@ export function maximosDaClasse(agente: Agente, nivel: number): Record<Exclude<C
     pv: c.pvInicial + VIG + niveisExtras * (c.pvPorNex + VIG),
     pe: c.peInicial + PRE + niveisExtras * (c.pePorNex + PRE),
     san: c.sanInicial + niveisExtras * c.sanPorNex,
+    pd: c.pdInicial + PRE + niveisExtras * (c.pdPorNex + PRE),
   }
 }
 
@@ -99,7 +100,9 @@ export function calcular(agente: Agente): Calculado {
   const pericias: Record<string, PericiaCalculada> = {}
   for (const def of PERICIAS) {
     const p = agente.skills[def.chave]
-    const atributo = p?.attr ?? def.atributo
+    const daFicha = p?.attr ?? def.atributo
+    const outro = auto.atributos[def.chave]
+    const atributo = outro && agente.attributes[outro] > agente.attributes[daFicha] ? outro : daFicha
     pericias[def.chave] = {
       atributo,
       valorAtributo: agente.attributes[atributo] + auto.dados,
@@ -123,7 +126,8 @@ export function calcular(agente: Agente): Calculado {
   const dtRituaisCalculada = 10 + (agente.peLimitOverride ?? nivel) + agente.attributes.PRE + auto.dtRituais
 
   const san = maximo(Math.max(0, base.san + bonusAutomacao(agente, 'san.max', nivel) - agente.sanityLost), res.san.maxOverride)
-  const pe = maximo(base.pe + bonusAutomacao(agente, 'pe.max', nivel) + auto.pe, res.pe.maxOverride)
+  const peAMais = bonusAutomacao(agente, 'pe.max', nivel) + auto.pe
+  const pe = maximo(base.pe + peAMais, res.pe.maxOverride)
   const bloqueioCalculado = pericias.fortitude.bonus + auto.bloqueio
   const esquivaCalculada = Math.max(0, pericias.reflexos.bonus)
 
@@ -136,7 +140,7 @@ export function calcular(agente: Agente): Calculado {
     pv,
     san,
     pe,
-    pd: maximo(san.max + pe.max, res.pd.maxOverride),
+    pd: maximo(base.pd + peAMais, res.pd.maxOverride),
     defesa:
       10 +
       agente.attributes.AGI +

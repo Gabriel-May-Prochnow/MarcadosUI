@@ -179,6 +179,25 @@ await parte('PE que falta', async () => {
   conferir((await pe()) === 1, 'sem PE bastante pergunta antes, e desistir não gasta')
 })
 
+await parte('Conjuração complexa pela barra', async () => {
+  const complexo = { ...agente, optionalRules: { complexCasting: true }, skills: { ...agente.skills, ocultismo: { training: 5, other: 200 } } }
+  await gravar(`agentes/${ficha}`, { json: JSON.stringify(complexo), name: 'Roberto', ownerName: 'Bia', updatedAt: new Date().toISOString(), version: 1, ownerId: uid, campaignId: m.campanha, private: false, gmCanEdit: true, anyoneCanEdit: false })
+  await B.waitForTimeout(1500)
+  const rituais = barra().getByRole('button', { name: 'Rituais' })
+  if (!(await barra().locator('.rituais').count())) await rituais.click()
+  await barra().getByRole('button', { name: /^Eletrocussão/ }).click()
+  await barra().getByRole('button', { name: /^Começar a conjurar/ }).click()
+  const janela = B.locator('dialog[open]')
+  await janela.getByRole('button', { name: 'Próxima etapa' }).click()
+  await foto(B, 'jogada-8-complexa')
+  await B.waitForTimeout(1800)
+  conferir(JSON.parse((await ler(`agentes/${ficha}`)).json.stringValue).conditions.active.includes('desprevenido'), 'conjurando, fica desprevenida na conta')
+  await janela.getByRole('button', { name: 'Próxima etapa' }).click()
+  await janela.getByRole('button', { name: /^Invocar/ }).click()
+  await dano.getByText('Fortitude contra DT 20').waitFor()
+  conferir(!(await janela.count()), 'passou no Ocultismo: o ritual chega ao mestre')
+})
+
 await parte('Só pelo link', async () => {
   await passar()
   await barra(O).waitFor()

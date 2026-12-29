@@ -63,6 +63,10 @@ export function rituaisDaFicha(agente: Agente, dtDaFicha: number): Map<string, R
   return lista
 }
 
+/** A DT que só esta conjuração tem a mais (catalisador, símbolo) viaja no fim do detalhe da rolagem. */
+export const escreverDt = (aMais: number) => (aMais ? ` · DT +${aMais}` : '')
+export const lerDt = (detalhe: string) => Number(/ · DT \+(\d+)$/.exec(detalhe)?.[1] ?? 0)
+
 /** O dano separado por tipo, em partes iguais; a primeira leva a sobra. */
 export function partesDoRitual(total: number, tipos: string[]): ParteDano[] {
   const cada = Math.floor(total / tipos.length)

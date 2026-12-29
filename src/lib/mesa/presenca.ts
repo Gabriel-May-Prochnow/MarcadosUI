@@ -4,6 +4,7 @@
 import type { Rolagem } from '../armazenamento'
 import type { AmeacaCatalogo } from '../catalogo/tipos'
 import { semAcento } from '../agentes'
+import { nomeDaHabilidade } from '../efeitoRolagem'
 import type { Agente } from '../esquema'
 import { numerosDoToken } from './ameacas'
 import type { Token } from './cena'
@@ -55,9 +56,43 @@ export function resistenciaMental(agente: Pick<Agente, 'extras' | 'resistances' 
   return Math.max(0, doTexto, ...daLista, ...agente.inventory.items.map(mentalDoItem))
 }
 
+/** Cicatrizes Psicológicas, para quem joga com Determinação: +1d20 em Vontade contra Presença Perturbadora e medo. */
+export const dadosContraMedo = (agente: Pick<Agente, 'abilities' | 'optionalRules'>) =>
+  +(agente.optionalRules.determination && agente.abilities.some((h) => h.catalogId === 'cicatrizes-psicologicas' || nomeDaHabilidade(h) === 'cicatrizes psicologicas'))
+
 /** Quem falha perde tudo; quem passa, metade, arredondada para baixo. A resistência vale depois, como no livro. */
 export function perdaMental(dano: number, passou: boolean, resistencia = 0): number {
   return Math.max(0, (passou ? Math.floor(dano / 2) : dano) - resistencia)
+}
+
+const PASSOS_PARA_BAIXO: Record<string, number> = { 20: 12, 12: 10, 10: 8, 8: 6, 6: 4, 4: 3 }
+
+/**
+ * O dano mental de uma criatura para quem joga com Determinação (Sobrevivendo ao Horror, p. 104): cada dado
+ * desce um passo e a quantidade total cai à metade, arredondada para cima. "9d8" → "5d6". Número fixo fica igual.
+ */
+export function danoParaPD(expressao: string): string {
+  let vistos = 0
+  let usados = 0
+  const partes = expressao.replace(/\s+/g, '').match(/[+-]?[^+-]+/g) ?? []
+  const novas = partes.flatMap((parte) => {
+    const m = /^([+-]?)(\d*)d(\d+)$/i.exec(parte)
+    if (!m) return [parte]
+    vistos += Number(m[2] || 1)
+    const quantos = Math.ceil(vistos / 2) - usados
+    usados += quantos
+    return quantos ? [`${m[1]}${quantos}d${PASSOS_PARA_BAIXO[m[3]] ?? m[3]}`] : []
+  })
+  return novas.join('').replace(/^\+/, '')
+}
+
+/**
+ * Com Insanidade e Loucura, o que a perda por dano mental causa em quem joga com Determinação: enlouquecendo
+ * se passou do que a pessoa tinha, perturbado se sobrou menos da metade do total.
+ */
+export function abaloDaPerda(antes: number, perda: number, max: number): '' | 'perturbado' | 'enlouquecendo' {
+  if (!perda) return ''
+  return perda > antes ? 'enlouquecendo' : antes - perda < max / 2 ? 'perturbado' : ''
 }
 
 /** Um personagem no pedido do mestre. */
@@ -78,6 +113,8 @@ export interface LinhaPresenca {
   falta: number
   /** O que já saiu da ficha: é o que volta ao devolver. */
   tirado: number
+  /** Só com Determinação, para o mestre. */
+  abalo?: '' | 'perturbado' | 'enlouquecendo'
 }
 
 export interface PedidoPresenca {
@@ -88,8 +125,13 @@ export interface PedidoPresenca {
   expressao: string
   /** Rolado uma vez só, para todos. */
   dano: number
+  /** A rolagem à parte de quem joga com Determinação. Sem ela (pedidos de antes), vale a de todos. */
+  comPD?: { expressao: string; dano: number }
   linhas: LinhaPresenca[]
 }
+
+/** O dano que vale para este personagem. */
+export const danoDaLinha = (p: Pick<PedidoPresenca, 'dano' | 'comPD'>, l: Pick<LinhaPresenca, 'chave'>) => (l.chave === 'pd' ? (p.comPD?.dano ?? p.dano) : p.dano)
 
 export const SIGLA_PERDA = { san: 'SAN', pd: 'PD' } as const
 

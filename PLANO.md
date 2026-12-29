@@ -493,7 +493,7 @@ O usuário aprovou as seis melhorias, em três levas, cada uma mostrada a ele an
 - [x] Quem falha vê uma animação e perde tudo; quem passa perde metade. Sai da Sanidade ou, com Determinação, dos PD. O mestre pode devolver.
 - [x] A resistência mental da ficha desconta da perda, também a que vem de um item com maldição (Escudo Mental).
 - As regras do Firestore não mudaram.
-- [ ] Conferir a regra de PD quando houver o PDF do Sobrevivendo ao Horror.
+- [x] Conferir a regra de PD com o PDF do Sobrevivendo ao Horror (29/12/2026, Etapa 49): quem usa PD tem dados de dano próprios.
 - [x] Publicar (só hosting): no ar em 26/12/2026.
 
 ## Etapa 38: vários mapas na mesma cena e mapas de até 100 MB (27/12/2026, pedido do usuário)
@@ -625,3 +625,29 @@ A mesa ajudava muito no combate e quase nada na investigação, que é metade do
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting): o usuário já autorizou.
 - [ ] Testar numa sessão de verdade.
+
+## Etapa 48: DTs dos rituais e conferência do catálogo (29/12/2026, pedido do usuário)
+
+- [x] DT do teste de Ocultismo conferida com o Livro de Regras (p. 119 e 121), nos quatro círculos e nas três formas, agora com teste.
+- [x] Os 82 rituais do Livro de Regras conferidos com o PDF (versão 1.2): elemento, círculo, custo das formas, dados, alcance, alvo, duração e resistência. Os +3 PE de Desacelerar Impacto passam para a forma discente, também nas fichas que já o têm.
+- [x] Custos em PE dos poderes e das maldições do mesmo livro conferidos, sem erro.
+- [x] Os 16 rituais do Sobrevivendo ao Horror (v1.3, p. 48 a 56) conferidos com o PDF, sem erro.
+- [ ] Rituais dos Arquivos Secretos: precisam dos livros.
+- Estudo da Conjuração Complexa (Sobrevivendo ao Horror, p. 114 a 118): a DT continua 20 + custo, e afinidade não dispensa o teste em nenhum dos dois livros, só os componentes. Ritual desconhecido: +5 na DT. Aprender em campo (p. 113): DT 20, 25, 30 e 35 por círculo.
+- [x] As propostas foram para a Etapa 49. Afinidade: o usuário pediu para ignorar.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting).
+
+## Etapa 49: Determinação, conjuração complexa e aprender rituais (29/12/2026, pedido do usuário)
+
+Regras do Sobrevivendo ao Horror (v1.3), p. 104 a 118. Opcionais: nada muda em quem não as liga.
+
+- [x] Determinação: máximo de PD por classe, Presença e NEX; interlúdio; perdas de Sanidade saem dos PD. Arcano e Holista não estão no livro: proporção com as outras classes, escolha do Claude.
+- [x] Presença Perturbadora: quem usa PD tem dados de dano próprios, rolados à parte, que o mestre pode mudar.
+- [x] Teste de Ocultismo ao conjurar: catalisadores, Traçado Conjuratório, Olhar Sinistro, Valer-se do Caos, Parareligiosidade, habilidades de classe e ajuste à mão.
+- [x] Conjuração complexa, opção da ficha: três etapas, materiais, componentes, ações extras, rituais guardados. Também na barra "Sua vez".
+- [x] Ritual desconhecido, com desastre, em "Outras ações com rituais".
+- [x] Aprender ritual no interlúdio, aba "Outros".
+- [ ] Exigir a conjuração complexa pela campanha: só se o usuário pedir (muda as regras do Firestore).
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting), com a Etapa 48: o usuário já autorizou.

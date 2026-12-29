@@ -1,7 +1,9 @@
-// O que cada ação do interlúdio dá (puro, testado; Livro de Regras, p. 92 e 93).
+// O que cada ação do interlúdio dá (puro, testado; Livro de Regras, p. 92 e 93; com Determinação,
+// Sobrevivendo ao Horror, p. 104).
 // Quem muda a ficha é `rolagens.ts`; a janela é `src/ficha/Interludio.svelte`.
 
-import type { Agente } from './esquema'
+import type { Agente, Ritual } from './esquema'
+import { semAcento } from './agentes'
 import type { Atributo } from './regras'
 
 export const ACOES_POR_INTERLUDIO = 2
@@ -21,6 +23,8 @@ export const PRATOS = [
   { chave: 'rapido', nome: 'Rápido', efeito: '+5 ao revisar o caso' },
 ] as const
 export type Prato = (typeof PRATOS)[number]['chave']
+/** O que o prato faz para quem joga com Determinação, onde muda. */
+export const PRATOS_COM_PD: Partial<Record<Prato, string>> = { favorito: '2 PD temporários', energetico: 'sem efeito, porque dormir não recupera PD' }
 
 /** Os bônus de +1d6: cada um vale em testes de alguns atributos, e o máximo guardado vem de outro. */
 export const BONUS_GUARDADOS = [
@@ -32,6 +36,13 @@ export type ChaveBonus = (typeof BONUS_GUARDADOS)[number]['chave']
 export const bonusDe = (chave: ChaveBonus) => BONUS_GUARDADOS.find((b) => b.chave === chave)!
 export const bonusValeEm = (chave: ChaveBonus, atributo: Atributo) => (bonusDe(chave).atributos as readonly Atributo[]).includes(atributo)
 export const limiteDoBonus = (agente: Agente, chave: ChaveBonus) => Math.max(0, agente.attributes[bonusDe(chave).limite])
+
+/** Uma tentativa de aprender um ritual (Sobrevivendo ao Horror, p. 113). */
+export interface Estudo {
+  ritual: Ritual
+  /** Item gasto no estudo: o selo paranormal some, passe ou não. '' = outra fonte. */
+  selo: string
+}
 
 export interface Interludio {
   descanso: Descanso
@@ -50,8 +61,8 @@ export interface Interludio {
   manutencao: number
   /** Uma perícia por vez que revisa o caso. */
   revisar: string[]
-  /** Só com Determinação: PD combinados com o mestre. */
-  pd: number
+  /** Um por ação gasta: falhando, dá para tentar de novo com outra. */
+  aprender: Estudo[]
 }
 
 export const novoInterludio = (): Interludio => ({
@@ -67,23 +78,30 @@ export const novoInterludio = (): Interludio => ({
   ler: 0,
   manutencao: 0,
   revisar: [],
-  pd: 0,
+  aprender: [],
 })
 
 export function contarAcoes(i: Interludio): number {
-  return +i.dormir + +i.relaxar + +i.alimentar + i.exercitar + i.ler + i.manutencao + i.revisar.length
+  return +i.dormir + +i.relaxar + +i.alimentar + i.exercitar + i.ler + i.manutencao + i.revisar.length + i.aprender.length
 }
 
-/** Quanto cada coisa recupera, sem olhar o máximo da ficha. `limitePe` é o limite de PE por turno. */
-export function ganhosDoInterludio(i: Interludio, limitePe: number) {
+/**
+ * Quanto cada coisa recupera, sem olhar o máximo da ficha. `limitePe` é o limite de PE por turno. Com
+ * Determinação, dormir só recupera PV, relaxar recupera PD e o prato favorito dá PD temporários.
+ */
+export function ganhosDoInterludio(i: Interludio, limitePe: number, determinacao = false) {
   const { vezes } = DESCANSOS.find((d) => d.chave === i.descanso)!
   const pratos = i.alimentar ? [i.prato, i.segundoPrato] : []
   const quantos = (p: Prato) => pratos.filter((x) => x === p).length
   const recupera = (aMais: number) => Math.floor(limitePe * (vezes + aMais))
+  const relaxando = i.relaxar ? recupera(0) + Math.max(1, i.juntos) : 0
   return {
     pv: i.dormir ? recupera(quantos('nutritivo')) * (i.cuidados ? 2 : 1) : 0,
-    pe: i.dormir ? recupera(quantos('energetico')) : 0,
-    san: i.relaxar ? recupera(0) + Math.max(1, i.juntos) + 2 * quantos('favorito') : 0,
+    pe: i.dormir && !determinacao ? recupera(quantos('energetico')) : 0,
+    san: i.relaxar && !determinacao ? relaxando + 2 * quantos('favorito') : 0,
+    pd: determinacao ? relaxando : 0,
+    /** PD temporários. */
+    temporarios: determinacao ? 2 * quantos('favorito') : 0,
     /** Somado ao teste de cada vez que revisa o caso. */
     revisar: 5 * quantos('rapido'),
   }
@@ -91,6 +109,11 @@ export function ganhosDoInterludio(i: Interludio, limitePe: number) {
 
 /** Soma sem passar do máximo; pontos temporários, já acima dele, ficam como estão. */
 export const recuperar = (atual: number, ganho: number, maximo: number) => Math.max(atual, Math.min(maximo, atual + ganho))
+
+/** O maior círculo que a ficha alcança pelo NEX. Quem não é ocultista só sabe pelo mestre. */
+export const circuloDoNex = (nex: number) => (nex >= 85 ? 4 : nex >= 55 ? 3 : nex >= 25 ? 2 : 1)
+
+export const selosDaFicha = (agente: Agente) => agente.inventory.items.filter((i) => i.catalogId === 'selos-paranormais' || /\bselos? paranorma/.test(semAcento(i.name)))
 
 /** Itens da ficha que atrapalham o descanso. */
 export function itensQueAtrapalham(agente: Agente): string[] {

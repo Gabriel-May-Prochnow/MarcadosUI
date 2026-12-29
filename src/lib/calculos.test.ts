@@ -82,6 +82,12 @@ describe('cálculos da ficha de conferência', () => {
 })
 
 describe('overrides e regras auxiliares', () => {
+  it('o máximo de PD vem da classe, da Presença e do NEX, sem os bônus de Sanidade', () => {
+    const pd = (classCalc: string) => calcular(agenteSchema.parse({ nex: 50, info: { classCalc }, attributes: { PRE: 2 }, optionalRules: { determination: true } })).pd.max
+    // NEX 50% = nível 10: inicial + Presença, e mais (por NEX + Presença) em cada um dos outros nove.
+    expect(['Combatente', 'Especialista', 'Ocultista'].map(pd)).toEqual([53, 64, 75])
+  })
+
   it('máximo manual substitui o calculado', () => {
     const a = agenteSchema.parse({ resources: { pe: { maxOverride: 182 } } })
     const c = calcular(a)

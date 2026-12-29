@@ -74,12 +74,13 @@ export const VALORES_TREINO: number[] = GRAUS_TREINO.map((g) => g.valor)
 export const OPCOES_NEX: number[] = [...Array.from({ length: 19 }, (_, i) => (i + 1) * 5), 99]
 
 export const CLASSES = {
-  Combatente: { pvInicial: 20, pvPorNex: 4, peInicial: 2, pePorNex: 2, sanInicial: 12, sanPorNex: 3 },
-  Especialista: { pvInicial: 16, pvPorNex: 3, peInicial: 3, pePorNex: 3, sanInicial: 16, sanPorNex: 4 },
-  Ocultista: { pvInicial: 12, pvPorNex: 2, peInicial: 4, pePorNex: 4, sanInicial: 20, sanPorNex: 5 },
-  // Homebrews 1.1 (material de fãs, não oficial).
-  Arcano: { pvInicial: 17, pvPorNex: 4, peInicial: 3, pePorNex: 2, sanInicial: 16, sanPorNex: 4 },
-  Holista: { pvInicial: 14, pvPorNex: 3, peInicial: 3, pePorNex: 3, sanInicial: 18, sanPorNex: 4 },
+  Combatente: { pvInicial: 20, pvPorNex: 4, peInicial: 2, pePorNex: 2, sanInicial: 12, sanPorNex: 3, pdInicial: 6, pdPorNex: 3 },
+  Especialista: { pvInicial: 16, pvPorNex: 3, peInicial: 3, pePorNex: 3, sanInicial: 16, sanPorNex: 4, pdInicial: 8, pdPorNex: 4 },
+  Ocultista: { pvInicial: 12, pvPorNex: 2, peInicial: 4, pePorNex: 4, sanInicial: 20, sanPorNex: 5, pdInicial: 10, pdPorNex: 5 },
+  // Homebrews 1.1 (material de fãs, não oficial). Não traz PD: segue a proporção das oficiais (metade da
+  // Sanidade inicial e o mesmo por NEX).
+  Arcano: { pvInicial: 17, pvPorNex: 4, peInicial: 3, pePorNex: 2, sanInicial: 16, sanPorNex: 4, pdInicial: 8, pdPorNex: 4 },
+  Holista: { pvInicial: 14, pvPorNex: 3, peInicial: 3, pePorNex: 3, sanInicial: 18, sanPorNex: 4, pdInicial: 9, pdPorNex: 4 },
 } as const
 export const NOMES_CLASSES_OFICIAIS = ['Combatente', 'Especialista', 'Ocultista'] as const
 /** Classes do Homebrews 1.1 (não oficiais): aparecem num grupo separado no seletor. */

@@ -2,6 +2,7 @@
 // Funções puras (testadas em criacao.test.ts); a tela é `src/paginas/Criar.svelte`.
 // Regras do livro básico; quantidades por classe em `catalogo/criacao.ts`.
 
+import { circuloDoNex } from './interludio'
 import { z } from 'zod'
 import { criarAgente } from './agentes'
 import { nivelDoNex, limitesDaPatente } from './calculos'
@@ -388,7 +389,7 @@ export function cotaRituaisDe(classe: ClasseCalculo | '', nex: number): CotaRitu
   return { total, doCirculo: [total, Math.max(0, nivel - 4), Math.max(0, nivel - 10), Math.max(0, nivel - 16)] }
 }
 
-export const circuloMaximo = (nex: number) => (nex >= 85 ? 4 : nex >= 55 ? 3 : nex >= 25 ? 2 : 1)
+export const circuloMaximo = circuloDoNex
 
 /** Círculos com rituais demais para o NEX. */
 export function circulosDemais(e: Escolhas): number[] {

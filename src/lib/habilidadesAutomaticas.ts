@@ -6,7 +6,7 @@
 import { achar, armaDoAtaque, ehFavorita, ehHomebrew, nomeDaHabilidade, vezes, type ArmaDoAtaque, type Efeito } from './efeitoRolagem'
 import { semAcento } from './agentes'
 import type { Agente, Ataque, Habilidade, Item, Ritual } from './esquema'
-import { ELEMENTOS, nomePericia } from './regras'
+import { ELEMENTOS, nomePericia, type Atributo } from './regras'
 
 interface NoAtaque {
   agente: Agente
@@ -30,6 +30,8 @@ export interface Numeros {
   mental?: number
   /** Dados de d20 a mais em todos os testes de perícia. */
   dados?: number
+  /** Atributo que a perícia pode usar no lugar do dela, se for maior. */
+  atributos?: Record<string, Atributo>
 }
 
 /** O que uma habilidade muda num ritual. */
@@ -110,6 +112,8 @@ export const AUTOMATICAS: Record<string, Automatica> = {
   'tatuagem ritualistica': { resumo: 'Rituais de alcance pessoal em você custam 1 PE a menos', ritual: (_, __, r) => (/pessoal/i.test(r.range) && (!r.target.trim() || /voc[eê]/i.test(r.target)) ? { custo: -1 } : null) },
   'presenca poderosa': { resumo: 'Soma Presença ao limite de PE por turno, só para rituais', ritual: (a) => ({ limite: a.attributes.PRE }) },
   'lamina maldita': { resumo: 'Amaldiçoar Arma custa 1 PE a menos, se você já conhecia o ritual', ritual: (_, __, r) => (/^amaldicoar arma\b/.test(semAcento(r.name).trim()) ? { custo: -1 } : null) },
+  'olhar sinistro': { resumo: 'Ocultismo usa Presença, se for maior que o Intelecto', numeros: () => ({ atributos: { ocultismo: 'PRE' } }) },
+  'tracado conjuratorio': { resumo: '+2 em Ocultismo, nas resistências e na DT dos rituais, dentro do símbolo', cena: true, numeros: () => ({ dtRituais: 2, pericias: { ocultismo: 2, ...resistencias(2) } }) },
   inabalavel: { resumo: 'Resistência 10 a dano mental', numeros: () => ({ mental: 10 }) },
   // Origens
   'mao pesada': { resumo: '+2 no dano corpo a corpo', ataque: (c) => (corpoACorpo(c) ? { dano: 2 } : null) },
@@ -223,14 +227,15 @@ export interface SomaDosNumeros extends Required<Omit<Numeros, 'pericias'>> {
 }
 
 export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNumeros {
-  const r: SomaDosNumeros = { pericias: {}, origens: {}, defesa: 0, bloqueio: 0, carga: 0, pe: 0, limitePe: 0, dtRituais: 0, mental: 0, dados: 0 }
+  const r: SomaDosNumeros = { pericias: {}, origens: {}, defesa: 0, bloqueio: 0, carga: 0, pe: 0, limitePe: 0, dtRituais: 0, mental: 0, dados: 0, atributos: {} }
   for (const { h, a, forca } of ligadas(agente)) {
-    const { pericias = {}, mental = 0, ...n } = a.numeros?.(agente, h, { forca, machucado }) ?? {}
+    const { pericias = {}, mental = 0, atributos, ...n } = a.numeros?.(agente, h, { forca, machucado }) ?? {}
     for (const [chave, valor] of Object.entries(pericias)) {
       r.pericias[chave] = (r.pericias[chave] ?? 0) + valor
       ;(r.origens[chave] ??= []).push(`${nomeBonito(h)} +${valor}`)
     }
     for (const [chave, valor] of Object.entries(n)) r[chave as 'defesa'] += valor
+    Object.assign(r.atributos, atributos)
     // Resistências ao mesmo tipo de dano não somam: vale a maior.
     r.mental = Math.max(r.mental, mental)
   }
