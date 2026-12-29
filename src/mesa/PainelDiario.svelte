@@ -9,11 +9,12 @@
   import { onMount } from 'svelte'
   import { porSessao } from '../lib/mesa/diario'
   import { LETRAS_DIARIO, LETRAS_TRECHO } from '../lib/mesa/protocolo'
+  import Icone from '../componentes/Icone.svelte'
   import Pistas from './Pistas.svelte'
   import TopoCartao from './TopoCartao.svelte'
   import type { Sala, SalaJogador, SalaMestre } from '../lib/mesa/sala.svelte'
 
-  let { sala, mestre, jogador, verPista, fechar }: { sala: Sala; mestre: SalaMestre | null; jogador: SalaJogador | null; verPista: (hash: string) => void; fechar: () => void } = $props()
+  let { sala, mestre, jogador, verPista, abrirQuadro, fechar }: { sala: Sala; mestre: SalaMestre | null; jogador: SalaJogador | null; verPista: (hash: string) => void; /** Sem ele, ainda não há quadro. */ abrirQuadro?: () => void; fechar: () => void } = $props()
 
   let onde = $state<'notas' | 'diario'>('notas')
   let editando = $state(false)
@@ -37,6 +38,7 @@
 
 <section class="painel cartao-mesa diario" aria-label="Diário">
   <TopoCartao titulo="Diário" {fechar} />
+  {#if abrirQuadro}<button onclick={abrirQuadro}><Icone nome="dossie" tamanho={16} /> Quadro do caso</button>{/if}
   {#if mestre}
     <div class="onde" role="group" aria-label="Qual diário">
       <button aria-pressed={onde === 'notas'} onclick={() => (onde = 'notas')}>Só para você</button>
@@ -101,6 +103,12 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+  }
+  section > button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
   }
   .onde {
     display: flex;
