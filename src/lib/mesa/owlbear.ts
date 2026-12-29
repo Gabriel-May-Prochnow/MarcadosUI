@@ -11,7 +11,7 @@ import { abrirZip, type ItemZip } from './zip'
 
 /** Pasta em que mapas e cenas entram; as dos tokens começam com este nome. */
 export const PASTA_OWLBEAR = 'Owlbear'
-/** Os mapas, tokens e fundos que o próprio Owlbear oferece não vêm no arquivo: só o endereço deles. */
+/** Não vêm no arquivo, só pelo endereço: o que o próprio Owlbear oferece e o que uma cena usa mas já saiu da biblioteca de lá. */
 const SITE_IMAGENS = 'https://images.owlbear.rodeo/'
 const LIMITE_JSON = 100 * 1024 * 1024
 /** Lado do maior mapa da cena, em pixels: o mesmo a que as imagens são reduzidas. */
@@ -200,7 +200,8 @@ async function abrirImagem(zip: Map<string, ItemZip>, url: string, mime: string)
     // Só o endereço das imagens do próprio Owlbear: o arquivo não pode mandar o navegador para outro lugar.
     if (!url.startsWith(SITE_IMAGENS)) throw new Error('A imagem não veio no arquivo.')
     const resposta = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(() => null)
-    if (!resposta?.ok) throw new Error('É uma imagem do próprio Owlbear, que não vem no arquivo.')
+    if (!resposta) throw new Error('Não veio no arquivo, e não deu para buscar no site do Owlbear. Confira a internet, apague as cenas incompletas e importe de novo.')
+    if (!resposta.ok) throw new Error('Não veio no arquivo e não está mais no site do Owlbear.')
     bytes = new Uint8Array(await resposta.arrayBuffer())
   }
   return new Blob([bytes], { type: tipoDosBytes(bytes, mime) })

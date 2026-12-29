@@ -2267,8 +2267,8 @@ export class SalaMestre extends Sala {
   }
 
   /** Cria as cenas do Owlbear. A que já veio antes, pelo nome, não entra de novo. A cena aberta não muda. */
-  async importarCenas(cenas: BibliotecaOwlbear['cenas'], hashes: Map<string, string>): Promise<{ novas: number; repetidas: number; incompletas: string[] }> {
-    const r = { novas: 0, repetidas: 0, incompletas: [] as string[] }
+  async importarCenas(cenas: BibliotecaOwlbear['cenas'], hashes: Map<string, string>): Promise<{ novas: number; repetidas: number; incompletas: string[]; vazias: string[] }> {
+    const r = { novas: 0, repetidas: 0, incompletas: [] as string[], vazias: [] as string[] }
     if (!cenas.length) return r
     const pasta = await this.criarPasta('cena', PASTA_OWLBEAR)
     const antes = new Set([...this.salvas.values()].filter((c) => c.pasta === pasta).map((c) => c.nome))
@@ -2283,9 +2283,12 @@ export class SalaMestre extends Sala {
         const item = this.biblioteca.find((b) => b.hash === hashes.get(id))
         if (item) postas.set(id, { hash: item.hash, video: item.video, animada: item.animada, transparente: !item.video && (await this.transparente(item.hash)) })
       }
-      if (postas.size < imagens.length) r.incompletas.push(nova.nome)
       // Nenhuma imagem entrou: seria uma cena vazia.
-      if (imagens.length && !postas.size) continue
+      if (imagens.length && !postas.size) {
+        r.vazias.push(nova.nome)
+        continue
+      }
+      if (postas.size < imagens.length) r.incompletas.push(nova.nome)
       nova.cena = montar(postas, () => gerarCodigo(12))
       nova.pasta = pasta
       await guarda.salvarCena(nova)
