@@ -43,7 +43,7 @@
     quem = ''
   }
 
-  const resumo = (u: UsoDePericia) => (u.contra === ANDAR ? 'sem DT' : !u.dts ? `contra ${u.contra!.startsWith('DT') ? u.contra : u.contra!.charAt(0).toLowerCase() + u.contra!.slice(1)}` : `DT ${u.dts.map((d) => d.dt).join(', ')}${u.vezes ? ' ou mais' : ''}`)
+  const resumo = (u: UsoDePericia) => (u.contra === ANDAR ? 'sem DT' : !u.dts ? `contra ${u.contra}` : `DT ${u.dts.map((d) => d.dt).join(', ')}${u.vezes ? ' ou mais' : ''}`)
 
   function rolar(u: UsoDePericia, d: Dificuldade | null) {
     const { aliado, vezes: conta } = u
