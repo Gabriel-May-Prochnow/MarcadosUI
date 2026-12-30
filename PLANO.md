@@ -262,7 +262,7 @@ Falta:
 - [x] Ataques das ameaças do Livro de Regras (versão 1.2): 20 fichas completadas; silhueta, máscara do desespero e os dois enxames não têm teste de ataque.
 - [x] Ameaças do Sobrevivendo ao Horror (versão 1.3): 14 fichas ganharam ataques, 5 não têm teste de ataque no livro e os outros números foram conferidos (29/12/2026).
 - [x] Ameaças dos Arquivos Secretos (01, 02, 04, 05, 06, 07 e 09), conferidas com os PDFs: 27 ganharam ataques, 4 não têm teste de ataque no livro, e as que já tinham receberam o crítico e os ataques que faltavam (29/12/2026).
-- [ ] Publicar as ameaças dos Arquivos Secretos (só hosting), com o ok do usuário.
+- [x] Publicar as ameaças dos Arquivos Secretos (só hosting): no ar em 29/12/2026, 22:39 (7135f82).
 - [x] Tamanho das criaturas colossais conferido no livro: 9 m, 6 quadrados.
 
 ## Etapa 12: alcance dos ataques no mapa (25/12/2026, pedido do usuário)
@@ -577,15 +577,13 @@ Pedido: "automatizações como o Ataque Furtivo de Infiltrador e coisas assim", 
 - [x] Leva 2, perícias e defesa: 110%, Hacker, Saber é Poder, Gatuno, Reflexos Defensivos e outros.
 - [x] Leva 3, rituais: Ampliar, Acelerar, Camuflar Ocultismo, Poder do Flagelo, Mestre e Especialista em Elemento, Ritual Predileto, Ritual Potente, Tatuagem Ritualística, Presença Poderosa.
 - [x] Leva 4, cura e cena: Paramédico, Técnica Medicinal, Duro de Matar, Abraçar a Dor, Sentido Tático, Discurso Motivador, Encarar a Morte, Campo Protetor, Inquebrável e PE temporários.
-- [ ] Publicar (só hosting; as regras do Firestore não mudaram).
+- [x] Publicar (só hosting): no ar em 29/12/2026.
 - [ ] Reenviar o programa ao Pixel: até lá, as fichas prontas do backup perdem os campos novos (`automatic`, `choice`, `favoriteWeapon`, `scene`).
 
 Falta automatizar:
 
-- Do livro básico: Afortunado (rolar de novo um 1 no dano), Sangue Fervente (+1 em Agilidade ou Força quando machucado), Sangue Vivo (cura acelerada), Escapar da Morte, Anatomia Insana, Manipular Entropia, Causalidade Fortuita e o bônus do Discurso Motivador e do Resgate nas fichas dos aliados.
-- Vida temporária na ficha (Sanguessuga e Invólucros); hoje ela só existe no token da mesa.
+- Do livro básico, do Sobrevivendo ao Horror e dos Arquivos Secretos: ver a Etapa 50.
 - Do Homebrews 1.1, por o texto deixar dúvida: Ataque Brutal, Caçador Primordial, Exército de um Homem, a Presença do Pente Amaldiçoado, as cartas do Cartomante e os invólucros do Xamã. O usuário decide como cada um funciona.
-- Sobrevivendo ao Horror e Arquivos Secretos: esperam os PDFs.
 - Limites de uso (uma vez por rodada, por cena): a ficha só lembra.
 
 ## Etapa 45: fora do combate (29/12/2026, pedido do usuário: pesquisar e desenvolver melhorias)
@@ -653,3 +651,14 @@ Regras do Sobrevivendo ao Horror (v1.3), p. 104 a 118. Opcionais: nada muda em q
 - As regras do Firestore não mudaram.
 - [x] Publicar (só hosting), com a Etapa 48: no ar em 29/12/2026, 14:18 (325c617).
 - [x] Teste de Ocultismo e conjuração complexa numa parte fechada da aba Rituais, "Regras opcionais" (pedido do usuário, 29/12/2026).
+
+## Etapa 50: Vida temporária, condições nos testes e mais habilidades (30/12/2026, pedidos do usuário)
+
+- [x] Vida temporária na ficha, no Escudo e na mesa, e em todos os rituais que a dão (Tela de Ruído nos dois modos).
+- [x] Leva 1: cerca de 50 poderes somam sozinhos (treinamento ou +2, Foco em Perícia, Vida, PE, carga, resistências). Em fichas antigas, só depois de conferir.
+- [x] Leva 2: as condições marcadas descontam dos testes, e um toque desliga; Saúde Sobrenatural, Escapar da Morte, Sangue Vivo, Fôlego de Emergência, Placas Sanguinolentas e outros.
+- [x] Leva 3: pagar por um bônus, trocar de perícia e rolar de novo depois de ver o resultado (O Sorriso, Poder da Fé, Afortunado...).
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting), com o ok do usuário.
+- [ ] Testar num celular de verdade.
+- Faltam as levas 4 a 8 do estudo e os homebrews em dúvida da Etapa 44.

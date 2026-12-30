@@ -33,6 +33,8 @@ const ESPERA = 1500
 /** Na mesa, quanto os dados levam para parar, em milissegundos. */
 const ESPERA_DA_MESA = 2500
 const AVISO_COM_BOTAO = 10_000
+/** Para rolar de novo, a pessoa ainda espera o mestre dizer se passou. */
+const tempoDo = (extra?: { depois?: unknown[] }) => (extra?.depois ? 20_000 : extra && AVISO_COM_BOTAO)
 
 /** Sons e imagens de todos, na memória enquanto a página está aberta. */
 const MAX_ARQUIVOS = 80
@@ -358,13 +360,17 @@ dados3d.lerMeus()
 usarMostrador((r, aoParar, semAviso) => {
   // Na mesa, quem joga os dados e mostra o resultado é ela: aqui só se espera que parem.
   if (semAviso) {
-    setTimeout(() => aoParar && avisar({ tipo: 'info', titulo: r.label, ...aoParar() }, AVISO_COM_BOTAO), dados3d.ligado ? ESPERA_DA_MESA : 0)
+    setTimeout(() => {
+      const extra = aoParar?.()
+      if (extra) avisar({ tipo: 'info', titulo: r.label, ...extra }, tempoDo(extra))
+    }, dados3d.ligado ? ESPERA_DA_MESA : 0)
     return
   }
   dados3d.rolando = [...dados3d.rolando, r.createdAt]
   dados3d.jogar(r.dice, dados3d.pele, r.critical, () => {
     dados3d.rolando = dados3d.rolando.filter((d) => d !== r.createdAt)
-    avisar({ tipo: 'rolagem', titulo: r.label, rolagem: r, ...aoParar?.() }, aoParar && AVISO_COM_BOTAO)
+    const extra = aoParar?.()
+    avisar({ tipo: 'rolagem', titulo: r.label, rolagem: r, ...extra }, tempoDo(extra))
   })
 })
 

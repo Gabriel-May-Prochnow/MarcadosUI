@@ -120,7 +120,7 @@
 <NestaCena soNoCelular />
 <BonusGuardados />
 <Automaticas />
-<CondicoesNoTeste />
+<CondicoesNoTeste soNoCelular />
 {#if pedeFavorita(agente) && !ficha.somenteLeitura}
   <label class="favorita">
     <span><strong>Arma favorita</strong> <small>Usada pelos poderes da sua trilha.</small></span>

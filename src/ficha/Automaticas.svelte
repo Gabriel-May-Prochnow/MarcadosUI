@@ -97,6 +97,9 @@
   small {
     color: var(--texto-suave);
   }
+  label input {
+    flex: none;
+  }
   .conferir {
     color: var(--aviso);
   }

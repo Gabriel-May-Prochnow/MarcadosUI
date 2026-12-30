@@ -83,7 +83,9 @@ export function dadosComCondicoes(pericia: string): number {
   const p = ficha.calc!.pericias[pericia]
   return p.valorAtributo + somaDosDescontos(descontos({ atributo: p.atributo, pericia }))
 }
-const comDescontos = (d: Desconto[]) => d.map((x) => ` · ${nomeCondicao(x.chave)}: −${-x.dados}d20`).join('')
+const textosDosDescontos = (d: Desconto[]) => d.map((x) => `${nomeCondicao(x.chave)}: −${-x.dados}d20`)
+/** O motivo antes do " = ": é a parte do detalhe que aparece nos avisos e nos resultados. */
+const comMotivo = (detalhe: string, motivos: string[]) => (motivos.length ? detalhe.replace(' = ', ` · ${motivos.join(' · ')} = `) : detalhe)
 
 /** Os botões de quem pode rolar de novo depois de ver o resultado. O teste refeito não tem outros. */
 function depoisDoTeste(chave: string, r: ResultadoTeste, valor: number): Pick<Aviso, 'depois'> {
@@ -118,7 +120,7 @@ async function rolarOTesteDeNovo(chave: string, antes: ResultadoTeste, valor: nu
   registrarRolagem({
     kind: 'skill',
     label: comTeste(nomePericia(chave)),
-    detail: `${formatarDetalhe(r.dados, r.total - r.natural, r.total)} · ${d.nome}: ${como}, antes ${antes.total}${ficouComAntes ? ', que era melhor' : ''}`,
+    detail: comMotivo(formatarDetalhe(r.dados, r.total - r.natural, r.total), [`${d.nome}: ${como}, antes ${antes.total}${ficouComAntes ? ', que era melhor' : ''}`]),
     dice: converter(r.dados),
     modifier: vale.bonus,
     total: vale.total,
@@ -139,7 +141,7 @@ export function rolarPericia(chave: string, extra = 0, motivo = '') {
   registrarRolagem({
     kind: 'skill',
     label: motivo ? `${motivo}: ${nomePericia(chave)}` : nomePericia(chave),
-    detail: `${r.detalhe}${comDescontos(menos)}`,
+    detail: comMotivo(r.detalhe, textosDosDescontos(menos)),
     dice: converter(r.dados),
     modifier: r.bonus,
     total: r.total,
@@ -199,7 +201,7 @@ export async function rolarPericiaCom(chave: string, uso: Uso) {
   registrarRolagem({
     kind: 'skill',
     label: comTeste(nomePericia(chave)),
-    detail: `${r.detalhe} · ${textos.join(' · ')}${comDescontos(menos)}`,
+    detail: `${comMotivo(r.detalhe, textosDosDescontos(menos))} · ${textos.join(' · ')}`,
     dice: converter(r.dados),
     modifier: r.bonus,
     total: r.total,
@@ -224,7 +226,7 @@ export function rolarAtributo(atributo: Atributo) {
   registrarRolagem({
     kind: 'attribute',
     label: NOMES_ATRIBUTOS[atributo],
-    detail: `${r.detalhe}${comDescontos(menos)}`,
+    detail: comMotivo(r.detalhe, textosDosDescontos(menos)),
     dice: converter(r.dados),
     modifier: 0,
     total: r.total,
@@ -267,7 +269,7 @@ function rolarOAtaque(agente: Agente, daFicha: Ataque, conta?: ContaDoUso, daMes
 }
 
 function doAtaque(ataque: Ataque, r: ResultadoAtaque, automaticos: string[], teste = r.ataque, conta?: ContaDoUso, menos: Desconto[] = []) {
-  const textos = [...menos.map((d) => `${nomeCondicao(d.chave)}: −${-d.dados}d20`), ...(conta?.textos ?? []), ...(automaticos.length ? [`Já somado: ${automaticos.join(', ')}`] : [])]
+  const textos = [...textosDosDescontos(menos), ...(conta?.textos ?? []), ...(automaticos.length ? [`Já somado: ${automaticos.join(', ')}`] : [])]
   const tabela = r.tabela ? ` (1d${r.tabela.lados} = ${r.tabela.valor}: ${r.tabela.dano})` : ''
   return {
     kind: 'attack' as const,
@@ -612,7 +614,7 @@ export async function usarRitual(ritual: Ritual, forma: FormaRitual, opcoes: str
   const { r, saida: bonus } = comBonus(rolado, atributo)
   const passou = r.total >= dt
   const preco = custoDoParanormal(ritual, forma, custo, r.total - (dt - 20 - custo))
-  const motivos = [...menosNoTeste.map((d) => `${nomeCondicao(d.chave)}: −${-d.dados}d20`), ...(usos?.textos ?? []), ...(complexa?.motivos ?? []), ...(teste.dados || teste.bonus ? [`Ajuste: ${[teste.dados && `${comSinal(teste.dados)}d20`, teste.bonus && comSinal(teste.bonus)].filter(Boolean).join(' e ')}`] : [])]
+  const motivos = [...textosDosDescontos(menosNoTeste), ...(usos?.textos ?? []), ...(complexa?.motivos ?? []), ...(teste.dados || teste.bonus ? [`Ajuste: ${[teste.dados && `${comSinal(teste.dados)}d20`, teste.bonus && comSinal(teste.bonus)].filter(Boolean).join(' e ')}`] : [])]
   registrarRolagem(
     {
       kind: 'skill',
