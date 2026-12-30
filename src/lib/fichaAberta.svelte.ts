@@ -199,6 +199,7 @@ export function manterFicha(id: string, armazenamento: ArmazenamentoAgentes, { c
     ficha.somenteLeitura = false
     ficha.modoTeste = false
     ficha.bonusArmado = null
+    ficha.bonusPago = null
     ficha.alvoAnalisado = false
     ficha.semCondicoes = []
     ficha.ultimoUso = semUso()

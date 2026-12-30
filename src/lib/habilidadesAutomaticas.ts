@@ -7,6 +7,7 @@ import { achar, armaDoAtaque, ehFavorita, ehHomebrew, nomeDaHabilidade, vezes, t
 import { semAcento } from './agentes'
 import type { Agente, Ataque, Habilidade, Item, Ritual } from './esquema'
 import { efeitosEmUso } from './efeitosDeCena'
+import { numerosDoDescanso } from './interludio'
 import { efeitosDosItens } from './itensAutomaticos'
 import { ATRIBUTOS, ELEMENTOS, NOMES_ATRIBUTOS, PERICIAS, nomePericia, type Atributo } from './regras'
 
@@ -437,6 +438,7 @@ export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNu
       return { nome: nomeBonito(h), numeros }
     }),
     ...efeitosDosItens(agente),
+    ...numerosDoDescanso(agente),
     ...efeitosEmUso(agente).map(({ efeito, forca }) => ({ nome: efeito.nome, numeros: efeito.numeros?.(forca, agente) ?? {} })),
   ]
   for (const { nome, numeros } of fontes) {

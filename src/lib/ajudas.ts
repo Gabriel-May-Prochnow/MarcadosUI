@@ -12,8 +12,8 @@ export interface Ajuda {
   alcance: ChaveAlcance
   /** Vale para um aliado só. */
   um?: boolean
-  /** `efeito`: soma na ficha dele até o fim da cena. `denovo`: rola de novo o último teste dele. `aviso`: só conta o que ele ganhou. */
-  faz: 'efeito' | 'denovo' | 'aviso'
+  /** `efeito`: soma na ficha dele até o fim da cena. `denovo`: rola de novo o último teste dele. `dado`: guarda um dado de tática na ficha dele. `aviso`: só conta o que ele ganhou. */
+  faz: 'efeito' | 'denovo' | 'aviso' | 'dado'
   /** De `EFEITOS_DE_CENA`. */
   efeito?: string
   /** O que ele ganhou, para o aviso. */
@@ -27,6 +27,7 @@ export const AJUDAS = {
   'inspirar confianca': { nome: 'Inspirar Confiança', alcance: 'curto', um: true, faz: 'denovo' },
   estrategista: { nome: 'Estrategista', alcance: 'curto', faz: 'aviso', texto: () => 'uma ação de movimento a mais no próximo turno' },
   'oficial comandante': { nome: 'Oficial Comandante', alcance: 'medio', faz: 'aviso', texto: () => 'uma ação padrão a mais no próximo turno' },
+  'tatica de abordagem': { nome: 'Tática de Abordagem', alcance: 'medio', um: true, faz: 'dado', texto: (n) => `um dado de tática (d${n}), para um teste, dano ou cura` },
   'desafiar o ego': { nome: 'Desafiar o Ego', alcance: 'medio', um: true, faz: 'aviso', texto: (n) => `+${n} de dano neste ataque, se ele acertar` },
 } as const satisfies Record<string, Ajuda>
 export type ChaveAjuda = keyof typeof AJUDAS

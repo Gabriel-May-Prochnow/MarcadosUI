@@ -33,7 +33,8 @@
 
   async function usar(b: BotaoDaHabilidade) {
     const para = [...escolhidos]
-    if ((await usarAcao(h, b)) && ajuda && para.length) mesa?.ajudar(chave, 'forca' in b ? b.forca : 1, para)
+    // Planejar a Tática não é ajudar ninguém ainda.
+    if ((await usarAcao(h, b)) && ajuda && para.length && (b.faz === 'ajuda' || b.faz === 'cena')) mesa?.ajudar(chave, 'forca' in b ? b.forca : 1, para)
   }
 
   function cortar(e: SubmitEvent, b: BotaoDaHabilidade) {
@@ -46,7 +47,7 @@
 
 <div class="acao" role="group" aria-label={nome}>
   <small>{acao.dica}</small>
-  {#if mesa && ajuda}
+  {#if mesa && ajuda && acao.botoes.some((b) => b.faz === 'ajuda' || b.faz === 'cena')}
     <fieldset>
       <legend>{ajuda.um ? 'Em quem' : 'Quem recebe'}</legend>
       {#each aliados as a (a.id)}

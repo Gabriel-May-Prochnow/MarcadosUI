@@ -10,7 +10,7 @@ import { contaDoGasto, custoDaHabilidade, custoDoParanormal, dtParaConjurar, nom
 import { NOMES_ATRIBUTOS, nomePericia, type Atributo } from './regras'
 import { achar, comEfeitos, nomeDaHabilidade, somarDano, type Efeito } from './efeitoRolagem'
 import { efeitosNoAtaque, nomeBonito } from './habilidadesAutomaticas'
-import type { BotaoDaHabilidade } from './acoesDeHabilidade'
+import type { BotaoDaHabilidade, Consequencia } from './acoesDeHabilidade'
 import { desastre, dtParaAprender, pontosPresos, type Desastre, type EfeitoComplexo } from './conjuracaoComplexa'
 import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha, nomeCondicao } from './condicoes'
 import { EFEITOS_DE_CENA, efeitosEmUso } from './efeitosDeCena'
@@ -26,7 +26,9 @@ import { escreverDt } from './mesa/rituais'
 import type { DadoRolado } from './armazenamento'
 import { calcular } from './calculos'
 import { escreverTipos } from './mesa/acerto'
-import { BONUS_GUARDADOS, bonusDe, bonusValeEm, ganhosDoInterludio, limiteDoBonus, recuperar, type ChaveBonus, type Estudo, type Interludio } from './interludio'
+import { BONUS_GUARDADOS, bonusDe, bonusValeEm, ganhosDoInterludio, dadoDoBonus, dadosDoMuniciador, limiteDoBonus, recuperar, type ChaveBonus, type Estudo, type Interludio } from './interludio'
+import { custoDoFarmaceutico, dtParaFabricar, type Fabricacao } from './fabricar'
+import { DT_FOLGA, resultadoDaFolga, type Folga } from './folga'
 import { gastarUma, textoRestante } from './municao'
 import { gastarVida, ganharTemporaria, totalTemporaria, vidaDoRitual, vidaPeloNome, type VidaDoRitual } from './vidaTemporaria'
 
@@ -69,23 +71,64 @@ function comBonus(r: ResultadoTeste, atributo: Atributo): { r: ResultadoTeste; s
   return { r: teste, saida: { texto: saidas.map((s) => s.texto).join(' '), devolver: voltas.length ? () => voltas.forEach((v) => v()) : null } }
 }
 
-/** Soma o bônus de +1d6 do interlúdio ao teste, se o escolhido vale neste atributo, e o tira da ficha. */
-function comBonusGuardado(r: ResultadoTeste, atributo: Atributo): { r: ResultadoTeste; saida: Saida | null } {
+/** Gasta o bônus guardado que a pessoa escolheu, para o teste ou para o dano. Null = nenhum. */
+function gastarBonus(onde: 'teste' | 'dano', atributo?: Atributo): { nome: string; dados: string; saida: (saiu?: number) => Saida } | null {
   const agente = ficha.agente
   const chave = ficha.bonusArmado
-  if (!agente || !chave || !bonusValeEm(chave, atributo) || !agente.restBonuses[chave]) return { r, saida: null }
-  const nome = bonusDe(chave).nome
-  const { r: comDado, saiu } = somarDado(r, '1d6', nome)
+  if (!agente || !chave || ficha.bonusNoDano !== (onde === 'dano') || !agente.restBonuses[chave] || (atributo && !bonusValeEm(agente, chave, atributo))) return null
+  const { nome } = bonusDe(chave)
+  const pago = ficha.bonusPago
+  const dados = dadoDoBonus(agente, chave, pago ? 1 : 0)
   ficha.bonusArmado = null
-  let saida: Saida = { texto: `${nome}: +${saiu}. Nada foi gasto.`, devolver: null }
-  if (!ficha.modoTeste && !ficha.somenteLeitura) {
-    const resta = --agente.restBonuses[chave]
-    saida = {
-      texto: `${nome}: +${saiu}. ${resta ? `${resta === 1 ? 'Resta' : 'Restam'} ${resta}.` : 'Era o último.'}`,
-      devolver: () => ficha.agente!.restBonuses[chave]++,
-    }
+  ficha.bonusPago = null
+  const veio = (saiu?: number) => `${nome}: ${saiu === undefined ? `+${dados} no dano` : `+${saiu}`}.`
+  if (semMudarNada()) return { nome, dados, saida: (saiu) => ({ texto: `${veio(saiu)} Nada foi gasto.`, devolver: null }) }
+  const resta = --agente.restBonuses[chave]
+  return {
+    nome,
+    dados,
+    saida: (saiu) => ({
+      texto: `${veio(saiu)} ${resta ? `${resta === 1 ? 'Resta' : 'Restam'} ${resta}.` : 'Era o último.'}`,
+      devolver: () => {
+        ficha.agente!.restBonuses[chave]++
+        pago?.devolver?.()
+      },
+    }),
   }
-  return { r: comDado, saida }
+}
+
+/** Soma o bônus guardado ao teste, se o escolhido vale neste atributo, e o tira da ficha. */
+function comBonusGuardado(r: ResultadoTeste, atributo: Atributo): { r: ResultadoTeste; saida: Saida | null } {
+  const bonus = gastarBonus('teste', atributo)
+  if (!bonus) return { r, saida: null }
+  const { r: comDado, saiu } = somarDado(r, bonus.dados, bonus.nome)
+  return { r: comDado, saida: bonus.saida(saiu) }
+}
+
+/** Escolhe (ou larga) o bônus que entra na próxima rolagem. `mais`: paga 2 PE por um dado a mais. */
+export async function armarBonus(chave: ChaveBonus | null, noDano = false, mais = false) {
+  const id = ficha.agente?.id
+  if (!id) return
+  ficha.bonusPago?.devolver?.()
+  ficha.bonusPago = null
+  ficha.bonusArmado = null
+  if (!chave) return
+  const pago = mais ? await pagar(bonusDe(chave).nome, 2, false) : null
+  if ((mais && !pago) || !ehDaFicha(id)) return
+  if (pago) ficha.bonusPago = { devolver: pago.devolver ?? null }
+  ficha.bonusNoDano = noDano
+  ficha.bonusArmado = chave
+}
+
+/** Rola o bônus sozinho, para somar à mão numa cura ou no dano de um ritual. */
+export function rolarBonus(chave: ChaveBonus) {
+  const id = ficha.agente?.id
+  if (!id) return
+  void armarBonus(chave, true)
+  const bonus = gastarBonus('dano')
+  if (!bonus) return
+  const r = rolarExpressao(bonus.dados)
+  registrarRolagem({ kind: 'free', label: comTeste(bonus.nome), detail: r.detalhe, dice: converter(r.dados), modifier: 0, total: r.total, attack: null, damage: null, critical: false }, () => avisoDe(id, [bonus.saida(r.total)]))
 }
 
 /** O que o aviso da rolagem diz quando um bônus foi gasto; sem gasto, a rolagem segue como sempre. */
@@ -273,10 +316,10 @@ export function rolarAtributo(atributo: Atributo) {
 }
 
 /** O teste e o dano de um ataque, ainda sem os bônus que mudam o teste depois de rolado. */
-function rolarOAtaque(agente: Agente, daFicha: Ataque, conta?: ContaDoUso, daMesa = false) {
+function rolarOAtaque(agente: Agente, daFicha: Ataque, conta?: ContaDoUso, daMesa = false, aMais: Efeito[] = []) {
   const { pericias, atributos } = calcular(agente)
   const automaticos = efeitosNoAtaque(agente, daFicha)
-  const efeitos: Efeito[] = [...automaticos.map((a) => a.efeito), ...(conta?.efeitos ?? [])]
+  const efeitos: Efeito[] = [...automaticos.map((a) => a.efeito), ...(conta?.efeitos ?? []), ...aMais]
   const ataque = comEfeitos(daFicha, efeitos)
   const { dados, atributo: daPericia, bonus } = pericias[conta?.pericia ?? ataque.skill]
   const trocado = conta?.pericia ? undefined : (conta?.atributo ?? efeitos.find((e) => e.atributo)?.atributo)
@@ -338,8 +381,11 @@ export function rolarAtaqueDaFicha(ataque: Ataque, { conta, pago, daMesa }: { co
   if (!agente) return
   const { id } = agente
   try {
-    const { r, atributo, automaticos, menos } = rolarOAtaque(agente, ataque, conta, daMesa)
-    const { r: teste, saida } = comBonus(r.ataque, atributo)
+    const noDano = gastarBonus('dano')
+    const { r, atributo, automaticos, menos } = rolarOAtaque(agente, ataque, conta, daMesa, noDano ? [{ danoExtra: { dados: noDano.dados } }] : [])
+    if (noDano) automaticos.push(noDano.nome)
+    const { r: teste, saida: doTeste } = comBonus(r.ataque, atributo)
+    const saida = noDano ? comTextos(doTeste ? [doTeste.texto.replace(/\.$/, '')] : [], noDano.saida()) : doTeste
     const sorte = afortunado(r.dano.dados, id)
     const gastou = pago ? () => avisoDe(id, [pago, ...(saida ? [saida] : [])]) : aoGastarBonus(saida)
     registrarRolagem(doAtaque(ataque, r, automaticos, teste, conta, menos), gastou || sorte.depois ? () => ({ ...gastou?.(), ...sorte }) : undefined)
@@ -846,6 +892,23 @@ async function fazerAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido: numbe
     const resta = Math.floor(danoSofrido / 2)
     return dizer(semMudar ? { texto: `De ${danoSofrido} para ${resta} de dano.`, devolver: null } : comTextos([`De ${danoSofrido} para ${resta} de dano`], levarDano(resta)))
   }
+  if (b.faz === 'teste') {
+    const depois = (c: Consequencia): Saida[] => [
+      { texto: `${c.texto}.`, devolver: null },
+      ...(c.san ? [perderSanidade({ dt: null, passou: false, sanidade: rolarExpressao(c.san).total, permanente: 0 }, nome)] : []),
+      ...(c.cena ? [ligarNaCena(c.cena)] : []),
+    ]
+    rolarPericia(b.pericia, 0, nome, {
+      dt: b.dt,
+      aoFim: (passou, total) => [...pagos, ...(passou && b.tatica ? [guardarTatica(3 + Math.floor((total - b.dt) / 5), b.tatica)] : depois(passou ? b.passa : b.falha))],
+    })
+    return true
+  }
+  if (b.faz === 'ajuda' && b.daTatica) {
+    if (semMudar) return dizer({ texto: 'Daria um dado de tática.', devolver: null })
+    ficha.agente!.restBonuses.tactics--
+    return dizer({ texto: `Deu um dado de tática. Você fica com ${ficha.agente!.restBonuses.tactics}.`, devolver: () => ficha.agente!.restBonuses.tactics++ })
+  }
   if (b.faz === 'ajuda') return dizer({ texto: 'O bônus é dos aliados.', devolver: null })
   if (b.faz === 'cena') {
     const chave = nomeDaHabilidade(h)
@@ -888,6 +951,14 @@ async function fazerAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido: numbe
     },
   )
   return true
+}
+
+/** Tática de Abordagem: os dados do plano novo, no lugar dos que sobraram do anterior. */
+function guardarTatica(quantos: number, lados: number): Saida {
+  if (semMudarNada()) return { texto: `Ganharia ${quantos}d${lados} de tática.`, devolver: null }
+  const { tactics, tacticsDie } = ficha.agente!.restBonuses
+  Object.assign(ficha.agente!.restBonuses, { tactics: quantos, tacticsDie: lados })
+  return { texto: `${quantos} dados de tática (d${lados}). Estão no Status, para usar em testes, dano e cura.`, devolver: () => Object.assign(ficha.agente!.restBonuses, { tactics, tacticsDie }) }
 }
 
 /** O dano que derrubaria não derruba: fica com 1, sai de Morrendo e paga o que a habilidade cobra em Vida. */
@@ -1119,30 +1190,154 @@ function guardarBonus(chave: ChaveBonus, quantos: number): Saida {
   const cabe = Math.max(0, Math.min(quantos, limite - antes))
   const { nome } = bonusDe(chave)
   if (!cabe) return { texto: `${nome}: já está no máximo (${limite}).`, devolver: null }
+  const dado = dadoDoBonus(agente, chave)
   agente.restBonuses[chave] += cabe
-  return { texto: `${nome}: +${cabe} bônus de 1d6.`, devolver: () => (ficha.agente!.restBonuses[chave] = Math.max(0, ficha.agente!.restBonuses[chave] - cabe)) }
+  return { texto: `${nome}: +${cabe} bônus de ${dado}.`, devolver: () => (ficha.agente!.restBonuses[chave] = Math.max(0, ficha.agente!.restBonuses[chave] - cabe)) }
 }
 
-/** Faz o interlúdio na ficha aberta: recupera, guarda os bônus e rola a revisão do caso. */
-export function fazerInterludio(i: Interludio) {
+/** Faz o interlúdio na ficha aberta: recupera, guarda os bônus, rola a revisão do caso, estuda e fabrica. */
+export async function fazerInterludio(i: Interludio) {
   const agente = ficha.agente
   if (!agente || !ficha.calc || ficha.somenteLeitura) return
-  const g = ganhosDoInterludio(i, ficha.calc.limitePe, agente.optionalRules.determination)
+  const { id } = agente
   const saidas: Saida[] = []
+  if (i.dormir && i.drone) {
+    const pago = await pagar('Drone em Interlúdio', 3, false)
+    if (!pago || !ehDaFicha(id)) return
+    saidas.push(pago)
+  }
+  let { descanso } = i
+  if (i.dormir && achar(agente, 'terrores noturnos')) {
+    const sonho = await sonhar()
+    if (!ehDaFicha(id)) return
+    if (sonho) {
+      descanso = 'precaria'
+      saidas.push(sonho)
+    }
+  }
+  const comPD = agente.optionalRules.determination
+  const g = ganhosDoInterludio({ ...i, descanso }, ficha.calc.limitePe, comPD, agente.inventory.items.some((x) => x.catalogId === 'notebook'))
   if (i.dormir) saidas.push(ganhar('pv', g.pv))
-  if (agente.optionalRules.determination) {
-    if (i.relaxar) saidas.push(ganhar('pd', g.pd))
+  if (comPD) {
+    if (i.relaxar || i.meditar) saidas.push(ganhar('pd', g.pd))
     if (g.temporarios) saidas.push(ganharTemporarios(g.temporarios, { ficam: true }))
   } else {
-    if (i.dormir) saidas.push(ganhar('pe', g.pe))
+    if (i.dormir || i.meditar) saidas.push(ganhar('pe', g.pe))
     if (i.relaxar) saidas.push(ganhar('san', g.san))
   }
   if (i.exercitar) saidas.push(guardarBonus('exercise', i.exercitar))
   if (i.ler) saidas.push(guardarBonus('reading', i.ler))
-  if (saidas.length) avisar({ tipo: 'info', titulo: 'Interlúdio', ...avisoDe(agente.id, saidas) }, 15_000)
+  if (!semMudarNada()) {
+    const descansados = { ...agente.restBonuses }
+    const usos = agente.inventory.items.filter((x) => x.usesToday).map((x) => ({ id: x.id, usesToday: x.usesToday }))
+    // O manual vale até este interlúdio; o que os itens contam no dia volta ao dormir.
+    Object.assign(agente.restBonuses, { manual: i.manual, manualPlus: !!i.manual && i.manualAprimorado, ...(i.resolver && { trouble: '' }) })
+    if (i.dormir) for (const x of agente.inventory.items) x.usesToday = 0
+    const { manual, manualPlus, trouble } = descansados
+    saidas.push({
+      texto: [i.manual ? `Manual de ${nomePericia(i.manual)}: já somado, até o próximo interlúdio.` : manual ? 'O manual lido antes deixou de valer.' : '', i.resolver && trouble ? 'Problema resolvido.' : ''].filter(Boolean).join(' '),
+      devolver: () => {
+        Object.assign(ficha.agente!.restBonuses, { manual, manualPlus, trouble })
+        for (const u of usos) mudarItem(u.id, (x) => (x.usesToday = u.usesToday))
+      },
+    })
+  }
+  if (i.municiar) saidas.push(municiar(i.municiar))
+  if (saidas.some((x) => x.texto)) avisar({ tipo: 'info', titulo: 'Interlúdio', ...avisoDe(id, saidas) }, 15_000)
   for (const pericia of i.revisar) rolarPericia(pericia, g.revisar, 'Revisar caso')
   // Com o mesmo ritual duas vezes, a segunda é a nova tentativa: só rola se a primeira falhar.
-  void aprenderRituais(i.aprender)
+  await aprenderRituais(i.aprender)
+  for (const f of i.fabricar) if (ehDaFicha(id)) await fabricar(f)
+}
+
+/** Terrores Noturnos: 1d100 antes de dormir. Null = bons sonhos. */
+function sonhar() {
+  return new Promise<Saida | null>((pronto) => {
+    const { id } = ficha.agente!
+    const r = rolarExpressao('1d100')
+    registrarRolagem({ kind: 'free', label: comTeste('Terrores Noturnos'), detail: r.detalhe, dice: converter(r.dados), modifier: 0, total: r.total, attack: null, damage: null, critical: false }, () => {
+      const saida = r.total > 50 || !ehDaFicha(id) ? null : comTextos(['Pesadelos: descanso precário, e até o próximo interlúdio você pode usar uma vez um poder paranormal ou ritual à escolha'], perderSanidade({ dt: null, passou: false, sanidade: rolarExpressao('1d4').total, permanente: 0 }, 'Terrores Noturnos'))
+      queueMicrotask(() => pronto(saida))
+      return { texto: saida ? 'Pesadelos paranormais.' : 'Bons sonhos.' }
+    })
+  })
+}
+
+/** Municiador Ambulante: pacotes prontos, que não ocupam espaço. */
+function municiar(idDoItem: string): Saida {
+  const item = itemDaFicha(idDoItem)
+  if (!item) return { texto: '', devolver: null }
+  const { total } = rolarExpressao(dadosDoMuniciador(ficha.agente!))
+  if (semMudarNada()) return { texto: `Prepararia ${total} pacotes.`, devolver: null }
+  const novo: Item = { ...copia(item), id: crypto.randomUUID(), name: `${item.name} (preparada)`.slice(0, 60), qty: total, spaces: 0, packSpent: 0 }
+  return colocarItem(novo, `${total} pacotes de ${item.name} preparados, sem ocupar espaço.`)
+}
+
+function colocarItem(item: Item, texto: string): Saida {
+  ficha.agente!.inventory.items.push(item)
+  return { texto, devolver: () => (ficha.agente!.inventory.items = ficha.agente!.inventory.items.filter((x) => x.id !== item.id)) }
+}
+
+/** Fabrica um item: teste de Profissão ou, com Farmacêutico de Campo, só PE. Termina quando os dados param. */
+async function fabricar(f: Fabricacao) {
+  const { id } = ficha.agente!
+  const { ITENS, itemDoCatalogo } = await import('./catalogo')
+  const modelo = ITENS.find((x) => x.id === f.id)
+  if (!modelo || !ehDaFicha(id)) return
+  const pronto = (): Saida => {
+    if (semMudarNada()) return { texto: 'Entraria no inventário.', devolver: null }
+    const item = itemDoCatalogo(modelo)
+    return colocarItem({ ...item, id: crypto.randomUUID(), ...(f.improvisado && { name: `${item.name} (improvisado)` }) }, `${f.nome} no inventário${f.improvisado ? ', para uma cena só' : ''}.`)
+  }
+  if (f.farmaceutico) {
+    const pago = await pagar('Farmacêutico de Campo', custoDoFarmaceutico(f), false)
+    if (pago && ehDaFicha(id)) avisar({ tipo: 'info', titulo: 'Farmacêutico de Campo', ...avisoDe(id, [pago, pronto()]) }, 15_000)
+    return
+  }
+  let feito = () => {}
+  const aFazer = new Promise<void>((ok) => (feito = ok))
+  rolarPericia('profissao', f.semKit ? -5 : 0, `Fabricar ${f.nome}`, {
+    dt: dtParaFabricar(f),
+    aoFim: (passou) => {
+      queueMicrotask(feito)
+      return [passou ? pronto() : { texto: 'Não deu certo. Dá para tentar de novo, gastando as ações outra vez.', devolver: null }]
+    },
+  })
+  // Com a ficha fechada antes de os dados pararem, ninguém avisa.
+  await Promise.race([aFazer, new Promise((ok) => setTimeout(ok, 15_000))])
+}
+
+/** A folga entre as missões: dois testes e o que rendem na próxima. */
+export function fazerFolga(f: Folga) {
+  const agente = ficha.agente
+  if (!agente || !ficha.calc || ficha.somenteLeitura) return
+  const { id } = agente
+  const { limitePe } = ficha.calc
+  const pericias = f.interesse === 'relacionamento' ? f.pericias : [f.pericias[0], f.pericias[0]]
+  const testes = pericias.map((chave) => {
+    const p = ficha.calc!.pericias[chave]
+    return { chave, r: rolarTeste(p.valorAtributo, p.bonus + 2 * f.dedicadas) }
+  })
+  const res = resultadoDaFolga(f.interesse, testes.map((t) => t.r), limitePe)
+  testes.forEach(({ chave, r }, i) =>
+    registrarRolagem(
+      { kind: 'skill', label: comTeste(`Folga: ${nomePericia(chave)}, DT ${DT_FOLGA}: ${r.total >= DT_FOLGA ? 'passou' : 'falhou'}`), detail: r.detalhe, dice: converter(r.dados), modifier: r.bonus, total: r.total, attack: null, damage: null, critical: r.natural === 20 },
+      i === 0 ? undefined : () => {
+        if (!ehDaFicha(id)) return { texto: 'A ficha foi fechada antes: anote à mão o que a folga rendeu.' }
+        if (semMudarNada()) return { texto: res.texto }
+        const antes = { ...ficha.agente!.restBonuses }
+        const b = ficha.agente!.restBonuses
+        b.bond += res.dados
+        b.leisure = res.pe
+        if (res.problema) b.trouble = f.interesse as 'relacionamento' | 'trabalho'
+        const { chave } = recursoDoGasto(ficha.agente!)
+        const pontos = ficha.agente!.resources[chave]
+        const tinha = pontos.current
+        pontos.current = Math.max(0, res.pe > 0 ? tinha + res.pe : Math.min(tinha, ficha.calc![chave].max))
+        return avisoDe(id, [{ texto: res.texto, devolver: () => ((ficha.agente!.restBonuses = antes), (ficha.agente!.resources[chave].current = tinha)) }])
+      },
+    ),
+  )
 }
 
 async function aprenderRituais(estudos: Estudo[]) {
@@ -1182,14 +1377,15 @@ function estudar({ ritual, selo }: Estudo) {
   })
 }
 
-/** Os bônus guardados valem só até o fim da missão. */
+/** O que o interlúdio e a folga guardaram vale só até o fim da missão. */
 export function acabarMissao() {
   const agente = ficha.agente
   if (!agente || ficha.somenteLeitura) return
   const antes = { ...agente.restBonuses }
   for (const { chave } of BONUS_GUARDADOS) agente.restBonuses[chave] = 0
-  ficha.bonusArmado = null
-  avisar({ tipo: 'info', titulo: 'Fim da missão', ...avisoDe(agente.id, [{ texto: 'Os bônus do interlúdio foram apagados.', devolver: () => (ficha.agente!.restBonuses = antes) }]) }, 10_000)
+  Object.assign(agente.restBonuses, { leisure: 0, manual: '', manualPlus: false, trouble: '' })
+  void armarBonus(null)
+  avisar({ tipo: 'info', titulo: 'Fim da missão', ...avisoDe(agente.id, [{ texto: 'Os bônus do interlúdio e da folga foram apagados.', devolver: () => (ficha.agente!.restBonuses = antes) }]) }, 10_000)
 }
 
 const itemDaFicha = (id: string) => ficha.agente?.inventory.items.find((x) => x.id === id)

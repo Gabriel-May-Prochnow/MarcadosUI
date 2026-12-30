@@ -59,8 +59,8 @@ describe('interlúdio', () => {
   })
 
   it('cada bônus vale nos atributos dele, até o limite de Vigor ou Intelecto', () => {
-    expect((['AGI', 'FOR', 'VIG', 'INT', 'PRE'] as const).map((a) => bonusValeEm('exercise', a))).toEqual([true, true, true, false, false])
-    expect((['AGI', 'FOR', 'VIG', 'INT', 'PRE'] as const).map((a) => bonusValeEm('reading', a))).toEqual([false, false, false, true, true])
+    expect((['AGI', 'FOR', 'VIG', 'INT', 'PRE'] as const).map((a) => bonusValeEm(criarAgente(), 'exercise', a))).toEqual([true, true, true, false, false])
+    expect((['AGI', 'FOR', 'VIG', 'INT', 'PRE'] as const).map((a) => bonusValeEm(criarAgente(), 'reading', a))).toEqual([false, false, false, true, true])
     const a = criarAgente()
     a.attributes.VIG = 3
     a.attributes.INT = 0

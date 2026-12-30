@@ -151,6 +151,9 @@ export function usosDoItem(agente: Agente, item: Item): UsoDoItem[] {
     case 'cranio-espiral':
       lista.push({ id: 'usar', rotulo: 'Ativar', dica: 'Uma ação padrão a mais. Na falha, você envelhece 1d4 anos e não usa mais hoje', teste: { pericia: 'vontade', dt: 15 + 5 * item.usesToday }, conta: true })
       break
+    case 'ampulheta-do-tempo-sofrido':
+      if (!item.usesToday) lista.push({ id: 'usar', rotulo: 'Girar', custo: 5, dica: 'Uma ação de interlúdio à escolha, agora. Só de novo depois de gastar uma ação de interlúdio para devolver o tempo', conta: true })
+      break
     case 'pergaminho-da-pertinacia':
       lista.push({ id: 'usar', rotulo: 'Usar: +5 PE temp.', dica: '', dados: '5', da: 'tempPe', teste: { pericia: 'ocultismo', dt: 15 + 5 * item.usesToday, acaba: true }, conta: true })
       break

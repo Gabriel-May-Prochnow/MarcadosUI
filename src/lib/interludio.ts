@@ -2,7 +2,10 @@
 // Sobrevivendo ao Horror, p. 104).
 // Quem muda a ficha é `rolagens.ts`; a janela é `src/ficha/Interludio.svelte`.
 
+import { achar } from './efeitoRolagem'
 import type { Agente, Ritual } from './esquema'
+import { acoesDeFabricar, type Fabricacao } from './fabricar'
+import type { Numeros } from './habilidadesAutomaticas'
 import { semAcento } from './agentes'
 import type { Atributo } from './regras'
 
@@ -30,12 +33,52 @@ export const PRATOS_COM_PD: Partial<Record<Prato, string>> = { favorito: '2 PD t
 export const BONUS_GUARDADOS = [
   { chave: 'exercise', nome: 'Exercício', atributos: ['AGI', 'FOR', 'VIG'], limite: 'VIG' },
   { chave: 'reading', nome: 'Leitura', atributos: ['INT', 'PRE'], limite: 'INT' },
-] as const satisfies readonly { chave: string; nome: string; atributos: Atributo[]; limite: Atributo }[]
+  { chave: 'tactics', nome: 'Dados de tática', atributos: [], limite: null },
+  { chave: 'bond', nome: 'Relacionamento', atributos: [], limite: null },
+] as const satisfies readonly { chave: string; nome: string; /** Vazio = todos. */ atributos: Atributo[]; /** null = sem máximo. */ limite: Atributo | null }[]
 export type ChaveBonus = (typeof BONUS_GUARDADOS)[number]['chave']
 
 export const bonusDe = (chave: ChaveBonus) => BONUS_GUARDADOS.find((b) => b.chave === chave)!
-export const bonusValeEm = (chave: ChaveBonus, atributo: Atributo) => (bonusDe(chave).atributos as readonly Atributo[]).includes(atributo)
-export const limiteDoBonus = (agente: Agente, chave: ChaveBonus) => Math.max(0, agente.attributes[bonusDe(chave).limite])
+/** Leitor Contumaz usa a leitura em qualquer perícia. */
+export const atributosDoBonus = (agente: Agente, chave: ChaveBonus): readonly Atributo[] => (chave === 'reading' && achar(agente, 'leitor contumaz') ? [] : bonusDe(chave).atributos)
+export function bonusValeEm(agente: Agente, chave: ChaveBonus, atributo: Atributo): boolean {
+  const lista = atributosDoBonus(agente, chave)
+  return !lista.length || lista.includes(atributo)
+}
+export function limiteDoBonus(agente: Agente, chave: ChaveBonus): number {
+  const { limite } = bonusDe(chave)
+  return limite ? Math.max(0, agente.attributes[limite]) : Infinity
+}
+
+const MAIOR = [4, 6, 8, 10, 12]
+/** Que dado o bônus soma: Leitor Contumaz, Absorver Conhecimento, O Inteligentão e Treinamento Militarizado mudam. */
+export function dadoDoBonus(agente: Agente, chave: ChaveBonus, mais = 0): string {
+  let lados = 6
+  let n = 1
+  if (chave === 'exercise' && achar(agente, 'treinamento militarizado')) lados = 8
+  if (chave === 'reading') {
+    if (achar(agente, 'leitor contumaz')) lados = 8
+    if (achar(agente, 'absorver conhecimento')) lados = MAIOR[Math.min(MAIOR.length - 1, MAIOR.indexOf(lados) + 1)]
+    if (achar(agente, 'o inteligentao')) n = 2
+  }
+  if (chave === 'tactics') lados = agente.restBonuses.tacticsDie
+  return `${n + mais}d${lados}`
+}
+
+/** Também entra em rolagens de dano. */
+export const bonusNoDano = (agente: Agente, chave: ChaveBonus) => chave === 'tactics' || (chave === 'exercise' && !!achar(agente, 'treinamento militarizado'))
+/** Com 2 PE, um dado a mais (Leitor Contumaz). */
+export const bonusComMais = (agente: Agente, chave: ChaveBonus) => chave === 'reading' && !!achar(agente, 'leitor contumaz')
+
+/** O que o descanso soma na ficha: o manual lido e o máximo de PE da folga. */
+export function numerosDoDescanso(agente: Agente): { nome: string; numeros: Numeros }[] {
+  const { manual, manualPlus, leisure } = agente.restBonuses
+  const treino = manual && !agente.skills[manual]?.training ? 5 : 0
+  return [
+    ...(manual ? [{ nome: 'Manual operacional', numeros: { pericias: { [manual]: treino + (manualPlus ? 5 : 0) } } }] : []),
+    ...(leisure ? [{ nome: 'Lazer', numeros: { pe: leisure } }] : []),
+  ]
+}
 
 /** Uma tentativa de aprender um ritual (Sobrevivendo ao Horror, p. 113). */
 export interface Estudo {
@@ -63,6 +106,18 @@ export interface Interludio {
   revisar: string[]
   /** Um por ação gasta: falhando, dá para tentar de novo com outra. */
   aprender: Estudo[]
+  fabricar: Fabricacao[]
+  /** Meditação Ocultista: recupera PE sem dormir. */
+  meditar: boolean
+  /** Drone em Interlúdio: 3 PE, e dormir recupera mais. */
+  drone: boolean
+  /** Perícia do manual operacional lido; '' = nenhum. */
+  manual: string
+  manualAprimorado: boolean
+  /** Municiador Ambulante: munição que recebe os pacotes; '' = não. */
+  municiar: string
+  /** Resolve o problema deixado pela folga. */
+  resolver: boolean
 }
 
 export const novoInterludio = (): Interludio => ({
@@ -79,27 +134,42 @@ export const novoInterludio = (): Interludio => ({
   manutencao: 0,
   revisar: [],
   aprender: [],
+  fabricar: [],
+  meditar: false,
+  drone: false,
+  manual: '',
+  manualAprimorado: false,
+  municiar: '',
+  resolver: false,
 })
 
-export function contarAcoes(i: Interludio): number {
-  return +i.dormir + +i.relaxar + +i.alimentar + i.exercitar + i.ler + i.manutencao + i.revisar.length + i.aprender.length
+/** Com Gororoba, alimentar-se não gasta ação. */
+export function contarAcoes(i: Interludio, agente?: Agente): number {
+  const comer = +(i.alimentar && !(agente && achar(agente, 'gororoba')))
+  return +i.dormir + +i.relaxar + comer + i.exercitar + i.ler + i.manutencao + i.revisar.length + i.aprender.length + +i.meditar + +!!i.manual + +!!i.municiar + +i.resolver + (agente ? acoesDeFabricar(agente, i.fabricar) : 0)
 }
+
+/** Dados de pacotes que Municiador Ambulante prepara. */
+export const dadosDoMuniciador = (agente: Agente) => `${Math.max(1, agente.attributes.INT)}d6`
 
 /**
  * Quanto cada coisa recupera, sem olhar o máximo da ficha. `limitePe` é o limite de PE por turno. Com
  * Determinação, dormir só recupera PV, relaxar recupera PD e o prato favorito dá PD temporários.
  */
-export function ganhosDoInterludio(i: Interludio, limitePe: number, determinacao = false) {
+export function ganhosDoInterludio(i: Interludio, limitePe: number, determinacao = false, notebook = false) {
   const { vezes } = DESCANSOS.find((d) => d.chave === i.descanso)!
   const pratos = i.alimentar ? [i.prato, i.segundoPrato] : []
   const quantos = (p: Prato) => pratos.filter((x) => x === p).length
   const recupera = (aMais: number) => Math.floor(limitePe * (vezes + aMais))
-  const relaxando = i.relaxar ? recupera(0) + Math.max(1, i.juntos) : 0
+  // Ver um filme no notebook: 1 a mais.
+  const relaxando = i.relaxar ? recupera(0) + Math.max(1, i.juntos) + +notebook : 0
+  const guarda = i.dormir && i.drone ? 2 : 0
+  const meditando = i.meditar ? Math.floor(2 * limitePe * vezes) : 0
   return {
-    pv: i.dormir ? recupera(quantos('nutritivo')) * (i.cuidados ? 2 : 1) : 0,
-    pe: i.dormir && !determinacao ? recupera(quantos('energetico')) : 0,
+    pv: i.dormir ? recupera(quantos('nutritivo')) * (i.cuidados ? 2 : 1) + guarda : 0,
+    pe: determinacao ? 0 : (i.dormir ? recupera(quantos('energetico')) + guarda : 0) + meditando,
     san: i.relaxar && !determinacao ? relaxando + 2 * quantos('favorito') : 0,
-    pd: determinacao ? relaxando : 0,
+    pd: determinacao ? relaxando + meditando : 0,
     /** PD temporários. */
     temporarios: determinacao ? 2 * quantos('favorito') : 0,
     /** Somado ao teste de cada vez que revisa o caso. */

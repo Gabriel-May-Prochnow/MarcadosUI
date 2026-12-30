@@ -21,8 +21,18 @@ export type BotaoDaHabilidade = { rotulo: string; custo: number } & (
   /** Só rola: `diz` conta o que o resultado quer dizer. */
   | { faz: 'rola'; dados: string; diz: (total: number) => string }
   /** Só vale para os aliados. `porAliado`: o custo é por aliado, até tantos; na mesa, conta os escolhidos. `forca`: o número que vai junto. */
-  | { faz: 'ajuda'; forca: number; porAliado?: number }
+  | { faz: 'ajuda'; forca: number; porAliado?: number; /** Sai um dado de tática daqui. */ daTatica?: boolean }
+  /** Um teste com DT. `tatica`: ao passar, guarda dados de tática com tantos lados. */
+  | { faz: 'teste'; pericia: string; dt: number; passa: Consequencia; falha: Consequencia; tatica?: number }
 )
+
+export interface Consequencia {
+  texto: string
+  /** Dados de Sanidade perdida. */
+  san?: string
+  /** Efeito que fica até o fim da cena (`efeitosDeCena.ts`). */
+  cena?: string
+}
 
 export interface AcaoDaHabilidade {
   dica: string
@@ -33,6 +43,19 @@ const nivel = (agente: Agente) => (agente.nex >= 99 ? 20 : Math.max(1, Math.floo
 const limitePe = (agente: Agente) => agente.peLimitOverride ?? nivel(agente)
 const temporarios = (dados: string | number, limite?: number): BotaoDaHabilidade => ({ rotulo: `+${dados} PE`, custo: 0, faz: 'temporarios', dados: String(dados), limite })
 const metade = (dica: string) => (_: Agente, h: Habilidade): AcaoDaHabilidade => ({ dica, botoes: [{ rotulo: 'Metade', custo: custoDaHabilidade(h) || 2, faz: 'metade' }] })
+function planejar(agente: Agente, melhor: boolean): AcaoDaHabilidade {
+  const { tactics, tacticsDie } = agente.restBonuses
+  const lados = [6, ...(melhor ? [8, 10, 12].filter((_, i) => 3 * (i + 1) <= limitePe(agente)) : [])]
+  return {
+    dica: 'Uma ação de interlúdio, com um plano para uma ameaça: Tática DT 25. Dá 3 dados e mais 1 a cada 5 acima da DT, para testes, dano e cura do grupo.',
+    botoes: [...(tactics ? [{ rotulo: `Dar 1 dos ${tactics} dados`, custo: 0, faz: 'ajuda' as const, forca: tacticsDie, daTatica: true }] : []), ...lados.map((l, i) => ({ rotulo: `Planejar, d${l}`, custo: 3 * i, faz: 'teste' as const, pericia: 'tatica', dt: 25, tatica: l, passa: { texto: '' }, falha: { texto: 'O plano não rende dados' } }))],
+  }
+}
+/** Um botão por categoria de item, com Ocultismo DT 10, mais 5 por categoria. */
+const porCategoria = (dica: string, passa: Consequencia, falha: Consequencia) => (_: Agente, h: Habilidade): AcaoDaHabilidade => ({
+  dica,
+  botoes: ['0', 'I', 'II', 'III', 'IV'].map((nome, i) => ({ rotulo: `Categoria ${nome}`, custo: custoDaHabilidade(h) || 3, faz: 'teste' as const, pericia: 'ocultismo', dt: 10 + 5 * i, passa, falha })),
+})
 const cena = (dica: string, custoPadrao: number) => (_: Agente, h: Habilidade): AcaoDaHabilidade => ({ dica, botoes: [{ rotulo: 'Usar', custo: custoDaHabilidade(h) || custoPadrao, faz: 'cena', forca: 1 }] })
 
 export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabilidade> = {
@@ -65,6 +88,16 @@ export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabi
       botoes: [1, ...(agente.nex >= 65 ? [2] : [])].map((forca) => ({ rotulo: `+${forca}d20`, custo: base * forca, faz: 'cena' as const, forca })),
     }
   },
+  // Interlúdio
+  'tatica de abordagem': (agente) => planejar(agente, !!achar(agente, 'especialista tatico') || vezes(agente, 'tatica de abordagem') > 1),
+  // Dá Tática de Abordagem; com o poder escolhido de novo, dados maiores, no cartão dele.
+  'especialista tatico': (agente) => (achar(agente, 'tatica de abordagem') ? { dica: 'Os dados maiores estão em Tática de Abordagem.', botoes: [] } : planejar(agente, false)),
+  'compreensao de maldicoes': porCategoria('Uma ação de interlúdio com o item amaldiçoado.', { texto: 'Você entende o item' }, { texto: 'Sem nova tentativa com este item', san: '2d4+2' }),
+  'reproduzir maldicao': porCategoria('Uma ação de interlúdio para memorizar e outra para aplicar. Escolha a categoria do item que recebe.', { texto: 'O item recebe a maldição até o fim da missão', san: '1d8+1' }, { texto: 'A maldição não pega', san: '2d8+2' }),
+  'invencao paranormal': () => ({
+    dica: 'Ação padrão. A DT sobe 5 a cada ativação na mesma missão. Uma ação de interlúdio conserta e zera.',
+    botoes: [0, 1, 2, 3].map((n) => ({ rotulo: `${n + 1}ª vez: DT ${15 + 5 * n}`, custo: 0, faz: 'teste' as const, pericia: 'profissao', dt: 15 + 5 * n, passa: { texto: 'O ritual do invento acontece, sem gastar PE' }, falha: { texto: 'O invento enguiçou' } })),
+  }),
   // As ajudas: na mesa, valem na ficha do aliado (`ajudas.ts`).
   'inspirar confianca': (_, h) => ({ dica: 'Um aliado rola de novo o teste que acabou de fazer. Gasta a reação.', botoes: [{ rotulo: 'Usar', custo: custoDaHabilidade(h) || 2, faz: 'ajuda', forca: 1 }] }),
   estrategista: ({ attributes: { INT } }) => ({ dica: 'Ação padrão, 1 PE por aliado: cada um ganha uma ação de movimento no próximo turno.', botoes: Array.from({ length: Math.max(1, INT) }, (_, i) => ({ rotulo: `${i + 1} ${i ? 'aliados' : 'aliado'}`, custo: i + 1, faz: 'ajuda' as const, forca: 1, porAliado: i + 1 })) }),

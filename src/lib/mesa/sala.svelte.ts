@@ -3010,12 +3010,18 @@ export class SalaMestre extends Sala {
       this.contarAjuda(alvos, titulo, `${nomePericia(pericia)} rolada de novo: vale este resultado`, `${alvos[0].nome} rola ${nomePericia(pericia)} de novo.`)
       return this.rolarFicha({ ficha: alvos[0].id, pericia, dados: p.dados, bonus: p.bonus, rotulo: `${nomePericia(pericia)}, de novo`, secreta: false }, () => {})
     }
-    if (!efeito) return this.contarAjuda(alvos, titulo, `Você ganhou ${texto}`, `${alvos.map((f) => f.nome).join(', ')}: ${texto}.`)
+    if (faz === 'aviso') return this.contarAjuda(alvos, titulo, `Você ganhou ${texto}`, `${alvos.map((f) => f.nome).join(', ')}: ${texto}.`)
     const mudadas: FichaMesa[] = []
     await Promise.all(alvos.map(async (f) => {
       const foi = f.editavel && (await this.mudarFicha(f, {}, (bruto) => {
+        if (faz === 'dado') {
+          const b = (bruto.restBonuses ??= {})
+          b.tactics = (b.tactics ?? 0) + 1
+          b.tacticsDie = Math.max(6, Math.min(12, forca))
+          return
+        }
         bruto.scene ??= {}
-        bruto.scene.effects = comAjuda(bruto.scene.effects ?? [], efeito, forca)
+        bruto.scene.effects = comAjuda(bruto.scene.effects ?? [], efeito!, forca)
       }))
       if (foi) mudadas.push(f)
       this.avisarDono(f, titulo, `${texto}${foi ? '. Já está somado na ficha' : '. Some à mão: o mestre não pode editar a sua ficha'}`)
@@ -3024,7 +3030,11 @@ export class SalaMestre extends Sala {
     this.aoAjudar(titulo, `${alvos.map((f) => f.nome).join(', ')}: ${texto}.${aMao.length ? ` Para somar à mão: ${aMao.map((f) => f.nome).join(', ')}.` : ''}`, mudadas.length ? () => {
       for (const { id } of mudadas) {
         const f = this.fichas.find((x) => x.id === id)
-        if (f) void this.mudarFicha(f, {}, (bruto) => bruto.scene?.effects && (bruto.scene.effects = bruto.scene.effects.filter((x: string) => x !== efeito)))
+        if (!f) continue
+        void this.mudarFicha(f, {}, (bruto) => {
+          if (faz === 'dado') bruto.restBonuses.tactics = Math.max(0, (bruto.restBonuses?.tactics ?? 0) - 1)
+          else if (bruto.scene?.effects) bruto.scene.effects = bruto.scene.effects.filter((x: string) => x !== efeito)
+        })
       }
     } : undefined)
   }

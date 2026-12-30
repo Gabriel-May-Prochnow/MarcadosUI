@@ -8,6 +8,9 @@
     PRATOS,
     PRATOS_COM_PD,
     circuloDoNex,
+    dadoDoBonus,
+    dadosDoMuniciador,
+    atributosDoBonus,
     selosDaFicha,
     contarAcoes,
     ganhosDoInterludio,
@@ -20,10 +23,15 @@
   import { ritualDoCatalogo, type RitualCatalogo } from '../lib/catalogo'
   import { dtParaAprender, pontosPresos } from '../lib/conjuracaoComplexa'
   import { descricaoDe } from '../lib/descricoes.svelte'
+  import { achar } from '../lib/efeitoRolagem'
+  import { custoDoFarmaceutico, daParaFabricar, dtParaFabricar, novaFabricacao } from '../lib/fabricar'
+  import { DT_FOLGA, INTERESSES, novaFolga } from '../lib/folga'
+  import { ehMunicao } from '../lib/municao'
+  import CatalogoItens from '../componentes/CatalogoItens.svelte'
   import CatalogoRituais from '../componentes/CatalogoRituais.svelte'
   import { NOMES_ATRIBUTOS, PERICIAS, nomePericia } from '../lib/regras'
   import { recursoDoGasto } from '../lib/gasto'
-  import { fazerInterludio } from '../lib/rolagens'
+  import { fazerFolga, fazerInterludio } from '../lib/rolagens'
   import Modal from '../componentes/Modal.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import Icone from '../componentes/Icone.svelte'
@@ -37,11 +45,22 @@
   $effect(() => {
     if (aberto) {
       i = novoInterludio()
+      folga = novaFolga()
       aba = 'descanso'
     }
   })
 
-  let aba = $state<'descanso' | 'outros'>('descanso')
+  let aba = $state<'descanso' | 'outros' | 'folga'>('descanso')
+  let folga = $state(novaFolga())
+  let catalogoItens = $state(false)
+  const tem = (titulo: string) => !!achar(agente, titulo)
+  const municoes = $derived(agente.inventory.items.filter(ehMunicao))
+  const temManual = $derived(agente.inventory.items.filter((x) => x.catalogId === 'manual-operacional'))
+  const semProfissao = $derived(!agente.skills.profissao?.training)
+  function lerManual(pericia: string) {
+    i.manual = pericia
+    i.manualAprimorado = temManual.some((x) => x.mods.some((m) => m.name === 'Aprimorado'))
+  }
   let catalogo = $state(false)
   const circulo = $derived(circuloDoNex(agente.nex))
   const selos = $derived(selosDaFicha(agente))
@@ -52,8 +71,8 @@
   }
 
   const semSanidade = $derived(agente.optionalRules.determination)
-  const acoes = $derived(contarAcoes(i))
-  const ganhos = $derived(ganhosDoInterludio(i, calc.limitePe, semSanidade))
+  const acoes = $derived(contarAcoes(i, agente))
+  const ganhos = $derived(ganhosDoInterludio(i, calc.limitePe, semSanidade, agente.inventory.items.some((x) => x.catalogId === 'notebook')))
   const atrapalham = $derived(itensQueAtrapalham(agente))
 
   /** Como cada recurso fica: "12 → 20". */
@@ -61,9 +80,9 @@
     (
       [
         { chave: 'pv', nome: 'Vida', ganho: ganhos.pv, vale: i.dormir },
-        { chave: 'pe', nome: 'Esforço', ganho: ganhos.pe, vale: i.dormir && !semSanidade },
+        { chave: 'pe', nome: 'Esforço', ganho: ganhos.pe, vale: (i.dormir || i.meditar) && !semSanidade },
         { chave: 'san', nome: 'Sanidade', ganho: ganhos.san, vale: i.relaxar && !semSanidade },
-        { chave: 'pd', nome: 'Determinação', ganho: ganhos.pd, vale: i.relaxar && semSanidade },
+        { chave: 'pd', nome: 'Determinação', ganho: ganhos.pd, vale: (i.relaxar || i.meditar) && semSanidade },
       ] satisfies { chave: ChaveRecurso; nome: string; ganho: number; vale: boolean }[]
     )
       .filter((r) => r.vale)
@@ -74,10 +93,10 @@
       }),
   )
   const guardar = $derived(
-    BONUS_GUARDADOS.map((b) => {
+    BONUS_GUARDADOS.filter((b) => b.limite !== null).map((b) => {
       const quer = b.chave === 'exercise' ? i.exercitar : i.ler
       const limite = limiteDoBonus(agente, b.chave)
-      return { ...b, limitado: b.limite, quer, tem: agente.restBonuses[b.chave], limite, naoCabe: quer > 0 && agente.restBonuses[b.chave] + quer > limite }
+      return { ...b, limitado: b.limite!, quer, tem: agente.restBonuses[b.chave], limite, naoCabe: quer > 0 && agente.restBonuses[b.chave] + quer > limite }
     }),
   )
 
@@ -85,7 +104,8 @@
   const sugerida = () => (agente.skills.investigacao?.training ? 'investigacao' : (PERICIAS.find((p) => agente.skills[p.chave].training > 0)?.chave ?? 'investigacao'))
 
   function confirmar() {
-    fazerInterludio($state.snapshot(i))
+    if (aba === 'folga') fazerFolga($state.snapshot(folga))
+    else void fazerInterludio($state.snapshot(i))
     onfechar()
   }
 </script>
@@ -101,9 +121,30 @@
 <Modal {aberto} {onfechar} titulo="Interlúdio" largura="560px">
   <div class="abas" role="tablist" aria-label="Partes do interlúdio">
     <button role="tab" aria-selected={aba === 'descanso'} onclick={() => (aba = 'descanso')}>Descanso</button>
-    <button role="tab" aria-selected={aba === 'outros'} onclick={() => (aba = 'outros')}>Outros{i.aprender.length ? ` (${i.aprender.length})` : ''}</button>
+    <button role="tab" aria-selected={aba === 'outros'} onclick={() => (aba = 'outros')}>Outros{i.aprender.length + i.fabricar.length ? ` (${i.aprender.length + i.fabricar.length})` : ''}</button>
+    <button role="tab" aria-selected={aba === 'folga'} onclick={() => (aba = 'folga')}>Folga</button>
   </div>
-  {#if aba === 'outros'}
+  {#if aba === 'folga'}
+    <p class="fraco">Entre uma missão e outra: um interesse pessoal e dois testes, DT {DT_FOLGA}. O que ele rende vale até o fim da próxima missão.</p>
+    <fieldset class="descansos">
+      <legend class="rotulo">Interesse</legend>
+      {#each INTERESSES as x (x.chave)}
+        <label class:escolhido={folga.interesse === x.chave}>
+          <input type="radio" name="interesse" value={x.chave} checked={folga.interesse === x.chave} onchange={() => (folga = { ...folga, interesse: x.chave, pericias: x.chave === 'relacionamento' ? ['atualidades', 'diplomacia'] : [x.chave === 'trabalho' ? 'profissao' : 'atletismo', ''] })} />
+          <strong>{x.nome}</strong>
+          <small>{x.resumo}</small>
+        </label>
+      {/each}
+    </fieldset>
+    {#each folga.interesse === 'relacionamento' ? [0, 1] : [0] as n (n)}
+      <label class="opcao">{folga.interesse === 'relacionamento' ? `${n + 1}ª perícia` : 'Perícia, nos dois testes'}
+        <select bind:value={folga.pericias[n]} aria-label="{n + 1}ª perícia da folga">
+          {#each PERICIAS as p (p.chave)}<option value={p.chave} disabled={folga.interesse === 'relacionamento' && folga.pericias[1 - n] === p.chave}>{nomePericia(p.chave)}</option>{/each}
+        </select>
+      </label>
+    {/each}
+    <label class="opcao">Ações de interlúdio dedicadas a ele na missão (+2 cada) <CampoNumero bind:valor={folga.dedicadas} min={0} max={20} /></label>
+  {:else if aba === 'outros'}
     <div class="titulo-acoes">
       <span class="rotulo">Aprender um ritual</span>
       <Contagem tem={acoes} total={ACOES_POR_INTERLUDIO} um="ação" varios="ações" />
@@ -129,6 +170,27 @@
       {/each}
     </ul>
     <button class="estudar" onclick={() => (catalogo = true)}><Icone nome="livro" tamanho={14} /> {i.aprender.length ? 'Estudar mais um' : 'Escolher o ritual'}</button>
+    <span class="rotulo">Fabricar um item</span>
+    <p class="fraco">Teste de Profissão: DT 15, mais 5 por categoria. Uma ação para munição, explosivo e consumível; duas para o resto.</p>
+    <ul class="acoes">
+      {#each i.fabricar as f, n (n)}
+        <li class="feita">
+          <div class="cabeca">
+            <span><strong>{f.nome}</strong><small>{f.farmaceutico ? `Farmacêutico de Campo: ${custoDoFarmaceutico(f)} ${recursoDoGasto(agente).sigla}, sem teste` : `DT ${dtParaFabricar(f)}${f.semKit ? ', com −5 sem o kit' : ''}`}</small></span>
+            <button class="tirar" onclick={() => (i.fabricar = i.fabricar.filter((_, x) => x !== n))} aria-label="Não fabricar {f.nome}">Tirar</button>
+          </div>
+          {#if tem('farmaceutico de campo') && f.remedio}
+            <label class="opcao marcar"><input type="checkbox" bind:checked={f.farmaceutico} /> Farmacêutico de Campo: paga em vez de testar. O primeiro não gasta ação</label>
+          {/if}
+          {#if !f.farmaceutico}
+            {#if !f.consumivel}<label class="opcao marcar"><input type="checkbox" bind:checked={f.improvisado} /> Improvisado: DT 5 a menos, e dura uma cena</label>{/if}
+            <label class="opcao marcar"><input type="checkbox" checked={!f.semKit} onchange={(e) => (f.semKit = !e.currentTarget.checked)} /> Tenho o kit da profissão</label>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    {#if semProfissao && i.fabricar.some((f) => !f.farmaceutico)}<p class="aviso">Pela regra, só quem é treinado em Profissão fabrica. Confirme com o mestre.</p>{/if}
+    <button class="estudar" onclick={() => (catalogoItens = true)}><Icone nome="livro" tamanho={14} /> {i.fabricar.length ? 'Fabricar mais um' : 'Escolher o item'}</button>
   {:else}
   <fieldset class="descansos">
     <legend class="rotulo">Qualidade do descanso</legend>
@@ -154,6 +216,8 @@
       </label>
       {#if i.dormir}
         <label class="opcao marcar"><input type="checkbox" bind:checked={i.cuidados} /> Tratado com Cuidados Prolongados (Medicina): dobro de Vida</label>
+        {#if tem('drone em interludio')}<label class="opcao marcar"><input type="checkbox" bind:checked={i.drone} /> Drone de vigia, 3 {recursoDoGasto(agente).sigla}: +2 {semSanidade ? 'de Vida' : 'de Vida e de Esforço'} ao dormir</label>{/if}
+        {#if tem('terrores noturnos')}<p class="opcao">Terrores Noturnos: o 1d100 rola sozinho antes.</p>{/if}
       {/if}
     </li>
     <li class:feita={i.relaxar}>
@@ -165,10 +229,26 @@
         <label class="opcao">Quantos relaxam juntos, com você <CampoNumero bind:valor={i.juntos} min={1} max={20} /></label>
       {/if}
     </li>
+    {#if tem('meditacao ocultista')}
+      <li class:feita={i.meditar}>
+        <label class="cabeca">
+          <input type="checkbox" bind:checked={i.meditar} />
+          <span><strong>Meditar</strong><small>Recupera {semSanidade ? 'Determinação' : 'Esforço'}: o dobro do limite por turno</small></span>
+        </label>
+      </li>
+    {/if}
+    {#if agente.restBonuses.trouble}
+      <li class:feita={i.resolver}>
+        <label class="cabeca">
+          <input type="checkbox" bind:checked={i.resolver} />
+          <span><strong>Resolver o problema</strong><small>{agente.restBonuses.trouble === 'trabalho' ? 'Do trabalho' : 'Do relacionamento: até lá, você não relaxa'}</small></span>
+        </label>
+      </li>
+    {/if}
     <li class:feita={i.alimentar}>
       <label class="cabeca">
         <input type="checkbox" bind:checked={i.alimentar} />
-        <span><strong>Alimentar-se</strong><small>Um prato que melhora outra ação</small></span>
+        <span><strong>Alimentar-se</strong><small>Um prato que melhora outra ação{tem('gororoba') ? '. Com Gororoba, não gasta ação' : ''}</small></span>
       </label>
       {#if i.alimentar}
         <label class="opcao">Prato
@@ -188,12 +268,40 @@
       {@const nome = b.chave === 'exercise' ? 'Exercitar-se' : 'Ler'}
       <li class:feita={b.quer}>
         <div class="cabeca">
-          <span><strong>{nome}</strong><small>Guarda +1d6 para um teste de {b.atributos.join(', ')} ({b.tem} de {b.limite})</small></span>
+          <span><strong>{nome}</strong><small>Guarda +{dadoDoBonus(agente, b.chave)} para um teste {atributosDoBonus(agente, b.chave).length ? `de ${atributosDoBonus(agente, b.chave).join(', ')}` : 'qualquer'} ({b.tem} de {b.limite})</small></span>
           {@render repetir(nome, b.quer, (n) => (b.chave === 'exercise' ? (i.exercitar = n) : (i.ler = n)))}
         </div>
         {#if b.naoCabe}<p class="opcao aviso">Você só guarda {b.limite} (o seu {NOMES_ATRIBUTOS[b.limitado]}): o que passar se perde.</p>{/if}
       </li>
     {/each}
+    {#if temManual.length}
+      <li class:feita={!!i.manual}>
+        <label class="cabeca">
+          <input type="checkbox" checked={!!i.manual} onchange={(e) => lerManual(e.currentTarget.checked ? 'medicina' : '')} />
+          <span><strong>Ler o manual operacional</strong><small>Como se fosse treinado na perícia, até o próximo interlúdio</small></span>
+        </label>
+        {#if i.manual}
+          <label class="opcao">Perícia do manual
+            <select bind:value={i.manual} aria-label="Perícia do manual">
+              {#each PERICIAS as p (p.chave)}<option value={p.chave}>{nomePericia(p.chave)}</option>{/each}
+            </select>
+          </label>
+        {/if}
+      </li>
+    {/if}
+    {#if tem('municiador ambulante') && municoes.length}
+      <li class:feita={!!i.municiar}>
+        <label class="cabeca">
+          <input type="checkbox" checked={!!i.municiar} onchange={(e) => (i.municiar = e.currentTarget.checked ? municoes[0].id : '')} />
+          <span><strong>Municiar</strong><small>{dadosDoMuniciador(agente)} pacotes, sem ocupar espaço</small></span>
+        </label>
+        {#if i.municiar && municoes.length > 1}
+          <label class="opcao">Munição
+            <select bind:value={i.municiar} aria-label="Munição a preparar">{#each municoes as m (m.id)}<option value={m.id}>{m.name}</option>{/each}</select>
+          </label>
+        {/if}
+      </li>
+    {/if}
     <li class:feita={i.revisar.length}>
       <div class="cabeca">
         <span><strong>Revisar caso</strong><small>Teste para achar uma pista que passou{ganhos.revisar ? `, com +${ganhos.revisar}` : ''}</small></span>
@@ -216,14 +324,15 @@
   </ul>
 
   {/if}
-  {#if i.dormir || i.relaxar}
+  {#if aba !== 'folga' && (i.dormir || i.relaxar)}
     {#each atrapalham as texto (texto)}<p class="aviso">{texto}</p>{/each}
   {/if}
-  {#if acoes > ACOES_POR_INTERLUDIO}
+  {#if i.relaxar && agente.restBonuses.trouble === 'relacionamento' && !i.resolver}<p class="aviso">Com o relacionamento com problema, você só relaxa depois de resolver.</p>{/if}
+  {#if aba !== 'folga' && acoes > ACOES_POR_INTERLUDIO}
     <p class="aviso">Pela regra são até {ACOES_POR_INTERLUDIO} ações por interlúdio. Confirme com o mestre.</p>
   {/if}
 
-  {#if recuperacao.length || ganhos.temporarios}
+  {#if aba !== 'folga' && (recuperacao.length || ganhos.temporarios)}
     <dl class="resultado">
       {#each recuperacao as r (r.chave)}
         <div>
@@ -237,16 +346,17 @@
 
   {#snippet rodape()}
     <button onclick={onfechar}>Cancelar</button>
-    <button class="botao-primario" onclick={confirmar} disabled={!acoes}><Icone nome="check" tamanho={14} /> Fazer interlúdio</button>
+    <button class="botao-primario" onclick={confirmar} disabled={aba !== 'folga' && !acoes && !i.alimentar && !i.fabricar.length}><Icone nome="check" tamanho={14} /> {aba === 'folga' ? 'Fazer a folga' : 'Fazer interlúdio'}</button>
   {/snippet}
 </Modal>
 
 <CatalogoRituais aberto={catalogo} titulo="Que ritual você estuda?" verbo="Estudar" onfechar={() => (catalogo = false)} jaAdicionados={conhecidos} onadicionar={estudar} />
+<CatalogoItens aberto={catalogoItens} titulo="O que você fabrica?" so={daParaFabricar} onfechar={() => (catalogoItens = false)} jaAdicionados={new Set()} onadicionar={(x) => (i.fabricar.push(novaFabricacao(agente, x)), (catalogoItens = false))} />
 
 <style>
   .abas {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1fr 1fr;
     gap: 6px;
     margin-bottom: var(--space-3);
   }

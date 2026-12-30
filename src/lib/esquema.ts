@@ -304,9 +304,25 @@ export const agenteSchema = z.object({
     .prefault({}),
   /** Sanidade perdida para sempre: sai do máximo calculado. */
   sanityLost: z.number().int().min(0).default(0),
-  /** Bônus de +1d6 guardados no interlúdio, para gastar em testes até o fim da missão. */
+  /** O que o interlúdio e a folga deixaram guardado: bônus para gastar em testes, até o fim da missão. */
   restBonuses: z
-    .object({ exercise: z.number().int().min(0).default(0), reading: z.number().int().min(0).default(0) })
+    .object({
+      exercise: z.number().int().min(0).default(0),
+      reading: z.number().int().min(0).default(0),
+      /** Dados de tática (Tática de Abordagem) e quantos lados eles têm. */
+      tactics: z.number().int().min(0).default(0),
+      tacticsDie: z.number().int().min(6).max(12).default(6),
+      /** +1d6 de um relacionamento bem cuidado na folga. */
+      bond: z.number().int().min(0).default(0),
+      /** O que a folga mudou no máximo de PE desta missão. */
+      leisure: z.number().int().min(-99).max(99).default(0),
+      /** Interesse pessoal com um problema a resolver; '' = nenhum. */
+      trouble: z.enum(['', 'relacionamento', 'trabalho']).default(''),
+      /** Perícia do manual lido, até o próximo interlúdio. */
+      manual: texto(),
+      /** Manual aprimorado: +5 na perícia. */
+      manualPlus: z.boolean().default(false),
+    })
     .prefault({}),
   /** Escolhas das habilidades de classe, usadas nas rolagens (ver `habilidadesClasse.ts`). */
   classChoices: z
