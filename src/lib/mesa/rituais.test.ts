@@ -47,6 +47,14 @@ describe('rituais com teste de resistência', () => {
     expect(lista.get('Hemofagia (Normal)')?.tipos).toEqual(['Sangue'])
   })
 
+  it('os dos Arquivos Secretos levam os dados e o teste à mesa', () => {
+    const lista = rituaisDaFicha(ficha(doLivro('as02-rajada-caotica'), doLivro('as02-capturar-momento')), 20)
+    expect(lista.get('Rajada Caótica (Verdadeiro)')).toMatchObject({ chave: 'reflexos', passa: 'metade', tipos: ['Energia'], alcance: 'medio' })
+    // A explosão parte do símbolo, não de quem conjura.
+    expect(lista.get('Capturar Momento (Discente)')).toMatchObject({ chave: 'fortitude', tipos: ['Morte'], alcance: null })
+    expect(doLivro('as02-rajada-caotica').forms).toEqual({ normal: '8d6', discente: '8d8', verdadeiro: '8d10' })
+  })
+
   it('os tipos do catálogo existem', () => {
     for (const r of RITUAIS) for (const t of [r.tipoDano ?? ''].flat().flatMap((t) => t.split(' + '))) expect(['', ...TIPOS_DANO]).toContain(t)
   })

@@ -68,7 +68,8 @@ describe('catálogo de rituais', () => {
       expect(r.nome.trim()).not.toBe('')
       expect(ELEMENTOS).toContain(r.elemento)
       expect([1, 2, 3, 4]).toContain(r.circulo)
-      expect(EXECUCOES).toContain(r.execucao)
+      // Passagem de Conhecimento Expandido leva um dia inteiro; a tela aceita o que estiver escrito.
+      expect([...EXECUCOES, '1 dia']).toContain(r.execucao)
       for (const f of r.formas ?? []) if (f) expect(expressaoValida(f), `${r.nome}: ${f}`).toBe(true)
       for (const c of r.custoExtra ?? []) expect(c).toBeGreaterThanOrEqual(0)
       fonteValida(r.fonte)
@@ -324,8 +325,8 @@ describe('catálogo de ameaças', () => {
     expect(porLivro('sah')).toBe(30)
   })
 
-  it('no Livro de Regras e no Sobrevivendo ao Horror, só fica sem ataques quem não tem teste de ataque', () => {
-    const sem = AMEACAS.filter((a) => ['base', 'sah'].includes(a.fonte[0]) && !a.ataques.length).map((a) => a.id)
+  it('em todos os livros, só fica sem ataques quem não tem teste de ataque', () => {
+    const sem = AMEACAS.filter((a) => !a.ataques.length).map((a) => a.id)
     expect(sem.sort()).toEqual([...SEM_TESTE_DE_ATAQUE].sort())
   })
 })
