@@ -659,6 +659,15 @@ Regras do Sobrevivendo ao Horror (v1.3), p. 104 a 118. Opcionais: nada muda em q
 - [x] Leva 2: as condições marcadas descontam dos testes, e um toque desliga; Saúde Sobrenatural, Escapar da Morte, Sangue Vivo, Fôlego de Emergência, Placas Sanguinolentas e outros.
 - [x] Leva 3: pagar por um bônus, trocar de perícia e rolar de novo depois de ver o resultado (O Sorriso, Poder da Fé, Afortunado...).
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting), com o ok do usuário.
+- [x] Publicar (só hosting): no ar em 30/12/2026, 00:45 (907995b).
 - [ ] Testar num celular de verdade.
 - Faltam as levas 4 a 8 do estudo e os homebrews em dúvida da Etapa 44.
+
+## Etapa 51: Condições nos tokens e colinha (30/12/2026, pedido do usuário)
+
+- [x] Um desenho para cada uma das 38 condições; o token mostra todas, sem nomes à vista, e o prazo em rodadas no canto do selo.
+- [x] Colinha do que cada condição faz, conferida com o Livro de Regras (p. 90, 310 e 311): botão Condições na mesa, para o mestre e os jogadores, com busca e as que estão valendo agora.
+- [x] Tocar numa condição explica ela, na ficha, no Escudo e no cartão do token; o X tira.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting), com o ok do usuário.
+- [ ] Testar num celular de verdade.

@@ -5,6 +5,8 @@
   // O mestre ajusta PV/SAN/PE/PD só quando a ficha permite ("Mestre pode editar").
   import type { Agente, ChaveRecurso } from '../lib/esquema'
   import { ajustarAtual, resumoEscudo } from '../lib/escudo'
+  import { condicoesDaFicha } from '../lib/condicoes'
+  import Condicoes from '../componentes/Condicoes.svelte'
   import { apiCampanhas } from '../lib/conta.svelte'
   import { avisar, enderecoDa } from '../lib/estado.svelte'
   import { gastarVida } from '../lib/vidaTemporaria'
@@ -110,11 +112,13 @@
   </dl>
 
   {#if r.morrendo || r.enlouquecendo || r.condicoes.length}
-    <p class="condicoes">
-      {#if r.morrendo}<span class="perigo">Morrendo ({r.marcasMorte}/3)</span>{/if}
-      {#if r.enlouquecendo}<span class="loucura">Enlouquecendo ({r.marcasLoucura}/3)</span>{/if}
-      {#each r.condicoes as c (c)}<span>{c}</span>{/each}
-    </p>
+    {#if r.morrendo || r.enlouquecendo}
+      <p class="condicoes">
+        {#if r.morrendo}<span class="perigo">Morrendo ({r.marcasMorte}/3)</span>{/if}
+        {#if r.enlouquecendo}<span class="loucura">Enlouquecendo ({r.marcasLoucura}/3)</span>{/if}
+      </p>
+    {/if}
+    <Condicoes ativas={condicoesDaFicha({ active: agente.conditions.active })} editavel={false} />
   {/if}
 
   {#if r.resistencias.length || r.protecao}

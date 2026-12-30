@@ -16,6 +16,7 @@
   import { MediaQuery } from 'svelte/reactivity'
   import { conta, minhasFichasNaConta } from '../lib/conta.svelte'
   import AlcanceToken from './AlcanceToken.svelte'
+  import Colinha from '../componentes/Colinha.svelte'
   import Condicoes from '../componentes/Condicoes.svelte'
   import Icone from '../componentes/Icone.svelte'
   import FaixaIniciativa from './FaixaIniciativa.svelte'
@@ -77,7 +78,7 @@
   let quadro = $state<QuadroDoCaso>()
   let faixa = $state<FaixaIniciativa>()
   let selecionados = $state<string[]>([])
-  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'apontar' | 'selecao' | 'som' | 'testes' | 'caso' | null>(null)
+  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'apontar' | 'selecao' | 'som' | 'testes' | 'condicoes' | 'caso' | null>(null)
   let tipoEfeito = $state<Efeito['tipo']>('circulo')
   let formaNevoa = $state<FormaNevoa>('retangulo')
   let pincel = $state(1)
@@ -153,6 +154,7 @@
     { painel: 'apontar', icone: 'apontar', nome: 'Apontar', tecla: 'X', lugar: 'jogo' },
     { painel: 'efeito', icone: 'efeito', nome: 'Área', tecla: 'O', lugar: 'jogo' },
     { painel: 'desenho', icone: 'lapis', nome: 'Desenho', tecla: 'D', lugar: 'mais' },
+    { painel: 'condicoes', icone: 'condicao', nome: 'Condições', tecla: 'C', lugar: 'jogo' },
     { painel: 'imagem', icone: 'imagem', nome: 'Imagem', tecla: 'V', lugar: 'jogo' },
     { painel: 'som', icone: 'som', nome: 'Som', tecla: 'N', lugar: 'jogo' },
     { painel: 'diario', icone: 'livro', nome: 'Diário', tecla: 'J', lugar: 'jogo' },
@@ -161,7 +163,7 @@
     { painel: 'selecao', icone: 'selecao', nome: 'Selecionar', tecla: 'S', lugar: 'mais' },
   ] as const
   type Ferramenta = (typeof FERRAMENTAS)[number]
-  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'apontar' || f.painel === 'dados' || f.painel === 'diario' || (f.painel === 'caso' && !!jogador?.caso && !celular.current) || (f.painel === 'desenho' && sala.jogadoresDesenham)))
+  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'apontar' || f.painel === 'dados' || f.painel === 'condicoes' || f.painel === 'diario' || (f.painel === 'caso' && !!jogador?.caso && !celular.current) || (f.painel === 'desenho' && sala.jogadoresDesenham)))
   /** No celular, os botões do jogador só cabem lado a lado mais estreitos. */
   const cheia = $derived(!!jogador?.personagens.length && sala.jogadoresDesenham)
   const deLugar = (lugar: Ferramenta['lugar']) => visiveis.filter((f) => f.lugar === lugar)
@@ -170,7 +172,7 @@
   const atual = $derived(mestre ? visiveis.find((f) => f.painel === painel && (estreita.current ? f.painel !== 'dados' : f.lugar === 'mais')) : undefined)
 
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
-  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'apontar' || painel === 'selecao' || painel === 'som' || painel === 'testes' || painel === 'caso' ? null : painel)
+  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'apontar' || painel === 'selecao' || painel === 'som' || painel === 'testes' || painel === 'condicoes' || painel === 'caso' ? null : painel)
   const pinoDoJogador = $derived(mestre ? undefined : sala.cena.pinos.find((p) => p.id === pino))
   const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0] && tabuleiro?.mostra(t)))
 
@@ -338,7 +340,7 @@
   // Clicar num token com um destes abertos troca pelo cartão dele: os dois ficariam no mesmo lugar.
   $effect(() => {
     if (!selecionados.length) return
-    if (painel === 'dados' || painel === 'diario' || painel === 'pessoas' || painel === 'som' || painel === 'testes' || (painel === 'pino' && lendoPino)) painel = null
+    if (painel === 'dados' || painel === 'diario' || painel === 'pessoas' || painel === 'som' || painel === 'testes' || painel === 'condicoes' || (painel === 'pino' && lendoPino)) painel = null
     pino = null
   })
 
@@ -927,6 +929,12 @@
   </div>
 {/if}
 {#if mestre && painel === 'testes'}<PainelTestes {mestre} bind:aba={abaTestes} fechar={sairDoPainel} />{/if}
+{#if painel === 'condicoes'}
+  <section class="painel cartao-mesa" aria-label="Condições">
+    <TopoCartao titulo="Condições" fechar={sairDoPainel} />
+    <Colinha agora={sala.cena.tokens.filter((t) => t.condicoes.length && tabuleiro?.mostra(t))} />
+  </section>
+{/if}
 {#if painel === 'dados'}<PainelDados {sala} {mestre} fechar={sairDoPainel} />{/if}
 
 {#if !mestre && sala.pausada}
@@ -1555,11 +1563,16 @@
       min-width: 36px;
       padding: 0 2px;
     }
+    .cheia.de-jogador > .botao {
+      min-width: 32px;
+    }
   }
   @media (max-width: 385px) {
-    .cheia.de-jogador > .botao,
-    .barra:not(.de-jogador) > .botao {
+    .barra > .botao {
       min-width: 32px;
+    }
+    .cheia.de-jogador > .botao {
+      min-width: 30px;
     }
   }
   .opcao {

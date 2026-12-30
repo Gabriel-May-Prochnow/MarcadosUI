@@ -10,7 +10,9 @@
   import Icone from '../componentes/Icone.svelte'
   import { dimensoes, iniciais, LIMITE_PONTOS, mapasDa, medir, vaiInteiro, type MapaNaCena, tamanhoPuxado, transformacaoDaImagem, type Area, type Cena, type Efeito, type Retangulo, type Token } from '../lib/mesa/cena'
   import { animadoEmbaixo, arrumacao, encaixarMapa, mapaEm } from '../lib/mesa/mapas'
+  import { explicacaoDe } from '../lib/colinha'
   import { nomeCondicao } from '../lib/condicoes'
+  import SeloCondicao from '../componentes/SeloCondicao.svelte'
   import { achatamento, cantosNoChao, ehIsometrica, emCasas, losangoDe, noChao } from '../lib/mesa/chao'
   import { lugarDoRotulo } from '../lib/mesa/rotulo'
   import { desenhoDoEfeito, efeitoArrastado, efeitoLevado, metrosDoEfeito, type Forma } from '../lib/mesa/efeitos'
@@ -869,11 +871,12 @@
 {#snippet condicoes(t: Token)}
   {@const chaves = nomesNoToken(t)}
   {#if chaves.length}
-    {@const nomes = chaves.map((c) => comPrazo(t, c))}
-    <span class="condicoes" class:grave={t.condicoes.includes('morrendo')}>
-      <span class="por-extenso">{nomes.slice(0, 2).join(' · ')}{nomes.length > 2 ? ` +${nomes.length - 2}` : ''}</span>
-      <span class="resumo">{nomes.length === 1 ? '1 condição' : `${nomes.length} condições`}</span>
-    </span>
+    <!-- Machucado já é a gota no canto do token. -->
+    {@const selos = chaves.filter((c) => c !== 'machucado' || sala.semPv(t))}
+    {#if selos.length}
+      <span class="selos">{#each selos as c (c)}<SeloCondicao chave={c} rodadas={rodadasRestantes(sala.cena.iniciativa, t, c)} />{/each}</span>
+    {/if}
+    <span class="por-extenso" class:grave={t.condicoes.includes('morrendo')}>{chaves.map((c) => comPrazo(t, c)).join(' · ')}</span>
   {/if}
 {/snippet}
 
@@ -1025,6 +1028,7 @@
             {#if t.temporarios}<span class="extras" style:width="{Math.min(100, (t.temporarios / Math.max(t.pv.max, t.pv.atual + t.temporarios)) * 100)}%"></span>{/if}
           </span>
         {/if}
+        {#if t.condicoes.length}<span class="quantas" class:grave={t.condicoes.some((c) => explicacaoDe(c)?.urgente)} style:font-size="{10 / vista.zoom}px" aria-hidden="true">{t.condicoes.length}</span>{/if}
         {#if t.nome}
           <span class="nome" style:font-size="{Math.max(Math.min(px, lado * 1.5) * 0.2, 11 / vista.zoom)}px"
             >{t.nome}{@render condicoes(t)}</span
@@ -1534,16 +1538,59 @@
   .efeitos :is(path, ellipse) {
     fill-opacity: 0.28;
   }
-  .condicoes {
-    display: block;
+  /* Todas à vista em desenhos pequenos, até quatro por linha; os nomes aparecem ao passar o mouse, e no cartão do token. */
+  .selos {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.15em;
+    width: max-content;
+    max-width: 4.6em;
+    margin: 0.1em auto;
+    font-size: 1.35em;
+    line-height: 1;
+  }
+  .por-extenso {
+    display: none;
+    width: max-content;
+    max-width: 16em;
+    margin: 0 auto;
+    white-space: normal;
     text-align: center;
     color: var(--aviso);
   }
-  .condicoes.grave {
+  .por-extenso.grave {
     color: var(--perigo);
   }
-  .resumo {
+  .token:focus-visible .por-extenso {
+    display: block;
+  }
+  @media (hover: hover) {
+    .token:hover .por-extenso {
+      display: block;
+    }
+  }
+  /* De longe não cabe desenho nenhum: fica só quantas são. */
+  .quantas {
     display: none;
+    position: absolute;
+    bottom: -0.6em;
+    left: 50%;
+    min-width: 1.4em;
+    transform: translateX(-50%);
+    border-radius: 1em;
+    background: var(--aviso);
+    color: #14181c;
+    font-weight: 700;
+    line-height: 1.4;
+    text-align: center;
+    pointer-events: none;
+  }
+  .quantas.grave {
+    background: #ff6b6b;
+  }
+  .de-longe .token:not(.selecionado, .da-vez, :hover, :focus-visible) > .quantas {
+    display: block;
   }
   .sinal {
     position: absolute;
