@@ -668,7 +668,7 @@ Regras do Sobrevivendo ao Horror (v1.3), p. 104 a 118. Opcionais: nada muda em q
 - [x] Campo pequeno junto do PE (ou dos PD, com Determinação), gasto primeiro, na ficha, no Escudo e na mesa. Dois tipos: até o fim da cena e até gastar.
 - [x] Leitura Fria, Minha Teoria Absurda, Pergaminho da Pertinácia e o prato favorito do interlúdio (com Determinação) ligados; os outros poderes já estavam.
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting), com o ok do usuário.
+- [x] Publicar (só hosting): no ar em 30/12/2026, 01:10 (d9dd34f).
 
 ## Etapa 52: Condições nos tokens e colinha (30/12/2026, pedido do usuário)
 
@@ -676,5 +676,20 @@ Regras do Sobrevivendo ao Horror (v1.3), p. 104 a 118. Opcionais: nada muda em q
 - [x] Colinha do que cada condição faz, conferida com o Livro de Regras (p. 90, 310 e 311): numa parte "Condições" do cartão que abre ao tocar no token, com as dele explicadas em cima e as outras, com busca, embaixo. Para o mestre e os jogadores; sem botão no menu da mesa (pedido do usuário).
 - [x] Na ficha e no Escudo, tocar numa condição explica ela; o X tira.
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting), com o ok do usuário.
+- [x] Publicar (só hosting): no ar em 30/12/2026, 01:10 (d9dd34f).
 - [ ] Testar num celular de verdade.
+
+## Etapa 53: as levas 4 a 8 das automações (30/12/2026, pedido do usuário)
+
+Livro de Regras, Sobrevivendo ao Horror e Arquivos Secretos. O usuário pediu tudo de madrugada, com publicação por partes; as escolhas de regra ficam aqui para ele rever.
+
+- [x] Leva 4, itens: o item do catálogo em uso soma na perícia (dois na mesma perícia não somam), remédios, drogas, explosivos e outros efeitos de cena, usos por dia.
+  - Só soma depois de "Usar"; fichas do C.R.I.S. não mudam. À mão: Defesa das proteções, −5 da proteção pesada e deslocamento.
+- [x] Leva 5, ajudas pela mesa: Discurso Motivador, Resgate, Aura de Confiança, Inspirar Confiança, Tática de Abordagem e outras vão para a ficha do aliado escolhido.
+  - Só em ficha com "Mestre pode editar". Estrategista, Oficial Comandante e Desafiar o Ego só avisam. O Desfazer fica no aviso do mestre.
+- [x] Leva 6, descanso: meditar, manual operacional, municiar, drone de vigia, Terrores Noturnos, fabricar itens, folga entre missões e dados de tática; bônus guardados também no dano.
+  - Folga: um 20 no dado só melhora quem passou nos dois testes. Os dados de tática ficam com quem planejou, e plano novo troca o que sobrou.
+- [ ] Leva 7, na mesa: perseguição, furtividade e medo.
+- [ ] Leva 8, regras próprias: Sobrevivente, Possuído, Monstruoso, drones e os poderes simples que faltam.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting): o usuário já autorizou.
