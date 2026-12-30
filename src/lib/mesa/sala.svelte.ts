@@ -3511,7 +3511,7 @@ export class SalaMestre extends Sala {
       pele: this.peleDe(r.uid),
     }
     const ficha = this.fichas.find((f) => f.id === r.sheetId)
-    const daFicha = r.kind === 'ritual' ? ficha?.rituais.get(r.label) : undefined
+    const daFicha = r.kind === 'ritual' || r.kind === 'free' ? ficha?.rituais.get(r.label) : undefined
     const ritual = daFicha && { ...daFicha, dt: daFicha.dt + lerDt(r.detail) }
     const chave = r.kind === 'attack' ? ficha?.alcances.get(r.label) : ritual?.alcance
     const cenas = [...new Set([...this.cenasNoAr, this.cenaId])]

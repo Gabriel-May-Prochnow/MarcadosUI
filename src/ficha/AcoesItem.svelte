@@ -1,28 +1,37 @@
 <script lang="ts">
-  // O que o item faz gastando PE: maldições, modificações e o efeito dos itens amaldiçoados.
+  // O que o item faz ao ser usado e o que faz gastando PE: maldições, modificações e o efeito dos itens amaldiçoados.
   import type { Item } from '../lib/esquema'
   import { ficha } from '../lib/estado.svelte'
   import { recursoDoGasto, type AcaoDoItem } from '../lib/gasto'
-  import { rolarEfeito, usarItem } from '../lib/rolagens'
+  import { rolarEfeito, usarDoItem, usarItem } from '../lib/rolagens'
+  import { usosDoItem } from '../lib/usosDeItem'
+  import { nomePericia } from '../lib/regras'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import Icone from '../componentes/Icone.svelte'
 
   let { item, acoes }: { item: Item; acoes: AcaoDoItem[] } = $props()
   const sigla = $derived(ficha.agente ? recursoDoGasto(ficha.agente).sigla : 'PE')
+  const usos = $derived(ficha.agente ? usosDoItem(ficha.agente, item) : [])
   /** Custos escritos na hora, para os que mudam a cada uso. */
   let valores = $state<Record<string, number>>({})
 </script>
 
 <div class="acoes-item">
+  {#if usos.length}
+    <div class="usos">
+      {#each usos as u (u.id)}
+        <button class="usar" disabled={ficha.somenteLeitura} onclick={() => usarDoItem(item, u)} title={u.dica} aria-label="{item.name}: {u.rotulo}{u.custo ? `, ${u.custo} ${sigla}` : ''}">
+          {#if u.dados?.includes('d')}<Icone nome="d20" tamanho={14} />{/if}
+          {u.rotulo}{#if u.custo} <b>{u.custo} {sigla}</b>{/if}
+        </button>
+      {/each}
+      {#if usos[0].dano}<small>{nomePericia(usos[0].dano.chave)} DT {usos[0].dano.dt} reduz à metade. {usos[0].dica}.</small>{/if}
+    </div>
+  {/if}
   {#each acoes as a (a.id)}
     {@const custo = a.variavel ? (valores[a.id] ?? a.custo) : a.custo}
     <div class="acao" title={a.resumo}>
       <span class="nome">{a.nome}</span>
-      {#if a.vida}
-        <button class="usar" onclick={() => usarItem(item, a)} aria-label="Usar {a.nome}: +{a.dados} de Vida temporária">Usar <b>+{a.dados} de Vida temp.</b></button>
-      {:else if a.pontos}
-        <button class="usar" onclick={() => usarItem(item, a)} aria-label="Usar {a.nome}: +{a.pontos} {sigla} temporários">Usar <b>+{a.pontos} {sigla} temp.</b></button>
-      {:else}
       {#if a.dados && !a.cura}
         <button onclick={() => rolarEfeito(a.nome, a.dados)} aria-label="Rolar {a.dados} de {a.nome}, sem gastar"><Icone nome="d20" tamanho={14} /> {a.dados}</button>
       {/if}
@@ -32,7 +41,6 @@
       <button class="usar" onclick={() => usarItem(item, a, custo)} aria-label="Usar {a.nome}: {custo} {sigla}{a.cura ? ` e recuperar ${a.dados} de Vida` : ''}">
         Usar <b>{custo} {sigla}</b>
       </button>
-      {/if}
     </div>
   {/each}
 </div>
@@ -44,6 +52,21 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+  }
+  .usos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .usos button {
+    flex: 1 1 auto;
+    justify-content: center;
+    white-space: normal;
+  }
+  .usos small {
+    flex-basis: 100%;
+    padding: 0 var(--space-1);
+    color: var(--texto-suave);
   }
   .acao {
     display: flex;

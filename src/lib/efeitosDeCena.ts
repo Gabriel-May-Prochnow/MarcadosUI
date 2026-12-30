@@ -1,0 +1,49 @@
+// Efeitos que valem até o fim da cena e não vêm de uma habilidade da própria ficha: um item usado, a ajuda de um
+// aliado, um efeito de medo (puro, testado). Ficam em `scene.effects` pela chave daqui; repetida = conta mais vezes.
+// As habilidades de cena estão em `habilidadesAutomaticas.ts`.
+
+import type { Efeito } from './efeitoRolagem'
+import type { Agente } from './esquema'
+import type { Numeros } from './habilidadesAutomaticas'
+import { PERICIAS } from './regras'
+
+export interface EfeitoDeCena {
+  nome: string
+  resumo: string
+  numeros?: (forca: number, agente: Agente) => Numeros
+  /** `perto`: ataque corpo a corpo. */
+  ataque?: (perto: boolean, forca: number) => Efeito | null
+  /** Dado somado a todos os testes. `impar`: Vida perdida quando ele sai ímpar. */
+  somaDado?: { dados: string; impar?: string }
+  /** O que acontece quando a cena acaba. */
+  aoFim?: { texto: string; /** Condição que entra. */ condicao?: string; /** Teste que evita. */ teste?: { pericia: string; dt: number } }
+}
+
+/** Perícias de Força, Agilidade e Vigor. */
+const dasFisicas = (n: number) => Object.fromEntries(PERICIAS.filter((p) => ['FOR', 'AGI', 'VIG'].includes(p.atributo)).map((p) => [p.chave, n]))
+
+export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
+  'item:rubra': { nome: 'Rubra', resumo: '+5 nos testes de Força, Agilidade e Vigor', numeros: () => ({ pericias: dasFisicas(5) }), aoFim: { texto: 'Rubra: sem outra dose, você perde 1d3 pontos de atributos físicos até dormir (1d6 para cada: 1 e 2 Força, 3 e 4 Agilidade, 5 e 6 Vigor)' } },
+  'item:adrenalina': { nome: 'Aplicador de adrenalina', resumo: '+2 nos testes de Força, Agilidade e Vigor; some os 3 m de deslocamento à mão', numeros: () => ({ pericias: dasFisicas(2) }), aoFim: { texto: 'Adrenalina: fatigado por uma cena', condicao: 'fatigado' } },
+  'item:perola': { nome: 'Pérola de Sangue', resumo: '+5 nos testes de Força, Agilidade e Vigor', numeros: () => ({ pericias: dasFisicas(5) }), aoFim: { texto: 'Pérola de Sangue: na falha, fatigado até o fim do dia; por 5 ou mais, morrendo', teste: { pericia: 'fortitude', dt: 20 } } },
+  'item:larva': { nome: 'Larva da Fúria', resumo: '+4 no ataque e no dano corpo a corpo; nada que exija calma', ataque: (perto) => (perto ? { teste: 4, dano: 4 } : null) },
+  'item:pe-de-coelho': { nome: 'Pé de Coelho', resumo: '+1d4 em todos os testes; ímpar tira 1d4 de Vida', somaDado: { dados: '1d4', impar: '1d4' } },
+  'item:amolada': { nome: 'Arma amolada', resumo: '+1d4 de dano com armas de corte ou perfuração, corpo a corpo', ataque: (perto) => (perto ? { danoExtra: { dados: '1d4' } } : null) },
+  'item:lodo': { nome: 'Injeção de Lodo', resumo: 'Ao chegar a 0 de Vida, fica com 1; vulnerável a dano balístico e de Energia' },
+  // Da mesa: outra pessoa usou em você.
+  'ajuda:discurso': { nome: 'Discurso Motivador', resumo: 'Dados a mais nos testes de perícia', numeros: (forca) => ({ dados: forca }) },
+  'ajuda:resgate': { nome: 'Resgate', resumo: '+5 na Defesa, até o próximo turno de quem ajudou', numeros: () => ({ defesa: 5 }) },
+  'ajuda:confianca': { nome: 'Aura de Confiança', resumo: '+5 em Iniciativa e contra a presença perturbadora, perto de quem ajuda', numeros: () => ({ pericias: { iniciativa: 5 } }) },
+  // Efeitos de medo (Sobrevivendo ao Horror, p. 87).
+  'medo:adrenalina': { nome: 'Adrenalina', resumo: '+5 no ataque e no dano', ataque: () => ({ teste: 5, dano: 5 }) },
+  'medo:histeria': { nome: 'Histeria', resumo: '−1 dado em todos os testes', numeros: () => ({ dados: -1 }) },
+  'regra:espirito': { nome: 'Resguardar Espírito', resumo: '+2 em Vontade', numeros: () => ({ pericias: { vontade: 2 } }) },
+}
+
+/** Os efeitos em uso na ficha, com quantas vezes cada um conta. */
+export function efeitosEmUso(agente: Agente): { chave: string; efeito: EfeitoDeCena; forca: number }[] {
+  return [...new Set(agente.scene.effects)].flatMap((chave) => {
+    const efeito = EFEITOS_DE_CENA[chave]
+    return efeito ? [{ chave, efeito, forca: agente.scene.effects.filter((x) => x === chave).length }] : []
+  })
+}

@@ -237,6 +237,12 @@ export const itemSchema = z.object({
   packUses: z.number().int().min(1).nullable().default(null),
   /** Munição: quantas já foram gastas do pacote aberto. */
   packSpent: z.number().int().min(0).default(0),
+  /** Perícias que o item ajuda, à escolha (utensílio, vestimenta, função adicional). Ver `itensAutomaticos.ts`. */
+  skillBonus: z.array(texto()).default([]),
+  /** Quantas vezes foi usado hoje: os itens amaldiçoados pedem um teste cada vez mais difícil. */
+  usesToday: z.number().int().min(0).default(0),
+  /** O que o item guarda: cargas, PV ou PE. */
+  charge: z.number().int().min(0).default(0),
   /** Entrada do catálogo que originou este registro ('' = criado à mão). */
   catalogId: texto(),
   /** Referência ao livro, ex.: "Livro básico, p. 124". */

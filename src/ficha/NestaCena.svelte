@@ -5,18 +5,20 @@
   import { recursoDoGasto } from '../lib/gasto'
   import { emUsoNaCena, nomeBonito } from '../lib/habilidadesAutomaticas'
   import { acabarCena, tirarPontosTemporarios, tirarVidaTemporaria } from '../lib/rolagens'
+  import { efeitosEmUso } from '../lib/efeitosDeCena'
   import Icone from '../componentes/Icone.svelte'
 
   /** No computador, o painel de Status já mostra. */
   let { soNoCelular = false }: { soNoCelular?: boolean } = $props()
   const agente = $derived(ficha.agente!)
   const emUso = $derived(emUsoNaCena(agente))
+  const efeitos = $derived(efeitosEmUso(agente))
   const PONTOS = [{ chave: 'tempPe', ate: 'até o fim da cena' }, { chave: 'lastingPe', ate: 'até gastar' }] as const
   /** Há algo que acaba com a cena. */
-  const daCena = $derived(emUso.length > 0 || agente.scene.tempPe > 0 || agente.scene.tempPv.length > 0)
+  const daCena = $derived(emUso.length > 0 || efeitos.length > 0 || agente.scene.tempPe > 0 || agente.scene.tempPv.length > 0)
 </script>
 
-{#if emUso.length || totalDePontos(agente.scene) || agente.scene.tempPv.length}
+{#if emUso.length || efeitos.length || totalDePontos(agente.scene) || agente.scene.tempPv.length}
   <div class="cena" class:soNoCelular role="group" aria-label="Nesta cena">
     <strong>{daCena ? 'Nesta cena' : 'Guardado'}</strong>
     {#each PONTOS as { chave, ate } (chave)}
@@ -39,6 +41,14 @@
         <span>{nomeBonito(x.h)}{x.forca > 1 ? ` ×${x.forca}` : ''} <small>{x.a.resumo}</small></span>
         {#if !ficha.somenteLeitura}
           <button class="botao-icone" onclick={() => acabarCena(x.nome)} aria-label="Tirar {nomeBonito(x.h)}"><Icone nome="fechar" tamanho={14} /></button>
+        {/if}
+      </span>
+    {/each}
+    {#each efeitos as x (x.chave)}
+      <span class="item">
+        <span>{x.efeito.nome}{x.forca > 1 ? ` ×${x.forca}` : ''} <small>{x.efeito.resumo}</small></span>
+        {#if !ficha.somenteLeitura}
+          <button class="botao-icone" onclick={() => acabarCena(x.chave)} aria-label="Tirar {x.efeito.nome}"><Icone nome="fechar" tamanho={14} /></button>
         {/if}
       </span>
     {/each}
