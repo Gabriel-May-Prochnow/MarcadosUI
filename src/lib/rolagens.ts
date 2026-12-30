@@ -16,9 +16,11 @@ import { desastre, dtParaAprender, pontosPresos, type Desastre, type EfeitoCompl
 import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha, nomeCondicao } from './condicoes'
 import { danoQuePassa } from './mesa/acerto'
 import { defesasDaFicha } from './mesa/ataques'
+import { ACOES_DE_HACKING, dtDaAcao, fecharRodada, impedimento, programar, quebrar, testar, type AcaoDeHacking } from './hacking'
+import { hacking, mudarHacking } from './hacking.svelte'
 import { PERIGOS, dadosDaQueda, dtDoPerigo, enfrentar, type DepoisDoTeste } from './perigos'
 import { EFEITOS_DE_CENA, efeitosEmUso } from './efeitosDeCena'
-import { curaDoRitual, EXPLOSIVOS, type UsoDoItem } from './usosDeItem'
+import { SEM_BATERIA, curaDoRitual, EXPLOSIVOS, type UsoDoItem } from './usosDeItem'
 import { descontosDasCondicoes, somaDosDescontos, type Desconto, type TesteComCondicao } from './condicoesNoTeste'
 import { opcoesDeNovo, trocarPior, umParaRolar, type DeNovo } from './rolarDeNovo'
 import { alcanceDoAtaque } from './mesa/alcance'
@@ -1290,6 +1292,8 @@ function mudarItem(id: string, mudar: (i: Item) => void, texto = ''): Saida {
   } }
 }
 
+const comTexto = (s: Saida, texto: string): Saida => ({ ...s, texto })
+
 /** Usa um item: gasta, rola e muda a ficha. O que serve a outra pessoa só entra nesta ficha por "Em mim". */
 export async function usarDoItem(item: Item, uso: UsoDoItem) {
   const agente = ficha.agente
@@ -1305,7 +1309,8 @@ export async function usarDoItem(item: Item, uso: UsoDoItem) {
   if (uso.carga === 'guarda') {
     const quanto = Math.min(20, Math.max(0, ficha.agente!.resources.pv.current - 1))
     if (!semMudarNada()) saidas.push(perderVida(quanto), mudarItem(item.id, (i) => (i.charge = quanto), `O frasco guarda ${quanto}.`))
-  } else if (uso.carga) saidas.push(mudarItem(item.id, (i) => (i.charge = uso.carga === 'solta' ? 0 : Math.max(0, i.charge + (uso.carga === 'mais' ? 1 : -1)))))
+  } else if (uso.carga === 'recarrega') saidas.push(mudarItem(item.id, (i) => (i.charge = 0)))
+  else if (uso.carga && uso.carga !== 'bateria') saidas.push(mudarItem(item.id, (i) => (i.charge = uso.carga === 'solta' ? 0 : Math.max(0, i.charge + (uso.carga === 'mais' ? 1 : -1)))))
 
   const emMim = (total: number): Saida[] => [
     ...(uso.da ? [semMudarNada() ? { texto: `Daria ${total}.`, devolver: null } : darNaFicha(uso.da, total, nome)] : []),
@@ -1324,6 +1329,7 @@ export async function usarDoItem(item: Item, uso: UsoDoItem) {
   const botaoDoTeste = teste ? [{ nome: `Rolar ${nomePericia(teste.pericia)}${teste.bonus ? ` +${teste.bonus}` : ''}${teste.dt ? `, DT ${teste.dt}` : ''}`, fazer: rolarTesteDoItem }] : []
   /** O aviso final: já entrou na ficha ou, para o que serve a outra pessoa, espera o "Em mim". */
   const aviso = (total: number): Pick<Aviso, 'texto' | 'acao' | 'outra' | 'depois'> => {
+    if (uso.carga === 'bateria') saidas.push(comTexto(mudarItem(item.id, (i) => (i.charge = total === 1 ? SEM_BATERIA : i.charge + 1)), total === 1 ? 'Saiu 1: a bateria acabou.' : 'Ainda tem bateria.'))
     const espera = uso.outra && (uso.da || uso.cena)
     const base = comLembrete(avisoDe(id, [...saidas, ...(espera ? [] : uso.outra ? [] : emMim(total))]), uso.dica)
     return {
@@ -1625,6 +1631,40 @@ export function gastarMunicao(item: Item) {
 }
 
 /** Rolagem livre por expressão. Devolve false se a expressão for inválida. */
+/** Uma ação da cena de hacking: `quantos` dados virtuais, nas que gastam. */
+export function hackear(a: AcaoDeHacking, quantos = 1) {
+  const agente = ficha.agente
+  const h = hacking.atual
+  if (!agente || !h || ficha.somenteLeitura || impedimento(h, a, agente.skills.tecnologia.training)) return
+  const { id } = agente
+  const { nome } = ACOES_DE_HACKING.find((x) => x.chave === a)!
+  const dt = dtDaAcao(h, a)
+  if (a === 'brechas' || a === 'rastros') {
+    rolarPericia('tecnologia', h.dor ? -2 : 0, nome, { dt: dt!, aoFim: (passou, total) => {
+      mudarHacking(id, (x) => testar(x, a, passou, total))
+      return [{ texto: hacking.atual?.feitos[0] ?? '', devolver: null }]
+    } })
+    return
+  }
+  if (a !== 'codigos') return mudarHacking(id, (x) => programar(x, a, quantos))
+  const r = rolarExpressao(`${Math.min(quantos, h.dados)}d6`)
+  // Os uns rolados de novo já saem na jogada, para os dados mostrarem o que vale.
+  const faces = r.dados.map((d) => d.valor)
+  const novas = h.rastros ? faces.map((f) => (f === 1 ? rolarExpressao('1d6').total : 0)) : []
+  const valem = faces.map((f, i) => novas[i] || f)
+  const total = valem.reduce((t, f) => t + f, 0)
+  registrarRolagem({ kind: 'free', label: comTeste(`Hacking: ${nome.toLowerCase()}`), detail: `[${valem.join(', ')}] = ${total}${novas.some(Boolean) ? ' · os 1 rolados de novo' : ''}`, dice: r.dados.map((d, i) => ({ value: valem[i], sides: d.lados, kept: true })), modifier: 0, total, attack: null, damage: null, critical: false }, () => {
+    let i = 0
+    const novos = novas.filter(Boolean)
+    mudarHacking(id, (x) => void quebrar(x, faces, () => novos[i++] ?? 1))
+    return { texto: hacking.atual?.feitos[0] ?? '' }
+  })
+}
+
+export function passarRodadaDoHacking() {
+  if (ficha.agente) mudarHacking(ficha.agente.id, (h) => void fecharRodada(h, () => rolarExpressao('2d6').total))
+}
+
 export function rolarLivre(expressao: string): boolean {
   try {
     const r = rolarExpressao(expressao)

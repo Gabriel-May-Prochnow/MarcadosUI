@@ -8,6 +8,7 @@
   import { ficha } from '../lib/estado.svelte'
   import { rolarPericia } from '../lib/rolagens'
   import { ATRIBUTOS, GRAUS_TREINO, PERICIAS } from '../lib/regras'
+  import Hacking from './Hacking.svelte'
   import Icone from '../componentes/Icone.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import BonusGuardados from './BonusGuardados.svelte'
@@ -24,6 +25,7 @@
   let editando = $state(false)
   let busca = $state('')
   let aberta = $state('')
+  let hackeando = $state(false)
   /** Perícia com as opções das habilidades de classe à vista. */
   let usando = $state('')
   const doPerito = $derived(periciasDoPerito(agente))
@@ -139,6 +141,7 @@
               {@const texto = descricaoDe(idPericia(def.chave))}
               <div class="descricao">
                 {#if c.origens.length}<p><strong>Já somado:</strong> {c.origens.join(', ')}</p>{/if}
+                {#if def.chave === 'tecnologia' && p.training > 0 && !ficha.somenteLeitura}<p><button class="hackear" onclick={() => (hackeando = true)}><Icone nome="efeito" tamanho={16} /> Cena de hacking</button></p>{/if}
                 {#if texto}
                   {#each paragrafos(texto) as par, i (i)}
                     {@const { titulo, resto } = separarTitulo(par, i)}
@@ -171,6 +174,7 @@
     </span>
   </p>
 </section>
+<Hacking aberto={hackeando} onfechar={() => (hackeando = false)} />
 
 <style>
   .topo {
@@ -269,6 +273,12 @@
   }
   .opcoes-uso {
     padding: var(--space-1) 0 var(--space-3);
+  }
+  .hackear {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
   }
   .descricao {
     padding: var(--space-1) var(--space-1) var(--space-2);
