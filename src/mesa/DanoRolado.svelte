@@ -62,7 +62,7 @@
   })
   function passa(t: Token, metade = false) {
     if (ritual && ritual.passa !== 'confira' && testes[t.id]?.passou) {
-      if (ritual.passa === 'nada') return { valor: 0, motivos: [] }
+      if (ritual.passa === 'nada') return { valor: 0, motivos: [], fisico: 0 }
       metade = true
     }
     return comBloqueio(danoQuePassa(dano.valor, partes, defesas(t), metade), especial(t)?.como === 'bloqueio' ? especial(t)!.valor : 0)
@@ -90,12 +90,12 @@
   /** "9", ou "cada um o seu" quando a resistência muda de um para o outro. */
   const quanto = (valores: { valor: number }[]) => (valores.every((v) => v.valor === valores[0].valor) ? String(valores[0].valor) : 'de cada um')
 
-  function tirar(valores: { valor: number }[]) {
-    const porToken = new Map(levam.map((t, i) => [t.id, -valores[i].valor]))
-    mestre.somarPv([...porToken.keys()], (t) => porToken.get(t.id)!)
+  function tirar(valores: { valor: number; fisico?: number }[]) {
+    const porToken = new Map(levam.map((t, i) => [t.id, valores[i]]))
+    mestre.somarPv([...porToken.keys()], (t) => -porToken.get(t.id)!.valor, (t) => porToken.get(t.id)!.fisico ?? porToken.get(t.id)!.valor)
     mestre.danoRolado = null
   }
-  const inteiro = () => tirar(levam.map(() => ({ valor: dano.valor })))
+  const inteiro = () => tirar(levam.map(() => danoQuePassa(dano.valor, partes, SEM_RESISTENCIA)))
   function curar() {
     mestre.somarPv(alvos.map((t) => t.id), dano.valor)
     mestre.danoRolado = null

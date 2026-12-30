@@ -8,6 +8,7 @@ import { aplicarMudancas, diferencas, type Mudanca } from './mesa/mudancas'
 const DE_CONTROLE = ['ownerId', 'campaignId', 'sharing', 'updatedAt']
 /** O que o mestre costuma mudar pela mesa e pelo Escudo. */
 const DO_MESTRE = ['resources', 'conditions', 'sanityLost']
+const ehDoMestre = ({ caminho }: Mudanca) => DO_MESTRE.includes(caminho[0]) || caminho.slice(0, 2).join('.') === 'scene.tempPv'
 /** Depois disto, mudar a ficha sozinha seria uma surpresa. */
 const VALIDADE = 7 * 24 * 60 * 60 * 1000
 
@@ -32,7 +33,7 @@ export function porCima(deFora: Agente, mudancas: Mudanca[]): Agente {
 export function recuperar(daConta: Agente, n: NaoSalva, agora = Date.now()): Agente | null {
   if (daConta.updatedAt === n.quando || agora - Date.parse(n.quando) > VALIDADE) return null
   // Alguém mexeu depois: a Vida e as condições de agora valem mais que as de antes.
-  const mudancas = daConta.updatedAt > n.quando ? n.mudancas.filter((m) => !DO_MESTRE.includes(m.caminho[0])) : n.mudancas
+  const mudancas = daConta.updatedAt > n.quando ? n.mudancas.filter((m) => !ehDoMestre(m)) : n.mudancas
   return mudancas.length ? porCima(daConta, mudancas) : null
 }
 

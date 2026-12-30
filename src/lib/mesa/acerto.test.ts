@@ -41,9 +41,10 @@ describe('resistências', () => {
   it('cada uma desconta só do seu tipo, somando as partes iguais', () => {
     const a = alvo({ resistencias: ['Balístico 5', 'Sangue 10'] })
     expect(danoQuePassa(14, [p(14, 'Balístico')], a).valor).toBe(9)
-    expect(danoQuePassa(20, [p(14, 'Balístico'), p(6, 'Sangue')], a)).toEqual({ valor: 9, motivos: ['−5 de balístico', '−6 de sangue'] })
+    expect(danoQuePassa(20, [p(14, 'Balístico'), p(6, 'Sangue')], a)).toEqual({ valor: 9, motivos: ['−5 de balístico', '−6 de sangue'], fisico: 9 })
     expect(danoQuePassa(9, [p(4, 'Balístico'), p(5, 'Balístico')], a).valor).toBe(4)
-    expect(danoQuePassa(14, [p(14, 'Corte')], a)).toEqual({ valor: 14, motivos: [] })
+    expect(danoQuePassa(14, [p(14, 'Corte')], a)).toEqual({ valor: 14, motivos: [], fisico: 14 })
+    expect(danoQuePassa(20, [p(8, 'Corte'), p(12, 'Energia')], alvo()).fisico).toBe(8)
   })
 
   it('vulnerável sofre o dobro, e "Dano 20" vale para tudo', () => {

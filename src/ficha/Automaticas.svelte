@@ -3,7 +3,8 @@
   // o bônus pode já estar somado à mão, então nada muda sem ela conferir.
   import { ficha } from '../lib/estado.svelte'
   import type { Habilidade } from '../lib/esquema'
-  import { automaticasPorDecidir, ligarAutomatica, nomeBonito } from '../lib/habilidadesAutomaticas'
+  import { automaticasPorDecidir, jaTreinada, ligarAutomatica, nomeBonito, periciaTreinada } from '../lib/habilidadesAutomaticas'
+  import { nomePericia } from '../lib/regras'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
 
@@ -13,11 +14,11 @@
   const agente = $derived(ficha.agente!)
   const porDecidir = $derived(automaticasPorDecidir(agente))
   /** Congelada ao abrir: a lista não encolhe enquanto a pessoa escolhe. */
-  let lista = $state<{ h: Habilidade; resumo: string; ligar: boolean }[]>([])
+  let lista = $state<{ h: Habilidade; resumo: string; ligar: boolean; treinada: string }[]>([])
   let aberta = $state(false)
 
   function abrir() {
-    lista = porDecidir.map((x) => ({ ...x, ligar: true }))
+    lista = porDecidir.map((x) => ({ ...x, ligar: !jaTreinada(agente, x.h), treinada: jaTreinada(agente, x.h) ? nomePericia(periciaTreinada(x.h)) : '' }))
     aberta = true
   }
   function guardar() {
@@ -43,7 +44,7 @@
       <li>
         <label>
           <input type="checkbox" bind:checked={x.ligar} />
-          <span><strong>{nomeBonito(x.h)}</strong> <small>{x.resumo}</small></span>
+          <span><strong>{nomeBonito(x.h)}</strong> <small>{x.resumo}</small>{#if x.treinada}<small class="conferir">{x.treinada} já está com treino na ficha. Marque só se já era treinado antes deste poder.</small>{/if}</span>
         </label>
       </li>
     {/each}
@@ -95,6 +96,12 @@
   }
   small {
     color: var(--texto-suave);
+  }
+  label input {
+    flex: none;
+  }
+  .conferir {
+    color: var(--aviso);
   }
   @media (min-width: 761px) {
     .aviso.soNoCelular {

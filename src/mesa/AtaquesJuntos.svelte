@@ -47,7 +47,8 @@
       if (!alvo) return []
       const linhas = rolados.linhas.filter((l) => l.alvo === id).map(conta)
       const total = linhas.reduce((s, l) => s + (l.vale ? l.passa.valor : 0), 0)
-      return [{ alvo, linhas, total, pode: !!alvo.pv && mestre.podeMudarFicha(alvo), motivos: [...new Set(linhas.filter((l) => l.acerto !== false).flatMap((l) => l.motivos))], semTipo: linhas.some((l) => l.semTipo) }]
+      const fisico = linhas.reduce((s, l) => s + (l.vale ? l.passa.fisico : 0), 0)
+      return [{ alvo, linhas, total, fisico, pode: !!alvo.pv && mestre.podeMudarFicha(alvo), motivos: [...new Set(linhas.filter((l) => l.acerto !== false).flatMap((l) => l.motivos))], semTipo: linhas.some((l) => l.semTipo) }]
     }),
   )
   const levam = $derived(porAlvo.filter((a) => a.pode && a.total > 0))
@@ -57,8 +58,8 @@
 
   const fechar = () => (mestre.ataquesRolados = null)
   function tirar() {
-    const quanto = new Map(levam.map((a) => [a.alvo.id, -a.total]))
-    void mestre.somarPv([...quanto.keys()], (t) => quanto.get(t.id)!)
+    const quanto = new Map(levam.map((a) => [a.alvo.id, a]))
+    void mestre.somarPv([...quanto.keys()], (t) => -quanto.get(t.id)!.total, (t) => quanto.get(t.id)!.fisico)
     fechar()
   }
 

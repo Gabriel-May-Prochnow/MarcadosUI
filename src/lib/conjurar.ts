@@ -8,6 +8,7 @@ import { achar } from './efeitoRolagem'
 import type { Agente, Item, Ritual } from './esquema'
 import { custoDaHabilidade, custoDoRitual, recursoDoGasto, type FormaRitual } from './gasto'
 import { efeitosNoRitual } from './habilidadesAutomaticas'
+import { vidaDoRitual } from './vidaTemporaria'
 
 export interface OpcaoDoRitual {
   id: string
@@ -111,6 +112,7 @@ export function contaDoRitual(agente: Agente, ritual: Ritual, forma: FormaRitual
   const usadas = opcoesDoRitual(agente, ritual).filter((o) => opcoes.includes(o.id) && (!o.exclusivo || (grupos[o.exclusivo] = (grupos[o.exclusivo] ?? 0) + 1) <= cabem(agente, o.exclusivo)))
   const dtAMais = usadas.reduce((t, o) => t + (o.dt ?? 0), 0)
   const auto = efeitosNoRitual(agente, ritual)
+  const vida = vidaDoRitual(ritual, forma)
   const custo = Math.max(0, custoDoRitual(ritual, forma) + auto.custo) + usadas.reduce((t, o) => t + o.custo, 0)
   const tem = Math.max(0, agente.resources[recursoDoGasto(agente).chave].current) + agente.scene.tempPe
   const comVida = usadas.some((o) => o.id === 'vida') ? custo : usadas.some((o) => o.id === 'vida-falta') ? Math.max(0, custo - tem) : 0
@@ -118,7 +120,8 @@ export function contaDoRitual(agente: Agente, ritual: Ritual, forma: FormaRitual
     custo,
     pe: custo - comVida,
     pv: comVida * 2,
-    dano: auto.dano,
+    // Dados que viram vida temporária não são dano.
+    dano: vida && !vida.porSer ? 0 : auto.dano,
     maisDados: usadas.reduce((t, o) => t + (o.maisDados ?? 0), 0),
     dt: auto.dt + dtAMais,
     dtAMais,

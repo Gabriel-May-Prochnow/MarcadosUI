@@ -25,6 +25,7 @@
   // Vida, Sanidade e Esforço sempre à vista no celular. Tocar num deles abre os botões de mudar.
   import { ficha } from '../lib/estado.svelte'
   import type { ChaveRecurso } from '../lib/esquema'
+  import { totalTemporaria } from '../lib/vidaTemporaria'
   import Icone from '../componentes/Icone.svelte'
   import BarraRecurso from './BarraRecurso.svelte'
 
@@ -41,6 +42,8 @@
           { chave: 'pe', rotulo: 'Esforço', cor: 'var(--pe)', icone: 'esforco' } as const,
         ],
   )
+  const temporaria = $derived(totalTemporaria(agente.scene.tempPv))
+  const extras = (chave: ChaveRecurso) => (chave === 'pv' ? temporaria : chave === 'san' ? 0 : agente.scene.tempPe)
   let escolhido = $state<ChaveRecurso | null>(null)
   const aberto = $derived(recursos.find((r) => r.chave === escolhido))
   const parte = (chave: ChaveRecurso) => Math.min(100, Math.max(0, (agente.resources[chave].current / (calc[chave].max || 1)) * 100))
@@ -57,12 +60,12 @@
           class="recurso"
           style:--cor={r.cor}
           aria-expanded={escolhido === r.chave}
-          aria-label="{r.rotulo}: {agente.resources[r.chave].current} de {calc[r.chave].max}{r.chave !== 'pv' && r.chave !== 'san' && agente.scene.tempPe ? `, mais ${agente.scene.tempPe} temporários` : ''}. Mudar"
+          aria-label="{r.rotulo}: {agente.resources[r.chave].current} de {calc[r.chave].max}{extras(r.chave) ? `, mais ${extras(r.chave)} temporários` : ''}. Mudar"
           onclick={() => (escolhido = escolhido === r.chave ? null : r.chave)}
         >
           <span class="cheio" style:width="{parte(r.chave)}%"></span>
           <small>{r.rotulo}</small>
-          <strong>{agente.resources[r.chave].current}{#if r.chave !== 'pv' && r.chave !== 'san' && agente.scene.tempPe}<small>+{agente.scene.tempPe}</small>{/if}/{calc[r.chave].max}</strong>
+          <strong>{agente.resources[r.chave].current}{#if extras(r.chave)}<small>+{extras(r.chave)}</small>{/if}/{calc[r.chave].max}</strong>
         </button>
       {/each}
       <button class="esconder" onclick={() => ((escolhido = null), esconder(true))} aria-label="Esconder {nomes}" title="Esconder"><Icone nome="olho-fechado" /></button>

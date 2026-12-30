@@ -18,6 +18,9 @@
     {@const custo = a.variavel ? (valores[a.id] ?? a.custo) : a.custo}
     <div class="acao" title={a.resumo}>
       <span class="nome">{a.nome}</span>
+      {#if a.vida}
+        <button class="usar" onclick={() => usarItem(item, a)} aria-label="Usar {a.nome}: +{a.dados} de Vida temporária">Usar <b>+{a.dados} de Vida temp.</b></button>
+      {:else}
       {#if a.dados && !a.cura}
         <button onclick={() => rolarEfeito(a.nome, a.dados)} aria-label="Rolar {a.dados} de {a.nome}, sem gastar"><Icone nome="d20" tamanho={14} /> {a.dados}</button>
       {/if}
@@ -27,6 +30,7 @@
       <button class="usar" onclick={() => usarItem(item, a, custo)} aria-label="Usar {a.nome}: {custo} {sigla}{a.cura ? ` e recuperar ${a.dados} de Vida` : ''}">
         Usar <b>{custo} {sigla}</b>
       </button>
+      {/if}
     </div>
   {/each}
 </div>

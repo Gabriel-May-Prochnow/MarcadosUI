@@ -4,11 +4,14 @@
 import { categoriaDoItem, numerosAutomaticos } from './habilidadesAutomaticas'
 import { pacotesCheios } from './municao'
 import type { Agente, ChaveRecurso } from './esquema'
-import { CLASSES, LIMITES_PATENTE, PERICIAS, type AlvoAutomacao, type Atributo } from './regras'
+import { ATRIBUTOS, CLASSES, LIMITES_PATENTE, PERICIAS, type AlvoAutomacao, type Atributo } from './regras'
 
 export interface PericiaCalculada {
   atributo: Atributo
+  /** Dados do teste: o atributo e o que as habilidades mudam. As condições ficam de fora (`condicoesNoTeste.ts`). */
   valorAtributo: number
+  /** Dos dados, quantos não vêm do atributo: continuam valendo se ele for trocado. */
+  dados: number
   bonus: number
   /** Habilidades que somam sozinhas: "Gatuno +5". */
   origens: string[]
@@ -30,6 +33,10 @@ export interface Calculado {
   limitePeCalculado: number
   /** Resistência a dano mental das habilidades que somam sozinhas. */
   mental: number
+  /** O que as habilidades seguram de dano: "Dano 2", "Sangue 10". */
+  resistencias: string[]
+  /** Os atributos de agora, com o que as habilidades somam por um tempo. */
+  atributos: Record<Atributo, number>
   pv: MaximoCalculado
   san: MaximoCalculado
   pe: MaximoCalculado
@@ -94,18 +101,22 @@ export function calcular(agente: Agente): Calculado {
   const nivel = nivelDoNex(agente.nex)
   const base = maximosDaClasse(agente, nivel)
   const res = agente.resources
-  const pv = maximo(base.pv + bonusAutomacao(agente, 'pv.max', nivel), res.pv.maxOverride)
+  const pv = maximo(base.pv + bonusAutomacao(agente, 'pv.max', nivel) + numerosAutomaticos(agente).pv, res.pv.maxOverride)
   const auto = numerosAutomaticos(agente, res.pv.current <= pv.max / 2)
+
+  const atributos = Object.fromEntries(ATRIBUTOS.map((a) => [a, agente.attributes[a] + auto.atributosMais[a]])) as Record<Atributo, number>
 
   const pericias: Record<string, PericiaCalculada> = {}
   for (const def of PERICIAS) {
     const p = agente.skills[def.chave]
     const daFicha = p?.attr ?? def.atributo
     const outro = auto.atributos[def.chave]
-    const atributo = outro && agente.attributes[outro] > agente.attributes[daFicha] ? outro : daFicha
+    const atributo = outro && atributos[outro] > atributos[daFicha] ? outro : daFicha
+    const dados = auto.dados + (auto.dadosDe[def.chave] ?? 0)
     pericias[def.chave] = {
       atributo,
-      valorAtributo: agente.attributes[atributo] + auto.dados,
+      valorAtributo: atributos[atributo] + dados,
+      dados,
       bonus: (p?.training ?? 0) + (p?.other ?? 0) + (auto.pericias[def.chave] ?? 0),
       origens: auto.origens[def.chave] ?? [],
     }
@@ -114,11 +125,11 @@ export function calcular(agente: Agente): Calculado {
   const itensPorCategoria: [number, number, number, number] = [0, 0, 0, 0]
   let cargaAtual = 0
   for (const item of agente.inventory.items) {
-    cargaAtual += item.spaces * pacotesCheios(item)
+    cargaAtual += (auto.leves && item.spaces === 0.5 ? 0.25 : item.spaces) * pacotesCheios(item)
     const categoria = categoriaDoItem(agente, item)
     if (categoria >= 1) itensPorCategoria[categoria - 1] += item.qty
   }
-  const cargaMax = agente.inventory.maxLoadOverride ?? cargaMaxima(agente.attributes.FOR + auto.carga)
+  const cargaMax = agente.inventory.maxLoadOverride ?? cargaMaxima(agente.attributes.FOR + auto.carga) + auto.espacos
 
   const limitePeCalculado = nivel + auto.limitePe
   const limitePe = agente.peLimitOverride ?? limitePeCalculado
@@ -136,6 +147,8 @@ export function calcular(agente: Agente): Calculado {
     limitePe,
     limitePeCalculado,
     mental: auto.mental,
+    resistencias: Object.entries(auto.resiste).map(([tipo, valor]) => `${tipo} ${valor}`),
+    atributos,
     dados: auto.dados,
     pv,
     san,
@@ -143,7 +156,7 @@ export function calcular(agente: Agente): Calculado {
     pd: maximo(base.pd + peAMais, res.pd.maxOverride),
     defesa:
       10 +
-      agente.attributes.AGI +
+      atributos.AGI +
       agente.defense.equip +
       agente.defense.other +
       bonusAutomacao(agente, 'defesa', nivel) +

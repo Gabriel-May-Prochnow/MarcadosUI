@@ -12,6 +12,8 @@
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import BonusGuardados from './BonusGuardados.svelte'
   import Automaticas from './Automaticas.svelte'
+  import CondicoesNoTeste from './CondicoesNoTeste.svelte'
+  import { dadosComCondicoes } from '../lib/rolagens'
   import EscolhasDeClasse from './EscolhasDeClasse.svelte'
   import UsarNaRolagem from './UsarNaRolagem.svelte'
   import { nomesDoUso, periciasDoPerito } from '../lib/habilidadesClasse'
@@ -53,6 +55,7 @@
   </div>
   <BonusGuardados />
   <Automaticas soNoCelular />
+  <CondicoesNoTeste />
   <EscolhasDeClasse {editando} aoEditar={() => (editando = true)} />
   {#if calc.sobrecarregado}
     <p class="aviso-carga">Sobrecarregado: perícias marcadas com + sofrem penalidade de carga.</p>
@@ -111,6 +114,7 @@
           {@const p = agente.skills[def.chave]}
           {@const c = calc.pericias[def.chave]}
           {@const usos = nomesDoUso(agente, def.chave)}
+          {@const rola = dadosComCondicoes(def.chave)}
           <li class="treino-{p.training}">
             <div class="linha">
               <button class="nome-pericia" aria-expanded={aberta === def.chave} onclick={() => abrir(def.chave)} title="Ver a descrição">
@@ -122,8 +126,8 @@
                   <Icone nome="raio" tamanho={18} />
                 </button>
               {/if}
-              <button class="rolar-pericia" onclick={() => rolarPericia(def.chave)} title="Rolar {def.nome}" aria-label="Rolar {def.nome}: {dados(c.valorAtributo)}, bônus {c.bonus}">
-                <small>{dados(c.valorAtributo)} · {c.atributo}</small>
+              <button class="rolar-pericia" onclick={() => rolarPericia(def.chave)} title="Rolar {def.nome}" aria-label="Rolar {def.nome}: {dados(rola)}, bônus {c.bonus}">
+                <small class:menos={rola < c.valorAtributo}>{dados(rola)} · {c.atributo}</small>
                 <strong>{c.bonus >= 0 ? '+' : ''}{c.bonus}</strong>
                 <Icone nome="d20" tamanho={20} />
               </button>
@@ -382,6 +386,9 @@
   }
   .aviso-carga {
     font-size: var(--texto-p);
+    color: var(--aviso);
+  }
+  .menos {
     color: var(--aviso);
   }
 </style>

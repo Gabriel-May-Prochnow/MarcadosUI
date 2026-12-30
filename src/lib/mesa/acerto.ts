@@ -3,6 +3,7 @@
 import type { AmeacaCatalogo } from '../catalogo/tipos'
 import { nomeCondicao } from '../condicoes'
 import type { ParteDano } from '../dados'
+import { ehFisico } from '../regras'
 import type { DefesaEspecial } from './iniciativa'
 
 /** O que se sabe de um ataque: o total do teste e o dano por tipo (vazio = sem tipo conhecido). */
@@ -42,9 +43,9 @@ type Conta = { valor: number; motivos: string[] }
 export const comEsquiva = (d: Conta, esquiva: number): Conta => (esquiva ? { valor: d.valor + esquiva, motivos: [...d.motivos, `+${esquiva}, esquiva`] } : d)
 
 /** O dano que passa, com o bloqueio declarado antes do ataque. */
-export function comBloqueio(p: Conta, bloqueio: number): Conta {
+export function comBloqueio(p: Conta & { fisico: number }, bloqueio: number): Conta & { fisico: number } {
   const segura = Math.min(p.valor, bloqueio)
-  return segura > 0 ? { valor: p.valor - segura, motivos: [...p.motivos, `−${segura}, bloqueio`] } : p
+  return segura > 0 ? { valor: p.valor - segura, fisico: Math.max(0, p.fisico - segura), motivos: [...p.motivos, `−${segura}, bloqueio`] } : p
 }
 
 const MARCA = ' · Tipos de dano: '
@@ -83,7 +84,7 @@ type Defesas = Pick<AmeacaCatalogo, 'resistencias' | 'vulnerabilidades' | 'imuni
  * O dano que passa: imunidade zera, vulnerabilidade dobra e a resistência desconta de cada tipo.
  * `metade` vale antes das resistências, como no livro. `motivos` explica a conta.
  */
-export function danoQuePassa(total: number, partes: ParteDano[], alvo: Defesas, metade = false): { valor: number; motivos: string[] } {
+export function danoQuePassa(total: number, partes: ParteDano[], alvo: Defesas, metade = false): Conta & { fisico: number } {
   // Detalhe cortado ou de outra versão: sem os tipos certos, só vale o que serve para qualquer dano.
   const certas = partes.length && partes.reduce((s, p) => s + p.valor, 0) === total ? partes : [{ valor: total, tipo: '' }]
   const porTipo = new Map<string, number>()
@@ -91,6 +92,8 @@ export function danoQuePassa(total: number, partes: ParteDano[], alvo: Defesas, 
   let resta = metade ? Math.floor(total / 2) : total
   const motivos: string[] = []
   let soma = 0
+  // O que passa e é físico: só isso gasta a vida temporária da Tela de Ruído.
+  let fisico = 0
   for (const [i, [tipo, cheio]] of [...porTipo].entries()) {
     // A última parte leva a sobra do arredondamento.
     let valor = i === porTipo.size - 1 ? resta : metade ? Math.floor(cheio / 2) : cheio
@@ -110,13 +113,15 @@ export function danoQuePassa(total: number, partes: ParteDano[], alvo: Defesas, 
       valor = Math.max(0, valor - rd)
     }
     soma += valor
+    if (ehFisico(tipo)) fisico += valor
   }
   const geral = Math.max(0, ...alvo.resistencias.flatMap((x) => /^Dano (\d+)$/.exec(x)?.[1] ?? []).map(Number))
   if (geral && soma > 0) {
     motivos.push(`−${Math.min(geral, soma)} de qualquer dano`)
     soma = Math.max(0, soma - geral)
+    fisico = Math.max(0, fisico - geral)
   }
-  return { valor: Math.max(0, soma), motivos }
+  return { valor: Math.max(0, soma), motivos, fisico: Math.max(0, fisico) }
 }
 
 /** Resiste a alguma coisa, mas o ataque não diz o tipo de dano: a conta pode estar incompleta. */

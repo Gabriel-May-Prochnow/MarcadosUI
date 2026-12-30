@@ -117,8 +117,10 @@ export const habilidadeSchema = z.object({
   automation: z.array(automacaoSchema).default([]),
   /** Entra sozinha nas contas (`habilidadesAutomaticas.ts`). null = a pessoa ainda não disse: pode estar somada à mão. */
   automatic: z.boolean().nullable().default(null),
-  /** O elemento ou o ritual escolhido, nas habilidades que pedem um (Mestre em Elemento, Ritual Predileto). */
+  /** O elemento, o ritual, a perícia, a arma ou o atributo escolhido, nas habilidades que pedem um. */
   choice: texto(),
+  /** Nas que treinam uma perícia "ou +2 se já for treinado": true = ela treinou, false = já era. null = pelo treino de agora. */
+  trained: z.boolean().nullable().default(null),
   /** PE gastos ao usar. null = lido do catálogo ou da descrição (ver `gasto.ts`); 0 = não gasta. */
   cost: z.number().int().min(0).nullable().default(null),
   /** Entrada do catálogo que originou este registro ('' = criado à mão). */
@@ -241,6 +243,14 @@ export const itemSchema = z.object({
   reference: texto(),
 })
 
+/** Vida temporária de uma fonte (ritual, poder ou escrita à mão). */
+export const vidaTemporariaSchema = z.object({
+  source: texto(),
+  amount: z.number().int().min(0).default(0),
+  /** Só segura dano balístico, de corte, de impacto ou de perfuração. */
+  physical: z.boolean().default(false),
+})
+
 const marcas = () =>
   z.array(z.boolean()).length(3).default([false, false, false])
 
@@ -312,6 +322,8 @@ export const agenteSchema = z.object({
       tempPe: z.number().int().min(0).default(0),
       /** Quantos já vieram das habilidades que têm um máximo por cena. */
       tempGained: z.number().int().min(0).default(0),
+      /** Vida temporária: o dano gasta esta primeiro (ver `vidaTemporaria.ts`). */
+      tempPv: z.array(vidaTemporariaSchema).default([]),
     })
     .prefault({}),
   /** Condições: Morrendo / Enlouquecendo, cada uma com 3 marcas. */
@@ -413,6 +425,7 @@ export type Automacao = z.output<typeof automacaoSchema>
 export type RitualPreparado = z.output<typeof preparadoSchema>
 export type Ritual = z.output<typeof ritualSchema>
 export type Item = z.output<typeof itemSchema>
+export type VidaTemporaria = z.output<typeof vidaTemporariaSchema>
 export type Arma = z.output<typeof armaSchema>
 export type Modificacao = z.output<typeof modificacaoSchema>
 export type DanoAdicional = z.output<typeof danoAdicionalSchema>

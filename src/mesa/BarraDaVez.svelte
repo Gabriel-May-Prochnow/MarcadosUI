@@ -82,7 +82,7 @@
   function atacar(ataque: Ataque) {
     if (esperando) return
     pausa()
-    rolarAtaqueDaFicha(comAjustes(ataque))
+    rolarAtaqueDaFicha(comAjustes(ataque), { daMesa: true })
   }
 
   function conjurar(ritual: Ritual, forma: FormaRitual) {
@@ -116,7 +116,7 @@
   {#if agente && tela === 'ataques'}<Ajustes ajustes={[...jogador.ajustes.perto, ...jogador.ajustes.longe]} bind:desligados />{/if}
   {#if agente && especial}
     <div class="titulo"><strong>{especial.name || 'Ataque'}</strong><button onclick={() => (especial = null)}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
-    <UsarNaRolagem pericia={especial.skill} ataque={comAjustes(especial)} aoRolar={() => ((especial = null), pausa())} />
+    <UsarNaRolagem pericia={especial.skill} ataque={comAjustes(especial)} daMesa aoRolar={() => ((especial = null), pausa())} />
   {:else if agente && tela === 'rituais'}
     <div class="titulo"><span><strong>Rituais</strong> <small class="sem">Você tem {Math.max(0, agente.resources[recursoDoGasto(agente).chave].current) + agente.scene.tempPe} {recursoDoGasto(agente).sigla}</small></span><button onclick={() => (tela = 'ataques')}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
     <RituaisDaVez {agente} chega={alcanca} desligado={esperando} usar={conjurar} />

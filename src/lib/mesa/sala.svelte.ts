@@ -9,7 +9,8 @@ import { gerarCodigo } from '../campanhaMapeamento'
 import { calcular } from '../calculos'
 import { alterarFicha, observarFichasDaCampanha, observarLog, registrarNoLog, type QuemSou } from '../campanhas'
 import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha, nomeCondicao } from '../condicoes'
-import type { Agente, ChaveRecurso } from '../esquema'
+import type { Agente, ChaveRecurso, VidaTemporaria } from '../esquema'
+import { comTotal, gastarVida, totalTemporaria } from '../vidaTemporaria'
 import { ajustarAtual, resumoEscudo, type RecursoEscudo } from '../escudo'
 import { expressaoValida, rolarExpressao, rolarTeste } from '../dados'
 import { dados3d } from '../dados3d.svelte'
@@ -117,6 +118,7 @@ import { comRelogioDaqui } from './contadores'
 import type { TipoAcao } from './investigacao'
 import { defesasDaFicha, foraDeCombate, grupoDaVez, nomeComVezes, rolarGolpe, vezesDaAcao } from './ataques'
 import { comecam, DT_SANGRANDO, rolarComeco, type EfeitoDoComeco } from './comeco'
+import { descontosDasCondicoes, somaDosDescontos } from '../condicoesNoTeste'
 import { ajustesDoAtaque, type Ajuste } from './posicao'
 import { lerDt, rituaisDaFicha, type RitualNaMesa } from './rituais'
 import { abaloDaPerda, dadosContraMedo, danoDaLinha, danoParaPD, juntarPresencas, perdaMental, presencaDoToken, resistenciaMental, rotuloDaPresenca, SIGLA_PERDA, type LinhaPresenca, type PedidoPresenca, type Presenca } from './presenca'
@@ -629,6 +631,7 @@ export interface FichaMesa {
   nome: string
   foto: string
   pv: { atual: number; max: number }
+  temporaria: VidaTemporaria[]
   /** SAN e PE, ou PD: só para o mestre. */
   recursos: RecursoEscudo[]
   condicoes: string[]
@@ -2512,7 +2515,7 @@ export class SalaMestre extends Sala {
         oculto: false,
         fichaId: dados.ficha?.id ?? null,
         pv: dados.ficha ? { ...dados.ficha.pv } : null,
-        temporarios: 0,
+        temporarios: dados.ficha ? Math.min(9999, totalTemporaria(dados.ficha.temporaria)) : 0,
         condicoes: [...(dados.ficha?.condicoes ?? [])],
         prazos: [],
         pvVisivel: true,
@@ -2814,14 +2817,27 @@ export class SalaMestre extends Sala {
     if (token) await this.gravarPv(token, atual, (mudar) => this.alterar(mudar, `pv-${id}`))
   }
 
-  private async gravarPv(token: Token, atual: number, noToken: (mudar: () => void) => void) {
+  /** A vida temporária: a da ficha fica na ficha, e o token só mostra o total. */
+  async mudarTemporarios(id: string, total: number) {
+    const token = this.cena.tokens.find((t) => t.id === id)
+    if (!token) return
+    const ficha = this.fichaDo(token)
+    if (!ficha) return this.alterar(() => (token.temporarios = total), 'pv-extras')
+    if (token.pv && this.podeMudarFicha(token)) await this.gravarPv(token, ficha.pv.atual, () => {}, comTotal(ficha.temporaria, total))
+  }
+
+  private async gravarPv(token: Token, atual: number, noToken: (mudar: () => void) => void, temporaria?: VidaTemporaria[]) {
     if (!token.pv || !this.podeMudarFicha(token)) return
     const ficha = this.fichaDo(token)
     if (!ficha) return noToken(() => this.trocarPv(token, atual))
-    await this.mudarFicha(ficha, { pv: { ...ficha.pv, atual } }, (bruto) => {
+    await this.mudarFicha(ficha, { pv: { ...ficha.pv, atual }, ...(temporaria && { temporaria }) }, (bruto) => {
       bruto.resources ??= {}
       bruto.resources.pv ??= { current: 0, maxOverride: null }
       bruto.resources.pv.current = atual
+      if (temporaria) {
+        bruto.scene ??= {}
+        bruto.scene.tempPv = temporaria.map((v) => ({ ...v }))
+      }
     })
   }
 
@@ -2858,22 +2874,31 @@ export class SalaMestre extends Sala {
     })
   }
 
-  /** Soma aos PV de vários tokens de uma vez (negativo = dano), entre 0 e o máximo; `soma` pode mudar de um para o outro. */
-  async somarPv(ids: string[], soma: number | ((t: Token) => number)) {
+  /**
+   * Soma aos PV de vários tokens de uma vez (negativo = dano), entre 0 e o máximo; `soma` pode mudar de um para o outro.
+   * `fisico`: quanto do dano é físico, para a vida temporária que só segura esse; sem ele, tudo.
+   */
+  async somarPv(ids: string[], soma: number | ((t: Token) => number), fisico?: (t: Token) => number) {
     const fichas = new Set<string>()
     // Dois tokens da mesma ficha têm os mesmos PV: contam uma vez.
     const alvos = this.cena.tokens.filter((t) => ids.includes(t.id) && t.pv && this.podeMudarFicha(t) && !(t.fichaId && (fichas.has(t.fichaId) || !fichas.add(t.fichaId))))
     const novos = new Map(alvos.map((t) => [t.id, somarVida(t, typeof soma === 'number' ? soma : soma(t))]))
-    // Os temporários são da mesa, até em token de ficha.
-    if (alvos.some((t) => !t.fichaId || t.temporarios !== novos.get(t.id)!.temporarios))
+    if (alvos.some((t) => !this.fichaDo(t)))
       this.alterar(() => {
         for (const t of alvos) {
+          if (this.fichaDo(t)) continue
           const { atual, temporarios } = novos.get(t.id)!
           t.temporarios = temporarios
-          if (!t.fichaId) this.trocarPv(t, atual)
+          this.trocarPv(t, atual)
         }
       })
-    for (const t of alvos) if (t.fichaId && t.pv!.atual !== novos.get(t.id)!.atual) await this.mudarPv(t.id, novos.get(t.id)!.atual)
+    for (const t of alvos) {
+      const ficha = this.fichaDo(t)
+      if (!ficha) continue
+      const muda = typeof soma === 'number' ? soma : soma(t)
+      const novo = muda < 0 ? gastarVida(ficha.temporaria, t.pv!.atual, -muda, fisico?.(t)) : { atual: novos.get(t.id)!.atual, lista: undefined, segurou: 0 }
+      if (novo.atual !== t.pv!.atual || novo.segurou) await this.gravarPv(t, novo.atual, () => {}, novo.segurou ? novo.lista : undefined)
+    }
   }
 
   /** Soma à SAN, aos PE ou aos PD das fichas destes tokens (negativo = gasto), entre 0 e o máximo. */
@@ -3388,22 +3413,26 @@ export class SalaMestre extends Sala {
       try {
         const agente = await documentoParaAgente(doc, new Map())
         const calc = calcular(agente)
-        const { valorAtributo, bonus } = calc.pericias.iniciativa
-        const resistencia = (chave: ChaveResistencia): TesteMesa => ({ dados: calc.pericias[chave].valorAtributo, bonus: calc.pericias[chave].bonus })
+        const daFicha = defesasDaFicha(agente)
+        const condicoes = condicoesDaFicha(agente.conditions)
+        // Os testes que o mestre rola pela ficha já saem com o que as condições tiram.
+        const dadosEm = (chave: string) => calc.pericias[chave].valorAtributo + somaDosDescontos(descontosDasCondicoes(condicoes, { atributo: calc.pericias[chave].atributo, pericia: chave }))
+        const resistencia = (chave: ChaveResistencia): TesteMesa => ({ dados: dadosEm(chave), bonus: calc.pericias[chave].bonus })
         fichas.push({
           id,
           nome: agente.info.name || 'Agente sem nome',
           foto: imagemDaFicha(agente.info.photoUrl),
           pv: { atual: Math.max(-9999, Math.min(9999, Math.trunc(agente.resources.pv.current))), max: Math.max(1, Math.min(9999, Math.trunc(calc.pv.max))) },
-          condicoes: condicoesDaFicha(agente.conditions).filter((c) => c && c.length <= 40).slice(0, 60),
-          iniciativa: { valorAtributo, bonus },
+          temporaria: agente.scene.tempPv.filter((v) => v.amount > 0),
+          condicoes: condicoes.filter((c) => c && c.length <= 40).slice(0, 60),
+          iniciativa: { valorAtributo: dadosEm('iniciativa'), bonus: calc.pericias.iniciativa.bonus },
           resistencias: { fortitude: resistencia('fortitude'), reflexos: resistencia('reflexos'), vontade: resistencia('vontade') },
           vigor: agente.attributes.VIG,
-          pericias: Object.fromEntries(Object.entries(calc.pericias).map(([c, p]) => [c, { dados: p.valorAtributo, bonus: p.bonus, treinada: (agente.skills[c]?.training ?? 0) > 0 }])),
+          pericias: Object.fromEntries(Object.entries(calc.pericias).map(([c, p]) => [c, { dados: dadosEm(c), bonus: p.bonus, treinada: (agente.skills[c]?.training ?? 0) > 0 }])),
           nex: agente.nex,
           mental: Math.max(resistenciaMental(agente), calc.mental),
           contraMedo: dadosContraMedo(agente),
-          defesasDano: defesasDaFicha(agente),
+          defesasDano: { ...daFicha, resistencias: [...daFicha.resistencias, ...calc.resistencias] },
           turnosMorrendo: agente.conditions.deathMarks.filter(Boolean).length,
           editavel: doc.gmCanEdit,
           ...resumir(agente),
@@ -3445,14 +3474,15 @@ export class SalaMestre extends Sala {
       const ficha = this.fichaDo(t)
       if (!ficha) continue
       const { pv, condicoes, turnosMorrendo } = ficha
-      if (t.pv?.atual === pv.atual && t.pv.max === pv.max && t.condicoes.join() === condicoes.join() && (t.turnosMorrendo ?? 0) === turnosMorrendo) continue
+      const temporarios = Math.min(9999, totalTemporaria(ficha.temporaria))
+      if (t.pv?.atual === pv.atual && t.pv.max === pv.max && t.temporarios === temporarios && t.condicoes.join() === condicoes.join() && (t.turnosMorrendo ?? 0) === turnosMorrendo) continue
       // Depois desta volta: a marca também muda a ficha.
       const antes = t.pv?.atual
       if (cena.iniciativa && antes !== undefined && antes > 0 !== pv.atual > 0) {
         if (ficha.editavel && pv.atual <= 0 && !condicoes.includes('morrendo')) this.caindo.add(ficha.id)
         queueMicrotask(() => void this.marcarCaido(ficha.id, antes))
       }
-      Object.assign(t, { turnosMorrendo, pv: { ...pv }, condicoes: [...condicoes], prazos: t.prazos.filter((p) => condicoes.includes(p.chave)) })
+      Object.assign(t, { turnosMorrendo, temporarios, pv: { ...pv }, condicoes: [...condicoes], prazos: t.prazos.filter((p) => condicoes.includes(p.chave)) })
       mudou = true
     }
     return mudou
@@ -3804,8 +3834,11 @@ export class SalaMestre extends Sala {
       const token = this.viva(onde).tokens.find((t) => t.id === m.id)
       if (token && this.pvDoJogador(jogador, token) && this.podeMudarFicha(token)) {
         const { temporarios } = m
-        if (temporarios !== undefined && temporarios !== token.temporarios) this.mudarEm(onde, () => (token.temporarios = temporarios))
-        if (token.pv!.atual !== m.atual) await this.gravarPv(token, m.atual, (mudar) => this.mudarEm(onde, mudar))
+        const ficha = this.fichaDo(token)
+        const mudouTemporaria = temporarios !== undefined && temporarios !== token.temporarios
+        if (mudouTemporaria && !ficha) this.mudarEm(onde, () => (token.temporarios = temporarios))
+        const temporaria = mudouTemporaria && ficha ? comTotal(ficha.temporaria, temporarios) : undefined
+        if (token.pv!.atual !== m.atual || temporaria) await this.gravarPv(token, m.atual, (mudar) => this.mudarEm(onde, mudar), temporaria)
       }
       // Recusado: a tela dele volta ao valor certo.
       else this.enviarCenaPara(jogador)

@@ -5,6 +5,9 @@
   const agente = $derived(ficha.agente!)
   const calc = $derived(ficha.calc!)
 
+  /** Resistências que as habilidades dão, já contadas pela mesa. */
+  const dasHabilidades = $derived([...calc.resistencias, ...(calc.mental ? [`Mental ${calc.mental}`] : [])])
+
   function inteiro(valor: number) {
     return Number.isFinite(valor) ? Math.trunc(valor) : 0
   }
@@ -75,6 +78,7 @@
     <label>
       <span class="rotulo">Resistências</span>
       <input class="campo-linha" bind:value={agente.resistances} />
+      {#if dasHabilidades.length}<small class="somado">Das habilidades: {dasHabilidades.join(', ')}</small>{/if}
     </label>
     <label>
       <span class="rotulo">Proficiências</span>
@@ -150,5 +154,8 @@
     flex-direction: column;
     gap: var(--space-2);
     margin-top: var(--space-3);
+  }
+  .somado {
+    color: var(--texto-suave);
   }
 </style>

@@ -43,7 +43,7 @@
     for (const l of valem) if (l.passa.valor) quanto.set(l.token, (quanto.get(l.token) ?? 0) - l.passa.valor)
     const pararam = valem.filter((l) => l.teste?.passou).map((l) => l.token)
     fechar()
-    if (quanto.size) await mestre.somarPv([...quanto.keys()], (t) => quanto.get(t.id)!)
+    if (quanto.size) await mestre.somarPv([...quanto.keys()], (t) => quanto.get(t.id)!, () => 0)
     if (pararam.length) await mestre.mudarCondicao(pararam, 'sangrando', false)
   }
 </script>

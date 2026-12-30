@@ -8,12 +8,18 @@ import { custoDaHabilidade } from './gasto'
 import { dadosDoFurtivo } from './opcoesDeRolagem'
 
 export type BotaoDaHabilidade = { rotulo: string; custo: number } & (
-  | { faz: 'cura'; dados: string; recurso: 'pv' | 'san' | 'pe'; quem: 'alguem' | 'outra' | 'mim' }
-  | { faz: 'temporarios'; dados: string; /** O máximo que a habilidade dá por cena. */ limite?: number }
+  | { faz: 'cura'; dados: string; recurso: 'pv' | 'san' | 'pe'; quem: 'alguem' | 'outra' | 'mim'; /** Não passa da metade do máximo. */ ateMetade?: boolean }
+  | { faz: 'temporarios'; dados: string; /** O máximo que a habilidade dá por cena. */ limite?: number; /** Dá também o mesmo de Vida temporária. */ comVida?: boolean }
   /** `forca`: quantas vezes o efeito conta. */
   | { faz: 'cena'; forca: number }
-  /** Pergunta o dano sofrido. */
-  | { faz: 'metade' }
+  /** Pergunta o dano sofrido. `menos`: quanto segura; sem ele, a metade. */
+  | { faz: 'metade'; menos?: number; usos?: string }
+  /** Vida temporária. */
+  | { faz: 'vida'; dados: string }
+  /** Em vez de cair, fica com 1. `pv`: Vida que custa. */
+  | { faz: 'fica1'; recurso: 'pv' | 'san'; pv?: number }
+  /** Só rola: `diz` conta o que o resultado quer dizer. */
+  | { faz: 'rola'; dados: string; diz: (total: number) => string }
 )
 
 export interface AcaoDaHabilidade {
@@ -27,7 +33,7 @@ const temporarios = (dados: string | number, limite?: number): BotaoDaHabilidade
 const metade = (dica: string) => (_: Agente, h: Habilidade): AcaoDaHabilidade => ({ dica, botoes: [{ rotulo: 'Metade', custo: custoDaHabilidade(h) || 2, faz: 'metade' }] })
 const cena = (dica: string, custoPadrao: number) => (_: Agente, h: Habilidade): AcaoDaHabilidade => ({ dica, botoes: [{ rotulo: 'Usar', custo: custoDaHabilidade(h) || custoPadrao, faz: 'cena', forca: 1 }] })
 
-const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabilidade> = {
+export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabilidade> = {
   paramedico(agente, h) {
     const mais = agente.nex >= 99 ? 3 : agente.nex >= 65 ? 2 : agente.nex >= 40 ? 1 : 0
     const extra = achar(agente, 'tecnica medicinal') && agente.attributes.INT > 0 ? `+${agente.attributes.INT}` : ''
@@ -48,7 +54,7 @@ const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabilidade>
   'potencial reaproveitado': (agente) => ({ dica: 'Ao passar num teste de resistência, uma vez por rodada.', botoes: [temporarios(vezes(agente, 'potencial reaproveitado') > 1 ? 3 : 2)] }),
   'absorver agonia': () => ({ dica: 'Ao zerar inimigos com um ritual: o círculo dele.', botoes: [1, 2, 3, 4].map((c) => ({ ...temporarios(c), rotulo: `${c}º` })) }),
   'vislumbres do passado': () => ({ dica: 'Se passar no teste de Intelecto, DT 10.', botoes: [temporarios('1d4')] }),
-  sanguessuga: (agente) => ({ dica: 'Ao acertar um Ataque Furtivo. Dá o mesmo de Vida temporária, que fica com você.', botoes: [temporarios(dadosDoFurtivo(agente.nex))] }),
+  sanguessuga: (agente) => ({ dica: 'Ao acertar um Ataque Furtivo. Dá o mesmo de Vida temporária.', botoes: [{ ...temporarios(dadosDoFurtivo(agente.nex)), rotulo: `+${dadosDoFurtivo(agente.nex)} PE e Vida`, comVida: true } as BotaoDaHabilidade] }),
   'sentido tatico': cena('Intelecto na Defesa, em Fortitude, Reflexos e Vontade.', 2),
   'discurso motivador': (agente, h) => {
     const base = custoDaHabilidade(h) || 4
@@ -61,6 +67,60 @@ const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabilidade>
   'encarar a morte': cena('Em cenas de ação, o limite de PE por turno é maior.', 0),
   'campo protetor': cena('Ao usar esquiva: +5 na Defesa. Tire no começo do seu próximo turno.', 1),
   resgate: cena('Ao curar um aliado: +5 na Defesa para os dois. Tire no começo do seu próximo turno.', 0),
+  // Sobrevivendo ao Horror e Arquivos Secretos
+  'saude sobrenatural': (agente, h) => ({ dica: 'Uma vez por cena, com ação de movimento.', botoes: [{ rotulo: `+${agente.attributes.PRE * 10} de Vida temporária`, custo: custoDaHabilidade(h) || 3, faz: 'vida', dados: String(agente.attributes.PRE * 10) }] }),
+  'sangue prazeroso': (agente) => ({ dica: vezes(agente, 'sangue prazeroso') > 1 ? 'Com Afinidade, ao ficar machucado. Uma vez por cena.' : 'Com Afinidade, também dá 20 de Vida temporária.', botoes: vezes(agente, 'sangue prazeroso') > 1 ? [{ rotulo: '+20 de Vida temporária', custo: 0, faz: 'vida', dados: '20' }] : [] }),
+  'sangue vivo': (agente) => {
+    const cura = vezes(agente, 'sangue vivo') > 1 ? 5 : 2
+    return { dica: 'No começo de cada turno seu, depois de ficar machucado na cena. Só até a metade da Vida.', botoes: [{ rotulo: `+${cura} de Vida`, custo: 0, faz: 'cura', dados: String(cura), recurso: 'pv', quem: 'mim', ateMetade: true }] }
+  },
+  'escapar da morte': (agente) => ({ dica: vezes(agente, 'escapar da morte') > 1 ? 'Uma vez por cena. Com Afinidade, o dano que derrubaria você é evitado; use o botão se for dano massivo.' : 'Uma vez por cena, com dano que derrubaria você. Não vale em dano massivo.', botoes: [{ rotulo: 'Ficar com 1 de Vida', custo: 0, faz: 'fica1', recurso: 'pv' }] }),
+  'so mais um passo': (_, h) => ({ dica: 'Uma vez por rodada, com dano que derrubaria você. Não vale em dano massivo.', botoes: [{ rotulo: 'Ficar com 1 de Vida', custo: custoDaHabilidade(h) || 5, faz: 'fica1', recurso: 'pv' }] }),
+  'chagas da resistencia': () => ({ dica: 'Quando a Sanidade chegaria a 0. Custa 10 de Vida.', botoes: [{ rotulo: 'Ficar com 1 de Sanidade', custo: 0, faz: 'fica1', recurso: 'san', pv: 10 }] }),
+  'folego de emergencia': ({ attributes: { VIG } }) => {
+    const mais = VIG > 0 ? `+${VIG}` : ''
+    return {
+      dica: 'Uma vez por cena, machucado e com ameaça por perto. Ação de movimento.',
+      botoes: [
+        { rotulo: `2d8${mais} de Vida`, custo: 0, faz: 'cura', dados: `2d8${mais}`, recurso: 'pv', quem: 'mim' },
+        { rotulo: `1d8${mais} PE`, custo: 0, faz: 'cura', dados: `1d8${mais}`, recurso: 'pe', quem: 'mim' },
+      ],
+    }
+  },
+  'acostumado ao extremo': (agente) => {
+    const usos = agente.scene.effects.filter((x) => x === 'acostumado ao extremo').length
+    return { dica: 'Dano de fogo, de frio ou mental: 5 a menos. Cada uso na mesma cena custa 1 PE a mais.', botoes: [{ rotulo: 'Tirar 5', custo: 1 + usos, faz: 'metade', menos: 5, usos: 'acostumado ao extremo' }] }
+  },
+  'placas sanguinolentas': (agente) => ({
+    dica: 'Ao conjurar um ritual de Sangue: o círculo dele na Defesa. Tire no começo do seu próximo turno.',
+    botoes: [1, 2, 3, 4].map((c) => ({ rotulo: `${c}º: +${c + (vezes(agente, 'placas sanguinolentas') > 1 ? 2 : 0)}`, custo: 0, faz: 'cena' as const, forca: c })),
+  }),
+  'cicatrizes expostas': cena('Ao expor a cicatriz, com ação de movimento: +1d8 de dano, e −1 dado em Vontade e no que pede calma.', 0),
+  'sangue corrosivo': (agente, h) => {
+    const dados = vezes(agente, 'sangue corrosivo') > 1 ? '2d10' : '1d10'
+    return {
+      dica: 'Até o fim da cena, quem fere você de perto também sofre dano de Sangue.',
+      botoes: [
+        { rotulo: 'Usar', custo: custoDaHabilidade(h) || 1, faz: 'cena', forca: 1 },
+        { rotulo: `Rolar ${dados}`, custo: 0, faz: 'rola', dados, diz: (n) => `${n} de dano de Sangue em quem feriu você.` },
+      ],
+    }
+  },
+  'anatomia insana': (agente) => ({
+    dica: vezes(agente, 'anatomia insana') > 1 ? 'Com Afinidade, você é imune a acertos críticos e ataques furtivos.' : 'Contra o dano a mais de um crítico ou ataque furtivo.',
+    botoes: vezes(agente, 'anatomia insana') > 1 ? [] : [{ rotulo: 'Rolar 1d4', custo: 0, faz: 'rola', dados: '1d4', diz: (n) => (n % 2 ? 'Ímpar: o dano a mais vale.' : 'Par: ignore o dano a mais.') }],
+  }),
+  'explorador da nevoa': cena('Se a Membrana do lugar estiver danificada ou pior: rituais custam 1 PE a menos, e você perde 1 de Sanidade.', 2),
+  'instinto de fuga': cena('Quando começa uma perseguição ou algo parecido: +2 em todas as perícias.', 0),
+  'poder da amizade': cena('Com o seu melhor amigo à vista, em alcance médio: +2 em todas as perícias.', 0),
+  'a culpa e das estrelas': () => ({
+    dica: 'No começo da cena. Se sair um dos seus números da sorte, toque em "Deu sorte".',
+    botoes: [
+      { rotulo: 'Rolar 1d6', custo: 1, faz: 'rola', dados: '1d6', diz: (n) => `Saiu ${n}. É um dos seus números da sorte?` },
+      { rotulo: 'Deu sorte: +2', custo: 0, faz: 'cena', forca: 1 },
+    ],
+  }),
+  'luta ou fuga': () => ({ dica: 'Quando surge uma referência à sua premonição.', botoes: [temporarios(2)] }),
 }
 
 /** null = a habilidade só gasta PE, ou nada. */

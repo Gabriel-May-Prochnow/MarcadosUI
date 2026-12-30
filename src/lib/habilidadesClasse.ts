@@ -6,6 +6,7 @@ import { semAcento } from './agentes'
 import { achar, nomeDaHabilidade, type Efeito } from './efeitoRolagem'
 import type { Agente, Ataque, Habilidade } from './esquema'
 import { ondeAparece, opcoesDeRolagem, opcoesValidas } from './opcoesDeRolagem'
+import { rolaDeNovo } from './rolarDeNovo'
 import { ATRIBUTOS, GRAUS_TREINO, PERICIAS, nomePericia, type Atributo } from './regras'
 
 /** NEX em que Ataque Especial e Perito melhoram: um PE a mais em cada um. */
@@ -51,10 +52,12 @@ export interface AtaqueEspecial {
 export function ataqueEspecial(agente: Agente, pericia: string): AtaqueEspecial | null {
   const custo = custoBasico(agente, 'ataque especial', ['combatente', 'arcano'])
   if (custo === null) return null
+  // Pancada Forte, de quem era sobrevivente, vira desconto.
+  const desconto = achar(agente, 'ataque especial') && achar(agente, 'pancada forte') ? 1 : 0
   const id = achar(agente, 'ataque especial')?.catalogId
   const dobra = pericia === 'luta' && !!achar(agente, 'potencia maxima')
   return {
-    custo,
+    custo: Math.max(0, custo - desconto),
     maximo: etapaDoNex(agente.nex),
     valor: BONUS_ATAQUE_ESPECIAL * (dobra ? 2 : 1),
     umLugarSo: id ? id.startsWith('hb-arcano') : ehDaClasse(agente, 'arcano'),
@@ -108,7 +111,9 @@ export interface OpcoesDeTeste {
 
 export function opcoesDeTeste(agente: Agente, pericia: string): OpcoesDeTeste {
   const p = agente.skills[pericia]
-  const perito = periciasDoPerito(agente).includes(pericia) ? custoBasico(agente, 'perito', ['especialista']) : null
+  const cheio = periciasDoPerito(agente).includes(pericia) ? custoBasico(agente, 'perito', ['especialista']) : null
+  // Entendido, de quem era sobrevivente, vira desconto.
+  const perito = cheio && achar(agente, 'perito') && achar(agente, 'entendido') ? cheio - 1 : cheio
   const ecletico = custoBasico(agente, 'ecletico', ['especialista'])
   const estudo = agente.classChoices.studyAttributes.includes(p.attr) ? custoBasico(agente, 'estudo individual', ['holista']) : null
   const base = ecletico ?? estudo
@@ -125,7 +130,8 @@ export function opcoesDeTeste(agente: Agente, pericia: string): OpcoesDeTeste {
             rotulo: GRAUS_TREINO.find((x) => x.valor === g.treino)!.nome,
           })),
     nomeTreino: ecletico !== null ? 'Eclético' : 'Estudo Individual',
-    intelecto: aplicado && podeTrocar ? (aplicado.cost ?? CUSTO_BASICO) : null,
+    // Conhecimento Prático deixa o Aplicado mais barato.
+    intelecto: aplicado && podeTrocar ? Math.max(0, (aplicado.cost ?? CUSTO_BASICO) - +!!achar(agente, 'conhecimento pratico')) : null,
   }
 }
 
@@ -149,6 +155,10 @@ const oAtaque = (a: DeAtaque) => (typeof a === 'object' ? a : null)
 
 export interface ContaDoUso {
   custo: number
+  /** Vida gasta, além do PE. */
+  pv: number
+  /** Quantas habilidades pagas entraram (Alquebrado cobra de cada uma). */
+  pagas: number
   /** Uma habilidade só, no custo mínimo: o livro deixa usar mesmo acima do limite de PE por turno. */
   noMinimo: boolean
   bonusTeste: number
@@ -172,7 +182,7 @@ const sinal = (n: number) => `+${n}`
 /** Confere o que foi escolhido com o que a ficha tem agora e soma tudo. `ataque`: a rolagem é de um ataque. */
 export function contaDoUso(agente: Agente, pericia: string, uso: Uso, ataque: DeAtaque = false): ContaDoUso {
   const custos: { custo: number; minimo: number }[] = []
-  const r: ContaDoUso = { custo: 0, noMinimo: true, bonusTeste: 0, bonusDano: 0, dado: '', atributo: null, pericia: null, efeitos: [], aoAcertar: null, textos: [] }
+  const r: ContaDoUso = { custo: 0, pv: 0, pagas: 0, noMinimo: true, bonusTeste: 0, bonusDano: 0, dado: '', atributo: null, pericia: null, efeitos: [], aoAcertar: null, textos: [] }
 
   const especial = ataque ? ataqueEspecial(agente, pericia) : null
   if (especial) {
@@ -209,6 +219,7 @@ export function contaDoUso(agente: Agente, pericia: string, uso: Uso, ataque: De
   // Nas perícias, `ataque` true sem o ataque não mostra nada: não dá para saber a arma.
   for (const o of ataque === true ? [] : opcoesValidas(agente, pericia, oAtaque(ataque), uso.opcoes)) {
     if (o.custo) custos.push({ custo: o.custo, minimo: o.custo })
+    r.pv += o.pv ?? 0
     r.efeitos.push(o.efeito)
     r.atributo ??= o.efeito.atributo ?? null
     r.pericia ??= o.efeito.pericia ?? null
@@ -217,6 +228,7 @@ export function contaDoUso(agente: Agente, pericia: string, uso: Uso, ataque: De
   }
 
   r.custo = custos.reduce((t, c) => t + c.custo, 0)
+  r.pagas = custos.length
   r.noMinimo = custos.length <= 1 && custos.every((c) => c.custo === c.minimo)
   return r
 }
@@ -256,5 +268,5 @@ const ONDE: Record<string, 'Combate' | 'Perícias'> = {
   'estudo ampliado': 'Perícias',
   'conhecimento aplicado': 'Perícias',
 }
-export const ondeSeUsa = (h: Habilidade) => ONDE[nomeDaHabilidade(h)] ?? ondeAparece(nomeDaHabilidade(h))
+export const ondeSeUsa = (h: Habilidade) => ONDE[nomeDaHabilidade(h)] ?? ondeAparece(nomeDaHabilidade(h)) ?? (rolaDeNovo(nomeDaHabilidade(h)) ? 'Perícias' : null)
 

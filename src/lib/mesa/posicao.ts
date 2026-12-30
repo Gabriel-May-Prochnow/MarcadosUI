@@ -2,6 +2,7 @@
 // de quem ataca (Livro de Regras, p. 85, 89 e 310). O que muda a Defesa fica em `acerto.ts`. Puro, testado no Vitest.
 
 import { nomeCondicao } from '../condicoes'
+import { descontosDasCondicoes } from '../condicoesNoTeste'
 import { noAlcance } from './alcance'
 import { achatamento } from './chao'
 import type { Cena, Token } from './cena'
@@ -13,14 +14,6 @@ export interface Ajuste {
   dados: number
 }
 
-/** Condições que tiram dados do ataque. Do mesmo grupo vale só a pior: uma é o agravamento da outra. */
-const CONDICOES_NO_ATAQUE: Record<string, number>[] = [
-  { apavorado: 2, abalado: 1 },
-  { exausto: 2, debilitado: 2, fatigado: 1, fraco: 1 },
-  { ofuscado: 1 },
-  { agarrado: 1 },
-  { enredado: 1 },
-]
 const FORA_DA_LUTA = ['morrendo', 'inconsciente', 'paralisado', 'petrificado', 'atordoado', 'pasmo']
 
 /** Está em pé e pode lutar corpo a corpo. */
@@ -40,11 +33,8 @@ function opostos(cena: Cena, alvo: Token, a: Token, b: Token): boolean {
 
 /** `perto` = ataque corpo a corpo. Sem alvo, só contam as condições de quem ataca. */
 export function ajustesDoAtaque(cena: Cena, atacante: Token, alvo: Token | undefined, perto: boolean): Ajuste[] {
-  const ajustes = CONDICOES_NO_ATAQUE.flatMap((grupo): Ajuste[] => {
-    const pior = Object.keys(grupo).filter((c) => atacante.condicoes.includes(c)).sort((a, b) => grupo[b] - grupo[a])[0]
-    return pior ? [{ motivo: nomeCondicao(pior), dados: -grupo[pior] }] : []
-  })
-  if (perto && atacante.condicoes.includes('caido')) ajustes.push({ motivo: 'Caído', dados: -2 })
+  // Do token não se sabe o atributo: ataques são de Força ou Agilidade.
+  const ajustes = descontosDasCondicoes(atacante.condicoes, { atributo: 'AGI', pericia: perto ? 'luta' : 'pontaria', ataque: perto ? 'perto' : 'longe' }).map((d): Ajuste => ({ motivo: nomeCondicao(d.chave), dados: d.dados }))
   if (!alvo || deJogador(alvo) === deJogador(atacante)) return ajustes
   // Quem luta corpo a corpo com o alvo; o atacante também conta, se estiver encostado nele.
   const encostados = noAlcance(cena, alvo, 'toque').filter((t) => luta(t) && doLado(t, deJogador(atacante)))
