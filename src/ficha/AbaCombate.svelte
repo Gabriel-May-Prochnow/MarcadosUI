@@ -33,6 +33,17 @@
   /** Só existe com a ficha aberta ao lado do mapa. */
   const mesa = getContext<MesaDaFicha | undefined>(MESA_DA_FICHA)
   let filtro = $state('')
+  let parte = $state<'ataques' | 'manobras'>('ataques')
+  /** Manobras gastam ações e mudam a cena: não aparecem para quem só lê. */
+  const vendo = $derived(ficha.somenteLeitura ? 'ataques' : parte)
+
+  /** Setas, como nas abas do navegador. */
+  function trocarComSetas(e: KeyboardEvent) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    parte = parte === 'ataques' ? 'manobras' : 'ataques'
+    ;(e.currentTarget as HTMLElement).querySelector<HTMLElement>(`#parte-${parte}`)?.focus()
+  }
   let expressao = $state('')
 
   const ataques = $derived(
@@ -106,6 +117,15 @@
   }
 </script>
 
+{#if !ficha.somenteLeitura}
+  <div class="partes" role="tablist" tabindex="-1" aria-label="Partes do combate" onkeydown={trocarComSetas}>
+    {#each [['ataques', 'Ataques'], ['manobras', 'Manobras']] as const as [chave, nome] (chave)}
+      <button id="parte-{chave}" role="tab" aria-selected={vendo === chave} tabindex={vendo === chave ? 0 : -1} onclick={() => (parte = chave)}>{nome}</button>
+    {/each}
+  </div>
+{/if}
+
+{#if vendo === 'ataques'}
 <form class="livre" onsubmit={rolarExpressaoLivre}>
   <label class="sr-only" for="expressao-livre">Rolar dados</label>
   <input id="expressao-livre" bind:value={expressao} placeholder="Rolar dados: 2d6+3" autocomplete="off" />
@@ -117,12 +137,16 @@
   <input class="filtro" type="search" placeholder="Filtrar ataques" bind:value={filtro} />
   <button class="botao-primario" onclick={abrirNovo}><Icone nome="mais" tamanho={14} /> Novo ataque</button>
 </div>
+{/if}
 
 <ModoTeste sigla={recursoDoGasto(agente).sigla} />
 <NestaCena soNoCelular />
 <BonusGuardados />
-<Automaticas />
 <CondicoesNoTeste soNoCelular />
+{#if vendo === 'manobras'}
+  <Manobras />
+{:else}
+<Automaticas />
 {#if pedeFavorita(agente) && !ficha.somenteLeitura}
   <label class="favorita">
     <span><strong>Arma favorita</strong> <small>Usada pelos poderes da sua trilha.</small></span>
@@ -197,16 +221,12 @@
   {/each}
 </div>
 
-{#if !filtro && !ficha.somenteLeitura}
-  {#snippet manobras()}<Manobras />{/snippet}
-  <div class="lista"><Card titulo="Manobras" resumo="Derrubar, agarrar, empurrar, investida e outras" dica="Manobras de combate" uso={manobras} /></div>
-{/if}
-
 {#if municoes.length}
   <section class="municoes">
     <h3 class="titulo-secao">Munição</h3>
     {#each municoes as m (m.id)}<GastarMunicao item={m} comNome />{/each}
   </section>
+{/if}
 {/if}
 
 <Modal aberto={rascunho !== null} titulo={editandoId ? 'Editar ataque' : 'Novo ataque'} onfechar={() => (rascunho = null)}>
@@ -324,6 +344,32 @@
 </Modal>
 
 <style>
+  /* Como abas de navegador: a aberta encosta no conteúdo. */
+  .partes {
+    display: flex;
+    gap: var(--space-1);
+    margin-bottom: var(--space-3);
+    border-bottom: 1px solid var(--borda-forte);
+  }
+  .partes button {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    margin-bottom: -1px;
+    border: 1px solid transparent;
+    border-bottom-color: var(--borda-forte);
+    border-radius: var(--raio) var(--raio) 0 0;
+    background: none;
+    color: var(--texto-suave);
+  }
+  .partes [aria-selected='true'] {
+    border-color: var(--borda-forte);
+    border-bottom-color: transparent;
+    box-shadow: inset 0 3px 0 var(--destaque);
+    background: var(--bg-elevado);
+    color: var(--texto);
+    font-weight: 600;
+  }
   .veneno {
     display: flex;
     align-items: center;
