@@ -98,7 +98,7 @@ await parte('Pinos', async () => {
   await foto('pino')
   await P.locator('[data-token]').tap()
   await pausa()
-  conferir((await P.locator('.cartao-mesa header').textContent()).includes('Token'), 'tocar num token troca a anotação pelo cartão dele')
+  conferir((await P.getByRole('region', { name: 'Token selecionado' }).count()) === 1 && (await cartoes()) === 1, 'tocar num token troca a anotação pelo cartão dele')
   await vazio()
   await abrir('Pinos')
   await botao('Ferramentas').tap()
