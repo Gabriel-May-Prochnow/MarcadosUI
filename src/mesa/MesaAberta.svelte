@@ -16,8 +16,8 @@
   import { MediaQuery } from 'svelte/reactivity'
   import { conta, minhasFichasNaConta } from '../lib/conta.svelte'
   import AlcanceToken from './AlcanceToken.svelte'
-  import Colinha from '../componentes/Colinha.svelte'
-  import Condicoes from '../componentes/Condicoes.svelte'
+  import AbasToken from './AbasToken.svelte'
+  import CondicoesDoToken from './CondicoesDoToken.svelte'
   import Icone from '../componentes/Icone.svelte'
   import FaixaIniciativa from './FaixaIniciativa.svelte'
   import type { FormaNevoa, PontaNevoa } from './nevoa'
@@ -78,7 +78,7 @@
   let quadro = $state<QuadroDoCaso>()
   let faixa = $state<FaixaIniciativa>()
   let selecionados = $state<string[]>([])
-  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'apontar' | 'selecao' | 'som' | 'testes' | 'condicoes' | 'caso' | null>(null)
+  let painel = $state<Painel | 'pessoas' | 'dados' | 'diario' | 'regua' | 'apontar' | 'selecao' | 'som' | 'testes' | 'caso' | null>(null)
   let tipoEfeito = $state<Efeito['tipo']>('circulo')
   let formaNevoa = $state<FormaNevoa>('retangulo')
   let pincel = $state(1)
@@ -154,7 +154,6 @@
     { painel: 'apontar', icone: 'apontar', nome: 'Apontar', tecla: 'X', lugar: 'jogo' },
     { painel: 'efeito', icone: 'efeito', nome: 'Área', tecla: 'O', lugar: 'jogo' },
     { painel: 'desenho', icone: 'lapis', nome: 'Desenho', tecla: 'D', lugar: 'mais' },
-    { painel: 'condicoes', icone: 'condicao', nome: 'Condições', tecla: 'C', lugar: 'jogo' },
     { painel: 'imagem', icone: 'imagem', nome: 'Imagem', tecla: 'V', lugar: 'jogo' },
     { painel: 'som', icone: 'som', nome: 'Som', tecla: 'N', lugar: 'jogo' },
     { painel: 'diario', icone: 'livro', nome: 'Diário', tecla: 'J', lugar: 'jogo' },
@@ -163,7 +162,7 @@
     { painel: 'selecao', icone: 'selecao', nome: 'Selecionar', tecla: 'S', lugar: 'mais' },
   ] as const
   type Ferramenta = (typeof FERRAMENTAS)[number]
-  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'apontar' || f.painel === 'dados' || f.painel === 'condicoes' || f.painel === 'diario' || (f.painel === 'caso' && !!jogador?.caso && !celular.current) || (f.painel === 'desenho' && sala.jogadoresDesenham)))
+  const visiveis = $derived(mestre ? FERRAMENTAS : FERRAMENTAS.filter((f) => f.painel === 'regua' || f.painel === 'apontar' || f.painel === 'dados' || f.painel === 'diario' || (f.painel === 'caso' && !!jogador?.caso && !celular.current) || (f.painel === 'desenho' && sala.jogadoresDesenham)))
   /** No celular, os botões do jogador só cabem lado a lado mais estreitos. */
   const cheia = $derived(!!jogador?.personagens.length && sala.jogadoresDesenham)
   const deLugar = (lugar: Ferramenta['lugar']) => visiveis.filter((f) => f.lugar === lugar)
@@ -172,9 +171,14 @@
   const atual = $derived(mestre ? visiveis.find((f) => f.painel === painel && (estreita.current ? f.painel !== 'dados' : f.lugar === 'mais')) : undefined)
 
   // Selecionar continua ligado enquanto o cartão dos tokens escolhidos está aberto.
-  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'apontar' || painel === 'selecao' || painel === 'som' || painel === 'testes' || painel === 'condicoes' || painel === 'caso' ? null : painel)
+  const painelMestre = $derived(painel === 'pessoas' || painel === 'dados' || painel === 'diario' || painel === 'regua' || painel === 'apontar' || painel === 'selecao' || painel === 'som' || painel === 'testes' || painel === 'caso' ? null : painel)
   const pinoDoJogador = $derived(mestre ? undefined : sala.cena.pinos.find((p) => p.id === pino))
   const doJogador = $derived(mestre ? undefined : sala.cena.tokens.find((t) => t.id === selecionados[0] && tabuleiro?.mostra(t)))
+  /** Parte aberta no cartão do token. Vai de um token para outro e volta ao começo quando o cartão fecha. */
+  let abaToken = $state<'token' | 'condicoes'>('token')
+  $effect(() => {
+    if (selecionados.length !== 1) abaToken = 'token'
+  })
 
   /** Alcance que se está conferindo no mapa, só nesta tela. Continua ao escolher outro token, para mirar em quem está nele. */
   let alcance = $state.raw<AlcanceVisto | null>(null)
@@ -340,7 +344,7 @@
   // Clicar num token com um destes abertos troca pelo cartão dele: os dois ficariam no mesmo lugar.
   $effect(() => {
     if (!selecionados.length) return
-    if (painel === 'dados' || painel === 'diario' || painel === 'pessoas' || painel === 'som' || painel === 'testes' || painel === 'condicoes' || (painel === 'pino' && lendoPino)) painel = null
+    if (painel === 'dados' || painel === 'diario' || painel === 'pessoas' || painel === 'som' || painel === 'testes' || (painel === 'pino' && lendoPino)) painel = null
     pino = null
   })
 
@@ -929,12 +933,6 @@
   </div>
 {/if}
 {#if mestre && painel === 'testes'}<PainelTestes {mestre} bind:aba={abaTestes} fechar={sairDoPainel} />{/if}
-{#if painel === 'condicoes'}
-  <section class="painel cartao-mesa" aria-label="Condições">
-    <TopoCartao titulo="Condições" fechar={sairDoPainel} />
-    <Colinha agora={sala.cena.tokens.filter((t) => t.condicoes.length && tabuleiro?.mostra(t))} />
-  </section>
-{/if}
 {#if painel === 'dados'}<PainelDados {sala} {mestre} fechar={sairDoPainel} />{/if}
 
 {#if !mestre && sala.pausada}
@@ -944,58 +942,62 @@
 {#if !painel && !pinoDoJogador && doJogador && (!doJogador.objeto || doJogador.condicoes.length || doJogador.pv || podeMirar || podeVirar || minhaLuz || minhas.includes(doJogador.fichaId ?? '') || jogador?.figuras.includes(doJogador.id))}
   <section class="painel cartao-mesa" aria-label="Token selecionado">
     <TopoCartao titulo={doJogador.nome || 'Token sem nome'} fechar={sairDoPainel} />
-    {#if doJogador.pv && jogador?.pvs.includes(doJogador.id) && !jogador.semSinal}
-      <label>
-        PV, de {doJogador.pv.max}
-        <input
-          type="number"
-          value={doJogador.pv.atual}
-          onchange={(e) => {
-            const n = e.currentTarget.valueAsNumber
-            if (Number.isInteger(n) && Math.abs(n) <= 9999) jogador.mudarPv(doJogador, n)
-            else e.currentTarget.value = String(doJogador.pv!.atual)
+    <AbasToken bind:aba={abaToken} quantas={doJogador.condicoes.length} />
+    {#if abaToken === 'condicoes'}
+      {#key doJogador.id}<CondicoesDoToken ativas={doJogador.condicoes} rodadas={(chave) => rodadasRestantes(sala.cena.iniciativa, doJogador, chave)} />{/key}
+    {:else}
+      {#if doJogador.pv && jogador?.pvs.includes(doJogador.id) && !jogador.semSinal}
+        <label>
+          PV, de {doJogador.pv.max}
+          <input
+            type="number"
+            value={doJogador.pv.atual}
+            onchange={(e) => {
+              const n = e.currentTarget.valueAsNumber
+              if (Number.isInteger(n) && Math.abs(n) <= 9999) jogador.mudarPv(doJogador, n)
+              else e.currentTarget.value = String(doJogador.pv!.atual)
+            }}
+          />
+        </label>
+        <DanoCura
+          aplicar={(n) => {
+            const { atual, temporarios } = somarVida(doJogador, n)
+            jogador.mudarPv(doJogador, atual, temporarios)
           }}
         />
-      </label>
-      <DanoCura
-        aplicar={(n) => {
-          const { atual, temporarios } = somarVida(doJogador, n)
-          jogador.mudarPv(doJogador, atual, temporarios)
-        }}
-      />
-    {:else if doJogador.pv}<span>PV {doJogador.pv.atual} de {doJogador.pv.max}</span>{/if}
-    {#if doJogador.temporarios}<span>E mais {doJogador.temporarios} PV temporários</span>{/if}
-    {#if jogador}<EscolherDefesa {jogador} token={doJogador.id} />{/if}
-    {#if jogador?.figuras.includes(doJogador.id)}
-      <label class="trocar">
-        <Icone nome="imagem" tamanho={16} /> Trocar imagem
-        <input
-          class="sr-only"
-          type="file"
-          accept="image/*"
-          disabled={ocupado}
-          onchange={(e) => {
-            mandarFigura(doJogador.id, e.currentTarget.files?.[0])
-            e.currentTarget.value = ''
-          }}
-        />
-      </label>
-    {/if}
-    {#if minhaLuz}
-      <button aria-pressed={doJogador.luz !== null} onclick={() => jogador!.acenderLuz(doJogador, doJogador.luz === null)}>{doJogador.luz === null ? 'Acender' : 'Apagar'}: {minhaLuz.nome}</button>
-      {#if doJogador.luz !== null && temLado(minhaLuz)}<p>A luz aponta para onde você anda. Para virar parado, puxe a bolinha amarela no mapa.</p>{/if}
-    {/if}
-    {#if podeVirar}<VirarImagem virar={(eixo) => jogador!.virar(doJogador, eixo)} />{/if}
-    {#if !doJogador.objeto}<AlcanceToken token={doJogador.id} visto={alcance} ver={(v) => (alcance = v)} alvos={alcancados} />{/if}
-    {#if podeMirar}
-      {@const mirando = sala.alvos.some((a) => a.quem === jogador?.nome && a.id === doJogador.id)}
-      {@const foraDoAlcance = !!alcance && !!quemAtaca && !alcancados.includes(doJogador)}
-      <button aria-pressed={mirando} disabled={foraDoAlcance && !mirando} onclick={() => jogador?.mirar(doJogador.id)}>{foraDoAlcance && !mirando ? 'Fora do alcance' : mirando ? 'Deixar de mirar' : 'Mirar'}</button>
-    {/if}
-    {#if doJogador.condicoes.length}<Condicoes ativas={doJogador.condicoes} editavel={false} rodadas={(chave) => rodadasRestantes(sala.cena.iniciativa, doJogador, chave)} />{/if}
-    {#if doJogador.fichaId && minhas.includes(doJogador.fichaId)}
-      {@const id = doJogador.fichaId}
-      <button class="botao-primario" onclick={() => abrirFicha(id)}>Abrir a minha ficha</button>
+      {:else if doJogador.pv}<span>PV {doJogador.pv.atual} de {doJogador.pv.max}</span>{/if}
+      {#if doJogador.temporarios}<span>E mais {doJogador.temporarios} PV temporários</span>{/if}
+      {#if jogador}<EscolherDefesa {jogador} token={doJogador.id} />{/if}
+      {#if jogador?.figuras.includes(doJogador.id)}
+        <label class="trocar">
+          <Icone nome="imagem" tamanho={16} /> Trocar imagem
+          <input
+            class="sr-only"
+            type="file"
+            accept="image/*"
+            disabled={ocupado}
+            onchange={(e) => {
+              mandarFigura(doJogador.id, e.currentTarget.files?.[0])
+              e.currentTarget.value = ''
+            }}
+          />
+        </label>
+      {/if}
+      {#if minhaLuz}
+        <button aria-pressed={doJogador.luz !== null} onclick={() => jogador!.acenderLuz(doJogador, doJogador.luz === null)}>{doJogador.luz === null ? 'Acender' : 'Apagar'}: {minhaLuz.nome}</button>
+        {#if doJogador.luz !== null && temLado(minhaLuz)}<p>A luz aponta para onde você anda. Para virar parado, puxe a bolinha amarela no mapa.</p>{/if}
+      {/if}
+      {#if podeVirar}<VirarImagem virar={(eixo) => jogador!.virar(doJogador, eixo)} />{/if}
+      {#if !doJogador.objeto}<AlcanceToken token={doJogador.id} visto={alcance} ver={(v) => (alcance = v)} alvos={alcancados} />{/if}
+      {#if podeMirar}
+        {@const mirando = sala.alvos.some((a) => a.quem === jogador?.nome && a.id === doJogador.id)}
+        {@const foraDoAlcance = !!alcance && !!quemAtaca && !alcancados.includes(doJogador)}
+        <button aria-pressed={mirando} disabled={foraDoAlcance && !mirando} onclick={() => jogador?.mirar(doJogador.id)}>{foraDoAlcance && !mirando ? 'Fora do alcance' : mirando ? 'Deixar de mirar' : 'Mirar'}</button>
+      {/if}
+      {#if doJogador.fichaId && minhas.includes(doJogador.fichaId)}
+        {@const id = doJogador.fichaId}
+        <button class="botao-primario" onclick={() => abrirFicha(id)}>Abrir a minha ficha</button>
+      {/if}
     {/if}
   </section>
 {/if}
@@ -1563,16 +1565,11 @@
       min-width: 36px;
       padding: 0 2px;
     }
-    .cheia.de-jogador > .botao {
-      min-width: 32px;
-    }
   }
   @media (max-width: 385px) {
-    .barra > .botao {
+    .cheia.de-jogador > .botao,
+    .barra:not(.de-jogador) > .botao {
       min-width: 32px;
-    }
-    .cheia.de-jogador > .botao {
-      min-width: 30px;
     }
   }
   .opcao {

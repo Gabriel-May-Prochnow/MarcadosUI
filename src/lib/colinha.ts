@@ -90,10 +90,3 @@ export function procurarCondicoes(busca: string, tipo: TipoCondicao | null = nul
   })
   return [...noNome, ...noTexto]
 }
-
-/** As condições de agora e quem está com cada uma, na ordem da lista; as escritas à mão ficam no fim. */
-export function emUso(tokens: { nome: string; condicoes: string[] }[]): { chave: string; quem: string[] }[] {
-  const ordem = (c: string) => CONDICOES.findIndex((x) => x.chave === c) + 1 || Infinity
-  const chaves = [...new Set(tokens.flatMap((t) => t.condicoes))].sort((a, b) => (ordem(a) === ordem(b) ? 0 : ordem(a) - ordem(b)))
-  return chaves.map((chave) => ({ chave, quem: tokens.filter((t) => t.condicoes.includes(chave)).map((t) => t.nome || 'Token sem nome') }))
-}

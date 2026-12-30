@@ -25,6 +25,7 @@
   import LuzDoToken from './LuzDoToken.svelte'
   import { gerarCodigo } from '../lib/campanhaMapeamento'
   import Condicoes from '../componentes/Condicoes.svelte'
+  import CondicoesDoToken from './CondicoesDoToken.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Cores from './Cores.svelte'
   import TopoCartao from './TopoCartao.svelte'
@@ -47,6 +48,7 @@
   import { ehIsometrica, losangoDe, noChao } from '../lib/mesa/chao'
   import AlcanceToken from './AlcanceToken.svelte'
   import CamposAcao from './CamposAcao.svelte'
+  import AbasToken from './AbasToken.svelte'
   import AmeacaDoToken from './AmeacaDoToken.svelte'
   import { CORES } from './cores'
 
@@ -196,6 +198,11 @@
   /** Nomes para escolher o dono: quem está na mesa e quem já é dono de algum token. */
   const donos = $derived([...new Set([...sala.pessoas, ...sala.cena.tokens.flatMap((t) => t.dono ?? [])])].sort((a, b) => a.localeCompare(b, 'pt-BR')))
   const token = $derived(painel ? undefined : selecionados.length === 1 ? sala.cena.tokens.find((t) => t.id === selecionados[0]) : undefined)
+  /** Parte aberta no cartão do token. Vai de um token para outro e volta ao começo quando o cartão fecha. */
+  let abaToken = $state<'token' | 'condicoes'>('token')
+  $effect(() => {
+    if (!token) abaToken = 'token'
+  })
   const grupo = $derived(sala.cena.tokens.filter((t) => selecionados.includes(t.id)))
   /** SAN, PE ou PD que alguma ficha da seleção tem. */
   const recursosDoGrupo = $derived(
@@ -655,330 +662,334 @@
 
 {#if token}
   <section class="painel cartao-mesa largo" aria-label="Token selecionado">
-    <TopoCartao titulo="Token" fechar={sair} />
-    <label>
-      Nome
-      <input
-        value={token.nome}
-        maxlength="60"
-        oninput={(e) => {
-          const nome = e.currentTarget.value
-          sala.alterar(() => (token.nome = nome), 'nome')
-        }}
-      />
-    </label>
-    {#if token.pv}
-      <div class="linha">
+    <TopoCartao titulo={token.nome || 'Token'} fechar={sair} />
+    <AbasToken bind:aba={abaToken} quantas={token.condicoes.length} />
+    {#if abaToken === 'condicoes'}
+      {#key token.id}<CondicoesDoToken
+          ativas={token.condicoes}
+          rodadas={(chave) => rodadasRestantes(sala.cena.iniciativa, token, chave)}
+          mudar={sala.podeMudarFicha(token) ? (chave, ligar, rodadas) => void sala.mudarCondicao([token.id], chave, ligar, rodadas) : undefined}
+        />{/key}
+      {#if token.fichaId}<p class="fraco">{sala.podeMudarFicha(token) ? 'O que você muda aqui muda também na ficha.' : 'As condições vêm da ficha. O dono não liberou edição pelo mestre.'}</p>{/if}
+    {:else}
+      <label>
+        Nome
+        <input
+          value={token.nome}
+          maxlength="60"
+          oninput={(e) => {
+            const nome = e.currentTarget.value
+            sala.alterar(() => (token.nome = nome), 'nome')
+          }}
+        />
+      </label>
+      {#if token.pv}
+        <div class="linha">
+          <label>
+            PV
+            <input
+              type="number"
+              value={token.pv.atual}
+              readonly={!sala.podeMudarFicha(token)}
+              onchange={(e) => inteiro(e, -9999, 9999, (n) => sala.mudarPv(token.id, n))}
+            />
+          </label>
+          <label>
+            Máximo
+            <input
+              type="number"
+              min="1"
+              value={token.pv.max}
+              readonly={!!token.fichaId}
+              oninput={(e) => inteiro(e, 1, 9999, (n) => sala.alterar(() => (token.pv!.max = n), 'pv-max'))}
+            />
+          </label>
+          <label title="O dano gasta estes primeiro">
+            Extras
+            <input
+              type="number"
+              min="0"
+              value={token.temporarios}
+              aria-label="PV temporários"
+              readonly={!sala.podeMudarFicha(token)}
+              onchange={(e) => inteiro(e, 0, 9999, (n) => void sala.mudarTemporarios(token.id, n))}
+            />
+          </label>
+        </div>
+        {#if sala.podeMudarFicha(token)}{#key token.id}<DanoCura
+            recursos={sala.recursosDe(token).map((r) => ({ ...r, valores: `${r.atual}/${r.max}` }))}
+            aplicar={(n, chave) => mudarRecurso([token.id], n, chave)}
+          />{/key}{/if}
+        {#if sala.mostrarPv || sala.mostrarMachucado}
+          <label class="opcao">
+            <input
+              type="checkbox"
+              checked={token.pvVisivel}
+              onchange={(e) => {
+                const v = e.currentTarget.checked
+                sala.alterar(() => (token.pvVisivel = v))
+              }}
+            /> {sala.mostrarPv ? 'Jogadores veem estes PV' : 'Jogadores veem se está machucado'}
+          </label>
+        {/if}
+        {#if !sala.mostrarPv}
+          <p class="fraco">Os números dos PV são só para você.</p>
+        {/if}
+      {:else}
+        <button onclick={() => sala.alterar(() => (token.pv = { atual: 10, max: 10 }))}>Adicionar PV</button>
+      {/if}
+      {#if !token.objeto}<AlcanceToken token={token.id} visto={alcance} ver={verAlcance} alvos={alcancados} />{/if}
+      {#if token.acoes.length || token.ameaca || token.criatura}
+        <div class="acoes">
+          {#each porTipo(token.acoes) as g (g.chave)}
+            {#if !soAtaques(token.acoes)}<strong class="tipo-acao">{g.nome}</strong>{/if}
+            {#each g.acoes as a (a.id)}
+            {#if !a.teste && !expressaoValida(a.dano)}<strong>{a.nome || 'Ação'}</strong>{/if}
+            <div class="linha">
+              {#if a.teste}
+                <button onclick={() => sala.rolarAcao(token, a, 'teste', acaoSecreta)} title="{a.teste.dados}d20 {a.teste.bonus < 0 ? '' : '+'}{a.teste.bonus}">{a.nome || 'Ação'}</button>
+              {/if}
+              {#if expressaoValida(a.dano)}
+                <button onclick={() => sala.rolarAcao(token, a, 'dano', acaoSecreta)}>{a.teste ? a.dano : `${a.nome || 'Ação'} ${a.dano}`}</button>
+              {/if}
+              {#if a.alcance && !token.objeto}
+                {@const vendo = alcance?.ataque?.id === a.id}
+                {@const chave = a.alcance}
+                <button class="botao-icone ver-alcance" aria-pressed={vendo} onclick={() => verAlcance(vendo ? null : { token: token.id, chave, ataque: { id: a.id, nome: a.nome } })} aria-label="Ver o alcance: {a.nome}" title="Ver o alcance no mapa ({ALCANCES.find((x) => x.chave === chave)!.nome.toLowerCase()})"><Icone nome="alcance" /></button>
+              {/if}
+            </div>
+            {#if a.texto}<p class="fraco texto-acao">{a.texto}</p>{/if}
+            {/each}
+          {/each}
+          <label class="opcao"><input type="checkbox" bind:checked={acaoSecreta} /> Só eu vejo o resultado</label>
+        </div>
+      {/if}
+      {#if sala.presencaDe(token)}<button onclick={() => sala.prepararPresenca([token.id])} disabled={sala.preparando} title={sala.preparando ? 'Os jogadores não estão nesta cena' : 'Os jogadores fazem o teste de Presença Perturbadora'}>Pedir teste de presença (DT {sala.presencaDe(token)!.dt})</button>{/if}
+      {#if token.ameaca || token.criatura}<AmeacaDoToken {token} rolar={(nome, teste) => sala.rolarAcao(token, { id: 'teste', nome, teste, dano: '', alcance: null }, 'teste', acaoSecreta)} />{/if}
+      {#if !token.fichaId}
         <label>
-          PV
-          <input
-            type="number"
-            value={token.pv.atual}
-            readonly={!sala.podeMudarFicha(token)}
-            onchange={(e) => inteiro(e, -9999, 9999, (n) => sala.mudarPv(token.id, n))}
-          />
-        </label>
-        <label>
-          Máximo
-          <input
-            type="number"
-            min="1"
-            value={token.pv.max}
-            readonly={!!token.fichaId}
-            oninput={(e) => inteiro(e, 1, 9999, (n) => sala.alterar(() => (token.pv!.max = n), 'pv-max'))}
-          />
-        </label>
-        <label title="O dano gasta estes primeiro">
-          Extras
+          Defesa, só para você
           <input
             type="number"
             min="0"
-            value={token.temporarios}
-            aria-label="PV temporários"
-            readonly={!sala.podeMudarFicha(token)}
-            onchange={(e) => inteiro(e, 0, 9999, (n) => void sala.mudarTemporarios(token.id, n))}
+            max="999"
+            placeholder="Aparece na iniciativa"
+            value={token.defesa}
+            oninput={(e) => {
+              const n = e.currentTarget.valueAsNumber
+              sala.alterar(() => (token.defesa = n >= 0 ? Math.min(999, Math.floor(n)) : null), 'defesa')
+            }}
           />
         </label>
-      </div>
-      {#if sala.podeMudarFicha(token)}{#key token.id}<DanoCura
-          recursos={sala.recursosDe(token).map((r) => ({ ...r, valores: `${r.atual}/${r.max}` }))}
-          aplicar={(n, chave) => mudarRecurso([token.id], n, chave)}
-        />{/key}{/if}
-      {#if sala.mostrarPv || sala.mostrarMachucado}
-        <label class="opcao">
-          <input
-            type="checkbox"
-            checked={token.pvVisivel}
-            onchange={(e) => {
-              const v = e.currentTarget.checked
-              sala.alterar(() => (token.pvVisivel = v))
-            }}
-          /> {sala.mostrarPv ? 'Jogadores veem estes PV' : 'Jogadores veem se está machucado'}
-        </label>
       {/if}
-      {#if !sala.mostrarPv}
-        <p class="fraco">Os números dos PV são só para você.</p>
-      {/if}
-    {:else}
-      <button onclick={() => sala.alterar(() => (token.pv = { atual: 10, max: 10 }))}>Adicionar PV</button>
-    {/if}
-    {#if !token.objeto}<AlcanceToken token={token.id} visto={alcance} ver={verAlcance} alvos={alcancados} />{/if}
-    {#if token.acoes.length || token.ameaca || token.criatura}
-      <div class="acoes">
-        {#each porTipo(token.acoes) as g (g.chave)}
-          {#if !soAtaques(token.acoes)}<strong class="tipo-acao">{g.nome}</strong>{/if}
-          {#each g.acoes as a (a.id)}
-          {#if !a.teste && !expressaoValida(a.dano)}<strong>{a.nome || 'Ação'}</strong>{/if}
-          <div class="linha">
-            {#if a.teste}
-              <button onclick={() => sala.rolarAcao(token, a, 'teste', acaoSecreta)} title="{a.teste.dados}d20 {a.teste.bonus < 0 ? '' : '+'}{a.teste.bonus}">{a.nome || 'Ação'}</button>
-            {/if}
-            {#if expressaoValida(a.dano)}
-              <button onclick={() => sala.rolarAcao(token, a, 'dano', acaoSecreta)}>{a.teste ? a.dano : `${a.nome || 'Ação'} ${a.dano}`}</button>
-            {/if}
-            {#if a.alcance && !token.objeto}
-              {@const vendo = alcance?.ataque?.id === a.id}
-              {@const chave = a.alcance}
-              <button class="botao-icone ver-alcance" aria-pressed={vendo} onclick={() => verAlcance(vendo ? null : { token: token.id, chave, ataque: { id: a.id, nome: a.nome } })} aria-label="Ver o alcance: {a.nome}" title="Ver o alcance no mapa ({ALCANCES.find((x) => x.chave === chave)!.nome.toLowerCase()})"><Icone nome="alcance" /></button>
-            {/if}
-          </div>
-          {#if a.texto}<p class="fraco texto-acao">{a.texto}</p>{/if}
-          {/each}
-        {/each}
-        <label class="opcao"><input type="checkbox" bind:checked={acaoSecreta} /> Só eu vejo o resultado</label>
-      </div>
-    {/if}
-    {#if sala.presencaDe(token)}<button onclick={() => sala.prepararPresenca([token.id])} disabled={sala.preparando} title={sala.preparando ? 'Os jogadores não estão nesta cena' : 'Os jogadores fazem o teste de Presença Perturbadora'}>Pedir teste de presença (DT {sala.presencaDe(token)!.dt})</button>{/if}
-    {#if token.ameaca || token.criatura}<AmeacaDoToken {token} rolar={(nome, teste) => sala.rolarAcao(token, { id: 'teste', nome, teste, dano: '', alcance: null }, 'teste', acaoSecreta)} />{/if}
-    {#if !token.fichaId}
-      <label>
-        Defesa, só para você
-        <input
-          type="number"
-          min="0"
-          max="999"
-          placeholder="Aparece na iniciativa"
-          value={token.defesa}
-          oninput={(e) => {
-            const n = e.currentTarget.valueAsNumber
-            sala.alterar(() => (token.defesa = n >= 0 ? Math.min(999, Math.floor(n)) : null), 'defesa')
-          }}
-        />
-      </label>
-    {/if}
-    <Condicoes
-      ativas={token.condicoes}
-      editavel={sala.podeMudarFicha(token)}
-      rodadas={(chave) => rodadasRestantes(sala.cena.iniciativa, token, chave)}
-      mudar={(chave, ligar, rodadas) => sala.mudarCondicao([token.id], chave, ligar, rodadas)}
-    />
-    {#if token.fichaId}
-      {#if !sala.podeMudarFicha(token)}<p>{sala.recursosDe(token).map((r) => `${r.rotulo} ${r.atual}/${r.max}`).join(' · ')}</p>{/if}
-      {#if sala.resumoDaFicha(token)}<p>{sala.resumoDaFicha(token)}</p>{/if}
-      <p class="fraco">
-        {sala.podeMudarFicha(token) ? 'O que você muda aqui muda também na ficha.' : 'PV e condições vêm da ficha. O dono não liberou edição pelo mestre.'}
-        </p>
-      {@const id = token.fichaId}
-      <button onclick={() => abrirFicha(id)}>Abrir a ficha ao lado</button>
-    {/if}
-    {#if token.jogadorMove && token.soDono}
-      <label>
-        Dono
-        <select
-          value={token.dono ?? ''}
-          onchange={(e) => {
-            const v = e.currentTarget.value
-            sala.alterar(() => (token.dono = v || null))
-          }}
-        >
-          <option value="">{token.fichaId ? `Dono da ficha${sala.donoDaFicha(token) ? ` (${sala.donoDaFicha(token)})` : ''}` : 'Ninguém ainda'}</option>
-          {#each donos as nome (nome)}<option value={nome}>{nome}</option>{/each}
-        </select>
-      </label>
       {#if token.fichaId}
-        <p class="fraco">O dono da ficha move se entrou no site com a conta dele. Se não, escolha o nome dele aqui.</p>
-      {:else if !donos.length}
-        <p class="fraco">Os nomes aparecem quando os jogadores entram na mesa.</p>
+        {#if !sala.podeMudarFicha(token)}<p>{sala.recursosDe(token).map((r) => `${r.rotulo} ${r.atual}/${r.max}`).join(' · ')}</p>{/if}
+        {#if sala.resumoDaFicha(token)}<p>{sala.resumoDaFicha(token)}</p>{/if}
+        <p class="fraco">
+          {sala.podeMudarFicha(token) ? 'O que você muda aqui muda também na ficha.' : 'PV e condições vêm da ficha. O dono não liberou edição pelo mestre.'}
+          </p>
+        {@const id = token.fichaId}
+        <button onclick={() => abrirFicha(id)}>Abrir a ficha ao lado</button>
       {/if}
-    {/if}
-    {#if sala.cena.visaoLigada}
-      <label>
-        Enxerga até, em metros
-        <input
-          type="number"
-          min="0"
-          step="any"
-          placeholder={sala.cena.escuro ? 'Só com luz' : 'Sem limite'}
-          value={token.alcance}
-          oninput={(e) => {
-            const n = e.currentTarget.valueAsNumber
-            sala.alterar(() => (token.alcance = Number.isFinite(n) ? Math.max(0, Math.min(100_000, n)) : null), 'alcance')
-          }}
-        />
-      </label>
-    {/if}
-    {#key token.id}<LuzDoToken {sala} {token} />{/key}
-    <label class="opcao">
-      <input
-        type="checkbox"
-        checked={token.oculto}
-        onchange={(e) => {
-          const v = e.currentTarget.checked
-          sala.alterar(() => (token.oculto = v))
-        }}
-      /> Escondido dos jogadores
-    </label>
-    <details>
-      <summary>Mais opções</summary>
-      <div class="mais">
+      {#if token.jogadorMove && token.soDono}
         <label>
-          Quem pode mover
+          Dono
           <select
-            value={!token.jogadorMove ? 'mestre' : token.soDono ? 'dono' : 'todos'}
+            value={token.dono ?? ''}
             onchange={(e) => {
               const v = e.currentTarget.value
-              sala.alterar(() => Object.assign(token, { jogadorMove: v !== 'mestre', soDono: v !== 'todos' }))
+              sala.alterar(() => (token.dono = v || null))
             }}
           >
-            <option value="dono">Só o dono</option>
-            <option value="todos">Todos os jogadores</option>
-            <option value="mestre">Só o mestre</option>
+            <option value="">{token.fichaId ? `Dono da ficha${sala.donoDaFicha(token) ? ` (${sala.donoDaFicha(token)})` : ''}` : 'Ninguém ainda'}</option>
+            {#each donos as nome (nome)}<option value={nome}>{nome}</option>{/each}
           </select>
         </label>
+        {#if token.fichaId}
+          <p class="fraco">O dono da ficha move se entrou no site com a conta dele. Se não, escolha o nome dele aqui.</p>
+        {:else if !donos.length}
+          <p class="fraco">Os nomes aparecem quando os jogadores entram na mesa.</p>
+        {/if}
+      {/if}
+      {#if sala.cena.visaoLigada}
         <label>
-          Tamanho, em quadrados
+          Enxerga até, em metros
           <input
             type="number"
-            min={TOKEN_MIN}
-            max={TOKEN_MAX}
+            min="0"
             step="any"
-            value={token.tamanho}
-            oninput={(e) => numero(e, TOKEN_MIN, TOKEN_MAX, (n) => sala.alterar(() => (token.tamanho = n), 'tamanho'))}
+            placeholder={sala.cena.escuro ? 'Só com luz' : 'Sem limite'}
+            value={token.alcance}
+            oninput={(e) => {
+              const n = e.currentTarget.valueAsNumber
+              sala.alterar(() => (token.alcance = Number.isFinite(n) ? Math.max(0, Math.min(100_000, n)) : null), 'alcance')
+            }}
           />
         </label>
-        <label>
-          Opacidade: {Math.round(token.opacidade * 100)}%
-          <input type="range" min="0.1" max="1" step="0.05" value={token.opacidade} oninput={(e) => numero(e, 0.1, 1, (n) => sala.alterar(() => (token.opacidade = n), 'opacidade'))} />
-        </label>
-        <label class="arquivo">
-          <Icone nome="imagem" tamanho={16} /> {token.imagem ? 'Trocar imagem' : 'Adicionar imagem'}
-          <input class="sr-only" type="file" accept="image/*" onchange={novaFigura} disabled={ocupado} aria-label="Escolher a imagem do token" />
-        </label>
-        {#if token.imagem}
+      {/if}
+      {#key token.id}<LuzDoToken {sala} {token} />{/key}
+      <label class="opcao">
+        <input
+          type="checkbox"
+          checked={token.oculto}
+          onchange={(e) => {
+            const v = e.currentTarget.checked
+            sala.alterar(() => (token.oculto = v))
+          }}
+        /> Escondido dos jogadores
+      </label>
+      <details>
+        <summary>Mais opções</summary>
+        <div class="mais">
+          <label>
+            Quem pode mover
+            <select
+              value={!token.jogadorMove ? 'mestre' : token.soDono ? 'dono' : 'todos'}
+              onchange={(e) => {
+                const v = e.currentTarget.value
+                sala.alterar(() => Object.assign(token, { jogadorMove: v !== 'mestre', soDono: v !== 'todos' }))
+              }}
+            >
+              <option value="dono">Só o dono</option>
+              <option value="todos">Todos os jogadores</option>
+              <option value="mestre">Só o mestre</option>
+            </select>
+          </label>
+          <label>
+            Tamanho, em quadrados
+            <input
+              type="number"
+              min={TOKEN_MIN}
+              max={TOKEN_MAX}
+              step="any"
+              value={token.tamanho}
+              oninput={(e) => numero(e, TOKEN_MIN, TOKEN_MAX, (n) => sala.alterar(() => (token.tamanho = n), 'tamanho'))}
+            />
+          </label>
+          <label>
+            Opacidade: {Math.round(token.opacidade * 100)}%
+            <input type="range" min="0.1" max="1" step="0.05" value={token.opacidade} oninput={(e) => numero(e, 0.1, 1, (n) => sala.alterar(() => (token.opacidade = n), 'opacidade'))} />
+          </label>
+          <label class="arquivo">
+            <Icone nome="imagem" tamanho={16} /> {token.imagem ? 'Trocar imagem' : 'Adicionar imagem'}
+            <input class="sr-only" type="file" accept="image/*" onchange={novaFigura} disabled={ocupado} aria-label="Escolher a imagem do token" />
+          </label>
+          {#if token.imagem}
+            <label class="opcao">
+              <input
+                type="checkbox"
+                checked={token.formato === 'circulo'}
+                onchange={(e) => {
+                  const v = e.currentTarget.checked
+                  sala.alterar(() => Object.assign(token, { formato: v ? 'circulo' : 'livre', formatoEscolhido: true }))
+                }}
+              /> {iso ? 'Imagem recortada em círculo' : 'Bolinha colorida embaixo da imagem'}
+            </label>
+          {/if}
           <label class="opcao">
             <input
               type="checkbox"
-              checked={token.formato === 'circulo'}
+              checked={token.fixo}
               onchange={(e) => {
                 const v = e.currentTarget.checked
-                sala.alterar(() => Object.assign(token, { formato: v ? 'circulo' : 'livre', formatoEscolhido: true }))
+                sala.alterar(() => (token.fixo = v))
               }}
-            /> {iso ? 'Imagem recortada em círculo' : 'Bolinha colorida embaixo da imagem'}
+            /> Preso no lugar
           </label>
-        {/if}
-        <label class="opcao">
-          <input
-            type="checkbox"
-            checked={token.fixo}
-            onchange={(e) => {
-              const v = e.currentTarget.checked
-              sala.alterar(() => (token.fixo = v))
-            }}
-          /> Preso no lugar
-        </label>
-        <label class="opcao">
-          <input
-            type="checkbox"
-            checked={token.objeto}
-            onchange={(e) => {
-              const v = e.currentTarget.checked
-              sala.alterar(() => Object.assign(token, { objeto: v, porCima: false }))
-            }}
-          /> {iso ? 'Objeto do cenário' : 'Objeto do cenário, embaixo dos outros'}
-        </label>
-        {#if iso && !token.porCima}
           <label class="opcao">
             <input
               type="checkbox"
-              checked={token.deitado}
+              checked={token.objeto}
               onchange={(e) => {
                 const v = e.currentTarget.checked
-                sala.alterar(() => (token.deitado = v))
+                sala.alterar(() => Object.assign(token, { objeto: v, porCima: false }))
               }}
-            /> Deitado no chão, em vez de em pé
+            /> {iso ? 'Objeto do cenário' : 'Objeto do cenário, embaixo dos outros'}
           </label>
-        {/if}
-        {#if token.objeto}
+          {#if iso && !token.porCima}
+            <label class="opcao">
+              <input
+                type="checkbox"
+                checked={token.deitado}
+                onchange={(e) => {
+                  const v = e.currentTarget.checked
+                  sala.alterar(() => (token.deitado = v))
+                }}
+              /> Deitado no chão, em vez de em pé
+            </label>
+          {/if}
+          {#if token.objeto}
+            <label class="opcao">
+              <input
+                type="checkbox"
+                checked={token.porCima}
+                onchange={(e) => {
+                  const v = e.currentTarget.checked
+                  sala.alterar(() => (token.porCima = v))
+                }}
+              /> Telhado: cobre os outros e some quando alguém entra
+            </label>
+          {/if}
+          <label>
+            Acompanha
+            <select
+              value={token.presoA ?? ''}
+              onchange={(e) => {
+                const v = e.currentTarget.value
+                sala.alterar(() => (token.presoA = v || null))
+              }}
+            >
+              <option value="">Ninguém</option>
+              {#each sala.cena.tokens.filter((t) => t.id !== token.id) as t (t.id)}<option value={t.id}>{t.nome || 'Token sem nome'}</option>{/each}
+            </select>
+          </label>
           <label class="opcao">
             <input
               type="checkbox"
-              checked={token.porCima}
+              checked={!!token.aura}
               onchange={(e) => {
                 const v = e.currentTarget.checked
-                sala.alterar(() => (token.porCima = v))
+                sala.alterar(() => (token.aura = v ? { metros: 3, cor: CORES[3] } : null))
               }}
-            /> Telhado: cobre os outros e some quando alguém entra
+            /> Aura em volta
           </label>
-        {/if}
-        <label>
-          Acompanha
-          <select
-            value={token.presoA ?? ''}
-            onchange={(e) => {
-              const v = e.currentTarget.value
-              sala.alterar(() => (token.presoA = v || null))
-            }}
+          {#if token.aura}
+            {@const aura = token.aura}
+            <label>
+              Alcance da aura, em metros
+              <input type="number" min="0.1" step="any" value={aura.metros} oninput={(e) => numero(e, 0.1, 10_000, (n) => sala.alterar(() => (aura.metros = n), 'aura'))} />
+            </label>
+            <Cores cor={aura.cor} usar={(c) => sala.alterar(() => (aura.cor = c))} />
+          {/if}
+          {#if token.imagem}
+            <label>
+              Girar a imagem: {Math.round(token.angulo)}°
+              <input type="range" min="0" max="360" step="15" value={token.angulo} oninput={(e) => numero(e, 0, 360, (n) => sala.alterar(() => (token.angulo = n % 360), 'angulo'))} />
+            </label>
+          {/if}
+          {#if token.formato === 'circulo' || !token.imagem}
+            <span class="fraco">Cor do token</span>
+            <Cores cor={token.cor} usar={(c) => sala.alterar(() => (token.cor = c))} />
+          {/if}
+          <strong>Ações</strong>
+          {#each token.acoes as a (a.id)}
+            <CamposAcao acao={a} mudar={(f, digitando) => sala.alterar(f, digitando ? `acao-${a.id}` : undefined)} apagar={() => sala.alterar(() => (token.acoes = token.acoes.filter((x) => x.id !== a.id)))} />
+          {/each}
+          <button
+            disabled={token.acoes.length >= LIMITE_ACOES}
+            onclick={() => sala.alterar(() => token.acoes.push({ id: gerarCodigo(12), nome: '', teste: { dados: 1, bonus: 0 }, dano: '', alcance: null }))}>Adicionar ação</button
           >
-            <option value="">Ninguém</option>
-            {#each sala.cena.tokens.filter((t) => t.id !== token.id) as t (t.id)}<option value={t.id}>{t.nome || 'Token sem nome'}</option>{/each}
-          </select>
-        </label>
-        <label class="opcao">
-          <input
-            type="checkbox"
-            checked={!!token.aura}
-            onchange={(e) => {
-              const v = e.currentTarget.checked
-              sala.alterar(() => (token.aura = v ? { metros: 3, cor: CORES[3] } : null))
-            }}
-          /> Aura em volta
-        </label>
-        {#if token.aura}
-          {@const aura = token.aura}
-          <label>
-            Alcance da aura, em metros
-            <input type="number" min="0.1" step="any" value={aura.metros} oninput={(e) => numero(e, 0.1, 10_000, (n) => sala.alterar(() => (aura.metros = n), 'aura'))} />
-          </label>
-          <Cores cor={aura.cor} usar={(c) => sala.alterar(() => (aura.cor = c))} />
-        {/if}
-        {#if token.imagem}
-          <label>
-            Girar a imagem: {Math.round(token.angulo)}°
-            <input type="range" min="0" max="360" step="15" value={token.angulo} oninput={(e) => numero(e, 0, 360, (n) => sala.alterar(() => (token.angulo = n % 360), 'angulo'))} />
-          </label>
-        {/if}
-        {#if token.formato === 'circulo' || !token.imagem}
-          <span class="fraco">Cor do token</span>
-          <Cores cor={token.cor} usar={(c) => sala.alterar(() => (token.cor = c))} />
-        {/if}
-        <strong>Ações</strong>
-        {#each token.acoes as a (a.id)}
-          <CamposAcao acao={a} mudar={(f, digitando) => sala.alterar(f, digitando ? `acao-${a.id}` : undefined)} apagar={() => sala.alterar(() => (token.acoes = token.acoes.filter((x) => x.id !== a.id)))} />
-        {/each}
-        <button
-          disabled={token.acoes.length >= LIMITE_ACOES}
-          onclick={() => sala.alterar(() => token.acoes.push({ id: gerarCodigo(12), nome: '', teste: { dados: 1, bonus: 0 }, dano: '', alcance: null }))}>Adicionar ação</button
-        >
-        {#if !token.fichaId && !token.objeto}<button onclick={() => criaturaDoToken(token)}>{token.criatura ? 'Mudar a criatura' : 'Salvar em Minhas criaturas'}</button>{/if}
-        {#if !token.criatura}<button onclick={() => guardarModelo(token.id)} disabled={ocupado}>Guardar como modelo</button>{/if}
-        <button onclick={copiarSelecionado}>Copiar para outra cena</button>
+          {#if !token.fichaId && !token.objeto}<button onclick={() => criaturaDoToken(token)}>{token.criatura ? 'Mudar a criatura' : 'Salvar em Minhas criaturas'}</button>{/if}
+          {#if !token.criatura}<button onclick={() => guardarModelo(token.id)} disabled={ocupado}>Guardar como modelo</button>{/if}
+          <button onclick={copiarSelecionado}>Copiar para outra cena</button>
+        </div>
+      </details>
+      {#if token.imagem}<VirarImagem virar={virarSelecionado} />{/if}
+      <div class="linha">
+        <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
+        <button class="botao-perigo" onclick={removerSelecionado}><Icone nome="lixeira" tamanho={14} /> Remover</button>
       </div>
-    </details>
-    {#if token.imagem}<VirarImagem virar={virarSelecionado} />{/if}
-    <div class="linha">
-      <button onclick={duplicarSelecionado}><Icone nome="copiar" tamanho={14} /> Duplicar</button>
-      <button class="botao-perigo" onclick={removerSelecionado}><Icone nome="lixeira" tamanho={14} /> Remover</button>
-    </div>
+    {/if}
   </section>
 {:else if !painel && grupo.length > 1}
   <section class="painel cartao-mesa largo" aria-label="Tokens selecionados">

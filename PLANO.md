@@ -666,8 +666,8 @@ Regras do Sobrevivendo ao Horror (v1.3), p. 104 a 118. Opcionais: nada muda em q
 ## Etapa 51: Condições nos tokens e colinha (30/12/2026, pedido do usuário)
 
 - [x] Um desenho para cada uma das 38 condições; o token mostra todas, sem nomes à vista, e o prazo em rodadas no canto do selo.
-- [x] Colinha do que cada condição faz, conferida com o Livro de Regras (p. 90, 310 e 311): botão Condições na mesa, para o mestre e os jogadores, com busca e as que estão valendo agora.
-- [x] Tocar numa condição explica ela, na ficha, no Escudo e no cartão do token; o X tira.
+- [x] Colinha do que cada condição faz, conferida com o Livro de Regras (p. 90, 310 e 311): numa parte "Condições" do cartão que abre ao tocar no token, com as dele explicadas em cima e as outras, com busca, embaixo. Para o mestre e os jogadores; sem botão no menu da mesa (pedido do usuário).
+- [x] Na ficha e no Escudo, tocar numa condição explica ela; o X tira.
 - As regras do Firestore não mudaram.
 - [ ] Publicar (só hosting), com o ok do usuário.
 - [ ] Testar num celular de verdade.

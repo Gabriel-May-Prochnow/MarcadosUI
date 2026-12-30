@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COLINHA, emUso, explicacaoDe, procurarCondicoes, type ChaveCondicao } from './colinha'
+import { COLINHA, explicacaoDe, procurarCondicoes, type ChaveCondicao } from './colinha'
 import { CONDICOES } from './condicoes'
 import { DESENHOS } from './condicoesDesenhos'
 import { descontosDasCondicoes, somaDosDescontos } from './condicoesNoTeste'
@@ -47,12 +47,7 @@ describe('colinha', () => {
     expect(procurarCondicoes('', 'medo')).toEqual(['abalado', 'apavorado'])
     expect(procurarCondicoes('xyz')).toEqual([])
   })
-  it('junta quem está com cada uma', () => {
-    expect(emUso([{ nome: 'Ana', condicoes: ['Marcada', 'surdo'] }, { nome: '', condicoes: ['caido', 'surdo'] }])).toEqual([
-      { chave: 'caido', quem: ['Token sem nome'] },
-      { chave: 'surdo', quem: ['Ana', 'Token sem nome'] },
-      { chave: 'Marcada', quem: ['Ana'] },
-    ])
+  it('não confunde nome escrito à mão com função do objeto', () => {
     expect(explicacaoDe('toString')).toBeNull()
   })
 })

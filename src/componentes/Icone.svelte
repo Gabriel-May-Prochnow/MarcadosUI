@@ -71,7 +71,6 @@
     | 'frente'
     | 'tras'
     | 'cadeado'
-    | 'condicao'
 
   let { nome, tamanho = 18 }: { nome: Nome; tamanho?: number } = $props()
 </script>
@@ -154,9 +153,6 @@
     <path d="M4 20h16 M12 16V4 M7 9l5-5 5 5" />
   {:else if nome === 'tras'}
     <path d="M4 4h16 M12 8v12 M7 15l5 5 5-5" />
-  {:else if nome === 'condicao'}
-    <path d="M12 5v14 M6 8.5l12 7 M18 8.5l-12 7" />
-    <circle cx="12" cy="12" r="9.5" />
   {:else if nome === 'cadeado'}
     <path d="M5 11h14v9H5z M8 11V8a4 4 0 0 1 8 0v3" />
   {:else if nome === 'copiar'}
