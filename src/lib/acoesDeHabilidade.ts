@@ -9,7 +9,7 @@ import { dadosDoFurtivo } from './opcoesDeRolagem'
 
 export type BotaoDaHabilidade = { rotulo: string; custo: number } & (
   | { faz: 'cura'; dados: string; recurso: 'pv' | 'san' | 'pe'; quem: 'alguem' | 'outra' | 'mim'; /** Não passa da metade do máximo. */ ateMetade?: boolean }
-  | { faz: 'temporarios'; dados: string; /** O máximo que a habilidade dá por cena. */ limite?: number; /** Dá também o mesmo de Vida temporária. */ comVida?: boolean }
+  | { faz: 'temporarios'; dados: string; /** O máximo que a habilidade dá por cena. */ limite?: number; /** Não acabam com a cena. */ ficam?: boolean; /** Dá também o mesmo de Vida temporária. */ comVida?: boolean }
   /** `forca`: quantas vezes o efeito conta. */
   | { faz: 'cena'; forca: number }
   /** Pergunta o dano sofrido. `menos`: quanto segura; sem ele, a metade. */
@@ -120,8 +120,16 @@ export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabi
       { rotulo: 'Deu sorte: +2', custo: 0, faz: 'cena', forca: 1 },
     ],
   }),
+  'leitura fria': () => ({ dica: 'Uma vez por interlúdio: 2 para cada pergunta sem resposta. Ficam até gastar ou acabar a missão.', botoes: [2, 4, 6].map((n) => ({ ...temporarios(n), ficam: true }) as BotaoDaHabilidade) }),
+  'minha teoria absurda': () => ({ dica: 'Uma ação de interlúdio, se o mestre gostar das teorias. Ficam até gastar.', botoes: [{ ...temporarios('1d4+1'), ficam: true } as BotaoDaHabilidade] }),
   'luta ou fuga': () => ({ dica: 'Quando surge uma referência à sua premonição.', botoes: [temporarios(2)] }),
 }
 
 /** null = a habilidade só gasta PE, ou nada. */
-export const acaoDaHabilidade = (agente: Agente, h: Habilidade): AcaoDaHabilidade | null => ACOES[nomeDaHabilidade(h)]?.(agente, h) ?? null
+export function acaoDaHabilidade(agente: Agente, h: Habilidade): AcaoDaHabilidade | null {
+  const acao = ACOES[nomeDaHabilidade(h)]?.(agente, h) ?? null
+  if (!acao || !agente.optionalRules.determination) return acao
+  // Sem PE na ficha: tudo o que fala deles vale para os PD.
+  const comPD = (t: string) => t.replace(/\bPE\b/g, 'PD')
+  return { dica: comPD(acao.dica), botoes: acao.botoes.map((b) => ({ ...b, rotulo: comPD(b.rotulo) })) }
+}

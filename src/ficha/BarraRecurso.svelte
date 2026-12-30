@@ -7,7 +7,8 @@
   import { ficha } from '../lib/estado.svelte'
   import type { ChaveRecurso } from '../lib/esquema'
   import { confirmar } from '../lib/dialogos.svelte'
-  import { adicionarVidaTemporaria } from '../lib/rolagens'
+  import { gastarPontos, totalDePontos } from '../lib/pontosTemporarios'
+  import { adicionarPontosTemporarios, adicionarVidaTemporaria } from '../lib/rolagens'
   import { gastarVida, totalTemporaria } from '../lib/vidaTemporaria'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import Icone from '../componentes/Icone.svelte'
@@ -20,22 +21,34 @@
   const maximo = $derived(ficha.calc![chave])
   const proporcao = $derived(maximo.max > 0 ? Math.min(1, Math.max(0, recurso.current / maximo.max)) : 0)
 
-  // Só na Vida: a temporária, gasta antes.
+  // Temporários, gastos antes: na Vida e no PE (ou PD, com Determinação).
+  const pontos = $derived(chave === 'pe' || chave === 'pd')
   const lista = $derived(chave === 'pv' ? ficha.agente!.scene.tempPv : [])
-  const temporaria = $derived(totalTemporaria(lista))
+  const temporaria = $derived(pontos ? totalDePontos(ficha.agente!.scene) : totalTemporaria(lista))
+  const nomeTemporario = $derived(pontos ? `${rotulo}: pontos temporários` : 'Vida temporária')
   const temSoFisica = $derived(lista.some((v) => v.physical))
   let adicionando = $state(false)
   let quanto = $state<number | null>(null)
   let soFisica = $state(false)
+  let ficam = $state(false)
   function adicionar(e: SubmitEvent) {
     e.preventDefault()
     if (!quanto) return
-    adicionarVidaTemporaria(quanto, soFisica)
+    if (pontos) adicionarPontosTemporarios(quanto, ficam)
+    else adicionarVidaTemporaria(quanto, soFisica)
     quanto = null
     adicionando = false
   }
 
   function mudar(delta: number) {
+    if (delta < 0 && temporaria && pontos) {
+      const { scene } = ficha.agente!
+      const g = gastarPontos(scene, recurso.current, -delta)
+      scene.tempPe -= g.daCena
+      scene.lastingPe -= g.dosQueFicam
+      recurso.current = g.resta
+      return
+    }
     if (delta < 0 && temporaria) {
       const gasto = gastarVida(lista, recurso.current, -delta, dano.fisico ? -delta : 0)
       ficha.agente!.scene.tempPv = gasto.lista
@@ -71,8 +84,8 @@
     {#if chave === 'san' && ficha.agente!.sanityLost}
       <button class="botao-icone restaurar" onclick={devolver} title="Sanidade perdida para sempre. Clique para devolver.">−{ficha.agente!.sanityLost} para sempre</button>
     {/if}
-    {#if chave === 'pv' && !ficha.somenteLeitura}
-      <button class="botao-icone temporaria" aria-expanded={adicionando} onclick={() => (adicionando = !adicionando)}><Icone nome="mais" tamanho={12} /> Temporária</button>
+    {#if chave !== 'san' && !ficha.somenteLeitura}
+      <button class="botao-icone temporaria" aria-expanded={adicionando} onclick={() => (adicionando = !adicionando)}><Icone nome="mais" tamanho={12} /> {pontos ? 'Temporário' : 'Temporária'}</button>
     {/if}
     {#if maximo.manual}
       <button
@@ -96,7 +109,7 @@
           onchange={(e) => definirAtual(e.currentTarget.valueAsNumber)}
           aria-label="{rotulo} atual"
         />
-        {#if temporaria}<span class="extra" title="Vida temporária: o dano gasta esta primeiro">+{temporaria}</span>{/if}
+        {#if temporaria}<span class="extra" title={pontos ? "Temporários: são gastos primeiro" : "Vida temporária: o dano gasta esta primeiro"}>+{temporaria}</span>{/if}
         <span>/</span>
         <input
           type="number"
@@ -112,8 +125,12 @@
   </div>
   {#if adicionando}
     <form class="nova" onsubmit={adicionar}>
-      <CampoNumero bind:valor={quanto} nulo min={1} max={999} placeholder="Quanto" aria-label="Vida temporária" />
-      <label><input type="checkbox" bind:checked={soFisica} /> Só dano físico</label>
+      <CampoNumero bind:valor={quanto} nulo min={1} max={999} placeholder="Quanto" aria-label={nomeTemporario} />
+      {#if pontos}
+        <label title="Sem marcar, acabam no fim da cena"><input type="checkbox" bind:checked={ficam} /> Além da cena</label>
+      {:else}
+        <label><input type="checkbox" bind:checked={soFisica} /> Só dano físico</label>
+      {/if}
       <button disabled={!quanto}>Adicionar</button>
     </form>
   {/if}

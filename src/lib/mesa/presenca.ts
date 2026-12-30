@@ -113,6 +113,8 @@ export interface LinhaPresenca {
   falta: number
   /** O que já saiu da ficha: é o que volta ao devolver. */
   tirado: number
+  /** Quantos desses eram temporários. */
+  temporarios?: number
   /** Só com Determinação, para o mestre. */
   abalo?: '' | 'perturbado' | 'enlouquecendo'
 }

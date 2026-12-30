@@ -119,6 +119,7 @@ import type { TipoAcao } from './investigacao'
 import { defesasDaFicha, foraDeCombate, grupoDaVez, nomeComVezes, rolarGolpe, vezesDaAcao } from './ataques'
 import { comecam, DT_SANGRANDO, rolarComeco, type EfeitoDoComeco } from './comeco'
 import { descontosDasCondicoes, somaDosDescontos } from '../condicoesNoTeste'
+import { gastarPontos } from '../pontosTemporarios'
 import { ajustesDoAtaque, type Ajuste } from './posicao'
 import { lerDt, rituaisDaFicha, type RitualNaMesa } from './rituais'
 import { abaloDaPerda, dadosContraMedo, danoDaLinha, danoParaPD, juntarPresencas, perdaMental, presencaDoToken, resistenciaMental, rotuloDaPresenca, SIGLA_PERDA, type LinhaPresenca, type PedidoPresenca, type Presenca } from './presenca'
@@ -2910,15 +2911,23 @@ export class SalaMestre extends Sala {
     )
   }
 
-  /** Devolve false se a ficha não pôde ser mudada. */
-  private async somarNaFicha(ficha: FichaMesa, chave: ChaveRecurso, soma: number): Promise<boolean> {
+  /** Devolve false se a ficha não pôde ser mudada. `devolvidos`: temporários que voltam a ser temporários. */
+  private async somarNaFicha(ficha: FichaMesa, chave: ChaveRecurso, soma: number, devolvidos = 0): Promise<boolean> {
     const recurso = ficha.recursos.find((r) => r.chave === chave)
     if (!recurso || !ficha.editavel) return false
-    const recursos = ficha.recursos.map((r) => (r === recurso ? { ...r, atual: ajustarAtual(r.atual, soma, r.max) } : r))
+    // PE e PD temporários saem antes.
+    const gasta = soma < 0 && chave !== 'pv' && chave !== 'san' ? -soma : 0
+    const daqui = Math.min(recurso.temporarios ?? 0, gasta)
+    const recursos = ficha.recursos.map((r) => (r === recurso ? { ...r, atual: ajustarAtual(r.atual, soma + daqui, r.max), temporarios: (r.temporarios ?? 0) - daqui + devolvidos || undefined } : r))
     return this.mudarFicha(ficha, { recursos }, (bruto) => {
       bruto.resources ??= {}
       bruto.resources[chave] ??= { current: 0, maxOverride: null }
-      bruto.resources[chave].current = ajustarAtual(Number(bruto.resources[chave].current) || 0, soma, recurso.max)
+      const atual = Number(bruto.resources[chave].current) || 0
+      const g = gastarPontos(bruto.scene, atual, gasta)
+      if (g.daCena) bruto.scene.tempPe -= g.daCena
+      if (g.dosQueFicam) bruto.scene.lastingPe -= g.dosQueFicam
+      if (devolvidos) (bruto.scene ??= {}).tempPe = (bruto.scene.tempPe ?? 0) + devolvidos
+      bruto.resources[chave].current = ajustarAtual(atual, soma + g.temporarios, recurso.max)
     })
   }
 
@@ -3132,9 +3141,11 @@ export class SalaMestre extends Sala {
   private async descontarPresenca(linha: LinhaPresenca) {
     const ficha = this.fichas.find((f) => f.id === linha.ficha)
     if (!linha.falta || !ficha) return
-    const tirado = Math.min(linha.falta, Math.max(0, ficha.recursos.find((r) => r.chave === linha.chave)?.atual ?? 0))
+    const recurso = ficha.recursos.find((r) => r.chave === linha.chave)
+    const tirado = Math.min(linha.falta, Math.max(0, recurso?.atual ?? 0) + (recurso?.temporarios ?? 0))
     linha.falta = 0
     linha.tirado = tirado
+    linha.temporarios = Math.min(recurso?.temporarios ?? 0, tirado)
     if (tirado && !(await this.somarNaFicha(ficha, linha.chave, -tirado))) linha.tirado = 0
     this.guardarPresencas()
   }
@@ -3142,10 +3153,10 @@ export class SalaMestre extends Sala {
   /** O mestre volta atrás: a ficha recebe de novo o que perdeu neste teste. */
   async devolverPresenca(linha: LinhaPresenca) {
     const ficha = this.fichas.find((f) => f.id === linha.ficha)
-    const { tirado } = linha
+    const { tirado, temporarios = 0 } = linha
     if (!tirado || !ficha) return
     linha.tirado = 0
-    if (!(await this.somarNaFicha(ficha, linha.chave, tirado))) linha.tirado = tirado
+    if (!(await this.somarNaFicha(ficha, linha.chave, tirado - temporarios, temporarios))) linha.tirado = tirado
     this.guardarPresencas()
   }
 

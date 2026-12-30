@@ -20,6 +20,8 @@
       <span class="nome">{a.nome}</span>
       {#if a.vida}
         <button class="usar" onclick={() => usarItem(item, a)} aria-label="Usar {a.nome}: +{a.dados} de Vida temporária">Usar <b>+{a.dados} de Vida temp.</b></button>
+      {:else if a.pontos}
+        <button class="usar" onclick={() => usarItem(item, a)} aria-label="Usar {a.nome}: +{a.pontos} {sigla} temporários">Usar <b>+{a.pontos} {sigla} temp.</b></button>
       {:else}
       {#if a.dados && !a.cura}
         <button onclick={() => rolarEfeito(a.nome, a.dados)} aria-label="Rolar {a.dados} de {a.nome}, sem gastar"><Icone nome="d20" tamanho={14} /> {a.dados}</button>

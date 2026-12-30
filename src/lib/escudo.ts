@@ -1,6 +1,7 @@
 // Escudo do Mestre: o resumo de cada ficha da campanha (funções puras, testadas no Vitest).
 // Nada daqui é salvo: é recalculado a partir da ficha a cada mudança, como o resto dos derivados.
 
+import { totalDePontos } from './pontosTemporarios'
 import { calcular } from './calculos'
 import { condicoesDaFicha, nomeCondicao } from './condicoes'
 import type { Agente, ChaveRecurso } from './esquema'
@@ -76,7 +77,7 @@ export function resumoEscudo(agente: Agente): ResumoEscudo {
       rotulo,
       atual: agente.resources[chave].current,
       max: calc[chave].max,
-      ...comTemporarios(chave === 'pv' ? totalTemporaria(agente.scene.tempPv) : chave === 'san' ? 0 : agente.scene.tempPe),
+      ...comTemporarios(chave === 'pv' ? totalTemporaria(agente.scene.tempPv) : chave === 'san' ? 0 : totalDePontos(agente.scene)),
     })),
     defesa: calc.defesa,
     bloqueio: calc.bloqueio,

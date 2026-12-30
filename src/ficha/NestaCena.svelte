@@ -1,21 +1,33 @@
 <script lang="ts">
   // O que vale só até o fim da cena: habilidades em uso, Vida e PE temporários.
+  import { totalDePontos } from '../lib/pontosTemporarios'
   import { ficha } from '../lib/estado.svelte'
   import { recursoDoGasto } from '../lib/gasto'
   import { emUsoNaCena, nomeBonito } from '../lib/habilidadesAutomaticas'
-  import { acabarCena, tirarVidaTemporaria } from '../lib/rolagens'
+  import { acabarCena, tirarPontosTemporarios, tirarVidaTemporaria } from '../lib/rolagens'
   import Icone from '../componentes/Icone.svelte'
 
   /** No computador, o painel de Status já mostra. */
   let { soNoCelular = false }: { soNoCelular?: boolean } = $props()
   const agente = $derived(ficha.agente!)
   const emUso = $derived(emUsoNaCena(agente))
+  const PONTOS = [{ chave: 'tempPe', ate: 'até o fim da cena' }, { chave: 'lastingPe', ate: 'até gastar' }] as const
+  /** Há algo que acaba com a cena. */
+  const daCena = $derived(emUso.length > 0 || agente.scene.tempPe > 0 || agente.scene.tempPv.length > 0)
 </script>
 
-{#if emUso.length || agente.scene.tempPe || agente.scene.tempPv.length}
+{#if emUso.length || totalDePontos(agente.scene) || agente.scene.tempPv.length}
   <div class="cena" class:soNoCelular role="group" aria-label="Nesta cena">
-    <strong>Nesta cena</strong>
-    {#if agente.scene.tempPe}<span class="item">+{agente.scene.tempPe} {recursoDoGasto(agente).sigla} {agente.scene.tempPe > 1 ? 'temporários' : 'temporário'}</span>{/if}
+    <strong>{daCena ? 'Nesta cena' : 'Guardado'}</strong>
+    {#each PONTOS as { chave, ate } (chave)}
+      {@const n = agente.scene[chave]}
+      {#if n}
+        <span class="item">
+          <span>+{n} {recursoDoGasto(agente).sigla} {n > 1 ? 'temporários' : 'temporário'} <small>{ate}</small></span>
+          {#if !ficha.somenteLeitura}<button class="botao-icone" onclick={() => tirarPontosTemporarios(chave)} aria-label="Tirar os {recursoDoGasto(agente).sigla} temporários, {ate}"><Icone nome="fechar" tamanho={14} /></button>{/if}
+        </span>
+      {/if}
+    {/each}
     {#each agente.scene.tempPv as v (v.source)}
       <span class="item">
         <span>+{v.amount} de Vida temporária <small>{v.source}{v.physical ? ', só contra dano físico' : ''}</small></span>
@@ -30,7 +42,7 @@
         {/if}
       </span>
     {/each}
-    {#if !ficha.somenteLeitura}<button class="fim" onclick={() => acabarCena()}>Fim da cena</button>{/if}
+    {#if daCena && !ficha.somenteLeitura}<button class="fim" onclick={() => acabarCena()}>Fim da cena</button>{/if}
   </div>
 {/if}
 

@@ -663,7 +663,14 @@ Regras do Sobrevivendo ao Horror (v1.3), p. 104 a 118. Opcionais: nada muda em q
 - [ ] Testar num celular de verdade.
 - Faltam as levas 4 a 8 do estudo e os homebrews em dúvida da Etapa 44.
 
-## Etapa 51: Condições nos tokens e colinha (30/12/2026, pedido do usuário)
+## Etapa 51: PE temporário (30/12/2026, pedido do usuário)
+
+- [x] Campo pequeno junto do PE (ou dos PD, com Determinação), gasto primeiro, na ficha, no Escudo e na mesa. Dois tipos: até o fim da cena e até gastar.
+- [x] Leitura Fria, Minha Teoria Absurda, Pergaminho da Pertinácia e o prato favorito do interlúdio (com Determinação) ligados; os outros poderes já estavam.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting), com o ok do usuário.
+
+## Etapa 52: Condições nos tokens e colinha (30/12/2026, pedido do usuário)
 
 - [x] Um desenho para cada uma das 38 condições; o token mostra todas, sem nomes à vista, e o prazo em rodadas no canto do selo.
 - [x] Colinha do que cada condição faz, conferida com o Livro de Regras (p. 90, 310 e 311): numa parte "Condições" do cartão que abre ao tocar no token, com as dele explicadas em cima e as outras, com busca, embaixo. Para o mestre e os jogadores; sem botão no menu da mesa (pedido do usuário).
