@@ -348,6 +348,10 @@ export const agenteSchema = z.object({
       tempGained: z.number().int().min(0).default(0),
       /** Vida temporária: o dano gasta esta primeiro (ver `vidaTemporaria.ts`). */
       tempPv: z.array(vidaTemporariaSchema).default([]),
+      /** Efeitos de medo já sofridos nesta cena (ver `medo.ts`). */
+      fear: z.array(z.object({ effect: z.number().int().min(2).max(20), active: z.boolean().default(true) })).max(50).default([]),
+      /** Entregou-se ao medo: falta recuperar Sanidade na rodada seguinte. */
+      gaveIn: z.boolean().default(false),
     })
     .prefault({}),
   /** Condições: Morrendo / Enlouquecendo, cada uma com 3 marcas. */
@@ -372,6 +376,8 @@ export const agenteSchema = z.object({
       complexCasting: z.boolean().default(false),
       /** NEX & Experiência: nível separado do NEX. Por ora só guardado. */
       nexLevel: z.boolean().default(false),
+      /** Medo em jogo: com 0 de Sanidade, efeitos de medo no lugar da insanidade. */
+      fear: z.boolean().default(false),
       nexText: texto(),
     })
     .prefault({}),

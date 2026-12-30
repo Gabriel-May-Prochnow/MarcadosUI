@@ -116,6 +116,8 @@ import { JogoMestre, type PericiaDaFicha, type RolagemDoJogo } from './jogo.svel
 import { mudarCaso, type Caso, type MudancaQuadro } from './casos'
 import { comRelogioDaqui } from './contadores'
 import type { TipoAcao } from './investigacao'
+import type { AcaoFurtiva } from './furtividade'
+import type { EscolhaCorrida } from './perseguicao'
 import { defesasDaFicha, foraDeCombate, grupoDaVez, nomeComVezes, rolarGolpe, vezesDaAcao } from './ataques'
 import { comecam, DT_SANGRANDO, rolarComeco, type EfeitoDoComeco } from './comeco'
 import { descontosDasCondicoes, somaDosDescontos } from '../condicoesNoTeste'
@@ -123,7 +125,7 @@ import { gastarPontos } from '../pontosTemporarios'
 import { ajustesDoAtaque, type Ajuste } from './posicao'
 import { lerDt, rituaisDaFicha, type RitualNaMesa } from './rituais'
 import { AJUDAS, ajudasDaFicha, comAjuda, textoDaAjuda, type Ajuda, type ChaveAjuda } from '../ajudas'
-import { abaloDaPerda, dadosContraMedo, danoDaLinha, danoParaPD, juntarPresencas, perdaMental, presencaDoToken, resistenciaMental, rotuloDaPresenca, SIGLA_PERDA, type LinhaPresenca, type PedidoPresenca, type Presenca } from './presenca'
+import { abaloDaPerda, dadosContraMedo, danoDaLinha, danoParaPD, juntarPresencas, perdaDoPedido, presencaDoToken, resistenciaMental, rotuloDaPresenca, SIGLA_PERDA, type LinhaPresenca, type PedidoPresenca, type Presenca } from './presenca'
 import { lanceDe } from '../dados3d/criticos'
 import { comPontos, sumiu, type Rastro } from './rastro'
 import { Pendencias, type Envio } from './pendencias'
@@ -640,6 +642,7 @@ export interface FichaMesa {
   iniciativa: { valorAtributo: number; bonus: number }
   resistencias: Record<ChaveResistencia, TesteMesa>
   vigor: number
+  forca: number
   pericias: Record<string, PericiaDaFicha>
   nex: number
   /** O que desconta do dano mental. */
@@ -2965,6 +2968,20 @@ export class SalaMestre extends Sala {
     this.salvarOpcoes().catch((e) => this.aoErro('Não foi possível guardar o jogo neste aparelho', e))
   }
 
+  /** Tira Vida ou o que faz as vezes da Sanidade. Devolve false se a ficha não deixa o mestre mudar. */
+  async perder(id: string, oque: 'pv' | 'mental', n: number): Promise<boolean> {
+    const ficha = this.fichas.find((f) => f.id === id)
+    if (!ficha?.editavel) return false
+    if (oque === 'mental') return this.somarNaFicha(ficha, usaPD(ficha) ? 'pd' : 'san', -n)
+    const novo = gastarVida(ficha.temporaria, ficha.pv.atual, n)
+    return this.mudarFicha(ficha, { pv: { ...ficha.pv, atual: novo.atual }, temporaria: novo.lista }, (bruto) => {
+      bruto.resources ??= {}
+      bruto.resources.pv ??= { current: 0, maxOverride: null }
+      bruto.resources.pv.current = novo.atual
+      if (novo.lista) (bruto.scene ??= {}).tempPv = novo.lista.map((v) => ({ ...v }))
+    })
+  }
+
   private mandarJogo(jogador: Jogador) {
     const m = this.jogo.paraJogador(jogador)
     // O tempo que falta muda sozinho: só conta como novidade o que o mestre mexeu.
@@ -3138,17 +3155,30 @@ export class SalaMestre extends Sala {
   pedirPresenca({ cena, ids, dt, dano, danoPD = danoParaPD(dano), tokens }: { cena: string; ids: string[]; dt: number; dano: string; /** Para quem joga com Determinação. */ danoPD?: string; tokens: string[] }): boolean {
     const criaturas = this.criaturasDaPresenca({ cena, ids })?.criaturas
     if (!criaturas || !expressaoValida(dano) || !expressaoValida(danoPD)) return false
-    const linhas = this.quemTesta(cena, ids)
-      .filter((q) => tokens.includes(q.token.id))
-      .map(({ token, ficha }): LinhaPresenca => ({ token: token.id, ficha: ficha.id, nome: token.nome || ficha.nome.slice(0, 60), total: null, passou: false, perda: 0, chave: usaPD(ficha) ? 'pd' : 'san', falta: 0, tirado: 0 }))
+    const quem = this.quemTesta(cena, ids).filter((q) => tokens.includes(q.token.id))
+    if (!this.abrirPedido({ cena, criaturas, dt, dano, danoPD, quem })) return false
+    this.presencaAPedir = null
+    return true
+  }
+
+  private abrirPedido({ cena, criaturas, visao, dt, dano, danoPD, quem }: Pick<PedidoPresenca, 'cena' | 'criaturas' | 'visao' | 'dt'> & { dano: string; danoPD: string; quem: { token: Token; ficha: FichaMesa }[] }): boolean {
+    const linhas = quem.map(({ token, ficha }): LinhaPresenca => ({ token: token.id, ficha: ficha.id, nome: token.nome || ficha.nome.slice(0, 60), total: null, passou: false, perda: 0, chave: usaPD(ficha) ? 'pd' : 'san', falta: 0, tirado: 0 }))
     if (!linhas.length) return false
     const rolar = (expressao: string) => Math.max(0, Math.min(9999, rolarExpressao(expressao).total))
     const comPD = linhas.some((l) => l.chave === 'pd') ? { expressao: danoPD, dano: rolar(danoPD) } : undefined
-    this.presencas = [...this.presencas, { id: gerarCodigo(12), cena, criaturas, dt, expressao: dano, dano: rolar(dano), ...(comPD && { comPD }), linhas }].slice(-LIMITE_PRESENCAS)
-    this.presencaAPedir = null
+    this.presencas = [...this.presencas, { id: gerarCodigo(12), cena, criaturas, ...(visao && { visao }), dt, expressao: dano, dano: rolar(dano), ...(comPD && { comPD }), linhas }].slice(-LIMITE_PRESENCAS)
     this.agendarEnvio(cena)
     this.guardarPresencas()
     return true
+  }
+
+  /** Medo sem criatura: o mesmo pedido, para as fichas que têm token nesta cena. */
+  pedirVisao({ nome, anula, dt, dano, fichas }: { nome: string; anula: boolean; dt: number; dano: string; fichas: string[] }): boolean {
+    const cena = this.cenaId
+    const danoPD = danoParaPD(dano)
+    if (this.preparando || !expressaoValida(dano) || !expressaoValida(danoPD)) return false
+    const quem = this.quemTesta(cena, []).filter((q) => fichas.includes(q.ficha.id))
+    return !!quem.length && this.abrirPedido({ cena, criaturas: [], visao: { nome, anula }, dt, dano, danoPD, quem })
   }
 
   /** Tira o pedido: quem ainda não rolou perde o botão. */
@@ -3172,7 +3202,7 @@ export class SalaMestre extends Sala {
         : p.linhas.flatMap((l) => {
             const token = l.total === null && tokens.find((t) => t.id === l.token)
             if (!token || token.oculto || !this.donoDoToken(jogador, token)) return []
-            return [{ pedido: p.id, id: l.token, nome: l.nome, criatura: p.criaturas.find((c) => jogador.recebido.tokens.has(c.id))?.nome ?? '', dt: p.dt }]
+            return [{ pedido: p.id, id: l.token, nome: l.nome, criatura: p.visao?.nome ?? p.criaturas.find((c) => jogador.recebido.tokens.has(c.id))?.nome ?? '', dt: p.dt }]
           }),
     )
   }
@@ -3187,8 +3217,8 @@ export class SalaMestre extends Sala {
     const r = rolarTeste(ficha.resistencias.vontade.dados + ficha.contraMedo, ficha.resistencias.vontade.bonus + ficha.contraPresenca)
     const dados = r.dados.map((d) => ({ value: d.valor, sides: d.lados, kept: d.mantido }))
     const passou = r.total >= pedido.dt
-    const perda = perdaMental(danoDaLinha(pedido, linha), passou, ficha.mental)
-    const resistiu = perdaMental(danoDaLinha(pedido, linha), passou) - perda
+    const perda = perdaDoPedido(pedido, danoDaLinha(pedido, linha), passou, ficha.mental)
+    const resistiu = perdaDoPedido(pedido, danoDaLinha(pedido, linha), passou) - perda
     const pd = ficha.recursos.find((x) => x.chave === linha.chave && linha.chave === 'pd')
     Object.assign(linha, { total: r.total, passou, perda, resistiu, falta: ficha.editavel ? perda : 0, ...(pd && { abalo: abaloDaPerda(pd.atual, perda, pd.max) }) })
     if (jogador) {
@@ -3198,7 +3228,7 @@ export class SalaMestre extends Sala {
     setTimeout(() => void this.descontarPresenca(linha), ESPERA_DOS_DADOS)
     this.agendarEnvio(pedido.cena)
     this.guardarPresencas()
-    const rolagem: Rolagem = { sheetId: ficha.id, characterName: ficha.nome, createdAt: new Date().toISOString(), kind: 'skill', label: rotuloDaPresenca(pedido.dt, linha), detail: r.detalhe, dice: dados, modifier: ficha.resistencias.vontade.bonus, total: r.total, attack: null, damage: null, critical: false }
+    const rolagem: Rolagem = { sheetId: ficha.id, characterName: ficha.nome, createdAt: new Date().toISOString(), kind: 'skill', label: rotuloDaPresenca(pedido.dt, linha, !!pedido.visao), detail: r.detalhe, dice: dados, modifier: ficha.resistencias.vontade.bonus, total: r.total, attack: null, damage: null, critical: false }
     // O registro é do mestre e secreto: é dele que o Escudo mostra o resultado.
     this.registrarRolagem(rolagem, { uid: this.mesa.gmUid, nome: jogador?.nome ?? 'Mestre' }, true).catch((e) => console.error('Falha ao registrar o teste de presença', e))
   }
@@ -3505,6 +3535,7 @@ export class SalaMestre extends Sala {
           iniciativa: { valorAtributo: dadosEm('iniciativa'), bonus: calc.pericias.iniciativa.bonus },
           resistencias: { fortitude: resistencia('fortitude'), reflexos: resistencia('reflexos'), vontade: resistencia('vontade') },
           vigor: agente.attributes.VIG,
+          forca: agente.attributes.FOR,
           pericias: Object.fromEntries(Object.entries(calc.pericias).map(([c, p]) => [c, { dados: dadosEm(c), bonus: p.bonus, treinada: (agente.skills[c]?.training ?? 0) > 0 }])),
           nex: agente.nex,
           mental: Math.max(resistenciaMental(agente), calc.mental),
@@ -3890,6 +3921,11 @@ export class SalaMestre extends Sala {
     } else if (m.t === 'investigar') {
       const { t: _, ...acao } = m
       if (this.jogaCom(jogador, m.ficha)) this.jogo.pedirAcao(acao)
+    } else if (m.t === 'correr') {
+      const { t: _, ficha, ...escolha } = m
+      if (this.jogaCom(jogador, ficha)) this.jogo.tensao.correr(ficha, escolha)
+    } else if (m.t === 'furtivo') {
+      if (this.jogaCom(jogador, m.ficha)) void this.jogo.tensao.agir(m.ficha, m.acao, m.alvo)
     } else if (m.t === 'desistir') {
       if (this.jogo.investigacao?.pedidos.some((p) => p.id === m.id && this.jogaCom(jogador, p.ficha))) this.jogo.devolverAcao(m.id)
     } else if (m.t === 'quadro') {
@@ -4164,7 +4200,7 @@ export class SalaJogador extends Sala {
   /** Muda a cada falha: mostra a animação. */
   falhaPresenca = $state.raw<(ResultadoPresenca & { vez: number }) | null>(null)
   /** Testes pedidos, investigação e contadores, na parte deste jogador. */
-  jogo = $state.raw<JogoDoJogador>({ testes: [], investigacao: null, fichas: [], contadores: [], quadroLivre: false })
+  jogo = $state.raw<JogoDoJogador>({ testes: [], investigacao: null, tensao: null, fichas: [], contadores: [], quadroLivre: false })
   /** O quadro do caso. */
   caso = $state.raw<Caso | null>(null)
   private viuQuadro = false
@@ -4523,6 +4559,14 @@ export class SalaJogador extends Sala {
 
   investigar(acao: { ficha: string; tipo: TipoAcao; pericia: string; como: string; alvo: string | null }) {
     this.ligacao?.enviar({ t: 'investigar', ...acao } satisfies MensagemJogador)
+  }
+
+  correr(ficha: string, escolha: EscolhaCorrida) {
+    this.ligacao?.enviar({ t: 'correr', ficha, ...escolha } satisfies MensagemJogador)
+  }
+
+  agirFurtivo(ficha: string, acao: AcaoFurtiva, alvo: string | null) {
+    this.ligacao?.enviar({ t: 'furtivo', ficha, acao, alvo } satisfies MensagemJogador)
   }
 
   desistirDaAcao(id: string) {

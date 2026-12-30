@@ -10,6 +10,7 @@
   import NestaCena from './NestaCena.svelte'
   import BonusGuardados from './BonusGuardados.svelte'
   import Interludio from './Interludio.svelte'
+  import Medo from './Medo.svelte'
   import Icone from '../componentes/Icone.svelte'
 
   const agente = $derived(ficha.agente!)
@@ -93,6 +94,7 @@
   </div>
 
   <NestaCena />
+  <Medo />
 
   <div class="descanso">
     {#if !ficha.somenteLeitura}
@@ -134,6 +136,12 @@
     <input type="checkbox" bind:checked={agente.optionalRules.determination} />
     Usar Determinação (PD)
   </label>
+  {#if !agente.optionalRules.determination}
+    <label class="opcional" title="Regra opcional de Sobrevivendo ao Horror: com 0 de Sanidade, um efeito de medo no lugar da insanidade">
+      <input type="checkbox" bind:checked={agente.optionalRules.fear} />
+      Usar Medo em jogo
+    </label>
+  {/if}
 </section>
 
 <style>

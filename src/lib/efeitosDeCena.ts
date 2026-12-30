@@ -37,6 +37,11 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   // Efeitos de medo (Sobrevivendo ao Horror, p. 87).
   'medo:adrenalina': { nome: 'Adrenalina', resumo: '+5 no ataque e no dano', ataque: () => ({ teste: 5, dano: 5 }) },
   'medo:histeria': { nome: 'Histeria', resumo: '−1 dado em todos os testes', numeros: () => ({ dados: -1 }) },
+  'medo:coragem': { nome: 'Encorajamento', resumo: '+1d20 num teste à escolha: role com um dado a mais e tire daqui' },
+  'medo:ansiedade': { nome: 'Ansiedade', resumo: 'Falha no próximo teste: tire daqui depois dele' },
+  'medo:desespero': { nome: 'Desespero', resumo: 'Falha em todo teste de Vontade' },
+  'medo:alucinacao': { nome: 'Alucinação', resumo: 'Se o maior d20 do teste for ímpar, falha' },
+  'medo:pavor': { nome: 'Pavor', resumo: 'Só foge da fonte do medo' },
   'regra:espirito': { nome: 'Resguardar Espírito', resumo: '+2 em Vontade', numeros: () => ({ pericias: { vontade: 2 } }) },
 }
 

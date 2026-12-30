@@ -20,7 +20,7 @@
   }
 </script>
 
-<CartaoDaVez nome="Teste de presença" titulo="Presença Perturbadora" {fechar}>
+<CartaoDaVez nome="Teste de presença" titulo="Teste de Vontade" {fechar}>
   {#each jogador.presencas.filter((p) => !jogador.presencaRolando.includes(chave(p))) as p (chave(p))}
     <p>{p.criatura ? `${p.criatura}: teste` : 'Teste'} de Vontade, <strong>DT {p.dt}</strong></p>
     <button class="botao-primario" disabled={pedidos.includes(chave(p))} onclick={() => rolar(p)}>

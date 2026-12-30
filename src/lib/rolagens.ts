@@ -27,6 +27,7 @@ import type { DadoRolado } from './armazenamento'
 import { calcular } from './calculos'
 import { escreverTipos } from './mesa/acerto'
 import { BONUS_GUARDADOS, bonusDe, bonusValeEm, ganhosDoInterludio, dadoDoBonus, dadosDoMuniciador, limiteDoBonus, recuperar, type ChaveBonus, type Estudo, type Interludio } from './interludio'
+import { EFEITOS_DE_MEDO, passaComSanidade, qualMedo, somaDoMedo } from './medo'
 import { custoDoFarmaceutico, dtParaFabricar, type Fabricacao } from './fabricar'
 import { DT_FOLGA, resultadoDaFolga, type Folga } from './folga'
 import { gastarUma, textoRestante } from './municao'
@@ -1034,7 +1035,82 @@ export function acabarCena(efeito?: string) {
   }, acabaram.length ? 20_000 : undefined)
 }
 
-const cenaNova = (lastingPe: number): Agente['scene'] => ({ effects: [], tempPe: 0, lastingPe, tempGained: 0, tempPv: [] })
+const cenaNova = (lastingPe: number): Agente['scene'] => ({ effects: [], tempPe: 0, lastingPe, tempGained: 0, tempPv: [], fear: [], gaveIn: false })
+
+/** Com 0 de Sanidade: rola o efeito de medo e já liga o que ele faz. `entregar`: a segunda rolagem, de quem se entrega. */
+export function sentirMedo(entregar = false) {
+  const agente = ficha.agente
+  if (!agente || ficha.somenteLeitura) return
+  const { id } = agente
+  const r = rolarExpressao(`2d10+${somaDoMedo(agente.scene.fear, entregar)}`)
+  const n = qualMedo(r.total, agente.scene.fear)
+  const e = EFEITOS_DE_MEDO[n]
+  registrarRolagem({ kind: 'free', label: comTeste(`Medo: ${e.nome}`), detail: r.detalhe, dice: converter(r.dados), modifier: r.modificador, total: r.total, attack: null, damage: null, critical: false }, () => {
+    if (!ehDaFicha(id) || semMudarNada()) return { texto: e.texto }
+    const f = ficha.agente!
+    const antes = copia({ fear: f.scene.fear, gaveIn: f.scene.gaveIn, effects: f.scene.effects, conditions: f.conditions, pv: f.resources.pv.current, san: f.resources.san.current })
+    const extra: string[] = []
+    f.scene.fear.push({ effect: n, active: true })
+    if (entregar) {
+      f.scene.gaveIn = true
+      extra.push('Na próxima rodada, toque em recuperar a Sanidade.')
+    }
+    if (e.condicao) mudarCondicaoNaFicha(f.conditions, e.condicao, true)
+    if (e.cena) f.scene.effects = [...f.scene.effects.filter((x) => x !== e.cena), e.cena]
+    if (n === 2) {
+      const volta = Math.min(Math.floor(f.nex / 5), Math.max(0, ficha.calc!.san.max - f.resources.san.current))
+      f.resources.san.current += volta
+      extra.push(`+${volta} de Sanidade.`)
+    }
+    if (n === 10 || n === 15 || n === 18) extra.push(`Dura ${rolarExpressao('1d4').total} rodadas.`)
+    if (n === 18) {
+      const d = rolarExpressao('1d6').total
+      extra.push(d < 6 ? `Trauma: saiu ${d}, e você perde 1 ponto permanente do atributo que o mestre disser.` : 'Trauma: saiu 6, sem perda de atributo.')
+    }
+    if (n === 20) f.resources.pv.current = Math.min(0, f.resources.pv.current)
+    return avisoDe(id, [{ texto: [e.texto, ...extra].join(' '), devolver: () => {
+      const g = ficha.agente!
+      Object.assign(g.scene, { fear: antes.fear, gaveIn: antes.gaveIn, effects: antes.effects })
+      g.conditions = antes.conditions
+      g.resources.pv.current = antes.pv
+      g.resources.san.current = antes.san
+    } }])
+  })
+}
+
+/** O medo passou: solta os efeitos que somem com a Sanidade. As vezes ficam na conta da cena. */
+export function passarMedo() {
+  const f = ficha.agente
+  if (!f || ficha.somenteLeitura) return
+  const { id } = f
+  const antes = copia({ fear: f.scene.fear, effects: f.scene.effects, conditions: f.conditions })
+  for (const m of f.scene.fear.filter((m) => m.active && passaComSanidade(m.effect))) {
+    const e = EFEITOS_DE_MEDO[m.effect]
+    m.active = false
+    if (e.condicao) mudarCondicaoNaFicha(f.conditions, e.condicao, false)
+    if (e.cena) f.scene.effects = f.scene.effects.filter((x) => x !== e.cena)
+  }
+  avisar({ tipo: 'info', titulo: 'O medo passou', ...avisoDe(id, [{ texto: 'Os efeitos saíram da ficha.', devolver: () => {
+    Object.assign(ficha.agente!.scene, { fear: antes.fear, effects: antes.effects })
+    ficha.agente!.conditions = antes.conditions
+  } }]) })
+}
+
+/** A rodada depois de se entregar: 1d4 de Sanidade por nível, e o medo passa. */
+export function voltarDoMedo() {
+  const f = ficha.agente
+  if (!f?.scene.gaveIn || ficha.somenteLeitura) return
+  const { id } = f
+  const r = rolarExpressao(`${Math.max(1, Math.ceil(f.nex / 5))}d4`)
+  registrarRolagem({ kind: 'free', label: comTeste('Entregue ao medo: Sanidade'), detail: r.detalhe, dice: converter(r.dados), modifier: 0, total: r.total, attack: null, damage: null, critical: false }, () => {
+    if (!ehDaFicha(id) || semMudarNada()) return { texto: `Recuperaria ${r.total} de Sanidade.` }
+    const { san } = ficha.agente!.resources
+    san.current = Math.min(Math.max(san.current, ficha.calc!.san.max), Math.max(0, san.current) + r.total)
+    ficha.agente!.scene.gaveIn = false
+    passarMedo()
+    return { texto: `+${r.total} de Sanidade.` }
+  })
+}
 
 /** Liga uma condição na ficha. */
 function ficarCom(condicao: string): Saida {

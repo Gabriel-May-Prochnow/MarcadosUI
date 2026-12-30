@@ -622,7 +622,8 @@ A mesa ajudava muito no combate e quase nada na investigação, que é metade do
 - [x] As luzes paradas do mapa também usam os tipos.
 - [x] Correções: num token pequeno na tela, arrastar mudava o tamanho dele; Ctrl+Z não valia logo depois de escolher numa lista.
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting): o usuário já autorizou.
+- [x] Levas 4 a 6 publicadas em 30/12/2026, 01:48 (32fe34a).
+- [ ] Publicar as levas 7 e 8 (só hosting): o usuário já autorizou.
 - [ ] Testar numa sessão de verdade.
 
 ## Etapa 48: DTs dos rituais e conferência do catálogo (29/12/2026, pedido do usuário)
@@ -689,7 +690,11 @@ Livro de Regras, Sobrevivendo ao Horror e Arquivos Secretos. O usuário pediu tu
   - Só em ficha com "Mestre pode editar". Estrategista, Oficial Comandante e Desafiar o Ego só avisam. O Desfazer fica no aviso do mestre.
 - [x] Leva 6, descanso: meditar, manual operacional, municiar, drone de vigia, Terrores Noturnos, fabricar itens, folga entre missões e dados de tática; bônus guardados também no dano.
   - Folga: um 20 no dado só melhora quem passou nos dois testes. Os dados de tática ficam com quem planejou, e plano novo troca o que sobrou.
-- [ ] Leva 7, na mesa: perseguição, furtividade e medo.
+- [x] Leva 7, na mesa: perseguição, furtividade, visões de medo e, na ficha, os efeitos do medo (testes `tensao.mjs` e `medo.mjs`).
+  - Perseguição: cada um escolhe a ação e o mestre rola a rodada de uma vez; quem não escolheu só corre. A DT não aparece para os jogadores. Atrapalhar usa a melhor entre Luta e Reflexos da vítima.
+  - Uma cena por vez (perseguição ou furtividade). Visões de medo pedem o personagem no mapa, como a Presença Perturbadora.
+  - O medo é opcional em cada ficha e só vale sem Determinação. A perda de atributo do Trauma e a duração em rodadas ficam como lembrete.
 - [ ] Leva 8, regras próprias: Sobrevivente, Possuído, Monstruoso, drones e os poderes simples que faltam.
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting): o usuário já autorizou.
+- [x] Levas 4 a 6 publicadas em 30/12/2026, 01:48 (32fe34a).
+- [ ] Publicar as levas 7 e 8 (só hosting): o usuário já autorizou.

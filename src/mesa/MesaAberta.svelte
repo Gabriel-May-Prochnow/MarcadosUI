@@ -59,6 +59,7 @@
   import QuadroDoCaso from './jogo/QuadroDoCaso.svelte'
   import MeuTeste from './jogo/MeuTeste.svelte'
   import MinhaInvestigacao from './jogo/MinhaInvestigacao.svelte'
+  import MinhaTensao from './jogo/MinhaTensao.svelte'
   import { preencher } from './jogo/PedirTeste.svelte'
   import PainelTestes, { type AbaTestes } from './jogo/PainelTestes.svelte'
   import type { TestePreparado } from '../lib/mesa/testesPreparados'
@@ -272,13 +273,17 @@
   /** Cada rodada abre de novo. */
   const chaveInvestigacao = $derived(investigacao ? `${investigacao.id} ${investigacao.rodada}` : '')
   let investigacaoFechada = $state('')
+  const tensao = $derived(noJogo && jogador!.jogo.tensao?.minhas.length ? jogador!.jogo.tensao : null)
+  const chaveTensao = $derived(tensao ? `${tensao.id} ${tensao.rodada}` : '')
+  let tensaoFechada = $state('')
   /** Para o mestre, com o painel fechado: o que espera por ele. */
   const doMestre = $derived.by((): { aba: AbaTestes; texto: string }[] => {
     if (!mestre || comoJogador || painel === 'testes') return []
-    const { testes, investigacao: i } = mestre.jogo
+    const { testes, investigacao: i, tensao: { atual: t } } = mestre.jogo
     return [
       ...testes.slice(-1).map((t) => ({ aba: 'teste' as const, texto: fimDoTeste(t) ? 'Ver o resultado do teste' : `Teste: ${new Set(t.jogadas.map((j) => j.ficha)).size} de ${t.quem.length} rolaram` })),
       ...(i ? [{ aba: 'investigar' as const, texto: i.pedidos.length ? `Investigação: ${i.pedidos.length === 1 ? '1 ação espera' : `${i.pedidos.length} ações esperam`} você` : `Investigação, rodada ${i.rodada}` }] : []),
+      ...(t ? [{ aba: 'tensao' as const, texto: `${t.tipo === 'furtividade' ? 'Furtividade' : 'Perseguição'}: ${t.tipo === 'furtividade' ? t.quem.filter((q) => q.agiu).length : t.quem.filter((q) => q.escolha).length} de ${t.quem.length} escolheram` }] : []),
     ]
   })
   function abrirTestes(aba: AbaTestes) {
@@ -302,6 +307,7 @@
   /** No celular a barra dá lugar ao que se abre por cima do mapa. */
   const barraDaVez = $derived(naMinhaVez && !presencaAberta && !testeAberto && !painel && !pinoDoJogador && !(celular.current && (fichaAberta || doJogador)))
   const investigacaoAberta = $derived(!!investigacao && chaveInvestigacao !== investigacaoFechada && nadaPorCima && !presencaAberta && !testeAberto && !barraDaVez)
+  const tensaoAberta = $derived(!!tensao && chaveTensao !== tensaoFechada && nadaPorCima && !presencaAberta && !testeAberto && !barraDaVez && !investigacaoAberta)
   /** O mestre pediu e este jogador ainda não rolou. */
   let pedidoFechado = $state('')
   const pedido = $derived(jogador && !jogador.semSinal && !jogador.reconectando && !sala.pausada ? jogador.rolarIniciativa.join() : '')
@@ -398,6 +404,7 @@
       else if (barraDaVez) vezFechada = estaVez
       else if (cartaoDoInimigo) vezFechada = vezDoInimigo
       else if (investigacaoAberta) investigacaoFechada = chaveInvestigacao
+      else if (tensaoAberta) tensaoFechada = chaveTensao
       else if (pedido && nadaPorCima) pedidoFechado = pedido
     }
     sairDoPainel()
@@ -416,7 +423,7 @@
     if (mestre) dados3d.lerMeus().then(() => mestre.avisarPelesDosDados())
   })
 
-  const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || barraDaVez || cartaoDoInimigo || presencaAberta || testeAberto || investigacaoAberta || (!!pedido && pedido !== pedidoFechado) || !!(jogador?.mostrada && jogador.vendoImagem))
+  const algoAberto = $derived(!!painel || !!pino || !!selecionados.length || !!fichaAberta || !!pista || !!alcance || menu || barraDaVez || cartaoDoInimigo || presencaAberta || testeAberto || investigacaoAberta || tensaoAberta || (!!pedido && pedido !== pedidoFechado) || !!(jogador?.mostrada && jogador.vendoImagem))
   $effect(() => {
     void fechados
     const { CloseWatcher } = window as { CloseWatcher?: new () => EventTarget & { destroy(): void } }
@@ -876,6 +883,9 @@
   {#if investigacao && !investigacaoAberta && !barraDaVez}
     <button class="preparo sua-vez" onclick={() => ((investigacaoFechada = ''), sairDoPainel(), celular.current && (fichaAberta = null))}>{investigacao.agir.length ? 'Investigação: escolha o que fazer' : `Investigação, rodada ${investigacao.rodada}`}</button>
   {/if}
+  {#if tensao && !tensaoAberta && !barraDaVez && !investigacaoAberta}
+    <button class="preparo sua-vez" onclick={() => ((tensaoFechada = ''), sairDoPainel(), celular.current && (fichaAberta = null))}>{tensao.tipo === 'furtividade' ? 'Furtividade' : 'Perseguição'}{tensao.agir.length ? ': escolha o que fazer' : `, rodada ${tensao.rodada}`}</button>
+  {/if}
   {#each doMestre as d (d.aba)}<button class="preparo sua-vez" onclick={() => abrirTestes(d.aba)}>{d.texto}</button>{/each}
   {#if jogador?.suaVez && !barraDaVez}
     <div role="status">
@@ -1036,6 +1046,8 @@
   <MeuTeste {jogador} fechar={() => (testeFechado = chaveTestes)} />
 {:else if jogador && investigacaoAberta}
   {#key chaveInvestigacao}<MinhaInvestigacao {jogador} fechar={() => (investigacaoFechada = chaveInvestigacao)} />{/key}
+{:else if jogador && tensaoAberta}
+  <MinhaTensao {jogador} fechar={() => (tensaoFechada = chaveTensao)} />
 {/if}
 
 {#if barraDaVez && daVez && jogador}
@@ -1051,7 +1063,7 @@
   {/key}
 {/if}
 
-{#if jogador && pedido && pedido !== pedidoFechado && nadaPorCima && !barraDaVez && !presencaAberta && !testeAberto && !investigacaoAberta}
+{#if jogador && pedido && pedido !== pedidoFechado && nadaPorCima && !barraDaVez && !presencaAberta && !testeAberto && !investigacaoAberta && !tensaoAberta}
   <PedidoIniciativa {jogador} fechar={() => (pedidoFechado = pedido)} />
 {/if}
 
