@@ -734,4 +734,9 @@ Pedido do usuário: "Pense em mais levas de automação também para ir fazendo 
   - Veneno de ferimento só vale se o golpe tirar pelo menos 1 PV; o de contato, com qualquer acerto.
   - A mesa rola por todos, também pelos personagens; os jogadores só veem os testes dos personagens. O mestre pode trocar o resultado antes de aplicar.
   - Se a pessoa já rolou a rodada pela ficha, a mesa percebe e não tira de novo.
-- [ ] Publicar as levas 12 e 13 (só hosting): o usuário já autorizou.
+- [x] Leva 14, cobertura, camuflagem e dano massivo na mesa (teste `protecao.mjs`).
+  - O mestre marca cobertura e camuflagem no cartão do ataque; a marca vale até o alvo sair do lugar e não é gravada. Quem ataca cego já entra com camuflagem total.
+  - O d10 da camuflagem é rolado pela mesa, e só o mestre vê.
+  - Dano massivo só para personagens dos jogadores, porque o texto do livro fala com eles; inimigos ficam de fora. A mesa rola a Fortitude, e o mestre pode trocar antes de confirmar.
+  - A conta usa todo o dano que passou, também a parte que a vida temporária segurou.
+- [ ] Publicar da leva 12 em diante (só hosting): espera o ok escrito do usuário.

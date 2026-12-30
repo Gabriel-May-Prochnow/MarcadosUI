@@ -1,11 +1,15 @@
 <script lang="ts">
   // Vários ataques rolados de uma vez: quais acertaram, já com a Defesa e as resistências, e um só "Tirar" para
   // todos. O mestre pode marcar ou desmarcar qualquer um antes. Só ele vê.
+  import { untrack } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
   import { acertou, comBloqueio, comEsquiva, danoQuePassa, defesaCom, faltaTipo } from '../lib/mesa/acerto'
+  import { rolarExpressao } from '../lib/dados'
+  import { comCobertura, contaDaCamuflagem, naoViu } from '../lib/mesa/protecao'
   import type { AtaqueRolado, SalaMestre } from '../lib/mesa/sala.svelte'
   import Icone from '../componentes/Icone.svelte'
+  import ProtecaoDoAlvo from './ProtecaoDoAlvo.svelte'
 
   let { mestre }: { mestre: SalaMestre } = $props()
 
@@ -28,16 +32,21 @@
   })
   const lendo = $derived(temAmeaca && !catalogo)
 
+  /** O d10 da camuflagem de cada ataque: sai uma vez só. */
+  const d10 = untrack(() => new Map(rolados.linhas.map((l) => [l.id, rolarExpressao('1d10').total])))
+
   function conta(l: AtaqueRolado) {
     const alvo = token(l.alvo)!
     const especial = l.golpe?.defesa
+    const protecao = mestre.protecaoDe(alvo, [l.de])
+    const camuflado = !!l.golpe && naoViu(protecao, d10.get(l.id)!)
     const normal = mestre.defesaDe(alvo)
-    const defesa = normal === null ? null : comEsquiva(defesaCom(normal, mestre.condicoesDe(alvo), l.corpoACorpo), especial?.como === 'esquiva' ? especial.valor : 0)
+    const defesa = normal === null ? null : comCobertura(comEsquiva(defesaCom(normal, mestre.condicoesDe(alvo), l.corpoACorpo), especial?.como === 'esquiva' ? especial.valor : 0), protecao)
     const resiste = mestre.descontosDe(alvo, catalogo) ?? SEM_RESISTENCIA
     const partes = l.golpe?.partes ?? []
     const passa = comBloqueio(danoQuePassa(l.dano, partes, resiste), especial?.como === 'bloqueio' ? especial.valor : 0)
-    const acerto = l.golpe ? acertou(l.golpe, defesa?.valor ?? null) : null
-    return { ...l, acerto, passa, motivos: [...(defesa?.motivos.map((m) => `Defesa ${m}`) ?? []), ...passa.motivos], semTipo: l.dano > 0 && acerto !== false && faltaTipo(partes, resiste), vale: (marcados.get(l.id) ?? acerto !== false) && l.dano > 0 }
+    const acerto = camuflado ? false : l.golpe ? acertou(l.golpe, defesa?.valor ?? null) : null
+    return { ...l, acerto, d10: l.golpe ? contaDaCamuflagem(protecao, d10.get(l.id)!) : '', passa, motivos: [...(defesa?.motivos.map((m) => `Defesa ${m}`) ?? []), ...passa.motivos], semTipo: l.dano > 0 && acerto !== false && faltaTipo(partes, resiste), vale: (marcados.get(l.id) ?? acerto !== false) && l.dano > 0 }
   }
 
   /** Um quadro para cada alvo; quem saiu do mapa não leva nada. */
@@ -84,12 +93,13 @@
         {#each linhas as l (l.id)}
           <label class:errou={l.acerto === false}>
             <input type="checkbox" checked={l.vale} disabled={!l.dano || !pode} onchange={(e) => marcados.set(l.id, e.currentTarget.checked)} />
-            <span>{#if varios}{l.nome}:{' '}{/if}{#if l.golpe}{l.golpe.ataque}{', '}{/if}{l.critico && l.acerto !== false ? 'crítico' : l.acerto === null ? 'confira' : l.acerto ? 'acertou' : 'errou'}</span>
+            <span>{#if varios}{l.nome}:{' '}{/if}{#if l.golpe}{l.golpe.ataque}{', '}{/if}{l.critico && l.acerto !== false ? 'crítico' : l.acerto === null ? 'confira' : l.acerto ? 'acertou' : 'errou'}{#if l.d10}<small>{l.d10}</small>{/if}</span>
             <span class="valor">{l.passa.valor}{#if l.passa.valor !== l.dano}<small>{' de '}{l.dano}</small>{/if}</span>
           </label>
         {/each}
         {#if motivos.length}<small>{motivos.join('; ')}</small>{/if}
         {#if semTipo}<small>O ataque não diz o tipo de dano: confira as resistências.</small>{/if}
+        {#if linhas.some((l) => l.golpe)}<ProtecaoDoAlvo {mestre} {alvo} de={linhas.map((l) => l.de)} />{/if}
         {#if !pode}<small>Os PV não podem ser mudados por aqui.</small>{/if}
       </section>
     {/each}

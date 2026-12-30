@@ -3,15 +3,17 @@
   // espera o mestre confirmar. Só ele vê.
   import { untrack } from 'svelte'
   import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
-  import { rolarTeste } from '../lib/dados'
+  import { rolarExpressao, rolarTeste } from '../lib/dados'
   import { acertou, comBloqueio, comEsquiva, danoQuePassa, defesaCom, faltaTipo } from '../lib/mesa/acerto'
   import type { Token } from '../lib/mesa/cena'
+  import { comCobertura, contaDaCamuflagem, naoViu } from '../lib/mesa/protecao'
   import { partesDoRitual } from '../lib/mesa/rituais'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { PERIGOS } from '../lib/perigos'
   import { nomePericia } from '../lib/regras'
   import { nomeDoAlcance } from '../lib/mesa/alcance'
   import Icone from '../componentes/Icone.svelte'
+  import ProtecaoDoAlvo from './ProtecaoDoAlvo.svelte'
 
   let { mestre, selecionados }: { mestre: SalaMestre; selecionados: string[] } = $props()
 
@@ -70,15 +72,22 @@
   }
   const nome = (t: Token) => t.nome || 'Token sem nome'
 
+  /** O d10 da camuflagem sai uma vez por ataque e só aparece se ela valer. */
+  const d10 = rolarExpressao('1d10').total
+  const protecao = (t: Token) => mestre.protecaoDe(t, dano.de)
+
   function defesa(t: Token) {
     const normal = mestre.defesaDe(t)
     if (normal === null) return null
     const d = defesaCom(normal, mestre.condicoesDe(t), dano.alcance ? dano.alcance.chave === 'toque' : null)
-    return comEsquiva(d, especial(t)?.como === 'esquiva' ? especial(t)!.valor : 0)
+    return comCobertura(comEsquiva(d, especial(t)?.como === 'esquiva' ? especial(t)!.valor : 0), protecao(t))
   }
 
   /** "Usar como dano", no histórico: o mestre já decidiu que vale. */
-  const veredito = (t: Token) => (golpe && !dano.escolhido ? acertou(golpe, defesa(t)?.valor ?? null) : null)
+  function veredito(t: Token) {
+    if (!golpe || dano.escolhido) return null
+    return golpe.ataque !== null && naoViu(protecao(t), d10) ? false : acertou(golpe, defesa(t)?.valor ?? null)
+  }
   const errados = $derived(alvos.filter((t) => veredito(t) === false))
   const errou = $derived(alvos.length > 0 && errados.length === alvos.length)
   const levam = $derived(errou ? alvos : alvos.filter((t) => veredito(t) !== false))
@@ -135,8 +144,12 @@
     {:else if sozinho}
       {@const v = veredito(sozinho)}
       <span class="quem">{nome(sozinho)}</span>
-      {#if v !== null}<span class="veredito" class:acertou={v}><strong>{v ? 'Acertou' : 'Errou'}</strong> {golpe!.ataque} contra Defesa {defesa(sozinho)!.valor}</span>
-        {#if defesa(sozinho)!.motivos.length}<span class="quem">Defesa {mestre.defesaDe(sozinho)} ({defesa(sozinho)!.motivos.join('; ')})</span>{/if}{/if}
+      {#if v !== null}<span class="veredito" class:acertou={v}><strong>{v ? 'Acertou' : 'Errou'}</strong> {golpe!.ataque} {#if defesa(sozinho)}contra Defesa {defesa(sozinho)!.valor}{/if}</span>
+        {#if defesa(sozinho)?.motivos.length}<span class="quem">Defesa {mestre.defesaDe(sozinho)} ({defesa(sozinho)!.motivos.join('; ')})</span>{/if}{/if}
+      {#if golpe && golpe.ataque !== null && !dano.escolhido}
+        {#if protecao(sozinho).camuflagem}<span class="quem">{contaDaCamuflagem(protecao(sozinho), d10)}.</span>{/if}
+        {#key sozinho.id}<ProtecaoDoAlvo {mestre} alvo={sozinho} de={dano.de} />{/key}
+      {/if}
     {:else if errou}
       <span class="veredito"><strong>Errou</strong> os {alvos.length} tokens, com {golpe!.ataque}</span>
     {:else}
