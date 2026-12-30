@@ -8,6 +8,7 @@ import type { Agente, Ritual } from '../esquema'
 import { FORMAS_RITUAL, formasDoRitual, nomeDaForma } from '../gasto'
 import { efeitosNoRitual } from '../habilidadesAutomaticas'
 import { TIPOS_DANO } from '../regras'
+import { dtDoExplosivo, EXPLOSIVOS } from '../usosDeItem'
 import { lerAlcance, type ChaveAlcance } from './alcance'
 import type { ChaveResistencia } from './sala.svelte'
 
@@ -43,7 +44,7 @@ export function ritualNoCatalogo(r: Pick<Ritual, 'catalogId' | 'name'>): RitualC
   return porId.get(r.catalogId) ?? porNome.get(semAcento(r.name).trim())
 }
 
-/** Os rituais da ficha que pedem teste, pelo nome que aparece na rolagem. */
+/** Os rituais e os explosivos da ficha que pedem teste, pelo nome que aparece na rolagem. */
 export function rituaisDaFicha(agente: Agente, dtDaFicha: number): Map<string, RitualNaMesa> {
   const lista = new Map<string, RitualNaMesa>()
   for (const r of agente.rituals.list) {
@@ -60,6 +61,8 @@ export function rituaisDaFicha(agente: Agente, dtDaFicha: number): Map<string, R
       lista.set(nomeDaForma(r, forma), { chave: lida.chave, dt, passa: c?.testeEspecial ? 'confira' : lida.passa, tipos: (doLivro ?? elemento).split(' + '), alcance })
     }
   }
+  // Os explosivos também pedem teste. Entram todos: o que explodiu já saiu do inventário.
+  for (const x of Object.values(EXPLOSIVOS)) lista.set(x.nome, { chave: x.chave, dt: dtDoExplosivo(agente, x), passa: 'metade', tipos: x.tipos, alcance: null })
   return lista
 }
 

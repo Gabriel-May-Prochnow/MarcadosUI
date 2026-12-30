@@ -83,6 +83,10 @@ class EstadoFicha {
   testeExigido = $state(false)
   /** Bônus do interlúdio escolhido para o próximo teste em que ele vale. */
   bonusArmado = $state<ChaveBonus | null>(null)
+  /** O bônus escolhido entra no próximo dano, e não no teste. */
+  bonusNoDano = $state(false)
+  /** Dados a mais já pagos no bônus escolhido (Leitor Contumaz); `devolver`: se a pessoa desistir. */
+  bonusPago = $state.raw<{ devolver: (() => void) | null } | null>(null)
   /** Como as habilidades de classe foram usadas da última vez: já vem marcado na próxima. Nunca é gravado. */
   ultimoUso = $state<Uso>(semUso())
   /** Assassinar: já analisou o alvo; vale para o próximo Ataque Furtivo. Nunca é gravado. */

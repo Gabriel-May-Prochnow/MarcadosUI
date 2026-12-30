@@ -40,6 +40,7 @@
   import GrupoDividido from './GrupoDividido.svelte'
   import PainelDiario from './PainelDiario.svelte'
   import PainelDados from './PainelDados.svelte'
+  import type { ChaveAjuda } from '../lib/ajudas'
   import FichaAoLado from './FichaAoLado.svelte'
   import FichaPronta from './FichaPronta.svelte'
   import Anotacao from './Anotacao.svelte'
@@ -204,6 +205,18 @@
     if (celular.current) fichaAberta = null
     const v = tabuleiro!.visivel()
     if (celular.current || Math.abs(t.x - v.x) > v.l / 2 || Math.abs(t.y - v.y) > v.a / 2) tabuleiro!.irPara(t)
+  }
+
+  function aliadosDaFicha(chave: AlcanceVisto['chave']) {
+    const fichas = new Set<string>()
+    const perto = daFichaAberta ? noAlcance(sala.cena, daFichaAberta, chave) : sala.cena.tokens
+    return perto.filter((t) => t.fichaId && t.fichaId !== fichaAberta && !t.oculto && tabuleiro?.mostra(t) && !fichas.has(t.fichaId) && fichas.add(t.fichaId)).map((t) => ({ id: t.id, nome: t.nome || 'Personagem sem nome' }))
+  }
+
+  function ajudarDaFicha(ajuda: ChaveAjuda, forca: number, alvos: string[]) {
+    if (!fichaAberta) return
+    if (mestre) void mestre.ajudar(fichaAberta, ajuda, forca, alvos)
+    else jogador?.ajudar(fichaAberta, ajuda, forca, alvos)
   }
 
   /** Mirar mostra a todos quem vai ser atacado; o dano rolado já vem com ele escolhido para o mestre. */
@@ -919,7 +932,7 @@
 
 <Atalhos aberto={atalhos} ferramentas={visiveis} mestre={!!mestre} fechar={() => (atalhos = false)} />
 
-{#if fichaAberta}<FichaAoLado id={fichaAberta} pedida={abaPedida} noMapa={!!daFichaAberta} vendo={alcance?.ataque?.id} verAlcance={verAlcanceDaFicha} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
+{#if fichaAberta}<FichaAoLado id={fichaAberta} pedida={abaPedida} noMapa={!!daFichaAberta} vendo={alcance?.ataque?.id} verAlcance={verAlcanceDaFicha} aliados={aliadosDaFicha} ajudar={ajudarDaFicha} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
 
 {#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} {ajustarTeste} abrirQuadro={mestre || jogador?.caso ? () => (painel = 'caso') : undefined} verPista={(hash) => (mestre ? tentar('Não foi possível mostrar a imagem', () => mestre.mostrarATodos(hash)) : (pista = hash))} fechar={sairDoPainel} />{/if}
 {#if painel === 'som' && (mestre || sala.sons.length)}<PainelSom {mestre} fechar={sairDoPainel} {ocupado} {tentar} bind:volume />{/if}

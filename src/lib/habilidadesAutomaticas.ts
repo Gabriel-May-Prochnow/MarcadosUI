@@ -6,6 +6,9 @@
 import { achar, armaDoAtaque, ehFavorita, ehHomebrew, nomeDaHabilidade, vezes, type ArmaDoAtaque, type Efeito } from './efeitoRolagem'
 import { semAcento } from './agentes'
 import type { Agente, Ataque, Habilidade, Item, Ritual } from './esquema'
+import { efeitosEmUso } from './efeitosDeCena'
+import { numerosDoDescanso } from './interludio'
+import { efeitosDosItens } from './itensAutomaticos'
 import { ATRIBUTOS, ELEMENTOS, NOMES_ATRIBUTOS, PERICIAS, nomePericia, type Atributo } from './regras'
 
 interface NoAtaque {
@@ -398,13 +401,20 @@ export const jaTreinada = (agente: Agente, h: Habilidade) => {
 
 export function efeitosNoAtaque(agente: Agente, ataque: Ataque): { nome: string; efeito: Efeito }[] {
   const lista = ligadas(agente).filter(({ a }) => a.ataque)
-  if (!lista.length) return []
+  const daCena = efeitosEmUso(agente).filter(({ efeito }) => efeito.ataque)
+  if (!lista.length && !daCena.length) return []
   const arma = armaDoAtaque(agente, ataque)
   const favorita = ehFavorita(agente, ataque.name)
-  return lista.flatMap(({ h, a }) => {
-    const efeito = a.ataque!({ agente, h, ataque, arma, favorita })
-    return efeito ? [{ nome: nomeBonito(h), efeito }] : []
-  })
+  return [
+    ...lista.flatMap(({ h, a }) => {
+      const efeito = a.ataque!({ agente, h, ataque, arma, favorita })
+      return efeito ? [{ nome: nomeBonito(h), efeito }] : []
+    }),
+    ...daCena.flatMap(({ efeito: x, forca }) => {
+      const efeito = x.ataque!(arma.tipo === 'Corpo a Corpo', forca)
+      return efeito ? [{ nome: x.nome, efeito }] : []
+    }),
+  ]
 }
 
 /** O nome como está na ficha, sem o "NEX 40% - " da frente. */
@@ -419,19 +429,28 @@ export interface SomaDosNumeros extends Required<Omit<Numeros, 'pericias' | 'atr
 
 export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNumeros {
   const r: SomaDosNumeros = { pericias: {}, origens: {}, defesa: 0, bloqueio: 0, carga: 0, pe: 0, limitePe: 0, dtRituais: 0, mental: 0, dados: 0, dadosDe: {}, atributos: {}, atributosMais: { AGI: 0, FOR: 0, INT: 0, PRE: 0, VIG: 0 }, pv: 0, espacos: 0, leves: false, resiste: {} }
-  for (const { h, a, forca } of ligadas(agente)) {
-    const { pericias = {}, mental = 0, atributos, dadosDe = {}, atributosMais = {}, leves = false, resiste = {}, ...n } = a.numeros?.(agente, h, { forca, machucado }) ?? {}
-    // Já somados pela automação da própria habilidade (criação passo a passo, fichas do C.R.I.S.).
-    if (h.automation.some((x) => x.target === 'pv.max')) delete n.pv
-    if (h.automation.some((x) => x.target === 'pe.max')) delete n.pe
+  const fontes = [
+    ...ligadas(agente).map(({ h, a, forca }) => {
+      const numeros = { ...a.numeros?.(agente, h, { forca, machucado }) }
+      // Já somados pela automação da própria habilidade (criação passo a passo, fichas do C.R.I.S.).
+      if (h.automation.some((x) => x.target === 'pv.max')) delete numeros.pv
+      if (h.automation.some((x) => x.target === 'pe.max')) delete numeros.pe
+      return { nome: nomeBonito(h), numeros }
+    }),
+    ...efeitosDosItens(agente),
+    ...numerosDoDescanso(agente),
+    ...efeitosEmUso(agente).map(({ efeito, forca }) => ({ nome: efeito.nome, numeros: efeito.numeros?.(forca, agente) ?? {} })),
+  ]
+  for (const { nome, numeros } of fontes) {
+    const { pericias = {}, mental = 0, atributos, dadosDe = {}, atributosMais = {}, leves = false, resiste = {}, ...n } = numeros
     for (const [chave, valor] of Object.entries(pericias)) {
       if (!valor) continue
       r.pericias[chave] = (r.pericias[chave] ?? 0) + valor
-      ;(r.origens[chave] ??= []).push(`${nomeBonito(h)} ${valor > 0 ? '+' : '−'}${Math.abs(valor)}`)
+      ;(r.origens[chave] ??= []).push(`${nome} ${valor > 0 ? '+' : '−'}${Math.abs(valor)}`)
     }
     for (const [chave, valor] of Object.entries(dadosDe)) {
       r.dadosDe[chave] = (r.dadosDe[chave] ?? 0) + valor
-      ;(r.origens[chave] ??= []).push(`${nomeBonito(h)} ${valor > 0 ? '+' : '−'}${Math.abs(valor)} dado`)
+      ;(r.origens[chave] ??= []).push(`${nome} ${valor > 0 ? '+' : '−'}${Math.abs(valor)} dado`)
     }
     for (const [chave, valor] of Object.entries(atributosMais)) r.atributosMais[chave as Atributo] += valor
     r.leves ||= leves

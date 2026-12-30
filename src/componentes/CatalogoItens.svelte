@@ -9,7 +9,9 @@
     onfechar,
     onadicionar,
     jaAdicionados,
-  }: { aberto: boolean; onfechar: () => void; onadicionar: (i: ItemCatalogo) => void; jaAdicionados: Set<string> } = $props()
+    titulo = 'Adicionar item do catálogo',
+    so = () => true,
+  }: { aberto: boolean; onfechar: () => void; onadicionar: (i: ItemCatalogo) => void; jaAdicionados: Set<string>; titulo?: string; /** Quais aparecem. */ so?: (i: ItemCatalogo) => boolean } = $props()
 
   /** Chips a partir de um campo das entradas que passam no filtro da aba. */
   function chipsPor(filtro: (i: ItemCatalogo) => boolean, campo: (i: ItemCatalogo) => string | undefined) {
@@ -44,7 +46,7 @@
   }
 </script>
 
-<Catalogo {aberto} titulo="Adicionar item do catálogo" {onfechar} entradas={ITENS} abas={abasCatalogo} etiqueta={etiquetaItem} {jaAdicionados} {onadicionar}>
+<Catalogo {aberto} {titulo} {onfechar} entradas={ITENS.filter(so)} abas={abasCatalogo.filter((a) => ITENS.some((i) => so(i) && a.filtro(i)))} etiqueta={etiquetaItem} {jaAdicionados} {onadicionar}>
   {#snippet detalhes(i)}
     <dl>
       <dt>Grupo</dt><dd>{i.grupo}</dd>

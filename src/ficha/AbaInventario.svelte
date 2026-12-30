@@ -32,6 +32,9 @@
   import CampoImagem from '../componentes/CampoImagem.svelte'
   import Catalogo, { type AbaCatalogo } from '../componentes/Catalogo.svelte'
   import AcoesItem from './AcoesItem.svelte'
+  import PericiasDoItem from './PericiasDoItem.svelte'
+  import { podeUsarSempre } from '../lib/itensAutomaticos'
+  import { usosDoItem } from '../lib/usosDeItem'
   import GastarMunicao from './GastarMunicao.svelte'
   import ModoTeste from './ModoTeste.svelte'
   import MenuTeste from './MenuTeste.svelte'
@@ -290,13 +293,16 @@
 <div class="lista">
   {#each itens as item (item.id)}
     {@const acoesDele = acoesDoItem(item)}
+    {@const usos = usosDoItem(agente, item)}
+    {@const sempre = podeUsarSempre(item)}
     {#snippet usoDoItem()}
       <div class="uso-item">
         {#if ehMunicao(item)}<GastarMunicao {item} />{/if}
-        {#if acoesDele.length}<AcoesItem {item} acoes={acoesDele} />{/if}
+        {#if sempre}<PericiasDoItem {item} />{/if}
+        {#if acoesDele.length || usos.length}<AcoesItem {item} acoes={acoesDele} />{/if}
       </div>
     {/snippet}
-    <Card uso={ehMunicao(item) || acoesDele.length ? usoDoItem : undefined} dica={[ehMunicao(item) ? 'Gastar munição' : '', ...acoesDele.map((a) => a.nome)].filter(Boolean).join(', ')} titulo={item.qty > 1 ? `${item.name} (x${item.qty})` : item.name}>
+    <Card uso={ehMunicao(item) || sempre || acoesDele.length || usos.length ? usoDoItem : undefined} dica={[ehMunicao(item) ? 'Gastar munição' : '', ...usos.map((u) => u.rotulo), ...acoesDele.map((a) => a.nome)].filter(Boolean).join(', ')} titulo={item.qty > 1 ? `${item.name} (x${item.qty})` : item.name}>
       {#snippet cabecalho()}
         {#if item.weapon}
           <span class="resumo">{item.weapon.damage} · x{item.weapon.critMult}</span>
@@ -308,6 +314,9 @@
           >
             {item.equipped ? 'Equipado' : 'Equipar'}
           </button>
+        {/if}
+        {#if sempre}
+          <button class="equipar" class:equipado={item.equipped} disabled={ficha.somenteLeitura} aria-pressed={item.equipped} onclick={() => alternarEquipar(item)} title={item.equipped ? 'Tirar: deixa de somar na ficha' : 'Usar: soma na ficha o que o item dá'}>{item.equipped ? 'Em uso' : 'Usar'}</button>
         {/if}
         {#if item.mods.length}<span class="resumo" title="Modificações e maldições">+{item.mods.length} mod.</span>{/if}
         <span class="resumo">Cat. <strong>{CATEGORIAS[item.category]}</strong></span>

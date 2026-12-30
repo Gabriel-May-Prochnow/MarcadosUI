@@ -3,6 +3,7 @@
 
 import { z } from 'zod'
 import { rolarExpressao, rolarTeste, type Aleatorio } from '../dados'
+import { CHAVES_AJUDA } from '../ajudas'
 import { peleSchema } from '../dados3d/peles'
 import { MAX_PECAS, type DadoJogado } from '../dados3d/solidos'
 import { casoSchema, mudancaSchema } from './casos'
@@ -99,6 +100,8 @@ const doJogador = z.discriminatedUnion('t', [
   z.object({ t: z.literal('investigar'), ficha: z.string().min(1).max(128), tipo: z.enum(TIPOS_ACAO), pericia: z.string().max(40), como: z.string().max(LETRAS_COMO), alvo: z.string().max(128).nullable() }),
   /** Mudou de ideia antes de o mestre resolver. */
   z.object({ t: z.literal('desistir'), id }),
+  /** Usou uma habilidade que ajuda os aliados; já pagou na própria ficha. */
+  z.object({ t: z.literal('ajudar'), ficha: z.string().min(1).max(128), ajuda: z.enum(CHAVES_AJUDA), forca: z.number().int().min(1).max(20), alvos: z.array(id).min(1).max(20) }),
   /** Mexeu no quadro do caso. */
   z.object({ t: z.literal('quadro'), caso: id, mudanca: mudancaSchema }),
   /** Não precisa mais do resto deste arquivo. */
@@ -179,6 +182,8 @@ const doMestre = z.discriminatedUnion('t', [
   z.object({ t: z.literal('caso'), caso: casoSchema.nullable(), /** Hash da imagem de quem recebe que não pôde ser guardada. */ recusada: hash.optional() }),
   /** Recado do mestre só para quem recebe. */
   z.object({ t: z.literal('bilhete'), texto: z.string().max(LETRAS_BILHETE) }),
+  /** Um aliado ajudou o personagem de quem recebe. */
+  z.object({ t: z.literal('ajuda'), titulo: z.string().max(120), texto: z.string().max(200) }),
   /** Imagens já mostradas que os jogadores podem rever, da mais antiga à mais nova. */
   z.object({ t: z.literal('pistas'), pistas: z.array(hash).max(LIMITE_PISTAS) }),
   /** Sons que o mestre está tocando. `ha`: milissegundos desde que começou; `n` muda quando recomeça. */

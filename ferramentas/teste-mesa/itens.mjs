@@ -1,0 +1,70 @@
+// Itens que se usam, acessórios que somam sozinhos, efeitos de cena e rituais de cura.
+import { testarFicha } from './apoio-ficha.mjs'
+
+await testarFicha(async ({ p, celular, confere, avisos, naFicha, botao, abrirCartao, foto, fecharAvisos, secao, abrir }) => {
+  const item = (name, catalogId, mais = {}) => ({ name, catalogId, ...mais })
+  await abrir(
+    {
+      info: { name: 'Bento', class: 'Especialista' },
+      nex: 50,
+      attributes: { AGI: 2, INT: 3, VIG: 2 },
+      inventory: { items: [item('Cicatrizante', 'cicatrizante', { qty: 2 }), item('Vestimenta', 'vestimenta', { mods: [{ name: 'Destreza', catalogId: 'acessorio-destreza', kind: 'maldicao' }] }), item('Rubra', 'as01-rubra'), item('Granada de fragmentação', 'granada-de-fragmentacao'), item('Frasco de Vitalidade', 'frasco-de-vitalidade', { kind: 'amaldicoado' }), item('Pé de Coelho', 'as07-pe-de-coelho')] },
+      rituals: { list: [{ name: 'Cicatrização', element: 'Morte', circle: 1, forms: { normal: '3d8+3' } }, { name: 'Hemofagia', element: 'Sangue', circle: 2, forms: { normal: '6d6' } }] },
+    },
+    { pv: 30, pe: 30 },
+  )
+  const pv = () => naFicha('ficha.agente.resources.pv.current')
+  await secao(celular ? 'Itens' : 'Inventário')
+  const defesa = await naFicha('ficha.calc.defesa')
+  await abrirCartao('Vestimenta')
+  await p.getByRole('article').filter({ hasText: 'Vestimenta' }).getByRole('button', { name: 'Usar', exact: true }).click()
+  await p.getByLabel('Perícia de Vestimenta').selectOption('furtividade')
+  confere('a vestimenta soma na Defesa e na perícia', (await naFicha('ficha.calc.defesa')) === defesa + 1 && (await naFicha('ficha.calc.pericias.furtividade.bonus')) === 2)
+  await foto('vestimenta')
+  await abrirCartao('Cicatrizante')
+  await botao('Cicatrizante: Curar 2d8+2').click()
+  await avisos.getByRole('button', { name: 'Em mim' }).click()
+  await avisos.getByText(/^\+\d+ de Vida, ficou com/).waitFor()
+  confere('o cicatrizante cura e gasta um', (await pv()) > 30 && (await naFicha("ficha.agente.inventory.items.find((i) => i.catalogId === 'cicatrizante').qty")) === 1)
+  await foto('cicatrizante')
+  await fecharAvisos()
+  await abrirCartao('Granada')
+  await botao(/: Explodir 8d6/).click()
+  await avisos.getByText(/Reflexos DT 23 reduz à metade/).waitFor()
+  confere('a granada acaba', await naFicha("!ficha.agente.inventory.items.some((i) => i.catalogId === 'granada-de-fragmentacao')"))
+  await avisos.getByRole('button', { name: 'Desfazer' }).last().click()
+  confere('Desfazer devolve a granada', await naFicha("ficha.agente.inventory.items.some((i) => i.catalogId === 'granada-de-fragmentacao')"))
+  await fecharAvisos()
+  await abrirCartao('Rubra')
+  await botao(/Rubra: Usar: \+10/).click()
+  await avisos.getByRole('button', { name: 'Rolar Vontade, DT 15' }).click()
+  confere('a rubra vale na cena', (await naFicha('ficha.agente.scene.effects.join()')) === 'item:rubra' && (await naFicha('ficha.calc.pericias.luta.bonus')) === 5)
+  await fecharAvisos()
+  await abrirCartao('Pé de Coelho')
+  await botao(/: Soprar/).click()
+  await fecharAvisos()
+  await foto('cena')
+  await abrirCartao('Frasco')
+  const antes = await pv()
+  await botao(/: Encher com 20/).click()
+  confere('encher o frasco tira 20 da Vida', (await pv()) === antes - 20)
+  await fecharAvisos()
+  await botao(/: Beber: 20/).click()
+  confere('beber devolve', (await pv()) === antes)
+  await fecharAvisos()
+  await secao('Rituais')
+  await p.evaluate(async () => ((await import('/src/lib/estado.svelte.ts')).ficha.agente.resources.pv.current = 20))
+  await abrirCartao('Cicatrização')
+  await botao(/^Usar Cicatrização, forma Normal/).click()
+  await avisos.getByRole('button', { name: 'Curar em mim' }).click()
+  confere('Cicatrização cura', (await pv()) >= 26)
+  await fecharAvisos()
+  await abrirCartao('Hemofagia')
+  await botao(/^Usar Hemofagia, forma Normal/).click()
+  await avisos.getByRole('button', { name: /^Recuperar \d+/ }).waitFor()
+  await foto('hemofagia')
+  await fecharAvisos()
+  await botao('Fim da cena').first().click()
+  await avisos.getByText(/Rubra: sem outra dose/).waitFor()
+  confere('o fim da cena apaga os efeitos', (await naFicha('ficha.agente.scene.effects.length')) === 0)
+})
