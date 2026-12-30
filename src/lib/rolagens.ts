@@ -21,7 +21,7 @@ import { ACOES_DE_HACKING, dtDaAcao, fecharRodada, impedimento, programar, quebr
 import { hacking, mudarHacking } from './hacking.svelte'
 import { bonusDeManobra, confrontoPor, morreNoGolpe, semArma } from './manobras'
 import { ANDAR, contaDoUsoDePericia, resultadoDoUso, type Dificuldade, type Escolhas, type UsoDePericia } from './usosDePericia'
-import { PERIGOS, dadosDaQueda, dtDoPerigo, enfrentar, type DepoisDoTeste } from './perigos'
+import { PERIGOS, dadosDaQueda, dtDoPerigo, enfrentar, type DepoisDoTeste, escreverVeneno } from './perigos'
 import { EFEITOS_DE_CENA, efeitosEmUso } from './efeitosDeCena'
 import { SEM_BATERIA, curaDoRitual, EXPLOSIVOS, type UsoDoItem } from './usosDeItem'
 import { descontosDasCondicoes, somaDosDescontos, type Desconto, type TesteComCondicao } from './condicoesNoTeste'
@@ -442,10 +442,25 @@ export function rolarAtaqueDaFicha(ataque: Ataque, { conta, pago, daMesa }: { co
     const saida = noDano ? comTextos(doTeste ? [doTeste.texto.replace(/\.$/, '')] : [], noDano.saida()) : doTeste
     const sorte = afortunado(r.dano.dados, id)
     const gastou = pago ? () => avisoDe(id, [pago, ...(saida ? [saida] : [])]) : aoGastarBonus(saida)
-    registrarRolagem(doAtaque(ataque, r, automaticos, teste, conta, menos), gastou || sorte.depois ? () => ({ ...gastou?.(), ...sorte }) : undefined)
+    const veneno = agente.scene.poisons.find((v) => v.attack === ataque.id && PERIGOS[v.key])
+    // A mesa lê o veneno do detalhe e pede o teste a quem for atingido.
+    const comVeneno = veneno ? ({ ...conta, textos: [...(conta?.textos ?? []), escreverVeneno(veneno.key)] } as ContaDoUso) : conta
+    const doVeneno = (): Pick<Aviso, 'depois'> => {
+      if (!veneno || !ehDaFicha(id) || ficha.somenteLeitura) return sorte
+      const { nome, dt } = PERIGOS[veneno.key]
+      return { depois: [{ nome: `Acertou: ${nome}, Fortitude DT ${dt}. Gastar`, fazer: () => ehDaFicha(id) && passarVeneno(ataque.id, '') }, ...(sorte.depois ?? [])] }
+    }
+    registrarRolagem(doAtaque(ataque, r, automaticos, teste, comVeneno, menos), gastou || sorte.depois || veneno ? () => ({ ...gastou?.(), ...doVeneno() }) : undefined)
   } catch (e) {
     erro(e, ataque.name || 'Ataque')
   }
+}
+
+/** Passa um veneno na arma, até acertar um ataque ou a cena acabar; '' = tira. */
+export function passarVeneno(ataque: string, chave: string) {
+  if (!ficha.agente || ficha.somenteLeitura) return
+  const outros = ficha.agente.scene.poisons.filter((v) => v.attack !== ataque)
+  ficha.agente.scene.poisons = chave ? [...outros, { attack: ataque, key: chave }].slice(-20) : outros
 }
 
 /** Manobra de combate: um teste de ataque corpo a corpo, sem dano, contra o do alvo. Sem ataque = desarmado. */
@@ -944,6 +959,8 @@ export function sofrerDano(nome: string, dados: string, em: 'pv' | 'mental') {
 }
 
 /** Aplica o que um perigo fez: o dano já rolado, as condições e como ele continua na ficha. */
+const emRodadas = (n: number) => `${n} ${n === 1 ? 'rodada' : 'rodadas'}`
+
 function aplicarPerigo(chave: string, d: DepoisDoTeste, dano: { total: number; detalhe: string } | null): Saida[] {
   const agente = ficha.agente!
   const p = PERIGOS[chave]
@@ -981,7 +998,7 @@ function aplicarPerigo(chave: string, d: DepoisDoTeste, dano: { total: number; d
   const nomes = (lista: string[]) => lista.map((c) => nomeCondicao(c).toLowerCase()).join(' e ')
   saidas.push({
     texto: [
-      novas.length ? `Ficou ${nomes(novas)}${d.golpe?.dura ? ` por ${rolarExpressao(d.golpe.dura).total} rodadas` : ''}.` : '',
+      novas.length ? `Ficou ${nomes(novas)}${d.golpe?.dura ? ` por ${emRodadas(rolarExpressao(d.golpe.dura).total)}` : ''}.` : '',
       d.saem.length ? `Saiu de ${nomes(d.saem)}.` : '',
       perdeu ? `−${perdeu} de Vida máxima.` : '',
       d.golpe?.texto,
@@ -1279,7 +1296,7 @@ export function acabarCena(efeito?: string) {
   }, acabaram.length ? 20_000 : undefined)
 }
 
-const cenaNova = (lastingPe: number): Agente['scene'] => ({ effects: [], tempPe: 0, lastingPe, tempGained: 0, tempPv: [], fear: [], gaveIn: false })
+const cenaNova = (lastingPe: number): Agente['scene'] => ({ effects: [], tempPe: 0, lastingPe, tempGained: 0, tempPv: [], poisons: [], fear: [], gaveIn: false })
 
 /** Com 0 de Sanidade: rola o efeito de medo e já liga o que ele faz. `entregar`: a segunda rolagem, de quem se entrega. */
 export function sentirMedo(entregar = false) {

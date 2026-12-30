@@ -2,6 +2,7 @@
 // Arquivos Secretos 6, p. 76). Só dados de regra, com palavras nossas. Puro, testado no Vitest.
 // O que continua valendo depois do primeiro teste fica em `hazards` do agente, até a pessoa se livrar dele.
 
+import { nomeCondicao } from './condicoes'
 import type { Agente } from './esquema'
 import type { Numeros } from './habilidadesAutomaticas'
 
@@ -76,7 +77,7 @@ export const PERIGOS: Record<string, Perigo> = {
   batracotoxina: veneno('Batracotoxina', 'Contato', 25, f('exausto', 'paralisado', 'asfixiado'), f('exausto')),
   beladona: veneno('Beladona', 'Ferimento', 20, f('fraco')),
   cianeto: veneno('Cianeto de potássio', 'Ingestão', 25, f('inconsciente', 'asfixiado'), f('asfixiado')),
-  cloroformio: veneno('Clorofórmio', 'Inalação', 25, f('inconsciente'), { condicoes: ['enjoado'], texto: 'Por 1 rodada.' }),
+  cloroformio: veneno('Clorofórmio', 'Inalação', 25, f('inconsciente'), { condicoes: ['enjoado'], dura: '1' }),
   curare: veneno('Curare', 'Ferimento', 20, { condicoes: ['imovel'], dura: '1d6' }, { condicoes: ['lento'], dura: '1d6' }),
   estricnina: veneno('Estricnina', 'Ferimento', 25, { dano: '2d12' }, 'metade', { quando: porRodada, rodadas: '2d4' }),
   neurotoxico: veneno('Gás neurotóxico', 'Inalação', 25, f('paralisado'), f('imovel')),
@@ -86,7 +87,7 @@ export const PERIGOS: Record<string, Perigo> = {
   'peconha-potente': veneno('Peçonha potente', 'Ferimento', 20, { dano: '1d12' }, 'metade', { quando: porRodada, rodadas: '1d4' }),
   'peconha-mortal': veneno('Peçonha mortal', 'Ferimento', 25, { derruba: true }, { dano: '10d6' }),
   ricina: veneno('Ricina', 'Inalação', 25, { dano: '4d6' }, { dano: '2d6' }, { quando: porRodada, umaVez: true, rodadasSePassar: '1d4+1' }),
-  sonifero: veneno('Sonífero', 'Ingestão', 20, f('inconsciente'), { condicoes: ['enjoado'], texto: 'Por 1 rodada.' }),
+  sonifero: veneno('Sonífero', 'Ingestão', 20, f('inconsciente'), { condicoes: ['enjoado'], dura: '1' }),
   cardiotoxica: veneno('Toxina cardiotóxica', 'Ferimento', 25, { derruba: true }, { metadeDaVida: true }),
 
   // Doenças: um golpe por estágio
@@ -224,4 +225,40 @@ export function resumoDoPerigo(e: PerigoNaFicha): string {
   if (!p) return ''
   if (p.grupo === 'doenca') return [`Estágio ${e.stage}`, p.falha[e.stage - 1]?.texto, e.lost ? `−${e.lost} de Vida máxima.` : '', e.passes ? 'Falta passar em mais um teste.' : ''].filter(Boolean).join(' · ')
   return [e.left === null ? 'Até sair dele' : `Mais ${e.left} ${e.left === 1 ? 'rodada' : 'rodadas'}`, e.stage > 1 && !p.repete?.umaVez ? `${e.stage} falhas` : ''].filter(Boolean).join(' · ')
+}
+
+/** O que cai em quem falha ou passa: "1d12 de Vida; fraco". */
+function resumoDoGolpe(g: Golpe): string {
+  return [
+    g.derruba ? '0 de Vida e morrendo' : '',
+    g.metadeDaVida ? 'perde metade da Vida' : '',
+    g.dano ? `${g.dano} de ${g.tipo ? g.tipo.toLowerCase() : 'Vida'}` : '',
+    (g.condicoes ?? []).map((c) => nomeCondicao(c).toLowerCase()).join(', ') + (g.dura ? ` por ${g.dura} ${g.dura === '1' ? 'rodada' : 'rodadas'}` : ''),
+    g.texto,
+  ].filter(Boolean).join('; ')
+}
+
+const comPonto = (t: string) => t.replace(/\.?$/, '.')
+
+/** O que o perigo faz, em linhas de título e texto. */
+export function descreverPerigo(p: Perigo): [string, string][] {
+  if (p.altura) return []
+  const nome = (i: number) => (p.grupo === 'doenca' ? `Estágio ${i + 1}` : p.falha.length > 1 ? `${i + 1}ª falha` : p.pericia ? 'Falhou' : 'Efeito')
+  return [
+    ...p.falha.map((g, i): [string, string] => [nome(i), comPonto([p.tiraDoMaximo ? `−${p.tiraDoMaximo} de Vida máxima` : '', resumoDoGolpe(g)].filter(Boolean).join('; '))]),
+    ...(p.passa ? [['Passou', p.passa === 'metade' ? 'Metade.' : comPonto(resumoDoGolpe(p.passa))] as [string, string]] : []),
+    ...(p.repete?.rodadas ? [['Dura', `${p.repete.rodadas} rodadas, com um teste em cada.`] as [string, string]] : []),
+    ...(p.repete?.umaVez ? [['Dura', `Quem falha, até a cura; quem passa, ${p.repete.rodadasSePassar} rodadas.`] as [string, string]] : []),
+    ...(p.grupo === 'doenca' ? [['Cura', 'Um teste no fim de cada cena: dois seguidos curam.'] as [string, string]] : []),
+  ]
+}
+
+/** Os que se passam numa arma: de contato ou de ferimento. */
+export const venenosDeArma = () => Object.entries(PERIGOS).filter(([, p]) => p.grupo === 'veneno' && (p.como === 'Contato' || p.como === 'Ferimento')).sort(([, a], [, b]) => a.nome.localeCompare(b.nome, 'pt-BR'))
+
+/** O veneno viaja no detalhe da rolagem, porque o documento dela não aceita campo novo. */
+export const escreverVeneno = (chave: string) => `Veneno: ${PERIGOS[chave]?.nome}`
+export function lerVeneno(detalhe: string): string | undefined {
+  const nome = /(?:^| · )Veneno: ([^·]+?)(?: · |$)/.exec(detalhe)?.[1]
+  return nome && venenosDeArma().find(([, p]) => p.nome === nome)?.[0]
 }

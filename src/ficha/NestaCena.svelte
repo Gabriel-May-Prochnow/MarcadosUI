@@ -4,7 +4,8 @@
   import { ficha } from '../lib/estado.svelte'
   import { recursoDoGasto } from '../lib/gasto'
   import { emUsoNaCena, nomeBonito } from '../lib/habilidadesAutomaticas'
-  import { acabarCena, tirarPontosTemporarios, tirarVidaTemporaria } from '../lib/rolagens'
+  import { acabarCena, passarVeneno, tirarPontosTemporarios, tirarVidaTemporaria } from '../lib/rolagens'
+  import { PERIGOS } from '../lib/perigos'
   import { efeitosEmUso } from '../lib/efeitosDeCena'
   import Icone from '../componentes/Icone.svelte'
 
@@ -13,12 +14,13 @@
   const agente = $derived(ficha.agente!)
   const emUso = $derived(emUsoNaCena(agente))
   const efeitos = $derived(efeitosEmUso(agente))
+  const venenos = $derived(agente.scene.poisons.filter((v) => PERIGOS[v.key]))
   const PONTOS = [{ chave: 'tempPe', ate: 'até o fim da cena' }, { chave: 'lastingPe', ate: 'até gastar' }] as const
   /** Há algo que acaba com a cena. */
-  const daCena = $derived(emUso.length > 0 || efeitos.length > 0 || agente.scene.tempPe > 0 || agente.scene.tempPv.length > 0)
+  const daCena = $derived(emUso.length > 0 || efeitos.length > 0 || agente.scene.tempPe > 0 || venenos.length > 0 || agente.scene.tempPv.length > 0)
 </script>
 
-{#if emUso.length || efeitos.length || totalDePontos(agente.scene) || agente.scene.tempPv.length}
+{#if emUso.length || efeitos.length || totalDePontos(agente.scene) || agente.scene.tempPv.length || venenos.length}
   <div class="cena" class:soNoCelular role="group" aria-label="Nesta cena">
     <strong>{daCena ? 'Nesta cena' : 'Guardado'}</strong>
     {#each PONTOS as { chave, ate } (chave)}
@@ -34,6 +36,13 @@
       <span class="item">
         <span>+{v.amount} de Vida temporária <small>{v.source}{v.physical ? ', só contra dano físico' : ''}</small></span>
         {#if !ficha.somenteLeitura}<button class="botao-icone" onclick={() => tirarVidaTemporaria(v.source)} aria-label="Tirar a Vida temporária: {v.source}"><Icone nome="fechar" tamanho={14} /></button>{/if}
+      </span>
+    {/each}
+    {#each venenos as v (v.attack)}
+      {@const p = PERIGOS[v.key]}
+      <span class="item">
+        <span>{p.nome} <small>em {agente.attacks.find((a) => a.id === v.attack)?.name || 'uma arma'}, até acertar: Fortitude DT {p.dt}</small></span>
+        {#if !ficha.somenteLeitura}<button class="botao-icone" onclick={() => passarVeneno(v.attack, '')} aria-label="Tirar {p.nome}"><Icone nome="fechar" tamanho={14} /></button>{/if}
       </span>
     {/each}
     {#each emUso as x (x.nome)}

@@ -35,6 +35,7 @@
   import ComecoDaVez from './ComecoDaVez.svelte'
   import AtaquesJuntos from './AtaquesJuntos.svelte'
   import Confronto from './Confronto.svelte'
+  import PerigoRolado from './PerigoRolado.svelte'
   import DanoRolado from './DanoRolado.svelte'
   import EscolherDefesa from './EscolherDefesa.svelte'
   import Esperando from './Esperando.svelte'
@@ -867,6 +868,7 @@
   <Esperando {sala} {mestre} {jogador} />
   {#if mestre?.comecos.length}<ComecoDaVez {mestre} />{/if}
   {#if mestre?.ataquesRolados?.cena === mestre?.cenaId && mestre?.ataquesRolados}{#key mestre.ataquesRolados}<AtaquesJuntos {mestre} />{/key}{/if}
+  {#if mestre?.perigosRolados.length}<PerigoRolado {mestre} />{/if}
   {#if mestre?.confronto}{#key mestre.confronto}<Confronto {mestre} {selecionados} />{/key}{/if}
   {#if mestre?.danoRolado}{#key mestre.danoRolado}<DanoRolado {mestre} {selecionados} />{/key}{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
@@ -957,7 +959,7 @@
     <button onclick={() => (pista = null)}><Icone nome="fechar" /> Fechar</button>
   </div>
 {/if}
-{#if mestre && painel === 'testes'}<PainelTestes {mestre} bind:aba={abaTestes} fechar={sairDoPainel} />{/if}
+{#if mestre && painel === 'testes'}<PainelTestes {mestre} {selecionados} bind:aba={abaTestes} fechar={sairDoPainel} />{/if}
 {#if painel === 'dados'}<PainelDados {sala} {mestre} fechar={sairDoPainel} />{/if}
 
 {#if !mestre && sala.pausada}

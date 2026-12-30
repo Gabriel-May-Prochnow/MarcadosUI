@@ -1,8 +1,7 @@
 <script lang="ts">
   // Janela "Perigo": venenos, doenças e o ambiente. Um toque abre o perigo, com o que ele faz e o botão do teste.
   import { ficha } from '../lib/estado.svelte'
-  import { nomeCondicao } from '../lib/condicoes'
-  import { GRUPOS_DE_PERIGO, PERIGOS, dadosDaQueda, dtDoPerigo, type Golpe, type GrupoDePerigo, type Perigo } from '../lib/perigos'
+  import { GRUPOS_DE_PERIGO, PERIGOS, dadosDaQueda, descreverPerigo, dtDoPerigo, type GrupoDePerigo } from '../lib/perigos'
   import { nomePericia } from '../lib/regras'
   import { enfrentarPerigo } from '../lib/rolagens'
   import { contemTexto } from '../lib/agentes'
@@ -24,28 +23,6 @@
       .sort(([, a], [, b]) => a.nome.localeCompare(b.nome, 'pt-BR')),
   )
   const naFicha = $derived(new Set(ficha.agente!.hazards.map((h) => h.key)))
-
-  function resumo(g: Golpe): string {
-    return [
-      g.derruba ? '0 de Vida e morrendo' : '',
-      g.metadeDaVida ? 'perde metade da Vida' : '',
-      g.dano ? `${g.dano} de ${g.tipo ? g.tipo.toLowerCase() : 'Vida'}` : '',
-      (g.condicoes ?? []).map((c) => nomeCondicao(c).toLowerCase()).join(', ') + (g.dura ? ` por ${g.dura} rodadas` : ''),
-      g.texto,
-    ].filter(Boolean).join('; ')
-  }
-  const comPonto = (t: string) => t.replace(/\.?$/, '.')
-  function linhas(p: Perigo): [string, string][] {
-    if (p.altura) return []
-    const nome = (i: number) => (p.grupo === 'doenca' ? `Estágio ${i + 1}` : p.falha.length > 1 ? `${i + 1}ª falha` : p.pericia ? 'Falhou' : 'Efeito')
-    return [
-      ...p.falha.map((g, i): [string, string] => [nome(i), comPonto([p.tiraDoMaximo ? `−${p.tiraDoMaximo} de Vida máxima` : '', resumo(g)].filter(Boolean).join('; '))]),
-      ...(p.passa ? [['Passou', p.passa === 'metade' ? 'Metade.' : comPonto(resumo(p.passa))] as [string, string]] : []),
-      ...(p.repete?.rodadas ? [['Dura', `${p.repete.rodadas} rodadas, com um teste em cada.`] as [string, string]] : []),
-      ...(p.repete?.umaVez ? [['Dura', `Quem falha, até a cura; quem passa, ${p.repete.rodadasSePassar} rodadas.`] as [string, string]] : []),
-      ...(p.grupo === 'doenca' ? [['Cura', 'Um teste no fim de cada cena: dois seguidos curam.'] as [string, string]] : []),
-    ]
-  }
 
   function usar(chave: string) {
     enfrentarPerigo(chave, { ajuda, metros, agua })
@@ -70,7 +47,7 @@
         </button>
         {#if aqui}
           <div class="dentro">
-            {#each linhas(p) as [titulo, texto], i (i)}<p><strong>{titulo}:</strong> {texto}</p>{/each}
+            {#each descreverPerigo(p) as [titulo, texto], i (i)}<p><strong>{titulo}:</strong> {texto}</p>{/each}
             {#if p.lembrete}<p class="fraco">{p.lembrete}</p>{/if}
             {#if p.altura}
               <label>Altura <CampoNumero bind:valor={metros} min={0} max={999} inteiro={false} step="1.5" aria-label="Altura da queda em metros" /> m</label>

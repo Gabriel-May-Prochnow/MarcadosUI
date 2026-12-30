@@ -8,6 +8,7 @@
   import type { Token } from '../lib/mesa/cena'
   import { partesDoRitual } from '../lib/mesa/rituais'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
+  import { PERIGOS } from '../lib/perigos'
   import { nomePericia } from '../lib/regras'
   import { nomeDoAlcance } from '../lib/mesa/alcance'
   import Icone from '../componentes/Icone.svelte'
@@ -92,7 +93,10 @@
 
   function tirar(valores: { valor: number; fisico?: number }[]) {
     const porToken = new Map(levam.map((t, i) => [t.id, valores[i]]))
-    mestre.somarPv([...porToken.keys()], (t) => -porToken.get(t.id)!.valor, (t) => porToken.get(t.id)!.fisico ?? porToken.get(t.id)!.valor)
+    const { veneno, de } = dano
+    // De contato, basta acertar; de ferimento, só com pelo menos 1 de dano.
+    const envenenados = veneno && !dano.escolhido ? [...porToken].filter(([, v]) => v.valor > 0 || PERIGOS[veneno].como === 'Contato').map(([id]) => id) : []
+    void mestre.somarPv([...porToken.keys()], (t) => -porToken.get(t.id)!.valor, (t) => porToken.get(t.id)!.fisico ?? porToken.get(t.id)!.valor).then(() => envenenados.length && mestre.envenenar(veneno!, envenenados, de, catalogo))
     mestre.danoRolado = null
   }
   const inteiro = () => tirar(levam.map(() => danoQuePassa(dano.valor, partes, SEM_RESISTENCIA)))
@@ -114,6 +118,7 @@
   <span>{dano.titulo} <strong>{dano.valor}</strong></span>
   <button class="botao-icone" onclick={() => (mestre.danoRolado = null)} aria-label="Dispensar este dano" title="Dispensar"><Icone nome="fechar" tamanho={14} /></button>
   {#if fora.length}<span class="quem fora">Fora do alcance ({nomeDoAlcance(alcance!.chave).toLowerCase()}): {fora.map(nome).join(', ')}.</span>{/if}
+  {#if dano.veneno && !errou && !dano.escolhido}<span class="quem">Com {PERIGOS[dano.veneno].nome.toLowerCase()}: ao tirar os PV, a mesa rola {nomePericia(PERIGOS[dano.veneno].pericia!)} DT {PERIGOS[dano.veneno].dt}.</span>{/if}
   {#if alvos.length}
     {#if ritual}
       <span class="quem">{nomePericia(ritual.chave)} contra DT {ritual.dt}{ritual.passa === 'confira' ? '. Quem passa não leva só metade: confira o ritual.' : ritual.passa === 'nada' ? '. Quem passa não leva dano.' : ''}</span>

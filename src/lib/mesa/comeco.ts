@@ -26,10 +26,10 @@ export function rolarComeco(condicoes: string[], vigor: number, aleatorio: Aleat
 }
 
 /** De quem estes começos valem agora, uma vez por rodada: voltar a vez e passar de novo não repete. Já anota. */
-export function comecam(cena: Cena, ids: string[]): Token[] {
+export function comecam(cena: Cena, ids: string[], tambem: (t: Token) => boolean = () => false): Token[] {
   const ini = cena.iniciativa
   if (!ini) return []
-  const novos = cena.tokens.filter((t) => ids.includes(t.id) && t.condicoes.some((c) => c === 'sangrando' || c === 'em-chamas') && !foraDeCombate(t) && !ini.comecados?.some((c) => c.id === t.id && c.rodada >= ini.rodada))
+  const novos = cena.tokens.filter((t) => ids.includes(t.id) && (t.condicoes.some((c) => c === 'sangrando' || c === 'em-chamas') || tambem(t)) && !foraDeCombate(t) && !ini.comecados?.some((c) => c.id === t.id && c.rodada >= ini.rodada))
   if (novos.length) ini.comecados = [...(ini.comecados ?? []).filter((c) => !novos.some((t) => t.id === c.id)), ...novos.map((t) => ({ id: t.id, rodada: ini.rodada }))]
   return novos
 }
