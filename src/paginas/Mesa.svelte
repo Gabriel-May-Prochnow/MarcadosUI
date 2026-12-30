@@ -87,6 +87,7 @@
     // O primeiro e o segundo turno aparecem na ordem de iniciativa, sem aviso por cima do cartão.
     sala.aoComecarMorrendo = (nome, turnos) => turnos >= TURNOS_PARA_MORRER && avisar({ tipo: 'erro', titulo: `${nome} começou o terceiro turno morrendo`, texto: 'Pela regra, morre agora. A decisão é sua.' }, 12_000)
     sala.aoAgir = (nome, como) => como === 'preparar' && avisar({ tipo: 'info', titulo: `${nome} usa a ação preparada` }, 10_000)
+    sala.aoAjudar = (titulo, texto, desfazer) => avisar({ tipo: 'info', titulo, texto, ...(desfazer && { acao: { nome: 'Desfazer', fazer: desfazer } }) }, 10_000)
     sala.aoChegarNoPino = (titulo) => avisar({ tipo: 'info', titulo }, 10_000)
     if (saiu) return
     mestre = sala
@@ -104,6 +105,7 @@
     const { servicos } = await import('../lib/firebase')
     if (saiu || jogador) return
     jogador = new SalaJogador(db, id, limpo, () => servicos().auth.currentUser?.uid)
+    jogador.aoAjuda = (titulo, texto) => avisar({ tipo: 'info', titulo, texto }, 12_000)
     jogador.iniciar()
     estado = 'jogador'
   }

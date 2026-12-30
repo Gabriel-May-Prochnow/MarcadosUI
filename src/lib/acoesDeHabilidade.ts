@@ -20,6 +20,8 @@ export type BotaoDaHabilidade = { rotulo: string; custo: number } & (
   | { faz: 'fica1'; recurso: 'pv' | 'san'; pv?: number }
   /** Só rola: `diz` conta o que o resultado quer dizer. */
   | { faz: 'rola'; dados: string; diz: (total: number) => string }
+  /** Só vale para os aliados. `porAliado`: o custo é por aliado, até tantos; na mesa, conta os escolhidos. `forca`: o número que vai junto. */
+  | { faz: 'ajuda'; forca: number; porAliado?: number }
 )
 
 export interface AcaoDaHabilidade {
@@ -63,6 +65,12 @@ export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabi
       botoes: [1, ...(agente.nex >= 65 ? [2] : [])].map((forca) => ({ rotulo: `+${forca}d20`, custo: base * forca, faz: 'cena' as const, forca })),
     }
   },
+  // As ajudas: na mesa, valem na ficha do aliado (`ajudas.ts`).
+  'inspirar confianca': (_, h) => ({ dica: 'Um aliado rola de novo o teste que acabou de fazer. Gasta a reação.', botoes: [{ rotulo: 'Usar', custo: custoDaHabilidade(h) || 2, faz: 'ajuda', forca: 1 }] }),
+  estrategista: ({ attributes: { INT } }) => ({ dica: 'Ação padrão, 1 PE por aliado: cada um ganha uma ação de movimento no próximo turno.', botoes: Array.from({ length: Math.max(1, INT) }, (_, i) => ({ rotulo: `${i + 1} ${i ? 'aliados' : 'aliado'}`, custo: i + 1, faz: 'ajuda' as const, forca: 1, porAliado: i + 1 })) }),
+  'oficial comandante': (_, h) => ({ dica: 'Ação padrão. Cada aliado em alcance médio ganha uma ação padrão no próximo turno.', botoes: [{ rotulo: 'Usar', custo: custoDaHabilidade(h) || 5, faz: 'ajuda', forca: 1 }] }),
+  'aura de confianca': () => ({ dica: 'Aliados a até 18 m: +5 em Iniciativa e contra presença perturbadora. Você não recebe.', botoes: [{ rotulo: 'Avisar os aliados', custo: 0, faz: 'ajuda', forca: 1 }] }),
+  'desafiar o ego': ({ attributes: { PRE } }, h) => ({ dica: `No ataque de um aliado, com a reação: +${PRE} de dano se acertar. Se errar, desfaça para ter o PE de volta.`, botoes: [{ rotulo: 'Usar', custo: custoDaHabilidade(h) || 1, faz: 'ajuda', forca: Math.max(1, PRE) }] }),
   'tracado conjuratorio': cena('Um símbolo de 1,5 m no chão, com uma ação completa. Vale só dentro dele: +2 em Ocultismo, nas resistências e na DT dos seus rituais.', 1),
   'encarar a morte': cena('Em cenas de ação, o limite de PE por turno é maior.', 0),
   'campo protetor': cena('Ao usar esquiva: +5 na Defesa. Tire no começo do seu próximo turno.', 1),

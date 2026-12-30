@@ -21,6 +21,8 @@
       return mesa.vendo
     },
     verAlcance: (...a) => mesa.verAlcance(...a),
+    aliados: (chave) => mesa.aliados(chave),
+    ajudar: (...a) => mesa.ajudar(...a),
   })
 
   let secreta = $state(false)

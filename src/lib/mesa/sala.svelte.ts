@@ -17,7 +17,7 @@ import { dados3d } from '../dados3d.svelte'
 import { tipoDoArquivo } from '../dados3d/arquivos'
 import { arquivosDaPele, peleDoTema, type Pele } from '../dados3d/peles'
 import { aoMudarInternet, comInternet, ehFaltaDeInternet, ErroSemInternet, internet } from '../internet.svelte'
-import { nomePericia } from '../regras'
+import { nomePericia, PERICIAS } from '../regras'
 import { agenteParaDocumento, documentoParaAgente, PREFIXO_IMAGEM, type DocumentoFicha } from '../nuvemMapeamento'
 import type { AmeacaCatalogo } from '../catalogo/tipos'
 import { atualizarToken, lerTesteAmeaca, numerosDoToken, tokenDaAmeaca } from './ameacas'
@@ -122,6 +122,7 @@ import { descontosDasCondicoes, somaDosDescontos } from '../condicoesNoTeste'
 import { gastarPontos } from '../pontosTemporarios'
 import { ajustesDoAtaque, type Ajuste } from './posicao'
 import { lerDt, rituaisDaFicha, type RitualNaMesa } from './rituais'
+import { AJUDAS, ajudasDaFicha, comAjuda, textoDaAjuda, type Ajuda, type ChaveAjuda } from '../ajudas'
 import { abaloDaPerda, dadosContraMedo, danoDaLinha, danoParaPD, juntarPresencas, perdaMental, presencaDoToken, resistenciaMental, rotuloDaPresenca, SIGLA_PERDA, type LinhaPresenca, type PedidoPresenca, type Presenca } from './presenca'
 import { lanceDe } from '../dados3d/criticos'
 import { comPontos, sumiu, type Rastro } from './rastro'
@@ -645,6 +646,10 @@ export interface FichaMesa {
   mental: number
   /** Dados a mais em Vontade contra medo: Cicatrizes Psicológicas, jogando com Determinação. */
   contraMedo: number
+  /** Soma ao teste contra a presença (Aura de Confiança de um aliado). */
+  contraPresenca: number
+  /** Habilidades desta ficha que ajudam os aliados. */
+  ajudas: ChaveAjuda[]
   defesasDano: DefesasDano
   /** Turnos que começou morrendo: as marcas da ficha. */
   turnosMorrendo: number
@@ -2970,7 +2975,8 @@ export class SalaMestre extends Sala {
   }
 
   /** Um teste pela ficha, feito aqui: aparece para todos, com os dados de quem joga, e vai para o log da campanha. */
-  rolarFicha({ ficha: id, dados, bonus, rotulo, secreta }: RolagemDoJogo, junto: (total: number, natural: number) => void) {
+  rolarFicha({ ficha: id, pericia, dados, bonus, rotulo, secreta }: RolagemDoJogo, junto: (total: number, natural: number) => void) {
+    if (!secreta) this.ultimoTeste.set(id, pericia)
     const ficha = this.fichas.find((f) => f.id === id)!
     const r = rolarTeste(dados, bonus)
     const jogados = r.dados.map((d) => ({ value: d.valor, sides: d.lados, kept: d.mantido }))
@@ -2980,6 +2986,56 @@ export class SalaMestre extends Sala {
     if (!secreta) this.repassar({ t: 'rolagem', rolagem })
     const registro: Rolagem = { sheetId: id, characterName: ficha.nome, createdAt: new Date().toISOString(), kind: 'skill', label: rotulo.slice(0, 200), detail: r.detalhe, dice: jogados, modifier: bonus, total: r.total, attack: null, damage: null, critical: r.natural === 20 }
     this.registrarRolagem(registro, { uid: this.mesa.gmUid, nome: 'Mestre' }, secreta, secreta ? undefined : (codigo) => this.jaMostradas.add(codigo)).catch((e) => console.error('Falha ao registrar o teste', e))
+  }
+
+  // ---------- Ajuda entre os personagens ----------
+
+  /** O último teste de perícia de cada ficha, para Inspirar Confiança. */
+  private ultimoTeste = new Map<string, string>()
+  /** Alguém ajudou um aliado; `desfazer` tira o que entrou nas fichas. */
+  aoAjudar: (titulo: string, texto: string, desfazer?: () => void) => void = () => {}
+
+  /** A habilidade de `quem` nos personagens destes tokens: soma na ficha deles, ou só avisa os donos. */
+  async ajudar(quem: string, ajuda: ChaveAjuda, forca: number, tokens: string[], onde = this.cenaId) {
+    const autor = this.fichas.find((f) => f.id === quem)
+    const { faz, nome, efeito, um }: Ajuda = AJUDAS[ajuda]
+    const alvos = [...new Set(this.viva(onde).tokens.filter((t) => tokens.includes(t.id) && t.fichaId !== quem && !t.oculto).map((t) => t.fichaId))].flatMap((id) => this.fichas.filter((f) => f.id === id)).slice(0, um ? 1 : 20)
+    if (!autor?.ajudas.includes(ajuda) || !alvos.length) return
+    const titulo = `${autor.nome}: ${nome}`.slice(0, 120)
+    const texto = textoDaAjuda(ajuda, forca)
+    if (faz === 'denovo') {
+      const pericia = this.ultimoTeste.get(alvos[0].id)
+      const p = pericia && alvos[0].pericias[pericia]
+      if (!p) return this.contarAjuda(alvos, titulo, 'Role de novo o último teste e fique com o segundo resultado', `${alvos[0].nome} pode rolar o último teste de novo.`)
+      this.contarAjuda(alvos, titulo, `${nomePericia(pericia)} rolada de novo: vale este resultado`, `${alvos[0].nome} rola ${nomePericia(pericia)} de novo.`)
+      return this.rolarFicha({ ficha: alvos[0].id, pericia, dados: p.dados, bonus: p.bonus, rotulo: `${nomePericia(pericia)}, de novo`, secreta: false }, () => {})
+    }
+    if (!efeito) return this.contarAjuda(alvos, titulo, `Você ganhou ${texto}`, `${alvos.map((f) => f.nome).join(', ')}: ${texto}.`)
+    const mudadas: FichaMesa[] = []
+    await Promise.all(alvos.map(async (f) => {
+      const foi = f.editavel && (await this.mudarFicha(f, {}, (bruto) => {
+        bruto.scene ??= {}
+        bruto.scene.effects = comAjuda(bruto.scene.effects ?? [], efeito, forca)
+      }))
+      if (foi) mudadas.push(f)
+      this.avisarDono(f, titulo, `${texto}${foi ? '. Já está somado na ficha' : '. Some à mão: o mestre não pode editar a sua ficha'}`)
+    }))
+    const aMao = alvos.filter((f) => !mudadas.includes(f))
+    this.aoAjudar(titulo, `${alvos.map((f) => f.nome).join(', ')}: ${texto}.${aMao.length ? ` Para somar à mão: ${aMao.map((f) => f.nome).join(', ')}.` : ''}`, mudadas.length ? () => {
+      for (const { id } of mudadas) {
+        const f = this.fichas.find((x) => x.id === id)
+        if (f) void this.mudarFicha(f, {}, (bruto) => bruto.scene?.effects && (bruto.scene.effects = bruto.scene.effects.filter((x: string) => x !== efeito)))
+      }
+    } : undefined)
+  }
+
+  private contarAjuda(alvos: FichaMesa[], titulo: string, paraEles: string, paraOMestre: string) {
+    for (const f of alvos) this.avisarDono(f, titulo, paraEles)
+    this.aoAjudar(titulo, paraOMestre)
+  }
+
+  private avisarDono(ficha: FichaMesa, titulo: string, texto: string) {
+    for (const j of this.jogadores.values()) if (this.jogaCom(j, ficha.id)) j.ligacao.enviar({ t: 'ajuda', titulo, texto: `${texto}.`.slice(0, 200) } satisfies MensagemMestre)
   }
 
   // ---------- Presença Perturbadora ----------
@@ -3118,7 +3174,7 @@ export class SalaMestre extends Sala {
     const ficha = this.fichas.find((f) => f.id === linha?.ficha)
     if (!pedido || !linha || linha.total !== null || !ficha) return
     if (jogador && !this.presencasDe(jogador, this.cenaDe(jogador.nome)).some((p) => p.pedido === pedidoId && p.id === tokenId)) return
-    const r = rolarTeste(ficha.resistencias.vontade.dados + ficha.contraMedo, ficha.resistencias.vontade.bonus)
+    const r = rolarTeste(ficha.resistencias.vontade.dados + ficha.contraMedo, ficha.resistencias.vontade.bonus + ficha.contraPresenca)
     const dados = r.dados.map((d) => ({ value: d.valor, sides: d.lados, kept: d.mantido }))
     const passou = r.total >= pedido.dt
     const perda = perdaMental(danoDaLinha(pedido, linha), passou, ficha.mental)
@@ -3443,6 +3499,8 @@ export class SalaMestre extends Sala {
           nex: agente.nex,
           mental: Math.max(resistenciaMental(agente), calc.mental),
           contraMedo: dadosContraMedo(agente),
+          contraPresenca: agente.scene.effects.includes('ajuda:confianca') ? 5 : 0,
+          ajudas: ajudasDaFicha(agente),
           defesasDano: { ...daFicha, resistencias: [...daFicha.resistencias, ...calc.resistencias] },
           turnosMorrendo: agente.conditions.deathMarks.filter(Boolean).length,
           editavel: doc.gmCanEdit,
@@ -3523,6 +3581,8 @@ export class SalaMestre extends Sala {
       this.jogo.receberRolagem(r)
     })
     if (!secreta) this.repassar({ t: 'rolagem', rolagem })
+    const pericia = r.kind === 'skill' && r.sheetId && PERICIAS.find((p) => r.label === p.nome)
+    if (pericia) this.ultimoTeste.set(r.sheetId!, pericia.chave)
     if (r.kind === 'skill' && r.label === nomePericia('iniciativa')) this.receberIniciativa(r.sheetId, r.total)
   }
 
@@ -3866,6 +3926,10 @@ export class SalaMestre extends Sala {
       const onde = this.cenaDe(jogador.nome)
       const { iniciativa } = this.viva(onde)
       if (iniciativa?.vez === m.id && this.vezDe(jogador, { iniciativa })) this.aoTerminarVez(jogador.nome!, this.esperar(m.id, m.como, onde), m.como)
+    } else if (m.t === 'ajudar') {
+      if (!jogador.nome || Date.now() - jogador.ultimoSinal < INTERVALO_SINAL || !this.jogaCom(jogador, m.ficha)) return
+      jogador.ultimoSinal = Date.now()
+      await this.ajudar(m.ficha, m.ajuda, m.forca, m.alvos.filter((id) => jogador.recebido.tokens.has(id)), this.cenaDe(jogador.nome))
     } else if (m.t === 'agir' || m.t === 'defesa') {
       const onde = this.cenaDe(jogador.nome)
       const { iniciativa, tokens } = this.viva(onde)
@@ -4369,6 +4433,8 @@ export class SalaJogador extends Sala {
       if (this.viuQuadro) this.buscarImagens()
     } else if (m.t === 'bilhete') {
       this.receberBilhete('Mestre', m.texto)
+    } else if (m.t === 'ajuda') {
+      this.aoAjuda(m.titulo, m.texto)
     } else if (m.t === 'pistas') {
       this.pistas = m.pistas
       this.buscarImagens()
@@ -4679,6 +4745,13 @@ export class SalaJogador extends Sala {
     if (blob.size > LIMITE_FIGURA) throw new Error('A imagem é grande demais.')
     this.ligacao?.enviarImagem(hash, blob)
     this.ligacao?.enviar({ t: 'figura', id, imagem: hash } satisfies MensagemJogador)
+  }
+
+  /** Um aliado usou uma habilidade no personagem daqui. */
+  aoAjuda: (titulo: string, texto: string) => void = () => {}
+
+  ajudar(ficha: string, ajuda: ChaveAjuda, forca: number, alvos: string[]) {
+    this.ligacao?.enviar({ t: 'ajudar', ficha, ajuda, forca, alvos } satisfies MensagemJogador)
   }
 
   mandarBilhete(texto: string) {

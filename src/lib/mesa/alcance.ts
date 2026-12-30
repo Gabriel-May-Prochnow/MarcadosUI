@@ -1,5 +1,6 @@
 // Até onde um ataque do token chega e quem está nesse círculo. Puro, testado no Vitest.
 
+import type { ChaveAjuda } from '../ajudas'
 import type { Cena, Token } from './cena'
 import { noChao } from './chao'
 
@@ -59,6 +60,10 @@ export interface MesaDaFicha {
   /** Ataque cujo alcance está no mapa. */
   readonly vendo: string | undefined
   verAlcance: (chave: ChaveAlcance, ataque: { id: string; nome: string }) => void
+  /** Personagens de outras fichas à vista: os que estão no alcance ou, com o dono desta fora do mapa, todos. */
+  aliados: (chave: ChaveAlcance) => { id: string; nome: string }[]
+  /** Conta ao mestre a habilidade usada nestes aliados. */
+  ajudar: (ajuda: ChaveAjuda, forca: number, alvos: string[]) => void
 }
 
 /** Só encostar na borda não conta: senão, o alcance de 6 quadrados pegaria também o sétimo. */

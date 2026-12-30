@@ -815,16 +815,23 @@ export async function usarHabilidade(h: Habilidade, custo = custoDaHabilidade(h)
 }
 
 /** Cura, PE temporários ou efeito de cena da habilidade: paga o custo e faz. */
-export async function usarAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido = 0) {
+export async function usarAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido = 0): Promise<boolean> {
+  const id = ficha.agente?.id
+  const usou = await fazerAcao(h, b, danoSofrido)
+  // Em teste, ou só olhando, nada vai para os aliados.
+  return usou && ehDaFicha(id ?? '') && !ficha.modoTeste && !ficha.somenteLeitura
+}
+
+async function fazerAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido: number): Promise<boolean> {
   const nome = nomeBonito(h) || 'Habilidade'
   // Dano menor que 2 não tem metade a tirar, mas a pessoa decide se paga.
   const pago = await pagar(nome, b.custo, false)
   const id = ficha.agente?.id
-  if (!pago || !id) return
+  if (!pago || !id) return false
   // Sem custo, não há o que dizer sobre o PE.
   const pagos = b.custo ? [pago] : []
   const semMudar = ficha.modoTeste || ficha.somenteLeitura
-  const dizer = (saida: Saida) => avisar({ tipo: 'info', titulo: nome, ...avisoDe(id, [...pagos, saida]) }, 10_000)
+  const dizer = (saida: Saida) => (avisar({ tipo: 'info', titulo: nome, ...avisoDe(id, [...pagos, saida]) }, 10_000), true)
   if (b.faz === 'metade' && b.menos) {
     const resta = Math.max(0, danoSofrido - b.menos)
     const antes = [...ficha.agente!.scene.effects]
@@ -832,12 +839,14 @@ export async function usarAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido 
     const aviso = avisoDe(id, [...pagos, { texto: `De ${danoSofrido} para ${resta} de dano.`, devolver: semMudar ? null : () => (ficha.agente!.scene.effects = antes) }])
     // O dano pode ser mental: aí sai da Sanidade, e a pessoa tira à mão.
     const tirar = { nome: `Tirar ${resta} da Vida`, fazer: () => ehDaFicha(id) && avisar({ tipo: 'info', titulo: nome, ...avisoDe(id, [levarDano(resta, false)]) }, 10_000) }
-    return avisar({ tipo: 'info', titulo: nome, ...aviso, ...(resta && !semMudar ? { outra: tirar } : {}) }, 10_000)
+    avisar({ tipo: 'info', titulo: nome, ...aviso, ...(resta && !semMudar ? { outra: tirar } : {}) }, 10_000)
+    return true
   }
   if (b.faz === 'metade') {
     const resta = Math.floor(danoSofrido / 2)
     return dizer(semMudar ? { texto: `De ${danoSofrido} para ${resta} de dano.`, devolver: null } : comTextos([`De ${danoSofrido} para ${resta} de dano`], levarDano(resta)))
   }
+  if (b.faz === 'ajuda') return dizer({ texto: 'O bônus é dos aliados.', devolver: null })
   if (b.faz === 'cena') {
     const chave = nomeDaHabilidade(h)
     if (semMudar) return dizer({ texto: 'Valeria até o fim da cena.', devolver: null })
@@ -878,6 +887,7 @@ export async function usarAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido 
       }
     },
   )
+  return true
 }
 
 /** O dano que derrubaria não derruba: fica com 1, sai de Morrendo e paga o que a habilidade cobra em Vida. */
