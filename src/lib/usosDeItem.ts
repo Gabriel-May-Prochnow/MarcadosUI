@@ -178,7 +178,9 @@ export function usosDoItem(agente: Agente, item: Item): UsoDoItem[] {
   }
   // Maldição de medicamento: PE junto do remédio, com teste.
   if (temMod(item, 'as06-esforco-espiral')) lista.push({ id: 'espiral', rotulo: 'Esforço Espiral: 1d8+1 PE', dica: 'Junto do medicamento. Na falha, frustrado', dados: '1d8+1', da: 'pe', teste: { pericia: 'fortitude', dt: 20 } })
-  return lista
+  if (!agente.optionalRules.determination) return lista
+  const comPD = (t: string) => t.replace(/\bPE\b/g, 'PD')
+  return lista.map((u) => ({ ...u, rotulo: comPD(u.rotulo), dica: comPD(u.dica) }))
 }
 
 /** Quanto do dano o ritual devolve em Vida: Cicatrização cura tudo, Hemofagia, a metade. */

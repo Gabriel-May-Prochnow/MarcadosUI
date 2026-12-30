@@ -84,7 +84,7 @@ async function rodar(aparelho, opcoes) {
     await secao(/Itens|Inventário/)
     await abrirCartao(p, 'Pergaminho da Pertinácia')
     await foto(`item-${sigla}`)
-    await botao(new RegExp(`Usar: .5 ${sigla} temp`)).first().click()
+    await botao(new RegExp(`Usar: .5 ${sigla} temp`)).last().click()
     await avisos.getByRole('button', { name: /Rolar Ocultismo/ }).waitFor()
     confere(`${sigla}: o pergaminho dá 5 e pede Ocultismo`, (await temporarios()) === `5,${ficam}`)
     await fecharAvisos()
