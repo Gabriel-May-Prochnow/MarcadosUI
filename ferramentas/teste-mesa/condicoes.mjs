@@ -94,7 +94,7 @@ await cartao.getByRole('button', { name: 'Adicionar “Amaldiçoado pela vila”
 conferir((await selos(P, 'beto')) === 'pasmo,Amaldiçoado pela vila', 'e aceita uma escrita na hora')
 await P.keyboard.press('Escape')
 await P.mouse.click(...(await naTela(P, 'livre')))
-conferir((await aba(cartao, 'Token').getAttribute('aria-pressed')) === 'true', 'depois de fechar, o cartão volta a abrir no token')
+conferir((await aba(cartao, 'Geral').getAttribute('aria-pressed')) === 'true', 'depois de fechar, o cartão volta a abrir no geral')
 await P.keyboard.press('Escape')
 
 console.log('No celular do jogador')

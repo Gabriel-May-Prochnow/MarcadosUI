@@ -1,10 +1,10 @@
 <script lang="ts">
-  // As duas partes do cartão que abre ao tocar num token: o token e as condições dele.
+  // As duas partes do cartão que abre ao tocar num token: o geral e as condições dele.
   let { aba = $bindable(), quantas }: { aba: 'token' | 'condicoes'; quantas: number } = $props()
 </script>
 
 <div class="abas" role="group" aria-label="O que ver deste token">
-  <button aria-pressed={aba === 'token'} onclick={() => (aba = 'token')}>Token</button>
+  <button aria-pressed={aba === 'token'} onclick={() => (aba = 'token')}>Geral</button>
   <button aria-pressed={aba === 'condicoes'} onclick={() => (aba = 'condicoes')}>Condições{quantas ? ` (${quantas})` : ''}</button>
 </div>
 
