@@ -260,6 +260,17 @@ export const vidaTemporariaSchema = z.object({
 const marcas = () =>
   z.array(z.boolean()).length(3).default([false, false, false])
 
+/** Um perigo que ainda vale (`perigos.ts`); também no token solto da mesa. */
+export const perigoNaFichaSchema = z.object({
+  key: texto(),
+  stage: z.number().int().min(0).default(0),
+  tests: z.number().int().min(0).default(0),
+  passes: z.number().int().min(0).default(0),
+  left: z.number().int().min(0).nullable().default(null),
+  lost: z.number().int().min(0).default(0),
+  conditions: z.array(texto()).default([]),
+})
+
 export const agenteSchema = z.object({
   id: z.string().min(1).default(novoId),
   ownerId: z.string().nullable().default(null),
@@ -305,15 +316,7 @@ export const agenteSchema = z.object({
   /** Venenos, doenças e outros perigos que ainda valem (`perigos.ts`). */
   hazards: z
     .array(
-      z.object({
-        key: texto(),
-        stage: z.number().int().min(0).default(0),
-        tests: z.number().int().min(0).default(0),
-        passes: z.number().int().min(0).default(0),
-        left: z.number().int().min(0).nullable().default(null),
-        lost: z.number().int().min(0).default(0),
-        conditions: z.array(texto()).default([]),
-      }),
+      perigoNaFichaSchema,
     )
     .max(20)
     .default([])
@@ -368,6 +371,8 @@ export const agenteSchema = z.object({
       tempGained: z.number().int().min(0).default(0),
       /** Vida temporária: o dano gasta esta primeiro (ver `vidaTemporaria.ts`). */
       tempPv: z.array(vidaTemporariaSchema).default([]),
+      /** Veneno passado em cada arma: id do ataque e chave de `perigos.ts`. */
+      poisons: z.array(z.object({ attack: texto(), key: texto() })).max(20).default([]),
       /** Efeitos de medo já sofridos nesta cena (ver `medo.ts`). */
       fear: z.array(z.object({ effect: z.number().int().min(2).max(20), active: z.boolean().default(true) })).max(50).default([]),
       /** Entregou-se ao medo: falta recuperar Sanidade na rodada seguinte. */

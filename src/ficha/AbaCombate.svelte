@@ -4,7 +4,7 @@
   import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novoAtaque, novoDanoAdicional, type Ataque } from '../lib/esquema'
-  import { rolarAtaqueDaFicha, rolarLivre } from '../lib/rolagens'
+  import { passarVeneno, rolarAtaqueDaFicha, rolarLivre } from '../lib/rolagens'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
   import { expressaoValida } from '../lib/dados'
   import { ALCANCES_ATAQUE, ATRIBUTOS, LIMITE_NOME, NOMES_ATRIBUTOS, PERICIAS, TIPOS_DANO, nomePericia } from '../lib/regras'
@@ -26,6 +26,7 @@
   import { nomesDoUso } from '../lib/habilidadesClasse'
   import { comEfeitos } from '../lib/efeitoRolagem'
   import { descreverEfeito, efeitosNoAtaque, pedeFavorita } from '../lib/habilidadesAutomaticas'
+  import { PERIGOS, venenosDeArma } from '../lib/perigos'
   import ModoTeste from './ModoTeste.svelte'
 
   const agente = $derived(ficha.agente!)
@@ -134,6 +135,7 @@
 
 <div class="lista">
   {#each ataques as ataque (ataque.id)}
+    {@const veneno = agente.scene.poisons.find((v) => v.attack === ataque.id && PERIGOS[v.key])}
     {@const arma = ataque.itemId ? agente.inventory.items.find((i) => i.id === ataque.itemId) : undefined}
     {@const acoesDaArma = arma ? acoesDoItem(arma) : []}
     {@const usos = nomesDoUso(agente, ataque.skill, ataque)}
@@ -145,7 +147,7 @@
         {#if acoesDaArma.length}<AcoesItem item={arma!} acoes={acoesDaArma} />{/if}
       </div>
     {/snippet}
-    <Card uso={acoesDaArma.length || usos.length ? uso : undefined} dica={[...usos, ...acoesDaArma.map((a) => a.nome)].join(', ')} titulo={ataque.name} resumo="Dano {textoDano(pronto)}{fixo(automaticos)} · Crítico {pronto.critMargin < 20 ? `${pronto.critMargin}/` : ''}x{pronto.critMult}">
+    <Card uso={acoesDaArma.length || usos.length ? uso : undefined} dica={[...usos, ...acoesDaArma.map((a) => a.nome)].join(', ')} titulo={ataque.name} resumo="Dano {textoDano(pronto)}{fixo(automaticos)} · Crítico {pronto.critMargin < 20 ? `${pronto.critMargin}/` : ''}x{pronto.critMult}{veneno ? ` · Veneno: ${PERIGOS[veneno.key].nome}` : ''}">
       {#snippet cabecalho()}
         {@const alcance = alcanceDoAtaque(ataque)}
         {#if mesa?.noMapa && alcance}
@@ -174,6 +176,14 @@
             <dd>{d.value}{d.damageType ? ` · ${d.damageType}` : ''}{d.multipliesOnCrit ? ' · multiplica no crítico' : ''}</dd>
           {/each}
         </dl>
+        {#if !ficha.somenteLeitura}
+          <label class="veneno">Veneno na arma
+            <select value={veneno?.key ?? ''} onchange={(e) => passarVeneno(ataque.id, e.currentTarget.value)}>
+              <option value="">Nenhum</option>
+              {#each venenosDeArma() as [chave, p] (chave)}<option value={chave}>{p.nome}: DT {p.dt}, {p.como.toLowerCase()}</option>{/each}
+            </select>
+          </label>
+        {/if}
         {#if ataque.notes}<p class="notas">{ataque.notes}</p>{/if}
         {#if ataque.itemId}<p class="notas">Gerado pela arma equipada no inventário.</p>{/if}
       {/snippet}
@@ -314,6 +324,17 @@
 </Modal>
 
 <style>
+  .veneno {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+  .veneno select {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+  }
   .livre {
     display: flex;
     gap: var(--space-2);

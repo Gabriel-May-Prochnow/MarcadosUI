@@ -729,3 +729,9 @@ Pedido do usuário: "Pense em mais levas de automação também para ir fazendo 
   - "Derrubar" por 5 ou mais empurra em linha reta; para outro lado, o mestre arrasta. Empurrar para em paredes e na beira do mapa.
   - Fintado fica desprevenido até a rodada seguinte: a mesa não conta "só contra o próximo ataque". Também não conta a distância da investida nem o dano no item quebrado.
   - Golpe de misericórdia mostra o d4 e o que ele quer dizer; ninguém morre sozinho.
+- [x] Leva 13, veneno na arma e perigos na mesa (testes `veneno.mjs` e `perigoMesa.mjs`).
+  - O veneno sai da arma no primeiro acerto ou no fim da cena. Fora da mesa, a pessoa toca em "Acertou: gastar". A ação padrão de passar o veneno e a compra dele não são contadas.
+  - Veneno de ferimento só vale se o golpe tirar pelo menos 1 PV; o de contato, com qualquer acerto.
+  - A mesa rola por todos, também pelos personagens; os jogadores só veem os testes dos personagens. O mestre pode trocar o resultado antes de aplicar.
+  - Se a pessoa já rolou a rodada pela ficha, a mesa percebe e não tira de novo.
+- [ ] Publicar as levas 12 e 13 (só hosting): o usuário já autorizou.

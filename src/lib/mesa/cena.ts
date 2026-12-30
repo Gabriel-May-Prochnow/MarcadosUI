@@ -4,6 +4,7 @@
 
 import { z } from 'zod'
 import { CHAVES_ALCANCE } from './alcance'
+import { perigoNaFichaSchema } from '../esquema'
 import { CHAVES_TIPO_ACAO, criaturaSchema, LETRAS_ACAO, testeSchema } from './criatura'
 import { achatamento, deCasas, ehIsometrica, emCasas, encaixarNoLosango, losangoDe, noChao } from './chao'
 import { iniciativaVista } from './iniciativa'
@@ -130,6 +131,8 @@ export const tokenSchema = z.object({
   condicoes: z.array(z.string().min(1).max(40)).max(60).default([]),
   /** Condições com hora de acabar: a última rodada delas, contada pela iniciativa. */
   prazos: z.array(z.object({ chave: z.string().min(1).max(40), fim: z.number().int().min(1).max(200_000) })).max(60).default([]),
+  /** Só o mestre vê: venenos e outros perigos que ainda valem; os de uma ficha ficam nela. */
+  perigos: z.array(perigoNaFichaSchema).max(20).optional(),
   /** Quantos turnos começou morrendo nesta cena; o de uma ficha são as marcas dela. */
   turnosMorrendo: z.number().int().min(0).max(3).optional(),
   /** Com os PV liberados na mesa, os deste token aparecem para os jogadores. */
@@ -438,7 +441,7 @@ export function mapasDa(cena: Pick<Cena, 'mapa' | 'mapas'>): MapaNaCena[] {
 
 /** O token como modelo para usar de novo: sem dono, ficha, companhia e com os PV cheios. */
 export function modeloDe(token: Token): Token {
-  return { ...token, fichaId: null, presoA: null, dono: null, oculto: false, fixo: false, condicoes: [], prazos: [], temporarios: 0, pv: token.pv && { ...token.pv, atual: token.pv.max } }
+  return { ...token, fichaId: null, presoA: null, dono: null, oculto: false, fixo: false, condicoes: [], prazos: [], perigos: undefined, temporarios: 0, pv: token.pv && { ...token.pv, atual: token.pv.max } }
 }
 
 /** "Zumbi", depois "Zumbi 2", "Zumbi 3"...; a cópia do "Zumbi 2" também segue a conta. */
@@ -637,6 +640,7 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
     iniciativa: null,
     ameaca: null,
     criatura: null,
+    perigos: undefined,
     // Dos outros, só o que a luz acesa mostra; o que está apagado, só quem pode acender sabe.
     ...(t.fonte ? { fonte: t.luz === null ? null : { ...t.fonte, tipo: null, nome: '' } } : {}),
     pv: mostrarPv && t.pvVisivel ? t.pv : null,
