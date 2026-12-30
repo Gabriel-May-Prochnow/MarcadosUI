@@ -7,6 +7,7 @@
   import { ajustarAtual, resumoEscudo } from '../lib/escudo'
   import { apiCampanhas } from '../lib/conta.svelte'
   import { avisar, enderecoDa } from '../lib/estado.svelte'
+  import { gastarVida } from '../lib/vidaTemporaria'
   import { mensagemAmigavel } from '../lib/mensagens'
 
   let {
@@ -20,14 +21,22 @@
   const CORES: Record<ChaveRecurso, string> = { pv: 'var(--pv)', san: 'var(--san)', pe: 'var(--pe)', pd: 'var(--pd)' }
   let gravando = $state(false)
 
-  async function gravar(chave: ChaveRecurso, novo: (atual: number) => number) {
+  /** `dano`: gasta a vida temporária antes. */
+  async function gravar(chave: ChaveRecurso, novo: (atual: number) => number, dano = 0) {
     gravando = true
     try {
       const { db, alterarFicha } = await apiCampanhas()
       await alterarFicha(db, agente.id, (bruto) => {
         bruto.resources ??= {}
         bruto.resources[chave] ??= { current: 0, maxOverride: null }
-        bruto.resources[chave].current = novo(Number(bruto.resources[chave].current) || 0)
+        const atual = Number(bruto.resources[chave].current) || 0
+        const lista = dano && Array.isArray(bruto.scene?.tempPv) ? bruto.scene.tempPv : []
+        if (!lista.length) bruto.resources[chave].current = novo(atual)
+        else {
+          const gasto = gastarVida(lista, atual, dano)
+          bruto.resources[chave].current = gasto.atual
+          bruto.scene.tempPv = gasto.lista
+        }
       })
     } catch (e) {
       console.error(e)
@@ -38,7 +47,7 @@
   }
 
   function mudar(chave: ChaveRecurso, delta: number, max: number) {
-    gravar(chave, (atual) => ajustarAtual(atual, delta, max))
+    gravar(chave, (atual) => ajustarAtual(atual, delta, max), chave === 'pv' && delta < 0 ? -delta : 0)
   }
 
   function definir(chave: ChaveRecurso, valor: number) {
@@ -83,6 +92,7 @@
             {:else}
               <span>{rec.atual}</span>
             {/if}
+            {#if rec.temporarios}<span class="temporarios" title="Temporários">+{rec.temporarios}</span>{/if}
             <span>/ {rec.max}</span>
           </div>
         </div>
@@ -221,6 +231,9 @@
   }
   .numeros small {
     font-size: 12px;
+  }
+  .temporarios {
+    color: #bfe6ff;
   }
   .numeros input {
     width: 2.3em;

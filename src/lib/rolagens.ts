@@ -22,6 +22,10 @@ import { calcular } from './calculos'
 import { escreverTipos } from './mesa/acerto'
 import { BONUS_GUARDADOS, bonusDe, bonusValeEm, ganhosDoInterludio, limiteDoBonus, recuperar, type ChaveBonus, type Estudo, type Interludio } from './interludio'
 import { gastarUma, textoRestante } from './municao'
+import { gastarVida, ganharTemporaria, totalTemporaria, vidaDoRitual, vidaPeloNome, type VidaDoRitual } from './vidaTemporaria'
+
+/** Cópia solta do que está na ficha (o arquivo não é .svelte.ts). */
+const copia = <T>(x: T): T => JSON.parse(JSON.stringify(x))
 
 const converter = (dados: Dado[]): DadoRolado[] =>
   dados.map((d) => ({ value: d.valor, sides: d.lados, kept: d.mantido }))
@@ -230,8 +234,9 @@ export async function rolarAtaqueCom(ataque: Ataque, uso: Uso): Promise<boolean>
 const comTeste = (rotulo: string) => (ficha.modoTeste ? `${rotulo} · teste` : rotulo)
 
 /** Rola os dados do ritual, se houver. */
-function rolarRitual(dados: string, rotulo: string, mais: number, maisDt = 0) {
+function rolarRitual(dados: string, rotulo: string, mais: number, maisDt = 0, vida?: { fonte: string; regra: VidaDoRitual }) {
   if (!dados.trim()) return
+  const id = ficha.agente?.id
   const r = rolarExpressao(dados, { bonus: mais })
   registrarRolagem({
     kind: 'ritual',
@@ -242,9 +247,42 @@ function rolarRitual(dados: string, rotulo: string, mais: number, maisDt = 0) {
     modifier: r.modificador,
     total: r.total,
     attack: null,
-    damage: r.total,
+    // Dados que só dão vida a quem conjura não são dano para ninguém na mesa.
+    damage: vida && !vida.regra.porSer ? null : r.total,
     critical: false,
+  }, !vida || vida.regra.valor !== null || !id ? undefined : () => {
+    if (!ehDaFicha(id)) return { texto: `A ficha foi fechada antes: some ${r.total} de vida temporária à mão.` }
+    if (!vida.regra.porSer) return avisoDe(id, [ganharVida(vida.fonte, r.total)])
+    const porSer = (): Pick<Aviso, 'texto' | 'outra'> => ({ texto: 'Vida temporária: some uma vez para cada ser atingido.', outra: { nome: `+${r.total} por um ser`, fazer: () => {
+      if (!ehDaFicha(id)) return
+      const { texto, acao } = avisoDe(id, [ganharVida(vida.fonte, r.total, false, true)])
+      avisar({ tipo: 'info', titulo: vida.fonte, texto, acao, outra: porSer().outra }, 15_000)
+    } } })
+    return porSer()
   })
+}
+
+/** Vida temporária de um ritual ou poder, até o fim da cena. */
+function ganharVida(fonte: string, quanto: number, soFisica = false, somar = false): Saida {
+  const oque = `${quanto} de Vida temporária${soFisica ? ', só contra dano físico' : ''}`
+  if (semMudarNada()) return { texto: `Ganharia ${oque}.`, devolver: null }
+  const antes = copia(ficha.agente!.scene.tempPv)
+  const depois = ganharTemporaria(antes, { source: fonte, amount: quanto, physical: soFisica }, somar)
+  const veio = totalTemporaria(depois) - totalTemporaria(antes)
+  ficha.agente!.scene.tempPv = depois
+  if (!veio) return { texto: 'A Vida temporária desta fonte já era igual ou maior.', devolver: null }
+  return { texto: `+${oque}, até o fim da cena.`, devolver: () => (ficha.agente!.scene.tempPv = antes) }
+}
+
+/** Vida temporária escrita à mão. */
+export function adicionarVidaTemporaria(quanto: number, soFisica: boolean) {
+  const agente = ficha.agente
+  if (!agente || ficha.somenteLeitura || quanto <= 0) return
+  agente.scene.tempPv = ganharTemporaria(agente.scene.tempPv, { source: soFisica ? 'Contra dano físico' : 'Temporária', amount: quanto, physical: soFisica }, true)
+}
+
+export function tirarVidaTemporaria(fonte: string) {
+  if (ficha.agente && !ficha.somenteLeitura) ficha.agente.scene.tempPv = ficha.agente.scene.tempPv.filter((v) => v.source !== fonte)
 }
 
 /** O que saiu da ficha, com um texto para o aviso e como devolver. */
@@ -314,11 +352,30 @@ async function pagarComVida(nome: string, custo: number): Promise<Saida | null> 
   return perderVida(custo)
 }
 
+/** Custo pago com Vida: a temporária não paga. */
 function perderVida(quanto: number): Saida {
   const { pv } = ficha.agente!.resources
   const { gasto, resta } = contaDoGasto(pv.current, quanto)
   pv.current = resta
   return { texto: `−${gasto} de Vida, ficou com ${resta}.`, devolver: () => (ficha.agente!.resources.pv.current += gasto) }
+}
+
+/** Dano sofrido: gasta a vida temporária antes. */
+function levarDano(quanto: number, fisico = true): Saida {
+  const { resources, scene } = ficha.agente!
+  const antes = copia(scene.tempPv)
+  const { lista, segurou } = gastarVida(antes, resources.pv.current, quanto, fisico ? quanto : 0)
+  if (!segurou) return perderVida(quanto)
+  scene.tempPv = lista
+  const saida = perderVida(quanto - segurou)
+  const sobra = totalTemporaria(lista)
+  return {
+    texto: `−${segurou} de Vida temporária${sobra ? `, restam ${sobra}` : ', que acabou'}. ${quanto > segurou ? saida.texto : ''}`.trim(),
+    devolver: () => {
+      saida.devolver?.()
+      ficha.agente!.scene.tempPv = antes
+    },
+  }
 }
 
 /** Tira Sanidade da ficha aberta; a perda permanente sai também do máximo. Com Determinação, tudo sai dos PD. */
@@ -383,12 +440,14 @@ interface MaisDaConjuracao {
   complexa?: EfeitoComplexo
   /** Guarda o ritual no corpo ou na arma, em vez de conjurar. */
   guardar?: 'corpo' | 'arma' | null
+  /** Como reação, em vez de dar vida temporária (Tela de Ruído): o dano que levou, ou null se não foi escrito. */
+  reacao?: { sofrido: number | null }
   /** Quando os dados param. */
   aoFim?: (passou: boolean) => void
 }
 
 /** Conjura: gasta o PE da forma, faz o teste de Ocultismo (se a ficha ou a campanha usam) e rola os dados dela. */
-export async function usarRitual(ritual: Ritual, forma: FormaRitual, opcoes: string[] = [], { teste = semAjuste(), complexa, guardar = null, aoFim }: MaisDaConjuracao = {}): Promise<boolean> {
+export async function usarRitual(ritual: Ritual, forma: FormaRitual, opcoes: string[] = [], { teste = semAjuste(), complexa, guardar = null, reacao, aoFim }: MaisDaConjuracao = {}): Promise<boolean> {
   const nome = nomeDaForma(ritual, forma)
   try {
     // Dados escritos errado aparecem antes de gastar.
@@ -420,14 +479,19 @@ export async function usarRitual(ritual: Ritual, forma: FormaRitual, opcoes: str
   const pericia = ficha.calc?.pericias.ocultismo
   const maisDt = conta.dtAMais + (complexa?.dt ?? 0)
   const dados = comMaisDados(ritual.forms[forma].trim(), conta.maisDados + (complexa?.maisDados ?? 0))
-  const rolar = () => rolarRitual(dados, nome, conta.dano, maisDt)
+  const vida = vidaDoRitual(ritual, forma)
+  const comReacao = reacao && vida?.reacao ? { ...reacao, segura: vida.reacao } : null
+  const fonte = ritual.name || 'Ritual'
+  const rolar = () => rolarRitual(dados, nome, conta.dano, maisDt, vida ? { fonte, regra: vida } : undefined)
+  /** O que o ritual faz na própria ficha, sem dados. */
+  const naFicha = () => (comReacao ? [segurarDano(comReacao.segura, comReacao.sofrido)] : vida?.valor ? [ganharVida(fonte, vida.valor, vida.soFisica)] : [])
   const lembretes = [...(complexa?.aoPassar ?? []), ...(maisDt ? [`+${maisDt} na DT para resistir`] : [])]
   const lembrar = lembretes.length ? [{ texto: `${lembretes.join('. ')}.`, devolver: null }] : []
   if (!testa || !pericia) {
     rolar()
     // Rituais de Medo não têm teste: a perda é certa.
     const medo = fazTesteAoConjurar() && dtDoRitual === null ? [perderSanidade(custoDoParanormal(ritual, forma, custo, 0))] : []
-    avisar({ tipo: 'info', titulo: nome, ...avisoDe(id, [pago, ...medo, ...lembrar]) }, medo.length ? 10_000 : undefined)
+    avisar({ tipo: 'info', titulo: nome, ...avisoDe(id, [pago, ...naFicha(), ...medo, ...lembrar]) }, medo.length ? 10_000 : undefined)
     aoFim?.(true)
     return true
   }
@@ -464,12 +528,20 @@ export async function usarRitual(ritual: Ritual, forma: FormaRitual, opcoes: str
       if (funciona && !guardar) queueMicrotask(rolar)
       const cura = passou && complexa?.cura ? [curarComDados(complexa.cura)] : []
       const caos = oCaos === null ? [] : [pagarOCaos(oCaos, passou)]
-      const aviso = avisoDe(id, [...(funciona ? [] : [{ texto: 'O ritual não funcionou, e o custo foi pago.', devolver: null }]), pago, perderSanidade(preco), ...guardado, ...cura, ...caos, ...(bonus ? [bonus] : []), ...(funciona && !guardar ? lembrar : [])])
+      const aviso = avisoDe(id, [...(funciona ? [] : [{ texto: 'O ritual não funcionou, e o custo foi pago.', devolver: null }]), pago, perderSanidade(preco), ...(funciona && !guardar ? naFicha() : []), ...guardado, ...cura, ...caos, ...(bonus ? [bonus] : []), ...(funciona && !guardar ? lembrar : [])])
       queueMicrotask(() => aoFim?.(passou))
       return { ...aviso, texto: `${nome}. ${aviso.texto}` }
     },
   )
   return true
+}
+
+/** Resistência contra um dano só. Sem o dano escrito, a pessoa faz a conta. */
+function segurarDano(segura: number, sofrido: number | null): Saida {
+  if (!sofrido) return { texto: `Resistência ${segura}, só contra este dano.`, devolver: null }
+  const resta = Math.max(0, sofrido - segura)
+  const texto = `De ${sofrido} para ${resta} de dano`
+  return semMudarNada() || !resta ? { texto: `${texto}.`, devolver: null } : comTextos([texto], levarDano(resta))
 }
 
 const comSinal = (n: number) => (n > 0 ? `+${n}` : `−${-n}`)
@@ -529,9 +601,11 @@ export function soltarRitual(r: RitualPreparado) {
   const agente = ficha.agente
   if (!agente || ficha.somenteLeitura) return
   if (!ficha.modoTeste) tirarPreparado(r.id)
-  rolarRitual(r.dice, r.name, 0, r.dt)
+  const guardado = vidaPeloNome(agente.rituals.list, r.name)
+  rolarRitual(r.dice, r.name, 0, r.dt, guardado ? { fonte: guardado.ritual.name, regra: guardado.vida } : undefined)
+  const vida = guardado?.vida.valor ? [ganharVida(guardado.ritual.name, guardado.vida.valor, guardado.vida.soFisica)] : []
   const antes = { ...r }
-  avisar({ tipo: 'info', titulo: r.name, ...avisoDe(agente.id, [{ texto: [r.note, r.dt ? `+${r.dt} na DT para resistir` : '', 'Solto. Os pontos gastos nele já podem voltar'].filter(Boolean).join('. ') + '.', devolver: ficha.modoTeste ? null : () => ficha.agente!.rituals.prepared.push(antes) }]) })
+  avisar({ tipo: 'info', titulo: r.name, ...avisoDe(agente.id, [{ texto: [r.note, r.dt ? `+${r.dt} na DT para resistir` : '', 'Solto. Os pontos gastos nele já podem voltar'].filter(Boolean).join('. ') + '.', devolver: ficha.modoTeste ? null : () => ficha.agente!.rituals.prepared.push(antes) }, ...vida]) })
 }
 
 /** Rola um dano que cai em quem conjurou (os desastres) e tira da ficha: Vida, ou Sanidade (PD) no dano mental. */
@@ -546,7 +620,7 @@ export function sofrerDano(nome: string, dados: string, em: 'pv' | 'mental') {
     { kind: 'free', label: nome, detail: r.detalhe, dice: converter(r.dados), modifier: r.modificador, total: r.total, attack: null, damage: null, critical: false },
     () => {
       if (!ehDaFicha(id)) return { texto: 'A ficha foi fechada antes: tire o dano à mão.' }
-      const saida = em === 'mental' ? perderSanidade({ dt: null, passou: false, sanidade: total, permanente: 0 }, nome) : semMudarNada() ? { texto: `Perderia ${total} de Vida.`, devolver: null } : perderVida(total)
+      const saida = em === 'mental' ? perderSanidade({ dt: null, passou: false, sanidade: total, permanente: 0 }, nome) : semMudarNada() ? { texto: `Perderia ${total} de Vida.`, devolver: null } : levarDano(total, false)
       return avisoDe(id, [...(segura ? [{ texto: `A resistência mental segurou ${Math.min(segura, r.total)}.`, devolver: null }] : []), saida])
     },
   )
@@ -601,7 +675,7 @@ export async function usarAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido 
   const dizer = (saida: Saida) => avisar({ tipo: 'info', titulo: nome, ...avisoDe(id, [...pagos, saida]) }, 10_000)
   if (b.faz === 'metade') {
     const resta = Math.floor(danoSofrido / 2)
-    return dizer(semMudar ? { texto: `De ${danoSofrido} para ${resta} de dano.`, devolver: null } : comTextos([`De ${danoSofrido} para ${resta} de dano`], perderVida(resta)))
+    return dizer(semMudar ? { texto: `De ${danoSofrido} para ${resta} de dano.`, devolver: null } : comTextos([`De ${danoSofrido} para ${resta} de dano`], levarDano(resta)))
   }
   if (b.faz === 'cena') {
     const chave = nomeDaHabilidade(h)
@@ -659,11 +733,11 @@ function ganharTemporarios(quantos: number, limite?: number): Saida {
 export function acabarCena(efeito?: string) {
   const agente = ficha.agente
   if (!agente || ficha.somenteLeitura) return
-  const antes = { ...agente.scene, effects: [...agente.scene.effects] }
+  const antes = copia(agente.scene)
   if (efeito) agente.scene.effects = agente.scene.effects.filter((x) => x !== efeito)
   else {
-    agente.scene = { effects: [], tempPe: 0, tempGained: 0 }
-    avisar({ tipo: 'info', titulo: 'Fim da cena', ...avisoDe(agente.id, [{ texto: 'Os efeitos e os PE temporários acabaram.', devolver: () => (ficha.agente!.scene = antes) }]) })
+    agente.scene = { effects: [], tempPe: 0, tempGained: 0, tempPv: [] }
+    avisar({ tipo: 'info', titulo: 'Fim da cena', ...avisoDe(agente.id, [{ texto: 'Os efeitos, a Vida e os PE temporários acabaram.', devolver: () => (ficha.agente!.scene = antes) }]) })
   }
 }
 

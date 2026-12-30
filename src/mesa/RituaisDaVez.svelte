@@ -6,6 +6,7 @@
   import { comecarConjuracao } from '../lib/conjuracao.svelte'
   import { formasDoRitual, NOMES_FORMAS, recursoDoGasto, type FormaRitual } from '../lib/gasto'
   import { lerAlcance, type ChaveAlcance } from '../lib/mesa/alcance'
+  import { vidaDoRitual } from '../lib/vidaTemporaria'
   import Icone from '../componentes/Icone.svelte'
 
   let { agente, chega, desligado, usar }: { agente: Agente; /** O alvo está neste alcance? */ chega: (alcance: ChaveAlcance) => boolean; desligado: boolean; usar: (r: Ritual, forma: FormaRitual) => void } = $props()
@@ -37,9 +38,10 @@
           {@const conta = contaDoRitual(agente, r, f)}
           {@const custo = conta.custo}
           {@const dados = r.forms[f].trim() && `${r.forms[f].trim()}${conta.dano ? `+${conta.dano}` : ''}`}
-          <button disabled={desligado} onclick={() => usar(r, f)} aria-label="Usar {r.name || 'ritual'}, forma {NOMES_FORMAS[f]}: {custo} {recurso.sigla}{dados ? ` e rolar ${dados}` : ''}">
+          {@const vida = vidaDoRitual(r, f)?.valor}
+          <button disabled={desligado} onclick={() => usar(r, f)} aria-label="Usar {r.name || 'ritual'}, forma {NOMES_FORMAS[f]}: {custo} {recurso.sigla}{dados ? ` e rolar ${dados}` : vida ? `, +${vida} de Vida temporária` : ''}">
             <small>{NOMES_FORMAS[f]} <b class:falta={custo > tem}>{custo} {recurso.sigla}</b></small>
-            <span>{#if dados}<Icone nome="d20" tamanho={14} /> {dados}{:else}Usar{/if}</span>
+            <span>{#if dados}<Icone nome="d20" tamanho={14} /> {dados}{:else if vida}+{vida} de Vida temp.{:else}Usar{/if}</span>
           </button>
         {/each}
       </div>

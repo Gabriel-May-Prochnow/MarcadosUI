@@ -1,7 +1,15 @@
+<script module lang="ts">
+  /** O dano dos botões é físico? Só importa com vida temporária que segura apenas esse. */
+  const dano = $state({ fisico: true })
+</script>
+
 <script lang="ts">
   import { ficha } from '../lib/estado.svelte'
   import type { ChaveRecurso } from '../lib/esquema'
   import { confirmar } from '../lib/dialogos.svelte'
+  import { adicionarVidaTemporaria } from '../lib/rolagens'
+  import { gastarVida, totalTemporaria } from '../lib/vidaTemporaria'
+  import CampoNumero from '../componentes/CampoNumero.svelte'
   import Icone from '../componentes/Icone.svelte'
 
   let { chave, rotulo, cor, icone }: { chave: ChaveRecurso; rotulo: string; cor: string; icone: 'vida' | 'sanidade' | 'esforco' | 'determinacao' } = $props()
@@ -12,7 +20,28 @@
   const maximo = $derived(ficha.calc![chave])
   const proporcao = $derived(maximo.max > 0 ? Math.min(1, Math.max(0, recurso.current / maximo.max)) : 0)
 
+  // Só na Vida: a temporária, gasta antes.
+  const lista = $derived(chave === 'pv' ? ficha.agente!.scene.tempPv : [])
+  const temporaria = $derived(totalTemporaria(lista))
+  const temSoFisica = $derived(lista.some((v) => v.physical))
+  let adicionando = $state(false)
+  let quanto = $state<number | null>(null)
+  let soFisica = $state(false)
+  function adicionar(e: SubmitEvent) {
+    e.preventDefault()
+    if (!quanto) return
+    adicionarVidaTemporaria(quanto, soFisica)
+    quanto = null
+    adicionando = false
+  }
+
   function mudar(delta: number) {
+    if (delta < 0 && temporaria) {
+      const gasto = gastarVida(lista, recurso.current, -delta, dano.fisico ? -delta : 0)
+      ficha.agente!.scene.tempPv = gasto.lista
+      recurso.current = gasto.atual
+      return
+    }
     const novo = recurso.current + delta
     recurso.current = Math.max(0, Math.min(maximo.max, novo))
   }
@@ -42,6 +71,9 @@
     {#if chave === 'san' && ficha.agente!.sanityLost}
       <button class="botao-icone restaurar" onclick={devolver} title="Sanidade perdida para sempre. Clique para devolver.">−{ficha.agente!.sanityLost} para sempre</button>
     {/if}
+    {#if chave === 'pv' && !ficha.somenteLeitura}
+      <button class="botao-icone temporaria" aria-expanded={adicionando} onclick={() => (adicionando = !adicionando)}><Icone nome="mais" tamanho={12} /> Temporária</button>
+    {/if}
     {#if maximo.manual}
       <button
         class="botao-icone restaurar"
@@ -64,6 +96,7 @@
           onchange={(e) => definirAtual(e.currentTarget.valueAsNumber)}
           aria-label="{rotulo} atual"
         />
+        {#if temporaria}<span class="extra" title="Vida temporária: o dano gasta esta primeiro">+{temporaria}</span>{/if}
         <span>/</span>
         <input
           type="number"
@@ -77,6 +110,16 @@
     <button class="passo" onclick={() => mudar(1)} aria-label="{rotulo}: somar 1">+1</button>
     <button class="passo" onclick={() => mudar(PASSO_GRANDE)} aria-label="{rotulo}: somar {PASSO_GRANDE}">+{PASSO_GRANDE}</button>
   </div>
+  {#if adicionando}
+    <form class="nova" onsubmit={adicionar}>
+      <CampoNumero bind:valor={quanto} nulo min={1} max={999} placeholder="Quanto" aria-label="Vida temporária" />
+      <label><input type="checkbox" bind:checked={soFisica} /> Só dano físico</label>
+      <button disabled={!quanto}>Adicionar</button>
+    </form>
+  {/if}
+  {#if temSoFisica && !ficha.somenteLeitura}
+    <label class="fisico"><input type="checkbox" bind:checked={dano.fisico} /> O dano que vou tirar é físico</label>
+  {/if}
 </div>
 
 <style>
@@ -102,6 +145,40 @@
     color: var(--aviso);
     min-height: 0;
     padding: 0 var(--space-1);
+  }
+  .temporaria {
+    display: inline-flex;
+    gap: 4px;
+    margin-left: auto;
+    min-height: 0;
+    padding: var(--space-1);
+    font-size: var(--texto-p);
+    color: var(--texto-suave);
+  }
+  .extra {
+    color: #bfe6ff;
+    font-size: 16px;
+  }
+  .nova,
+  .fisico {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-1);
+    font-size: var(--texto-p);
+  }
+  .nova :global(input[type='number']) {
+    flex: 1;
+    min-width: 0;
+  }
+  .nova label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .nova label,
+  .fisico {
+    min-height: 40px;
   }
   .linha {
     display: flex;

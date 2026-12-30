@@ -695,7 +695,8 @@
             min="0"
             value={token.temporarios}
             aria-label="PV temporários"
-            oninput={(e) => inteiro(e, 0, 9999, (n) => sala.alterar(() => (token.temporarios = n), 'pv-extras'))}
+            readonly={!sala.podeMudarFicha(token)}
+            onchange={(e) => inteiro(e, 0, 9999, (n) => void sala.mudarTemporarios(token.id, n))}
           />
         </label>
       </div>

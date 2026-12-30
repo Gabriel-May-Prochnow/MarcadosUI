@@ -1,9 +1,9 @@
 <script lang="ts">
-  // O que vale só até o fim da cena: habilidades em uso e PE temporários.
+  // O que vale só até o fim da cena: habilidades em uso, Vida e PE temporários.
   import { ficha } from '../lib/estado.svelte'
   import { recursoDoGasto } from '../lib/gasto'
   import { emUsoNaCena, nomeBonito } from '../lib/habilidadesAutomaticas'
-  import { acabarCena } from '../lib/rolagens'
+  import { acabarCena, tirarVidaTemporaria } from '../lib/rolagens'
   import Icone from '../componentes/Icone.svelte'
 
   /** No computador, o painel de Status já mostra. */
@@ -12,10 +12,16 @@
   const emUso = $derived(emUsoNaCena(agente))
 </script>
 
-{#if emUso.length || agente.scene.tempPe}
+{#if emUso.length || agente.scene.tempPe || agente.scene.tempPv.length}
   <div class="cena" class:soNoCelular role="group" aria-label="Nesta cena">
     <strong>Nesta cena</strong>
     {#if agente.scene.tempPe}<span class="item">+{agente.scene.tempPe} {recursoDoGasto(agente).sigla} {agente.scene.tempPe > 1 ? 'temporários' : 'temporário'}</span>{/if}
+    {#each agente.scene.tempPv as v (v.source)}
+      <span class="item">
+        <span>+{v.amount} de Vida temporária <small>{v.source}{v.physical ? ', só contra dano físico' : ''}</small></span>
+        {#if !ficha.somenteLeitura}<button class="botao-icone" onclick={() => tirarVidaTemporaria(v.source)} aria-label="Tirar a Vida temporária: {v.source}"><Icone nome="fechar" tamanho={14} /></button>{/if}
+      </span>
+    {/each}
     {#each emUso as x (x.nome)}
       <span class="item">
         <span>{nomeBonito(x.h)}{x.forca > 1 ? ` ×${x.forca}` : ''} <small>{x.a.resumo}</small></span>

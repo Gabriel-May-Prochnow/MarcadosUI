@@ -116,6 +116,10 @@ export const TIPOS_DANO = [
   'Impacto', 'Medo', 'Mental', 'Morte', 'Perfuração', 'Sangue', 'Químico',
 ]
 
+const FISICOS = ['Balístico', 'Corte', 'Impacto', 'Perfuração']
+/** O que a vida temporária "só física" segura. Dano sem tipo conhecido costuma ser de arma: conta como físico. */
+export const ehFisico = (tipo: string) => !tipo || FISICOS.includes(tipo)
+
 export const ALCANCES_ATAQUE = ['-', 'Curto', 'Médio', 'Longo', 'Extremo', 'Ilimitado']
 
 export const ELEMENTOS = ['Conhecimento', 'Energia', 'Medo', 'Morte', 'Sangue', 'Varia']

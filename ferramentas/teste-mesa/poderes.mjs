@@ -108,7 +108,7 @@ async function rodar(aparelho, opcoes) {
   await secao(/Poderes|Habilidades/)
   await foto('cena')
   await botao('Fim da cena').first().click()
-  await avisos.getByText('Os efeitos e os PE temporários acabaram.').waitFor()
+  await avisos.getByText('Os efeitos, a Vida e os PE temporários acabaram.').waitFor()
   confere('no fim da cena, tudo some', (await p.getByRole('group', { name: 'Nesta cena' }).count()) === 0)
   await contexto.close()
 }

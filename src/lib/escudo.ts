@@ -4,12 +4,15 @@
 import { calcular } from './calculos'
 import { condicoesDaFicha, nomeCondicao } from './condicoes'
 import type { Agente, ChaveRecurso } from './esquema'
+import { totalTemporaria } from './vidaTemporaria'
 
 export interface RecursoEscudo {
   chave: ChaveRecurso
   rotulo: string
   atual: number
   max: number
+  /** Vida temporária, ou PE (PD) temporários. */
+  temporarios?: number
 }
 
 export interface ResumoEscudo {
@@ -49,6 +52,8 @@ function resistenciasDosExtras(extras: Record<string, unknown>): string[] {
   return saida
 }
 
+const comTemporarios = (quantos: number) => (quantos ? { temporarios: quantos } : {})
+
 export function resumoEscudo(agente: Agente): ResumoEscudo {
   const calc = calcular(agente)
   const chaves: { chave: ChaveRecurso; rotulo: string }[] = agente.optionalRules.determination
@@ -71,6 +76,7 @@ export function resumoEscudo(agente: Agente): ResumoEscudo {
       rotulo,
       atual: agente.resources[chave].current,
       max: calc[chave].max,
+      ...comTemporarios(chave === 'pv' ? totalTemporaria(agente.scene.tempPv) : chave === 'san' ? 0 : agente.scene.tempPe),
     })),
     defesa: calc.defesa,
     bloqueio: calc.bloqueio,

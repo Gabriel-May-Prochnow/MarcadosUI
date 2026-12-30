@@ -52,13 +52,13 @@
   const SEM_RESISTENCIA = { resistencias: [], vulnerabilidades: [], imunidades: [] }
   function leva({ token, passou }: { token: Token; passou: boolean }) {
     const { dano, tipo, metade } = resultado!
-    if (passou && !metade) return { valor: 0, motivos: [] }
+    if (passou && !metade) return { valor: 0, motivos: [], fisico: 0 }
     return danoQuePassa(dano, [{ valor: dano, tipo }], ameaca(token) ?? SEM_RESISTENCIA, passou)
   }
 
   function tirar() {
-    const valores = new Map(resultado!.linhas.map((l) => [l.token.id, -leva(l).valor]))
-    void sala.somarPv([...valores.keys()], (t) => valores.get(t.id)!)
+    const valores = new Map(resultado!.linhas.map((l) => [l.token.id, leva(l)]))
+    void sala.somarPv([...valores.keys()], (t) => -valores.get(t.id)!.valor, (t) => valores.get(t.id)!.fisico)
     ultimo.apagar = dados.apagar
     if (dados.apagar) sala.alterar((c) => (c.efeitos = c.efeitos.filter((e) => e.id !== area.id)))
     voltar()

@@ -10,6 +10,7 @@
   import ConjuracaoComplexa from './ConjuracaoComplexa.svelte'
   import OutrasAcoesRituais from './OutrasAcoesRituais.svelte'
   import { FORMAS_RITUAL as FORMAS, formasDoRitual, NOMES_FORMAS, recursoDoGasto } from '../lib/gasto'
+  import { vidaDoRitual } from '../lib/vidaTemporaria'
   import { alternarOpcaoDoRitual, comMaisDados, contaDoRitual, opcoesDoRitual } from '../lib/conjurar'
   import NestaCena from './NestaCena.svelte'
   import Automaticas from './Automaticas.svelte'
@@ -56,9 +57,20 @@
     marcadas = []
   }
   async function conjurar(r: Ritual, f: (typeof FORMAS)[number]) {
-    if (!(await usarRitual(r, f, [...doRitual(r)], comBonus === r.id ? { teste: $state.snapshot(teste) } : {}))) return
+    const reacao = comoReacao === r.id && vidaDoRitual(r, f)?.reacao ? { sofrido } : undefined
+    if (!(await usarRitual(r, f, [...doRitual(r)], { ...(comBonus === r.id ? { teste: $state.snapshot(teste) } : {}), reacao }))) return
+    sofrido = null
     marcadas = []
     comBonus = ''
+  }
+  /** Ritual com dois modos (Tela de Ruído): o que está como reação, e o dano que ela vai segurar. */
+  let comoReacao = $state('')
+  let sofrido = $state<number | null>(null)
+  /** O que o ritual faz na ficha quando não rola dados. */
+  function semDados(r: Ritual, f: (typeof FORMAS)[number]) {
+    const vida = vidaDoRitual(r, f)
+    if (comoReacao === r.id && vida?.reacao) return `−${vida.reacao} do dano`
+    return vida?.valor ? `+${vida.valor} de Vida temporária` : ''
   }
   const precos = (c: { pe: number; pv: number }) => [c.pe || !c.pv ? `${c.pe} ${sigla}` : '', c.pv ? `${c.pv} PV` : ''].filter(Boolean).join(' + ')
 
@@ -221,6 +233,15 @@
           <button class="abrir-opcoes" aria-expanded={comBonus === r.id} onclick={() => abrirBonus(r)}><Icone nome="d20" tamanho={16} /> <span>Bônus no teste de Ocultismo</span> <span class="seta"><Icone nome="chevron" tamanho={14} /></span></button>
           {#if comBonus === r.id}<BonusOcultismo bind:teste />{/if}
         {/if}
+        {#if vidaDoRitual(r, 'normal')?.reacao}
+          <div class="modos" role="group" aria-label="Como conjurar {r.name}">
+            <button aria-pressed={comoReacao !== r.id} onclick={() => (comoReacao = '')}>Vida temporária</button>
+            <button aria-pressed={comoReacao === r.id} onclick={() => ((comoReacao = r.id), (sofrido = null))}>Reação ao dano</button>
+          </div>
+          {#if comoReacao === r.id}
+            <label class="sofrido">Dano sofrido <CampoNumero bind:valor={sofrido} nulo min={0} max={999} placeholder="Se quiser tirar já" aria-label="Dano sofrido, para {r.name}" /></label>
+          {/if}
+        {/if}
         <div class="formas">
         {#each formasDoRitual(r) as f (f)}
           {@const conta = contaDoRitual(agente, r, f, doRitual(r))}
@@ -229,10 +250,10 @@
           <button
             class="forma"
             onclick={() => conjurar(r, f)}
-            aria-label="Usar {r.name || 'ritual'}, forma {NOMES_FORMAS[f]}: {custo}{r.forms[f].trim() ? ` e rolar ${efeito}` : ''}"
+            aria-label="Usar {r.name || 'ritual'}, forma {NOMES_FORMAS[f]}: {custo}{r.forms[f].trim() ? ` e rolar ${efeito}` : semDados(r, f) ? `, ${semDados(r, f)}` : ''}"
           >
             <span class="nome-forma">{NOMES_FORMAS[f]} <b class="custo">{custo}</b></span>
-            <span class="efeito">{#if r.forms[f].trim()}<Icone nome="d20" tamanho={14} /> {efeito}{:else}Usar{/if}</span>
+            <span class="efeito">{#if r.forms[f].trim()}<Icone nome="d20" tamanho={14} /> {efeito}{:else}{semDados(r, f) || 'Usar'}{/if}</span>
           </button>
         {/each}
         </div>
@@ -469,6 +490,27 @@
   .guardados button {
     flex: none;
     min-height: 44px;
+  }
+  .modos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-1);
+  }
+  .modos button {
+    min-height: 44px;
+  }
+  .modos button[aria-pressed='true'] {
+    border-color: var(--destaque);
+    background: color-mix(in srgb, var(--destaque) 18%, transparent);
+  }
+  .sofrido {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .sofrido :global(input) {
+    flex: 1;
+    min-width: 0;
   }
   .formas {
     display: flex;
