@@ -11,6 +11,7 @@
   import { porTipo, soAtaques } from '../lib/mesa/criatura'
   import { defesaEscolhida, deJogador, type ModoEspera } from '../lib/mesa/iniciativa'
   import { ajustesDoAtaque, nomeDosDados, somaDosAjustes } from '../lib/mesa/posicao'
+  import { MANOBRAS } from '../lib/manobras'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import Ajustes from './Ajustes.svelte'
   import BotaoAtaque from './BotaoAtaque.svelte'
@@ -123,6 +124,13 @@
     trocada = null
   }
 
+  function manobrar(chave: string) {
+    if (esperando || !alvo) return
+    esperando = true
+    setTimeout(() => (esperando = false), PAUSA)
+    mestre.manobrar(token, chave, alvo, somaDosAjustes(ajustesDoAtaque(mestre.cena, token, alvo, true), desligados))
+  }
+
   function mudarJuntos(v: boolean) {
     mestre.juntarInimigos(v)
   }
@@ -194,6 +202,18 @@
   {:else}
     <p class="sem">Sem ataques prontos. Dá para adicionar no cartão do token.</p>
   {/each}
+  {#if alvo && !emGrupo && !token.objeto}
+    <details>
+      <summary>Manobras</summary>
+      {#if noAlcance(mestre.cena, token, 'toque').some((t) => t.id === alvo.id)}
+        <div class="manobras">
+          {#each MANOBRAS.filter((m) => m.chave !== 'esmagar' && (m.chave !== 'soltar' || token.condicoes.includes('agarrado'))) as m (m.chave)}
+            <button disabled={esperando} title={m.explica} onclick={() => manobrar(m.chave)}>{m.nome}</button>
+          {/each}
+        </div>
+      {:else}<p class="sem">Só em quem está ao lado.</p>{/if}
+    </details>
+  {/if}
   <!-- Lado a lado: o cartão fica baixo e não cobre quem está lutando. -->
   <div class="atalhos">
     <button onclick={abrir}>Cartão completo</button>
@@ -244,6 +264,16 @@
     min-height: 40px;
   }
   /* Criatura com muita coisa: terminar a vez continua à vista. */
+  .manobras {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-1);
+  }
+  .manobras > button {
+    flex: 1 0 30%;
+    min-height: 40px;
+  }
   .atalhos {
     position: sticky;
     bottom: calc(-1 * var(--space-3));

@@ -723,4 +723,9 @@ Pedido do usuário: "Pense em mais levas de automação também para ir fazendo 
   - Primeiros socorros e Acalmar aumentam a DT em 5 por vez já feita: a ficha conta as suas, e as dos outros entram à mão. As marcas de Morrendo não são apagadas.
   - Plano de ação: quem ainda ia agir na rodada e passaria à frente de quem orientou fica logo depois dele, para não perder a vez.
 - As regras do Firestore não mudaram.
-- [ ] Publicar as levas 9 a 11 (só hosting): o usuário já autorizou.
+- [x] Publicar as levas 9 a 11 (só hosting): no ar em 30/12/2026, 02:48 (574ab1a).
+- [x] Leva 12, manobras de combate (testes `manobras.mjs` e `manobrasMesa.mjs`).
+  - Na mesa, o teste do alvo é rolado sozinho e só o mestre vê. Ele pode trocar quem venceu, e nada muda no alvo sem um toque dele. Para criaturas, Luta é o melhor ataque de perto.
+  - "Derrubar" por 5 ou mais empurra em linha reta; para outro lado, o mestre arrasta. Empurrar para em paredes e na beira do mapa.
+  - Fintado fica desprevenido até a rodada seguinte: a mesa não conta "só contra o próximo ataque". Também não conta a distância da investida nem o dano no item quebrado.
+  - Golpe de misericórdia mostra o d4 e o que ele quer dizer; ninguém morre sozinho.

@@ -6,7 +6,7 @@ import { achar } from '../efeitoRolagem'
 import type { Firestore, Unsubscribe } from 'firebase/firestore'
 import type { ArmazenamentoAgentes, Rolagem } from '../armazenamento'
 import { alcancesDaFicha, noAlcance, type ChaveAlcance } from './alcance'
-import { deCasas, noChao } from './chao'
+import { deCasas, emCasas, noChao } from './chao'
 import { gerarCodigo } from '../campanhaMapeamento'
 import { calcular } from '../calculos'
 import { alterarFicha, observarFichasDaCampanha, observarLog, registrarNoLog, type QuemSou } from '../campanhas'
@@ -114,6 +114,7 @@ import {
 import { PASTA_OWLBEAR, type BibliotecaOwlbear, type ImagemPosta, type ItemDeFora } from './owlbear'
 import { aplicarMapaPronto, lerMapaPronto, type MapaPronto } from './mapaPronto'
 import { atravessa, bloqueios, type Segmento } from './visao'
+import { confrontoDoRotulo, confrontoPor, type Confronto as ConfrontoMesa, type Resultado as ResultadoConfronto } from '../manobras'
 import { JogoMestre, type PericiaDaFicha, type RolagemDoJogo } from './jogo.svelte'
 import { mudarCaso, type Caso, type MudancaQuadro } from './casos'
 import { comRelogioDaqui } from './contadores'
@@ -2132,6 +2133,63 @@ export class SalaMestre extends Sala {
   /** Dano rolado, à espera de o mestre escolher quem o leva. `de`: tokens de quem rolou; `alvos`: em quem mirava, na `cena`. */
   danoRolado = $state.raw<{ valor: number; titulo: string; de: string[]; alvos: string[]; cena: string; alcance?: AlcanceDoDano; golpe?: Golpe; ritual?: RitualNaMesa; /** Do histórico, a pedido do mestre: não importa se acertou. */ escolhido?: boolean } | null>(null)
 
+  // ---------- Manobras, fintar e assustar ----------
+
+  /** Teste de alguém contra o do alvo, à espera de o mestre dizer o que acontece. */
+  confronto = $state.raw<{ chave: string; nome: string; total: number; de: string[]; alvos: string[]; cena: string } | null>(null)
+
+  /** O teste de quem resiste: da ficha, do catálogo, da criatura ou, em Luta, o melhor ataque de perto do token. */
+  testeDoConfronto(token: Token, contra: ConfrontoMesa['contra'], catalogo: AmeacaCatalogo[] | null): TesteMesa {
+    if (contra !== 'luta') return this.testeDeResistencia(token, contra, catalogo)
+    const daFicha = this.fichaDo(token)?.pericias.luta
+    if (daFicha) return { dados: daFicha.dados, bonus: daFicha.bonus }
+    const ataques = token.acoes.flatMap((a) => (a.teste ? [{ ...a.teste, perto: !a.alcance || a.alcance === 'toque' }] : []))
+    const dePerto = ataques.filter((a) => a.perto)
+    const [melhor] = (dePerto.length ? dePerto : ataques).sort((a, b) => b.bonus - a.bonus || b.dados - a.dados)
+    return melhor ? { dados: melhor.dados, bonus: melhor.bonus } : { dados: 1, bonus: 0 }
+  }
+
+  /** Manobra de um token do mestre. */
+  manobrar(token: Token, chave: string, alvo: Token, aMais = 0) {
+    const c = confrontoPor(chave)
+    if (!c) return
+    const { dados, bonus } = this.testeDoConfronto(token, 'luta', null)
+    const r = rolarTeste(dados + aMais, bonus)
+    const cena = this.cenaId
+    const nome = token.nome || 'Token'
+    const secreta = token.oculto || this.preparando
+    const rolagem: RolagemMesa = { nome, titulo: `${c.nome} em ${alvo.nome || 'alguém'}`.slice(0, 200), resultado: String(r.total), critico: false, tokens: [token.id], dados: dadosDaMesa(r.dados.map((d) => ({ value: d.valor, sides: d.lados, kept: d.mantido }))), pele: $state.snapshot(dados3d.pele) }
+    this.mostrarRolagem({ ...rolagem, ...(secreta ? { nome: `${nome} (só você vê)` } : {}) }, () => (this.confronto = { chave, nome, total: r.total, de: [token.id], alvos: [alvo.id], cena }))
+    if (!secreta) this.repassar({ t: 'rolagem', rolagem }, { cena })
+  }
+
+  /** O que a vitória faz: as condições entram no alvo, sai a de quem se soltou e o alvo é empurrado. */
+  async vencerConfronto(r: ResultadoConfronto, alvo: Token, autor: Token | undefined) {
+    this.confronto = null
+    if (r.empurra && autor) this.empurrar(alvo, autor, r.empurra)
+    if (r.sai && autor) await this.mudarCondicao([autor.id], r.sai, false)
+    for (const { chave, rodadas } of r.entram ?? []) await this.mudarCondicao([alvo.id], chave, true, rodadas ?? null)
+  }
+
+  /** Afasta o alvo em linha reta, de casa em casa, até uma parede ou a beira do mapa. */
+  private empurrar(alvo: Token, autor: Token, metros: number) {
+    const { grade, mapa } = this.cena
+    const { largura, altura } = dimensoes(this.cena)
+    const casas = Math.max(1, Math.round(metros / grade.metros))
+    const { i, j } = emCasas(grade, alvo.x - autor.x, alvo.y - autor.y)
+    const maior = Math.max(Math.abs(i), Math.abs(j))
+    if (!maior) return
+    const paredes = bloqueios(this.cena)
+    let onde = { x: alvo.x, y: alvo.y }
+    for (let n = 1; n <= casas; n++) {
+      const passo = deCasas(grade, Math.round((i / maior) * n), Math.round((j / maior) * n))
+      const p = { x: alvo.x + passo.x, y: alvo.y + passo.y }
+      if (atravessa(paredes, onde, p) || (mapa && (p.x < 0 || p.y < 0 || p.x > largura || p.y > altura))) break
+      onde = p
+    }
+    this.alterar((c) => Object.assign(c.tokens.find((t) => t.id === alvo.id)!, onde))
+  }
+
   /** Quem pode levar este dano: só quem está no alcance do ataque. Null = ataque sem alcance conhecido ou feito em outra cena. */
   get alcanceDoDano(): { token: Token; chave: ChaveAlcance; alvos: Token[] } | null {
     const alcance = this.danoRolado?.alcance
@@ -3662,10 +3720,12 @@ export class SalaMestre extends Sala {
     const chave = r.kind === 'attack' ? ficha?.alcances.get(r.label) : ritual?.alcance
     const cenas = [...new Set([...this.cenasNoAr, this.cenaId])]
     const alcance = chave ? { tokens: cenas.flatMap((id) => this.viva(id).tokens).filter((t) => t.fichaId === r.sheetId).map((t) => t.id), chave } : undefined
-    const golpe = r.attack === null ? undefined : { ataque: r.attack, partes: lerDanos(r.detail) }
+    const golpe = r.attack === null && (r.kind !== 'attack' || r.damage === null) ? undefined : { ataque: r.attack, partes: lerDanos(r.detail) }
     const separado = r.damage !== null ? this.danoDe({ ...rolagem, alcance, golpe, ritual }, r.damage) : null
     this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, golpe, ritual, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) }, () => {
       if (separado) this.danoRolado = separado
+      const c = r.kind === 'skill' && confrontoDoRotulo(r.label)
+      if (c) this.confronto = { chave: c.chave, nome: r.characterName, total: r.total, de: rolagem.tokens, alvos: this.alvosDe(rolagem.nome, rolagem.tokens), cena: this.cenaId }
       this.jogo.receberRolagem(r)
     })
     if (!secreta) this.repassar({ t: 'rolagem', rolagem })

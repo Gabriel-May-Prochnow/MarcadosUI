@@ -15,6 +15,7 @@
   import type { SalaJogador } from '../lib/mesa/sala.svelte'
   import { rolarAtaqueDaFicha, usarRitual } from '../lib/rolagens'
   import type { ChaveAba } from '../ficha/secoes'
+  import Manobras from '../ficha/Manobras.svelte'
   import UsarNaRolagem from '../ficha/UsarNaRolagem.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Ajustes from './Ajustes.svelte'
@@ -53,7 +54,7 @@
   const agente = $derived(ficha && aberto.agente?.id === ficha ? aberto.agente : null)
   /** Ao lado do mapa está a ficha de outro personagem dele. */
   const outra = $derived(!!aberto.agente && !agente)
-  let tela = $state<'ataques' | 'rituais'>('ataques')
+  let tela = $state<'ataques' | 'rituais' | 'manobras'>('ataques')
   /** Ataque com as opções de Ataque Especial à vista. */
   let especial = $state<Ataque | null>(null)
   let esperando = $state(false)
@@ -114,13 +115,16 @@
   {:else}
   <p class:sem={!alvo} role="status">{#if alvo}Alvo: <strong>{alvo.nome || 'Token sem nome'}</strong>{:else}Toque no mapa em quem você vai atacar.{/if}</p>
   {#if agente}<ConjuracaoComplexa />{/if}
-  {#if agente && tela === 'ataques'}<Ajustes ajustes={[...jogador.ajustes.perto, ...jogador.ajustes.longe]} bind:desligados />{/if}
+  {#if agente && tela !== 'rituais'}<Ajustes ajustes={[...jogador.ajustes.perto, ...(tela === 'manobras' ? [] : jogador.ajustes.longe)]} bind:desligados />{/if}
   {#if agente && especial}
     <div class="titulo"><strong>{especial.name || 'Ataque'}</strong><button onclick={() => (especial = null)}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
     <UsarNaRolagem pericia={especial.skill} ataque={comAjustes(especial)} daMesa aoRolar={() => ((especial = null), pausa())} />
   {:else if agente && tela === 'rituais'}
     <div class="titulo"><span><strong>Rituais</strong> <small class="sem">Você tem {Math.max(0, agente.resources[recursoDoGasto(agente).chave].current) + totalDePontos(agente.scene)} {recursoDoGasto(agente).sigla}</small></span><button onclick={() => (tela = 'ataques')}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
     <RituaisDaVez {agente} chega={alcanca} desligado={esperando} usar={conjurar} />
+  {:else if agente && tela === 'manobras'}
+    <div class="titulo"><strong>Manobras</strong><button onclick={() => (tela = 'ataques')}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
+    <Manobras daMesa dados={somaDosAjustes(jogador.ajustes.perto, desligados)} desligado={esperando} aoRolar={() => ((tela = 'ataques'), pausa())} />
   {:else if agente}
     {#if ataques.length}
       <ul>
@@ -144,6 +148,7 @@
     {@const id = ficha}
     <div class="atalhos">
       <button onclick={() => (agente ? (tela = 'rituais') : abrirFicha(id, 'rituais'))}><Icone nome="ritual" tamanho={16} /> Rituais</button>
+      {#if agente}<button onclick={() => (tela = 'manobras')}><Icone nome="combate" tamanho={16} /> Manobras</button>{/if}
       <button onclick={() => abrirFicha(id, 'habilidades')}><Icone nome="habilidade" tamanho={16} /> Poderes</button>
       <button onclick={() => abrirFicha(id, 'combate')}><Icone nome="dossie" tamanho={16} /> Ficha</button>
     </div>
