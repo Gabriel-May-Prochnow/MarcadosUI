@@ -2514,7 +2514,7 @@ export class SalaMestre extends Sala {
         oculto: false,
         fichaId: dados.ficha?.id ?? null,
         pv: dados.ficha ? { ...dados.ficha.pv } : null,
-        temporarios: 0,
+        temporarios: dados.ficha ? Math.min(9999, totalTemporaria(dados.ficha.temporaria)) : 0,
         condicoes: [...(dados.ficha?.condicoes ?? [])],
         prazos: [],
         pvVisivel: true,
