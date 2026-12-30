@@ -633,7 +633,7 @@ A mesa ajudava muito no combate e quase nada na investigação, que é metade do
 - [x] Os 82 rituais do Livro de Regras conferidos com o PDF (versão 1.2): elemento, círculo, custo das formas, dados, alcance, alvo, duração e resistência. Os +3 PE de Desacelerar Impacto passam para a forma discente, também nas fichas que já o têm.
 - [x] Custos em PE dos poderes e das maldições do mesmo livro conferidos, sem erro.
 - [x] Os 16 rituais do Sobrevivendo ao Horror (v1.3, p. 48 a 56) conferidos com o PDF, sem erro.
-- [ ] Rituais dos Arquivos Secretos: precisam dos livros.
+- [x] Os 9 rituais dos Arquivos Secretos conferidos com os PDFs (29/12/2026): Rajada Caótica, Capturar Momento, Backup e Vampirismo ganharam os dados que faltavam, e a execução de Passagem de Conhecimento Expandido é de 1 dia. Nenhum outro ritual para jogadores nos volumes 1 a 7, 9 e 11.
 - Estudo da Conjuração Complexa (Sobrevivendo ao Horror, p. 114 a 118): a DT continua 20 + custo, e afinidade não dispensa o teste em nenhum dos dois livros, só os componentes. Ritual desconhecido: +5 na DT. Aprender em campo (p. 113): DT 20, 25, 30 e 35 por círculo.
 - [x] As propostas foram para a Etapa 49. Afinidade: o usuário pediu para ignorar.
 - As regras do Firestore não mudaram.
