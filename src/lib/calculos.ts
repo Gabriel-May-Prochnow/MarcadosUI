@@ -1,7 +1,7 @@
 // Valores derivados da ficha. Funções puras: recebem o agente e devolvem números.
 // Nada daqui é salvo; tudo é recalculado a cada mudança.
 
-import { categoriaDoItem, numerosAutomaticos } from './habilidadesAutomaticas'
+import { categoriaDoItem, espacosDoItem, numerosAutomaticos } from './habilidadesAutomaticas'
 import { baseDoSobrevivente, ehSobrevivente } from './sobrevivente'
 import { pacotesCheios } from './municao'
 import type { Agente, ChaveRecurso } from './esquema'
@@ -129,7 +129,7 @@ export function calcular(agente: Agente): Calculado {
   const itensPorCategoria: [number, number, number, number] = [0, 0, 0, 0]
   let cargaAtual = 0
   for (const item of agente.inventory.items) {
-    cargaAtual += (auto.leves && item.spaces === 0.5 ? 0.25 : item.spaces) * pacotesCheios(item)
+    cargaAtual += (auto.leves && item.spaces === 0.5 ? 0.25 : espacosDoItem(agente, item)) * pacotesCheios(item)
     const categoria = categoriaDoItem(agente, item)
     if (categoria >= 1) itensPorCategoria[categoria - 1] += item.qty
   }

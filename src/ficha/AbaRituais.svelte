@@ -223,7 +223,7 @@
               {#each opcoes as o (o.id)}
                 <button aria-pressed={marcadas.includes(o.id)} onclick={() => (marcadas = alternarOpcaoDoRitual(marcadas, o.id, agente))}>
                   <span><strong>{['fe', 'catalisador'].includes(o.exclusivo ?? '') ? `${o.nome}: ${o.rotulo.toLowerCase()}` : o.rotulo}</strong> <small>{o.dica}</small></span>
-                  {#if o.custo}<b>+{o.custo} {sigla}</b>{/if}
+                  {#if o.custo}<b>{o.custo < 0 ? '−1' : `+${o.custo}`} {sigla}</b>{/if}
                 </button>
               {/each}
             </div>

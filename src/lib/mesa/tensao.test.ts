@@ -3,7 +3,7 @@ import { CONDICOES } from '../condicoes'
 import { EFEITOS_DE_CENA } from '../efeitosDeCena'
 import { EFEITOS_DE_MEDO, qualMedo, somaDoMedo } from '../medo'
 import { PERICIAS } from '../regras'
-import { agirFurtivo, dtDaFurtiva, eventoFurtivo, fecharFurtiva, novaFurtividade, podeAgirFurtivo } from './furtividade'
+import { agirFurtivo, dtDaFurtiva, eventoFurtivo, fecharFurtiva, novaFurtividade, podeAgirFurtivo, somarVisibilidade, visibilidadeInicial } from './furtividade'
 import { acabouACorrida, acoesDaCorrida, dadosDaCorrida, dadosDoEsforco, dtDaRodada, escolherCorrida, eventoDoD20, fecharCorrida, novaPerseguicao, type AntesDaCorrida } from './perseguicao'
 import { perdaDoPedido } from './presenca'
 
@@ -24,6 +24,19 @@ describe('perseguição', () => {
     expect(acoesDaCorrida(p, 'a')).toContain('despistar')
     expect(escolherCorrida(p, 'b', ir('obstaculo'))).toBe(true)
     expect(acoesDaCorrida(p, 'a')).not.toContain('obstaculo')
+  })
+  it('Fuga Obstinada aguenta uma falha a mais, e Espreitar da Besta usa Furtividade à vontade', () => {
+    const quem = [{ ficha: 'a', nome: 'A', jeitos: ['fuga obstinada', 'espreitar da besta'] }, { ficha: 'b', nome: 'B' }]
+    const p = nova({ quem, limite: 1 })
+    expect(escolherCorrida(p, 'a', ir('correr', 'furtividade'))).toBe(true)
+    fecharCorrida(p, { a: r(false), b: r(false) })
+    expect(p.quem.map((q) => q.fim)).toEqual([null, 'perdeu'])
+    const c = nova({ quem, presa: false, limite: 1, meta: 5 })
+    for (let i = 0; i < 2; i++) {
+      expect(escolherCorrida(c, 'a', ir('correr', 'furtividade'))).toBe(true)
+      fecharCorrida(c, { a: r(true) })
+    }
+    expect([c.quem[0].folego, c.usadas]).toEqual([0, []])
   })
   it('outra perícia vale uma vez só na perseguição', () => {
     const p = nova()
@@ -130,5 +143,16 @@ describe('medo', () => {
     const visao = (anula: boolean) => ({ visao: { nome: 'x', anula } })
     expect([perdaDoPedido(visao(true), 4, true), perdaDoPedido(visao(false), 1, true), perdaDoPedido(visao(false), 9, true), perdaDoPedido(visao(false), 9, false, 20)]).toEqual([0, 1, 4, 1])
     expect(perdaDoPedido({}, 9, false, 20)).toBe(0)
+  })
+})
+
+describe('visibilidade inicial', () => {
+  it('Muito Sorrateiro e Atacar das Sombras começam abaixo de zero, e só eles ficam lá', () => {
+    expect([visibilidadeInicial([], () => 3), visibilidadeInicial(['muito sorrateiro', 'atacar das sombras'], () => 3)]).toEqual([0, -4])
+    const f = novaFurtividade({ id: 'f', nome: '', dt: 15, grupo: false, quem: [{ ficha: 'a', nome: 'A', visibilidade: -2 }, { ficha: 'b', nome: 'B' }] })
+    for (const q of ['a', 'b']) somarVisibilidade(f, q, -1)
+    expect(f.quem.map((q) => q.visibilidade)).toEqual([-2, 0])
+    somarVisibilidade(f, 'a', 2)
+    expect(f.quem[0].visibilidade).toBe(0)
   })
 })

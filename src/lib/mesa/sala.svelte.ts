@@ -1,6 +1,8 @@
 // Estado da mesa aberta. O navegador do mestre é o centro: guarda a cena, recebe os pedidos dos
 // jogadores, confere e repassa a todos. O do jogador mostra o que o mestre manda.
 
+import { JEITOS } from './perseguicao'
+import { achar } from '../efeitoRolagem'
 import type { Firestore, Unsubscribe } from 'firebase/firestore'
 import type { ArmazenamentoAgentes, Rolagem } from '../armazenamento'
 import { alcancesDaFicha, noAlcance, type ChaveAlcance } from './alcance'
@@ -644,6 +646,8 @@ export interface FichaMesa {
   vigor: number
   forca: number
   pericias: Record<string, PericiaDaFicha>
+  /** Habilidades que mudam a perseguição e a furtividade. */
+  jeitos: string[]
   nex: number
   /** O que desconta do dano mental. */
   mental: number
@@ -3536,6 +3540,7 @@ export class SalaMestre extends Sala {
           resistencias: { fortitude: resistencia('fortitude'), reflexos: resistencia('reflexos'), vontade: resistencia('vontade') },
           vigor: agente.attributes.VIG,
           forca: agente.attributes.FOR,
+          jeitos: JEITOS.filter((n) => achar(agente, n)),
           pericias: Object.fromEntries(Object.entries(calc.pericias).map(([c, p]) => [c, { dados: dadosEm(c), bonus: p.bonus, treinada: (agente.skills[c]?.training ?? 0) > 0 }])),
           nex: agente.nex,
           mental: Math.max(resistenciaMental(agente), calc.mental),

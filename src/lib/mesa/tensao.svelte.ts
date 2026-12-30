@@ -4,7 +4,7 @@
 import { gerarCodigo } from '../campanhaMapeamento'
 import { rolarExpressao } from '../dados'
 import { PERICIAS } from '../regras'
-import { agirFurtivo, dtDaFurtiva, eventoFurtivo, fecharFurtiva, novaFurtividade, periciaDaFurtiva, podeAgirFurtivo, somarVisibilidade, type AcaoFurtiva, type Furtividade } from './furtividade'
+import { agirFurtivo, dtDaFurtiva, eventoFurtivo, fecharFurtiva, novaFurtividade, periciaDaFurtiva, podeAgirFurtivo, somarVisibilidade, visibilidadeInicial, type AcaoFurtiva, type Furtividade } from './furtividade'
 import type { FichaDoJogo, SalaDoJogo } from './jogo.svelte'
 import { acoesDaCorrida, correndo, dadosDaCorrida, dadosDoEsforco, dtDaRodada, escolherCorrida, eventoDoD20, fecharCorrida, nomeDaCorrida, novaPerseguicao, periciaServe, type AntesDaCorrida, type EscolhaCorrida, type EventoCorrida, type Perseguicao } from './perseguicao'
 import { nomeDaFurtiva } from './furtividade'
@@ -22,7 +22,7 @@ export class CenaTensa {
   constructor(private sala: SalaDoJogo) {}
 
   private ficha = (id: string): FichaDoJogo | undefined => this.sala.fichas.find((f) => f.id === id)
-  private quem = (fichas: string[]) => this.sala.fichas.filter((f) => fichas.includes(f.id)).map((f) => ({ ficha: f.id, nome: f.nome.slice(0, 60) }))
+  private quem = (fichas: string[]) => this.sala.fichas.filter((f) => fichas.includes(f.id)).map((f) => ({ ficha: f.id, nome: f.nome.slice(0, 60), jeitos: f.jeitos }))
   /** A cena ainda é a mesma? Enquanto os dados rolavam, o mestre pode ter encerrado. */
   private vale = (t: Tensao) => this.atual?.id === t.id
 
@@ -122,7 +122,7 @@ export class CenaTensa {
   comecarFurtividade(d: { nome: string; dt: number; grupo: boolean; fichas: string[] }) {
     const quem = this.quem(d.fichas)
     if (!quem.length) return
-    this.atual = novaFurtividade({ id: gerarCodigo(12), nome: d.nome.trim().slice(0, 80), dt: d.dt, grupo: d.grupo, quem })
+    this.atual = novaFurtividade({ id: gerarCodigo(12), nome: d.nome.trim().slice(0, 80), dt: d.dt, grupo: d.grupo, quem: quem.map(({ jeitos, ...q }) => ({ ...q, visibilidade: visibilidadeInicial(jeitos, () => rolarExpressao('1d4').total) })) })
     this.sala.mudou(false)
   }
 

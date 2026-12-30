@@ -24,6 +24,8 @@ export interface FichaDoJogo {
   dono: string | null
   forca: number
   pericias: Record<string, PericiaDaFicha>
+  /** Habilidades que mudam a perseguição e a furtividade (`JEITOS`, em `perseguicao.ts`). */
+  jeitos: string[]
 }
 
 /** Um teste rolado pela ficha, na tela de todos ou só na do mestre. */

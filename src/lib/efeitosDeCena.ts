@@ -35,6 +35,7 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   // Da mesa: outra pessoa usou em você.
   'ajuda:discurso': { nome: 'Discurso Motivador', resumo: 'Dados a mais nos testes de perícia', numeros: (forca) => ({ dados: forca }) },
   'ajuda:resgate': { nome: 'Resgate', resumo: '+5 na Defesa, até o próximo turno de quem ajudou', numeros: () => ({ defesa: 5 }) },
+  'ajuda:cobertura': { nome: 'Parede de Carne', resumo: '+5 na Defesa, enquanto estiver ao lado de quem protege', numeros: () => ({ defesa: 5 }) },
   'ajuda:confianca': { nome: 'Aura de Confiança', resumo: '+5 em Iniciativa e contra a presença perturbadora, perto de quem ajuda', numeros: () => ({ pericias: { iniciativa: 5 } }) },
   // Efeitos de medo (Sobrevivendo ao Horror, p. 87).
   'medo:adrenalina': { nome: 'Adrenalina', resumo: '+5 no ataque e no dano', ataque: () => ({ teste: 5, dano: 5 }) },
@@ -46,6 +47,10 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   'medo:pavor': { nome: 'Pavor', resumo: 'Só foge da fonte do medo' },
   ...EFEITOS_DO_MONSTRO,
   ...EFEITOS_DOS_DRONES,
+  'regra:barreira': { nome: 'Barreira do Oculto', resumo: '+2 na Defesa por PE, por 1 rodada', numeros: (forca) => ({ defesa: 2 * forca }) },
+  'regra:pressao': { nome: 'Resistir à Pressão', resumo: '+2 em todas as perícias, só na rodada a mais da investigação', numeros: () => ({ pericias: Object.fromEntries(PERICIAS.map((p) => [p.chave, 2])) }) },
+  'mestre:sangue': { nome: 'Grão-Mestre em Sangue', resumo: '+2d4 de dano de Sangue', ataque: () => ({ danoExtra: { dados: '2d4', tipo: 'Sangue' } }) },
+  'mestre:conhecimento': { nome: 'Grão-Mestre em Conhecimento', resumo: '+2 em todas as perícias', numeros: () => ({ pericias: Object.fromEntries(PERICIAS.map((p) => [p.chave, 2])) }) },
   'regra:espirito': { nome: 'Resguardar Espírito', resumo: '+2 em Vontade', numeros: () => ({ pericias: { vontade: 2 } }) },
 }
 

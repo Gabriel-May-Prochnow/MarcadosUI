@@ -49,7 +49,7 @@ export interface Numeros {
   resiste?: Record<string, number>
 }
 
-export type TipoDeEscolha = 'elemento' | 'ritual' | 'pericia' | 'arma' | 'atributo'
+export type TipoDeEscolha = 'elemento' | 'ritual' | 'pericia' | 'arma' | 'atributo' | 'item'
 /** Nome do campo e do aviso de quando falta escolher. */
 export const NOMES_ESCOLHA: Record<TipoDeEscolha, [string, string]> = {
   elemento: ['Elemento', 'Falta escolher o elemento'],
@@ -57,6 +57,7 @@ export const NOMES_ESCOLHA: Record<TipoDeEscolha, [string, string]> = {
   pericia: ['Perícia', 'Falta escolher a perícia'],
   arma: ['Arma', 'Falta escolher a arma'],
   atributo: ['Atributo', 'Falta escolher o atributo'],
+  item: ['Item', 'Falta escolher o item'],
 }
 
 /** O que uma habilidade muda num ritual. */
@@ -86,7 +87,9 @@ export interface Automatica {
   /** Treina a perícia ou, se já era treinada, dá outra coisa. '' = a escolhida. */
   treina?: string
   /** Quanto cai a categoria do item. */
-  categoria?: (agente: Agente, item: Item) => number
+  categoria?: (agente: Agente, item: Item, h: Habilidade) => number
+  /** Quantos espaços o item ocupa a menos. */
+  espacosDoItem?: (item: Item, h: Habilidade) => number
   /** Pede a arma favorita. */
   favorita?: boolean
 }
@@ -297,6 +300,8 @@ export const AUTOMATICAS: Record<string, Automatica> = {
     numeros: (a) => ({ mental: 2 + Math.floor((a.rituals.list.filter((r) => ehSangue(r.element)).length + a.abilities.filter((x) => /paranorm|^sangue$/i.test(x.element) && ehSangue(x.element)).length) / 2) }),
   },
   'ritual intenso': { resumo: 'Soma Presença no dano e na cura dos rituais', ritual: (a) => ({ dano: a.attributes.PRE }) },
+  'ferramenta favorita': { resumo: 'O item escolhido conta uma categoria abaixo', escolha: 'item', categoria: (_, i, h) => +mesmoNome(escolhaDe(h), i.name) },
+  'mochila de utilidades': { resumo: 'O item escolhido conta uma categoria abaixo e ocupa 1 espaço a menos', escolha: 'item', categoria: (_, i, h) => +mesmoNome(escolhaDe(h), i.name), espacosDoItem: (i, h) => +mesmoNome(escolhaDe(h), i.name) },
   'ferramenta de trabalho': { resumo: '+1 no ataque, no dano e na margem com a arma escolhida', escolha: 'arma', ataque: (c) => (mesmoNome(escolhaDe(c.h), c.ataque.name) ? { teste: 1, dano: 1, margem: 1 } : null) },
   'resistir a': { resumo: 'Resistência 10 ao elemento escolhido (20 com Afinidade)', escolha: 'elemento', numeros: (a, h) => (escolhaDe(h) ? { resiste: { [escolhaDe(h)]: a.abilities.filter((x) => nomeDaHabilidade(x) === 'resistir a' && mesmoNome(escolhaDe(x), escolhaDe(h))).length > 1 ? 20 : 10 } } : {}) },
   'o que restou': { resumo: 'Resistência 10 ao elemento escolhido', escolha: 'elemento', numeros: (_, h) => (escolhaDe(h) ? { resiste: { [escolhaDe(h)]: 10 } } : {}) },
@@ -349,6 +354,7 @@ export function opcoesDaEscolha(agente: Agente, h: Habilidade): string[] {
     ritual: () => agente.rituals.list.map((r) => r.name),
     pericia: () => PERICIAS.filter((p) => !a?.entre || a.entre.includes(p.chave)).map((p) => p.nome),
     arma: () => agente.attacks.map((x) => x.name),
+    item: () => agente.inventory.items.filter((i) => i.kind !== 'arma' && !i.weapon).map((i) => i.name),
     atributo: () => (a?.entre ?? ATRIBUTOS).map((x) => NOMES_ATRIBUTOS[x as Atributo]),
   }
   return a?.escolha ? [...new Set([...lista[a.escolha](), escolhaDe(h)])].filter(Boolean) : []
@@ -492,8 +498,11 @@ export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNu
 /** A categoria que conta no limite de itens. */
 export function categoriaDoItem(agente: Agente, item: Item): number {
   if (!item.category) return 0
-  return Math.max(0, item.category - ligadas(agente).reduce((t, { a }) => t + (a.categoria?.(agente, item) ?? 0), 0))
+  return Math.max(0, item.category - ligadas(agente).reduce((t, { a, h }) => t + (a.categoria?.(agente, item, h) ?? 0), 0))
 }
+
+/** Espaços de uma unidade do item, com o que as habilidades tiram. */
+export const espacosDoItem = (agente: Agente, item: Item): number => Math.max(0, item.spaces - ligadas(agente).reduce((t, { a, h }) => t + (a.espacosDoItem?.(item, h) ?? 0), 0))
 
 /** Pede arma favorita: Aniquilador e Maestro de Arma. */
 export const pedeFavorita = (agente: Agente) => agente.abilities.some((h) => automaticaDe(h)?.favorita || nomeDaHabilidade(h) === 'modificador paranormal')

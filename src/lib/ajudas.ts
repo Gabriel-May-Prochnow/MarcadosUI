@@ -23,6 +23,7 @@ export interface Ajuda {
 export const AJUDAS = {
   'discurso motivador': { nome: 'Discurso Motivador', alcance: 'curto', faz: 'efeito', efeito: 'ajuda:discurso' },
   resgate: { nome: 'Resgate', alcance: 'curto', um: true, faz: 'efeito', efeito: 'ajuda:resgate' },
+  'parede de carne': { nome: 'Parede de Carne', alcance: 'toque', faz: 'efeito', efeito: 'ajuda:cobertura' },
   'aura de confianca': { nome: 'Aura de Confiança', alcance: 'medio', faz: 'efeito', efeito: 'ajuda:confianca' },
   'inspirar confianca': { nome: 'Inspirar Confiança', alcance: 'curto', um: true, faz: 'denovo' },
   estrategista: { nome: 'Estrategista', alcance: 'curto', faz: 'aviso', texto: () => 'uma ação de movimento a mais no próximo turno' },

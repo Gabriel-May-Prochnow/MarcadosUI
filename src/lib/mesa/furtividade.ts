@@ -57,13 +57,17 @@ export interface Furtividade {
   feitos: FeitoFurtivo[]
 }
 
-export function novaFurtividade(d: Pick<Furtividade, 'id' | 'nome' | 'dt' | 'grupo'> & { quem: { ficha: string; nome: string }[] }): Furtividade {
-  return { ...d, tipo: 'furtividade', rodada: 1, distracoes: 0, distraiu: false, evento: '', perto: null, quem: d.quem.map((q) => ({ ...q, visibilidade: 0, agiu: false, visto: false })), feitos: [] }
+export function novaFurtividade(d: Pick<Furtividade, 'id' | 'nome' | 'dt' | 'grupo'> & { quem: { ficha: string; nome: string; visibilidade?: number }[] }): Furtividade {
+  return { ...d, tipo: 'furtividade', rodada: 1, distracoes: 0, distraiu: false, evento: '', perto: null, quem: d.quem.map((q) => ({ ...q, visibilidade: q.visibilidade ?? 0, agiu: false, visto: false })), feitos: [] }
 }
 
+/** Muito Sorrateiro tira 1d4 no começo; Atacar das Sombras, 1. */
+export const visibilidadeInicial = (jeitos: string[], d4: () => number) => 0 - (jeitos.includes('muito sorrateiro') ? d4() : 0) - (jeitos.includes('atacar das sombras') ? 1 : 0)
+
+/** Só fica abaixo de zero quem já começou assim. */
 export const somarVisibilidade = (f: Furtividade, ficha: string, soma: number) => {
   const q = f.quem.find((x) => x.ficha === ficha)
-  if (q) q.visibilidade = Math.max(0, Math.min(99, q.visibilidade + soma))
+  if (q) q.visibilidade = Math.max(Math.min(0, q.visibilidade), Math.min(99, q.visibilidade + soma))
 }
 export const doGrupo = (f: Pick<Furtividade, 'quem'>) => f.quem.reduce((s, q) => s + q.visibilidade, 0)
 export const dtDaFurtiva = (f: Furtividade, acao: AcaoFurtiva) => f.dt + (acao === 'distrair' ? 5 * f.distracoes : 0)

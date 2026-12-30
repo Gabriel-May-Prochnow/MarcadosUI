@@ -4,6 +4,7 @@
 
 import { achar, nomeDaHabilidade, vezes } from './efeitoRolagem'
 import type { Agente, Habilidade } from './esquema'
+import { semAcento } from './texto'
 import { ACOES_DO_MONSTRO } from './monstruoso'
 import { custoDaHabilidade } from './gasto'
 import type { Atributo } from './regras'
@@ -187,6 +188,26 @@ export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabi
   'determinacao inquestionavel': (_, h) => ({ dica: 'Uma vez por cena, com uma ação padrão. Condições de medo, mentais ou de paralisia.', botoes: [{ rotulo: 'Tirar uma condição', custo: custoDaHabilidade(h) || 5, faz: 'avisa', texto: 'Tire a condição escolhida.' }] }),
   'medico da salvacao': (_, h) => ({ dica: 'Paramédico já rola d12. Uma vez por rodada, com 3 PE a mais, ele vira ação de movimento.', botoes: [{ rotulo: 'Ação de movimento', custo: custoDaHabilidade(h) || 3, faz: 'avisa', texto: 'Paramédico com uma ação de movimento.' }] }),
   'drone em combate': (agente) => ({ dica: 'Quando o drone corre risco de dano. Para ligar a ajuda dele, use o item no Inventário.', botoes: [{ rotulo: 'Manter intacto', custo: achar(agente, 'drone de eficiencia maxima') ? 1 : achar(agente, 'drone em interludio') ? 2 : 3, faz: 'avisa', texto: 'O drone continua inteiro.' }] }),
+  'parede de carne': () => ({ dica: 'Quem está ao seu lado tem cobertura leve. Cada um tira quando se afastar.', botoes: [{ rotulo: 'Dar +5 na Defesa', custo: 0, faz: 'ajuda', forca: 1 }] }),
+  'palavras-chave': (agente) => ({ dica: 'Depois de passar num teste para acalmar: 1 de Sanidade por PE, na pessoa que você trata.', botoes: Array.from({ length: Math.min(6, limitePe(agente)) }, (_, i) => ({ rotulo: `+${i + 1}`, custo: i + 1, faz: 'avisa' as const, texto: `A pessoa recupera ${i + 1} de Sanidade.` })) }),
+  'barreira do oculto': (agente) => ({ dica: 'Ao conjurar um ritual do elemento escolhido. Dura 1 rodada: tire em "Nesta cena".', botoes: Array.from({ length: Math.min(6, limitePe(agente)) }, (_, i) => ({ rotulo: `+${2 * (i + 1)} na Defesa`, custo: i + 1, faz: 'cena' as const, chave: 'regra:barreira', forca: i + 1 })) }),
+  'resistir a pressao': (_, h) => ({ dica: 'Uma vez por investigação: o mestre soma 1 rodada à urgência. O +2 é de todos, só nessa rodada: tire em "Nesta cena".', botoes: [{ rotulo: 'Mais uma rodada', custo: custoDaHabilidade(h) || 5, faz: 'cena', chave: 'regra:pressao', forca: 1 }] }),
+  'grao-mestre em elemento': (agente, h) => {
+    const custo = custoDaHabilidade(h) || 1
+    const de = semAcento(`${h.choice} ${h.title.match(/\((.+)\)/)?.[1] ?? ''}`)
+    const CONTRA = { sangue: 'debilitado', morte: 'enjoado', conhecimento: 'esmorecido', energia: 'desprevenido' }
+    const EM_MIM: Record<string, BotaoDaHabilidade> = {
+      sangue: { rotulo: 'Em mim: +2d4 de dano', custo, faz: 'cena', chave: 'mestre:sangue', forca: 1 },
+      morte: { rotulo: 'Em mim: 3d8+3 de Vida temp.', custo, faz: 'vida', dados: '3d8+3' },
+      conhecimento: { rotulo: 'Em mim: +2 em perícias', custo, faz: 'cena', chave: 'mestre:conhecimento', forca: 1 },
+      energia: { rotulo: 'Em mim: +6 m', custo, faz: 'avisa', texto: '+6 m de deslocamento até o fim da cena.' },
+    }
+    const elementos = (Object.keys(CONTRA) as (keyof typeof CONTRA)[]).filter((e) => de.includes(e))
+    return {
+      dica: 'Ao conjurar um ritual do elemento escolhido, em um alvo só. O bônus dura a cena e também serve a um aliado; a condição dura 1 rodada e ignora imunidade.',
+      botoes: (elementos.length ? elementos : (Object.keys(CONTRA) as (keyof typeof CONTRA)[])).flatMap((e) => [EM_MIM[e], { rotulo: `Inimigo ${CONTRA[e]}`, custo, faz: 'avisa' as const, texto: `O alvo fica ${CONTRA[e]} por 1 rodada.` }]),
+    }
+  },
   cicatrizado: () => ({
     dica: 'Uma vez por sessão, como reação. O ponto não volta. Contra o perigo que marcou você, −1 dado nas resistências.',
     botoes: [

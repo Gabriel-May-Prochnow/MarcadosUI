@@ -65,9 +65,16 @@ export interface EscolhaCorrida {
   atalho: boolean
 }
 
+/** Habilidades que mudam a perseguição ou a furtividade: o mestre recebe da ficha as que a pessoa tem. */
+export const JEITOS = ['fuga obstinada', 'espreitar da besta', 'muito sorrateiro', 'atacar das sombras']
+
 export interface Corredor {
   ficha: string
   nome: string
+  /** Falhas a mais que aguenta como presa (Fuga Obstinada). */
+  folego?: number
+  /** Como caçador, usa Furtividade à vontade (Espreitar da Besta). */
+  espreita?: boolean
   sucessos: number
   falhas: number
   /** Quantas vezes já usou o esforço extra. */
@@ -107,8 +114,8 @@ export interface Perseguicao {
   feitos: FeitoCorrida[]
 }
 
-export function novaPerseguicao(d: Pick<Perseguicao, 'id' | 'nome' | 'presa' | 'dt' | 'meta' | 'limite' | 'pericia'> & { quem: { ficha: string; nome: string }[] }): Perseguicao {
-  return { ...d, tipo: 'perseguicao', rodada: 1, evento: null, usadas: [], quem: d.quem.map((q) => ({ ...q, sucessos: 0, falhas: 0, esforcos: 0, escolha: null, fim: null })), feitos: [] }
+export function novaPerseguicao(d: Pick<Perseguicao, 'id' | 'nome' | 'presa' | 'dt' | 'meta' | 'limite' | 'pericia'> & { quem: { ficha: string; nome: string; jeitos?: string[] }[] }): Perseguicao {
+  return { ...d, tipo: 'perseguicao', rodada: 1, evento: null, usadas: [], quem: d.quem.map(({ jeitos = [], ...q }) => ({ ...q, folego: d.presa && jeitos.includes('fuga obstinada') ? 1 : 0, espreita: !d.presa && jeitos.includes('espreitar da besta'), sucessos: 0, falhas: 0, esforcos: 0, escolha: null, fim: null })), feitos: [] }
 }
 
 export const correndo = (p: Pick<Perseguicao, 'quem'>) => p.quem.filter((q) => !q.fim)
@@ -124,7 +131,7 @@ export function acoesDaCorrida(p: Perseguicao, ficha: string): AcaoCorrida[] {
 }
 
 /** Perícias que ainda servem no lugar da principal: nem usadas, nem escolhidas por outro nesta rodada. */
-export const periciaServe = (p: Perseguicao, pericia: string, ficha: string) => pericia === p.pericia || (!p.usadas.includes(pericia) && !p.quem.some((q) => q.ficha !== ficha && q.escolha?.pericia === pericia))
+export const periciaServe = (p: Perseguicao, pericia: string, ficha: string) => pericia === p.pericia || (pericia === 'furtividade' && p.pericia === 'atletismo' && !!p.quem.find((q) => q.ficha === ficha)?.espreita) || (!p.usadas.includes(pericia) && !p.quem.some((q) => q.ficha !== ficha && q.escolha?.pericia === pericia))
 
 export function escolherCorrida(p: Perseguicao, ficha: string, e: EscolhaCorrida): boolean {
   const eu = p.quem.find((q) => q.ficha === ficha)
@@ -173,8 +180,8 @@ export function fecharCorrida(p: Perseguicao, resultados: Record<string, { id: s
     if (r.passou) q.sucessos += vale
     else q.falhas += acao === 'despistar' ? 2 : 1
     if (acao === 'esforco') q.esforcos++
-    if (pericia !== p.pericia && !p.usadas.includes(pericia) && acao !== 'despistar') p.usadas.push(pericia)
-    q.fim = q.sucessos >= p.meta ? 'venceu' : q.falhas >= p.limite ? 'perdeu' : null
+    if (pericia !== p.pericia && !(q.espreita && pericia === 'furtividade') && !p.usadas.includes(pericia) && acao !== 'despistar') p.usadas.push(pericia)
+    q.fim = q.sucessos >= p.meta ? 'venceu' : q.falhas >= p.limite + (q.folego ?? 0) ? 'perdeu' : null
     p.feitos.push({ ...r, rodada: p.rodada, ficha: q.ficha, nome: q.nome, acao, pericia })
   }
   for (const q of p.quem) q.escolha = null

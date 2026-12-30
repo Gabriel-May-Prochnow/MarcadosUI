@@ -134,7 +134,7 @@ const tensaoSchema = z.discriminatedUnion('tipo', [
     limite: z.number(),
     pericia: z.string(),
     evento: z.object({ atalho: z.boolean(), nome: z.string(), teste: z.string(), dt: z.number() }).nullable(),
-    quem: z.array(z.object({ ficha: z.string(), nome: z.string(), sucessos: z.number(), falhas: z.number(), esforcos: z.number(), escolheu: z.enum(TIPOS_CORRIDA).nullable(), fim: z.enum(['venceu', 'perdeu']).nullable() })).max(50),
+    quem: z.array(z.object({ ficha: z.string(), nome: z.string(), folego: z.number().optional(), espreita: z.boolean().optional(), sucessos: z.number(), falhas: z.number(), esforcos: z.number(), escolheu: z.enum(TIPOS_CORRIDA).nullable(), fim: z.enum(['venceu', 'perdeu']).nullable() })).max(50),
     feitos: z.array(z.object({ id, rodada: z.number(), ficha: z.string(), nome: z.string(), acao: z.enum(TIPOS_CORRIDA), pericia: z.string(), total: z.number().nullable(), passou: z.boolean(), nota: z.string() })).max(60),
     /** O que cada personagem de quem recebe pode escolher agora. */
     opcoes: z.array(z.object({ ficha: z.string(), acoes: z.array(z.enum(TIPOS_CORRIDA)), pericias: z.array(z.string()).max(60) })).max(50),
