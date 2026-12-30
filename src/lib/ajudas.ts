@@ -12,8 +12,10 @@ export interface Ajuda {
   alcance: ChaveAlcance
   /** Vale para um aliado só. */
   um?: boolean
-  /** `efeito`: soma na ficha dele até o fim da cena. `denovo`: rola de novo o último teste dele. `dado`: guarda um dado de tática na ficha dele. `aviso`: só conta o que ele ganhou. */
-  faz: 'efeito' | 'denovo' | 'aviso' | 'dado'
+  /** `efeito`: soma na ficha dele até o fim da cena. `denovo`: rola de novo o último teste dele. `dado`: guarda um dado de tática na ficha dele. `socorro`: tira de Morrendo, com 1 de Vida. `calma`: tira de Enlouquecendo, com 1 de Sanidade. `iniciativa`: +5 na ordem. `aviso`: só conta o que ele ganhou. */
+  faz: 'efeito' | 'denovo' | 'aviso' | 'dado' | 'socorro' | 'calma' | 'iniciativa'
+  /** Vem de um uso de perícia (`usosDePericia.ts`), e não de uma habilidade: o treino que pede. */
+  pericia?: { chaves: string[]; treino: number }
   /** De `EFEITOS_DE_CENA`. */
   efeito?: string
   /** O que ele ganhou, para o aviso. */
@@ -30,6 +32,10 @@ export const AJUDAS = {
   'oficial comandante': { nome: 'Oficial Comandante', alcance: 'medio', faz: 'aviso', texto: () => 'uma ação padrão a mais no próximo turno' },
   'tatica de abordagem': { nome: 'Tática de Abordagem', alcance: 'medio', um: true, faz: 'dado', texto: (n) => `um dado de tática (d${n}), para um teste, dano ou cura` },
   'desafiar o ego': { nome: 'Desafiar o Ego', alcance: 'medio', um: true, faz: 'aviso', texto: (n) => `+${n} de dano neste ataque, se ele acertar` },
+  'pericia:socorros': { nome: 'Primeiros socorros', alcance: 'toque', um: true, faz: 'socorro', pericia: { chaves: ['medicina'], treino: 0 }, texto: () => 'saiu de Morrendo, com 1 de Vida' },
+  'pericia:acalmar': { nome: 'Acalmar', alcance: 'toque', um: true, faz: 'calma', pericia: { chaves: ['diplomacia', 'religiao'], treino: 5 }, texto: () => 'deixou de enlouquecer, com 1 de Sanidade' },
+  'pericia:espirito': { nome: 'Resguardar espírito', alcance: 'toque', um: true, faz: 'efeito', efeito: 'regra:espirito', pericia: { chaves: ['religiao'], treino: 5 } },
+  'pericia:plano': { nome: 'Plano de ação', alcance: 'medio', um: true, faz: 'iniciativa', pericia: { chaves: ['tatica'], treino: 10 }, texto: () => '+5 na Iniciativa' },
 } as const satisfies Record<string, Ajuda>
 export type ChaveAjuda = keyof typeof AJUDAS
 export const CHAVES_AJUDA = Object.keys(AJUDAS) as [ChaveAjuda, ...ChaveAjuda[]]
@@ -37,7 +43,11 @@ export const CHAVES_AJUDA = Object.keys(AJUDAS) as [ChaveAjuda, ...ChaveAjuda[]]
 export const ajudaDe = (nome: string): Ajuda | undefined => (AJUDAS as Record<string, Ajuda>)[nome]
 
 /** As que esta ficha tem. */
-export const ajudasDaFicha = (agente: Pick<Agente, 'abilities'>): ChaveAjuda[] => CHAVES_AJUDA.filter((nome) => achar(agente as Agente, nome))
+export const ajudasDaFicha = (agente: Pick<Agente, 'abilities' | 'skills'>): ChaveAjuda[] =>
+  CHAVES_AJUDA.filter((nome) => {
+    const { pericia }: Ajuda = AJUDAS[nome]
+    return pericia ? pericia.chaves.some((c) => (agente.skills[c]?.training ?? 0) >= pericia.treino) : achar(agente as Agente, nome)
+  })
 
 /** Com Brecha na Guarda, Inspirar Confiança chega mais longe. */
 export const alcanceDaAjuda = (agente: Agente, nome: ChaveAjuda): ChaveAlcance => (nome === 'inspirar confianca' && achar(agente, 'brecha na guarda') ? 'medio' : AJUDAS[nome].alcance)

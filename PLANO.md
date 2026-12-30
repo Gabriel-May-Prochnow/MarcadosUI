@@ -623,7 +623,7 @@ A mesa ajudava muito no combate e quase nada na investigação, que é metade do
 - [x] Correções: num token pequeno na tela, arrastar mudava o tamanho dele; Ctrl+Z não valia logo depois de escolher numa lista.
 - As regras do Firestore não mudaram.
 - [x] Levas 4 a 6 publicadas em 30/12/2026, 01:48 (32fe34a).
-- [ ] Publicar as levas 7 e 8 (só hosting): o usuário já autorizou.
+- [x] Levas 7 e 8 publicadas em 30/12/2026, 02:28 (bed70ec).
 - [ ] Testar numa sessão de verdade.
 
 ## Etapa 48: DTs dos rituais e conferência do catálogo (29/12/2026, pedido do usuário)
@@ -704,4 +704,23 @@ Livro de Regras, Sobrevivendo ao Horror e Arquivos Secretos. O usuário pediu tu
   - Continuam só como texto: contatos, identidades, Método Investigativo e o que depende de conversa com o mestre.
 - As regras do Firestore não mudaram.
 - [x] Levas 4 a 6 publicadas em 30/12/2026, 01:48 (32fe34a).
-- [ ] Publicar as levas 7 e 8 (só hosting): o usuário já autorizou.
+- [x] Levas 7 e 8 publicadas em 30/12/2026, 02:28 (bed70ec).
+
+## Etapa 54: levas novas, propostas pelo Claude (30/12/2026)
+
+Pedido do usuário: "Pense em mais levas de automação também para ir fazendo de madrugada com calma". As escolhas ficam aqui para ele rever.
+
+- [x] Leva 9, perigos na ficha: 15 venenos, 5 doenças, quedas, fogo, fome, sono, frio, calor, sufocamento e armadilhas (teste `perigos.mjs`).
+  - Dano de veneno sem tipo é perda de Vida, que resistência não segura; dano com tipo desconta as resistências da ficha.
+  - Quem abre o perigo é a própria pessoa. As condições que vieram dele saem com ele.
+  - Ricina: o primeiro teste decide (falhou, 4d6 por rodada até a cura; passou, 2d6 por 1d4+1 rodadas).
+  - São lembretes: duração em rodadas de condição, deslocamento, lesão, vulnerabilidade e "vira ameaça" das doenças. A Vida máxima perdida soma até a cura.
+- [x] Leva 10, cena de hacking e duração de baterias, regras opcionais (teste `hacking.mjs`).
+  - A segurança é a DT de Hackear (15, 20, 25) ou à escolha. O andamento fica só no aparelho. Rastros cobertos valem para uma rolagem.
+  - A bateria é opcional, dentro do cartão do item. Bateria Potente diminui o dado a cada dois usos.
+- [x] Leva 11, usos das perícias com a DT pronta (testes `usos.mjs` e `ajudar.mjs`).
+  - Testes opostos só rolam e dizem com o que comparar; quem decide é o mestre. Tratamento, Cuidados prolongados e Fintar dizem o que marcar, sem mudar a ficha do outro.
+  - Primeiros socorros e Acalmar aumentam a DT em 5 por vez já feita: a ficha conta as suas, e as dos outros entram à mão. As marcas de Morrendo não são apagadas.
+  - Plano de ação: quem ainda ia agir na rodada e passaria à frente de quem orientou fica logo depois dele, para não perder a vez.
+- As regras do Firestore não mudaram.
+- [ ] Publicar as levas 9 a 11 (só hosting): o usuário já autorizou.

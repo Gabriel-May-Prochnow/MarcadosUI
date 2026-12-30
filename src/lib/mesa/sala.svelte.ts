@@ -75,7 +75,7 @@ import type { Risco } from './tracar'
 import { Ligacao } from './conexao'
 import { Historico } from './historico'
 import { lerTipos as lerDanos, type Golpe } from './acerto'
-import { agirAgora, condicoesAoMudarPv, contarTurnoMorrendo, defesaEscolhida, encerrarIniciativa, definirIniciativa, deJogador, escolherDefesa, esperarParaAgir, fimDoPrazo, gastarDefesa, gruposDaIniciativa, MODOS_INIMIGOS, passarVez, porNaIniciativa, proximoDaVez, prazosVencidos, surpreso, type DefesaEspecial, type ModoEspera, type ModoInimigos } from './iniciativa'
+import { agirAgora, condicoesAoMudarPv, contarTurnoMorrendo, defesaEscolhida, encerrarIniciativa, definirIniciativa, deJogador, escolherDefesa, esperarParaAgir, fimDoPrazo, gastarDefesa, gruposDaIniciativa, MODOS_INIMIGOS, orientar, passarVez, porNaIniciativa, proximoDaVez, prazosVencidos, surpreso, type DefesaEspecial, type ModoEspera, type ModoInimigos } from './iniciativa'
 import { fazerMiniatura, fazerPrevia, girarImagem, LADO_DOCUMENTO, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
 import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
@@ -3032,6 +3032,8 @@ export class SalaMestre extends Sala {
       return this.rolarFicha({ ficha: alvos[0].id, pericia, dados: p.dados, bonus: p.bonus, rotulo: `${nomePericia(pericia)}, de novo`, secreta: false }, () => {})
     }
     if (faz === 'aviso') return this.contarAjuda(alvos, titulo, `Você ganhou ${texto}`, `${alvos.map((f) => f.nome).join(', ')}: ${texto}.`)
+    if (faz === 'iniciativa') return this.orientarNaOrdem(alvos[0], autor, titulo, texto, onde)
+    if (faz === 'socorro' || faz === 'calma') return this.socorrer(alvos[0], faz, titulo, texto)
     const mudadas: FichaMesa[] = []
     await Promise.all(alvos.map(async (f) => {
       const foi = f.editavel && (await this.mudarFicha(f, {}, (bruto) => {
@@ -3057,6 +3059,46 @@ export class SalaMestre extends Sala {
           else if (bruto.scene?.effects) bruto.scene.effects = bruto.scene.effects.filter((x: string) => x !== efeito)
         })
       }
+    } : undefined)
+  }
+
+  private orientarNaOrdem(f: FichaMesa, autor: FichaMesa, titulo: string, texto: string, onde: string) {
+    const { iniciativa, tokens } = this.viva(onde)
+    const naOrdem = (id: string) => tokens.find((t) => t.fichaId === id && iniciativa?.ordem.some((o) => o.id === t.id))?.id
+    const id = naOrdem(f.id)
+    const antes = iniciativa?.ordem.map((o) => ({ ...o }))
+    let foi = false
+    if (id) this.mudarSemDesfazer(onde, () => (foi = orientar(iniciativa!, id, naOrdem(autor.id))))
+    this.avisarDono(f, titulo, `${texto}${foi ? '. A ordem já mudou' : ''}`)
+    this.aoAjudar(titulo, `${f.nome}: ${texto}${foi ? '.' : ', mas ainda não está na ordem com valor: some à mão.'}`, foi ? () => {
+      const agora = this.viva(onde).iniciativa
+      // Quem entrou depois fica; os valores e a ordem voltam.
+      if (agora) this.mudarSemDesfazer(onde, () => (agora.ordem = [...antes!.filter((o) => agora.ordem.some((x) => x.id === o.id)), ...agora.ordem.filter((o) => !antes!.some((x) => x.id === o.id))]))
+    } : undefined)
+  }
+
+  /** Primeiros socorros e Acalmar: sai a condição, e a Vida ou a Sanidade fica em 1. */
+  private async socorrer(f: FichaMesa, faz: 'socorro' | 'calma', titulo: string, texto: string) {
+    const saem = (faz === 'socorro' ? ['morrendo', 'inconsciente'] : ['enlouquecendo']).filter((c) => f.condicoes.includes(c))
+    if (!saem.includes(faz === 'socorro' ? 'morrendo' : 'enlouquecendo')) return this.aoAjudar(titulo, `${f.nome} não está ${faz === 'socorro' ? 'morrendo' : 'enlouquecendo'}: nada mudou.`)
+    const chave = faz === 'socorro' ? 'pv' : usaPD(f) ? 'pd' : 'san'
+    const antes = chave === 'pv' ? f.pv.atual : (f.recursos.find((r) => r.chave === chave)?.atual ?? 0)
+    const gravar = (ficha: FichaMesa, atual: number, com: boolean) => {
+      const condicoes = saem.reduce((lista, c) => comCondicao(lista, c, com), ficha.condicoes)
+      return this.mudarFicha(ficha, { condicoes, ...(chave === 'pv' ? { pv: { ...ficha.pv, atual } } : { recursos: ficha.recursos.map((r) => (r.chave === chave ? { ...r, atual } : r)) }) }, (bruto) => {
+        bruto.conditions ??= {}
+        for (const c of saem) mudarCondicaoNaFicha(bruto.conditions, c, com)
+        bruto.resources ??= {}
+        bruto.resources[chave] ??= { current: 0, maxOverride: null }
+        bruto.resources[chave].current = atual
+      })
+    }
+    const foi = f.editavel && (await gravar(f, Math.max(1, antes), false))
+    if (foi) this.caindo.delete(f.id)
+    this.avisarDono(f, titulo, `Você ${texto}${foi ? '' : '. Mude na sua ficha: o mestre não pode editar'}`)
+    this.aoAjudar(titulo, `${f.nome} ${texto}.${foi ? '' : ' Para mudar à mão: a ficha não deixa o mestre editar.'}`, foi ? () => {
+      const agora = this.fichas.find((x) => x.id === f.id)
+      if (agora) void gravar(agora, antes, true)
     } : undefined)
   }
 

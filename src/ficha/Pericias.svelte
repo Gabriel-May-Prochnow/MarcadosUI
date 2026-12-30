@@ -16,6 +16,7 @@
   import CondicoesNoTeste from './CondicoesNoTeste.svelte'
   import { dadosComCondicoes } from '../lib/rolagens'
   import EscolhasDeClasse from './EscolhasDeClasse.svelte'
+  import UsosDaPericia from './UsosDaPericia.svelte'
   import UsarNaRolagem from './UsarNaRolagem.svelte'
   import { nomesDoUso, periciasDoPerito } from '../lib/habilidadesClasse'
 
@@ -142,6 +143,7 @@
               <div class="descricao">
                 {#if c.origens.length}<p><strong>Já somado:</strong> {c.origens.join(', ')}</p>{/if}
                 {#if def.chave === 'tecnologia' && p.training > 0 && !ficha.somenteLeitura}<p><button class="hackear" onclick={() => (hackeando = true)}><Icone nome="efeito" tamanho={16} /> Cena de hacking</button></p>{/if}
+                {#if !ficha.somenteLeitura}<UsosDaPericia pericia={def.chave} />{/if}
                 {#if texto}
                   {#each paragrafos(texto) as par, i (i)}
                     {@const { titulo, resto } = separarTitulo(par, i)}

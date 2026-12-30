@@ -18,6 +18,7 @@ import { danoQuePassa } from './mesa/acerto'
 import { defesasDaFicha } from './mesa/ataques'
 import { ACOES_DE_HACKING, dtDaAcao, fecharRodada, impedimento, programar, quebrar, testar, type AcaoDeHacking } from './hacking'
 import { hacking, mudarHacking } from './hacking.svelte'
+import { ANDAR, contaDoUsoDePericia, resultadoDoUso, type Dificuldade, type Escolhas, type UsoDePericia } from './usosDePericia'
 import { PERIGOS, dadosDaQueda, dtDoPerigo, enfrentar, type DepoisDoTeste } from './perigos'
 import { EFEITOS_DE_CENA, efeitosEmUso } from './efeitosDeCena'
 import { SEM_BATERIA, curaDoRitual, EXPLOSIVOS, type UsoDoItem } from './usosDeItem'
@@ -208,11 +209,15 @@ interface DoTeste {
   dt?: number
   /** Dados de d20 a mais ou a menos. */
   dados?: number
+  /** O resultado em palavras, quando nada muda na ficha: ainda dá para rolar de novo. */
+  diz?: (total: number) => string
+  /** Outros botões no resultado. */
+  botoes?: Aviso['depois']
   /** Quando os dados param: o que mudou na ficha. */
   aoFim?: (passou: boolean, total: number) => Saida[]
 }
 
-export function rolarPericia(chave: string, extra = 0, motivo = '', { dt, dados = 0, aoFim }: DoTeste = {}) {
+export function rolarPericia(chave: string, extra = 0, motivo = '', { dt, dados = 0, aoFim, diz, botoes = [] }: DoTeste = {}) {
   const p = ficha.calc?.pericias[chave]
   const id = ficha.agente?.id
   if (!p || !id) return
@@ -220,10 +225,11 @@ export function rolarPericia(chave: string, extra = 0, motivo = '', { dt, dados 
   const valor = p.valorAtributo + somaDosDescontos(menos) + dados
   const { r, saida } = comBonus(rolarTeste(valor, p.bonus + extra), p.atributo)
   // Com o fim já contado, rolar de novo mudaria o que saiu da ficha.
-  const depois = aoFim ? {} : depoisDoTeste(chave, r, valor)
+  const deNovo = aoFim ? {} : depoisDoTeste(chave, r, valor)
+  const depois = botoes.length ? { depois: [...botoes, ...(deNovo.depois ?? [])] } : deNovo
   const gastou = aoGastarBonus(saida)
   const passou = dt === undefined || r.total >= dt
-  const fim = aoFim ? () => (ehDaFicha(id) ? avisoDe(id, [...(saida ? [saida] : []), ...aoFim(passou, r.total)]) : { texto: 'A ficha foi fechada antes: acerte à mão.' }) : gastou
+  const fim = aoFim ? () => (ehDaFicha(id) ? avisoDe(id, [...(saida ? [saida] : []), ...aoFim(passou, r.total)]) : { texto: 'A ficha foi fechada antes: acerte à mão.' }) : diz ? () => avisoDe(id, [...(saida ? [saida] : []), { texto: `${diz(r.total)}.`, devolver: null }]) : gastou
   registrarRolagem({
     kind: 'skill',
     label: `${motivo ? `${motivo}: ` : ''}${nomePericia(chave)}${dt === undefined ? '' : `, DT ${dt}: ${passou ? 'passou' : 'falhou'}`}`,
@@ -235,6 +241,38 @@ export function rolarPericia(chave: string, extra = 0, motivo = '', { dt, dados 
     damage: null,
     critical: r.natural === 20,
   }, fim || depois.depois ? () => ({ ...fim?.(), ...depois }) : undefined)
+}
+
+/** Um uso da perícia (`usosDePericia.ts`): paga, rola com a DT do livro e conta o que aconteceu. `emOutro`: o efeito não é nesta ficha. */
+export async function usarPericia(pericia: string, u: UsoDePericia, d: Dificuldade | null, escolhas: Escolhas, { emOutro = false, aoPassar }: { emOutro?: boolean; aoPassar?: () => void } = {}) {
+  const pago = await pagar(u.nome, u.custo ?? 0, false)
+  if (!pago || !ficha.agente) return
+  const { id } = ficha.agente
+  const conta = contaDoUsoDePericia(u, escolhas)
+  const naFicha = !emOutro && !semMudarNada()
+  if (!d) {
+    const entrar = (nome: string, efeito: string) => ({ nome, fazer: () => void (ehDaFicha(id) && avisar({ tipo: 'info', titulo: u.nome, ...avisoDe(id, [ligarNaCena(efeito)]) })) })
+    const botoes = u.efeito && naFicha ? [entrar('Venci', u.efeito.passa), ...(u.efeito.falha ? [entrar('Perdi', u.efeito.falha)] : [])] : []
+    return rolarPericia(pericia, conta.bonus, u.nome, { dados: conta.dados, botoes, diz: (total) => (u.contra === ANDAR ? `Anda o deslocamento mais ${total} quadrados` : `Compare com: ${u.contra}`) })
+  }
+  const dt = d.dt + conta.dt
+  const muda = !!u.custo || !!u.efeito || !!u.tira || !!u.aliado
+  rolarPericia(pericia, conta.bonus, u.nome, {
+    dt,
+    dados: conta.dados,
+    diz: (total) => resultadoDoUso(u, total, dt),
+    ...(muda ? { aoFim: (passou, total) => {
+      const deitado = passou && naFicha && u.tira && ficha.agente!.conditions.active.includes(u.tira)
+      if (deitado) mudarCondicaoNaFicha(ficha.agente!.conditions, u.tira!, false)
+      if (passou && !semMudarNada()) aoPassar?.()
+      const efeito = passou ? u.efeito?.passa : u.efeito?.falha
+      return [
+        ...(u.custo ? [pago] : []),
+        { texto: `${resultadoDoUso(u, total, dt)}.`, devolver: deitado ? () => mudarCondicaoNaFicha(ficha.agente!.conditions, u.tira!, true) : null },
+        ...(efeito && naFicha ? [ligarNaCena(efeito)] : []),
+      ]
+    } } : {}),
+  })
 }
 
 /** Paga as habilidades de classe escolhidas. Null = a pessoa desistiu. */
