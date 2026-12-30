@@ -128,6 +128,7 @@ import { comecam, DT_SANGRANDO, rolarComeco, type EfeitoDoComeco } from './comec
 import { descontosDasCondicoes, somaDosDescontos } from '../condicoesNoTeste'
 import { gastarPontos } from '../pontosTemporarios'
 import { ajustesDoAtaque, type Ajuste } from './posicao'
+import { dtDoDanoMassivo, SEM_PROTECAO, type Protecao } from './protecao'
 import { lerDt, rituaisDaFicha, type RitualNaMesa } from './rituais'
 import { AJUDAS, ajudasDaFicha, comAjuda, textoDaAjuda, type Ajuda, type ChaveAjuda } from '../ajudas'
 import { abaloDaPerda, dadosContraMedo, danoDaLinha, danoParaPD, juntarPresencas, perdaDoPedido, presencaDoToken, resistenciaMental, rotuloDaPresenca, SIGLA_PERDA, type LinhaPresenca, type PedidoPresenca, type Presenca } from './presenca'
@@ -2237,6 +2238,47 @@ export class SalaMestre extends Sala {
     })
   }
 
+  // ---------- Cobertura, camuflagem e dano massivo ----------
+
+  /** Proteção que o mestre marcou em cada token; vale enquanto ele não sai do lugar. Não é gravada. */
+  private protecoes = $state.raw<Record<string, { p: Protecao; x: number; y: number }>>({})
+
+  /** Para quem ataca cego, todos têm camuflagem total. */
+  protecaoDe(alvo: Token, de: string[]): Protecao {
+    const marcada = this.protecoes[alvo.id]
+    if (marcada && marcada.x === alvo.x && marcada.y === alvo.y) return marcada.p
+    const cego = this.cena.tokens.some((t) => de.includes(t.id) && this.condicoesDe(t).includes('cego'))
+    return cego ? { cobertura: false, camuflagem: 50 } : SEM_PROTECAO
+  }
+
+  proteger(alvo: Token, p: Protecao) {
+    this.protecoes = { ...this.protecoes, [alvo.id]: { p, x: alvo.x, y: alvo.y } }
+  }
+
+  /** Testes de dano massivo já rolados, à espera de o mestre confirmar. */
+  massivos = $state.raw<{ id: number; cena: string; token: string; dano: number; dt: number; total: number; passou: boolean }[]>([])
+
+  private conferirMassivo(t: Token, dano: number, sobrou: number) {
+    const dt = deJogador(t) && t.pv ? dtDoDanoMassivo(t.pv.max, dano, sobrou) : null
+    if (dt === null) return
+    const teste = this.testeDeResistencia(t, 'fortitude', null)
+    const { total } = rolarTeste(teste.dados, teste.bonus)
+    const passou = total >= dt
+    this.massivos = [...this.massivos, { id: ++this.proximoComeco, cena: this.cenaId, token: t.id, dano, dt, total, passou }]
+    if (t.oculto || this.preparando) return
+    const rolagem: RolagemMesa = { nome: t.nome || 'Token', titulo: `Dano massivo: Fortitude DT ${dt}, ${passou ? 'passou' : 'falhou'}`, resultado: String(total), critico: false, tokens: [t.id] }
+    this.repassar({ t: 'rolagem', rolagem }, { cena: this.cenaId })
+  }
+
+  fecharMassivo(id: number) {
+    this.massivos = this.massivos.filter((m) => m.id !== id)
+  }
+
+  async cairDoMassivo({ id, token }: { id: number; token: string }) {
+    this.fecharMassivo(id)
+    await this.mudarPv(token, 0)
+  }
+
   // ---------- Manobras, fintar e assustar ----------
 
   /** Teste de alguém contra o do alvo, à espera de o mestre dizer o que acontece. */
@@ -3057,7 +3099,8 @@ export class SalaMestre extends Sala {
     const fichas = new Set<string>()
     // Dois tokens da mesma ficha têm os mesmos PV: contam uma vez.
     const alvos = this.cena.tokens.filter((t) => ids.includes(t.id) && t.pv && this.podeMudarFicha(t) && !(t.fichaId && (fichas.has(t.fichaId) || !fichas.add(t.fichaId))))
-    const novos = new Map(alvos.map((t) => [t.id, somarVida(t, typeof soma === 'number' ? soma : soma(t))]))
+    const quanto = new Map(alvos.map((t) => [t.id, typeof soma === 'number' ? soma : soma(t)]))
+    const novos = new Map(alvos.map((t) => [t.id, somarVida(t, quanto.get(t.id)!)]))
     if (alvos.some((t) => !this.fichaDo(t)))
       this.alterar(() => {
         for (const t of alvos) {
@@ -3070,10 +3113,11 @@ export class SalaMestre extends Sala {
     for (const t of alvos) {
       const ficha = this.fichaDo(t)
       if (!ficha) continue
-      const muda = typeof soma === 'number' ? soma : soma(t)
+      const muda = quanto.get(t.id)!
       const novo = muda < 0 ? gastarVida(ficha.temporaria, t.pv!.atual, -muda, fisico?.(t)) : { atual: novos.get(t.id)!.atual, lista: undefined, segurou: 0 }
       if (novo.atual !== t.pv!.atual || novo.segurou) await this.gravarPv(t, novo.atual, () => {}, novo.segurou ? novo.lista : undefined)
     }
+    for (const t of alvos) this.conferirMassivo(t, -quanto.get(t.id)!, t.pv?.atual ?? 0)
   }
 
   /** Soma à SAN, aos PE ou aos PD das fichas destes tokens (negativo = gasto), entre 0 e o máximo. */
