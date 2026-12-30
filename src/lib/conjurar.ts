@@ -3,6 +3,7 @@
 // os escolhidos na hora. Quem gasta é `usarRitual`, em `rolagens.ts`. Livro de Regras, p. 33 a 35;
 // catalisadores e Parareligiosidade, Sobrevivendo ao Horror, p. 27 e 44.
 
+import { totalDePontos } from './pontosTemporarios'
 import { semAcento } from './agentes'
 import { achar } from './efeitoRolagem'
 import type { Agente, Item, Ritual } from './esquema'
@@ -114,7 +115,7 @@ export function contaDoRitual(agente: Agente, ritual: Ritual, forma: FormaRitual
   const auto = efeitosNoRitual(agente, ritual)
   const vida = vidaDoRitual(ritual, forma)
   const custo = Math.max(0, custoDoRitual(ritual, forma) + auto.custo) + usadas.reduce((t, o) => t + o.custo, 0)
-  const tem = Math.max(0, agente.resources[recursoDoGasto(agente).chave].current) + agente.scene.tempPe
+  const tem = Math.max(0, agente.resources[recursoDoGasto(agente).chave].current) + totalDePontos(agente.scene)
   const comVida = usadas.some((o) => o.id === 'vida') ? custo : usadas.some((o) => o.id === 'vida-falta') ? Math.max(0, custo - tem) : 0
   return {
     custo,

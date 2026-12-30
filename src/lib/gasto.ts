@@ -82,6 +82,10 @@ export interface AcaoDoItem {
   cura: boolean
   /** Dá Vida temporária e gasta uma unidade, sem PE. */
   vida?: boolean
+  /** PE (ou PD) temporários que dá, sem gastar o item. */
+  pontos?: number
+  /** Perícia que o item pede depois de usado. */
+  teste?: string
   /** Lembrete curto do efeito. */
   resumo: string
 }
@@ -112,6 +116,8 @@ export function acoesDoItem(item: Item): AcaoDoItem[] {
   }
   const vida = VIDA_DO_ITEM[item.catalogId]
   if (vida) acoes.push({ id: `${item.id}-vida`, nome: item.name || 'Item', custo: 0, variavel: false, cura: false, vida: true, ...vida })
+  if (item.catalogId === 'pergaminho-da-pertinacia')
+    acoes.push({ id: `${item.id}-pontos`, nome: item.name || 'Item', custo: 0, variavel: false, cura: false, dados: '', pontos: 5, teste: 'ocultismo', resumo: 'Role Ocultismo, DT 15, mais 5 por uso no mesmo dia: na falha, o pergaminho acaba' })
   for (const m of item.mods) {
     const custo = m.cost ?? custoSugeridoDaModificacao(m)
     if (!custo) continue

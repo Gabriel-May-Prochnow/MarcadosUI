@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { gastarPontos } from '../lib/pontosTemporarios'
   import { imagemDaFicha, posicaoDaFoto } from '../lib/foto'
   import { tema } from '../lib/tema.svelte'
   // Uma ficha no Escudo do Mestre: recursos ao vivo, defesas e resistências.
@@ -21,7 +22,7 @@
   const CORES: Record<ChaveRecurso, string> = { pv: 'var(--pv)', san: 'var(--san)', pe: 'var(--pe)', pd: 'var(--pd)' }
   let gravando = $state(false)
 
-  /** `dano`: gasta a vida temporária antes. */
+  /** `dano`: gasta os temporários antes. */
   async function gravar(chave: ChaveRecurso, novo: (atual: number) => number, dano = 0) {
     gravando = true
     try {
@@ -30,6 +31,13 @@
         bruto.resources ??= {}
         bruto.resources[chave] ??= { current: 0, maxOverride: null }
         const atual = Number(bruto.resources[chave].current) || 0
+        if (dano && chave !== 'pv') {
+          const g = gastarPontos(bruto.scene, atual, dano)
+          if (g.daCena) bruto.scene.tempPe -= g.daCena
+          if (g.dosQueFicam) bruto.scene.lastingPe -= g.dosQueFicam
+          bruto.resources[chave].current = g.resta
+          return
+        }
         const lista = dano && Array.isArray(bruto.scene?.tempPv) ? bruto.scene.tempPv : []
         if (!lista.length) bruto.resources[chave].current = novo(atual)
         else {
@@ -47,7 +55,7 @@
   }
 
   function mudar(chave: ChaveRecurso, delta: number, max: number) {
-    gravar(chave, (atual) => ajustarAtual(atual, delta, max), chave === 'pv' && delta < 0 ? -delta : 0)
+    gravar(chave, (atual) => ajustarAtual(atual, delta, max), chave !== 'san' && delta < 0 ? -delta : 0)
   }
 
   function definir(chave: ChaveRecurso, valor: number) {

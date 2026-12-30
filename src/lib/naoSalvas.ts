@@ -8,7 +8,7 @@ import { aplicarMudancas, diferencas, type Mudanca } from './mesa/mudancas'
 const DE_CONTROLE = ['ownerId', 'campaignId', 'sharing', 'updatedAt']
 /** O que o mestre costuma mudar pela mesa e pelo Escudo. */
 const DO_MESTRE = ['resources', 'conditions', 'sanityLost']
-const ehDoMestre = ({ caminho }: Mudanca) => DO_MESTRE.includes(caminho[0]) || caminho.slice(0, 2).join('.') === 'scene.tempPv'
+const ehDoMestre = ({ caminho }: Mudanca) => DO_MESTRE.includes(caminho[0]) || (caminho[0] === 'scene' && ['tempPv', 'tempPe', 'lastingPe'].includes(String(caminho[1])))
 /** Depois disto, mudar a ficha sozinha seria uma surpresa. */
 const VALIDADE = 7 * 24 * 60 * 60 * 1000
 
