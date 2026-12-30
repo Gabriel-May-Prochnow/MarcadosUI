@@ -298,6 +298,8 @@ export const agenteSchema = z.object({
     .refine((v) => OPCOES_NEX.includes(v), 'O NEX deve ser múltiplo de 5 entre 5 e 95, ou 99')
     .default(5),
   peLimitOverride: numeroOuNulo(),
+  /** Pontos de possessão já gastos (trilha Possuído; `monstruoso.ts`). */
+  possession: z.number().int().min(0).default(0).catch(0),
   movement: z.object({ meters: numero(9) }).prefault({}),
   resources: z
     .object({ pv: recursoSchema, san: recursoSchema, pe: recursoSchema, pd: recursoSchema })

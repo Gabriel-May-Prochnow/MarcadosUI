@@ -5,6 +5,7 @@
 import { achar, armaDoAtaque, dadoDaArma, ehFavorita, vezes, type ArmaDoAtaque, type Efeito } from './efeitoRolagem'
 import type { Agente, Ataque, Habilidade } from './esquema'
 import { custoDaHabilidade } from './gasto'
+import { OPCOES_DO_MONSTRO } from './monstruoso'
 import { NOMES_ATRIBUTOS, nomePericia, type Atributo } from './regras'
 
 export interface OpcaoDeRolagem {
@@ -20,6 +21,8 @@ export interface OpcaoDeRolagem {
   texto: string
   /** Vida gasta, além do PE. */
   pv?: number
+  /** Sanidade perdida. */
+  san?: number
   /** Só uma destas por rolagem. */
   exclusivo?: string
   /** Só com esta outra marcada. */
@@ -43,7 +46,7 @@ interface Contexto {
 
 type Parcial = Omit<OpcaoDeRolagem, 'grupo' | 'custo' | 'dica' | 'efeito' | 'texto'> & Partial<Pick<OpcaoDeRolagem, 'grupo' | 'custo' | 'dica' | 'efeito' | 'texto'>>
 
-interface Definicao {
+export interface Definicao {
   dica: string
   opcoes: (c: Contexto) => Parcial[]
 }
@@ -224,6 +227,14 @@ export const OPCOES: Record<string, Definicao> = {
   'ripostar ousado': { dica: 'Contra-ataque: +5 na Defesa contra aquele ataque e, se ele errar, +5 no seu.', opcoes: (c) => se(luta(c), { id: 'ripostar', rotulo: 'Contra-atacar com +5', texto: 'contra-ataque com +5', efeito: { teste: 5 }, exclusivo: 'motivo' }) },
   'full metal jacket': { dica: 'Ignora uma penalidade em Luta ou Pontaria. Se ela vem de uma condição, toque nela para não contar.', opcoes: (c) => se(!!c.ataque, { id: 'jacket', rotulo: 'Ignorar uma penalidade', texto: 'sem uma penalidade' }) },
 
+  ...OPCOES_DO_MONSTRO,
+  'alvo-prioritario': { dica: 'Uma vez por rodada, ao acertar. Alvo de VD até 200 cai com 0 de Vida.', opcoes: (c) => se(!!c.ataque, { id: 'prioritario', rotulo: 'VD acima de 200: margem +5', texto: '+5 na margem', efeito: { margem: 5 } }) },
+  'especialista em armas improvisadas': {
+    dica: 'Só com arma improvisada.',
+    opcoes: (c) => se(luta(c) && !c.arma!.semArma && !!dadoDaArma(c.ataque!), { id: 'improvisada', rotulo: 'Mais um dado de dano', custo: 0, texto: 'arma improvisada', efeito: { dadosDaArma: 1 } }),
+  },
+  'fraternidade gauderia': soma('gauderio', 2, 'No turno seguinte, contra quem atacou o aliado.', (c) => !!c.ataque),
+  'tecnicas de contencao': soma('contencao', 5, 'Manobra de combate.', (c) => c.pericia === 'luta'),
   // ---------- Perícias ----------
   'saber e poder': soma('saber', 5, 'Qualquer teste com Intelecto.', (c) => !c.ataque && c.atributo === 'INT'),
   '110%': soma('cento-e-dez', 5, 'Força ou Agilidade, menos Luta e Pontaria.', (c) => teste(c) && (c.atributo === 'FOR' || c.atributo === 'AGI')),
@@ -308,7 +319,16 @@ export const OPCOES: Record<string, Definicao> = {
   'paranoia defensiva': soma('paranoia', 5, 'Um teste só, depois de usar a habilidade nesta cena.', (c) => !c.ataque),
   'fuga obstinada': maisUmDado('fuga', 'Fugir de um inimigo.', teste),
   'correria desesperada': maisUmDado('correria', 'Fugir numa perseguição.', teste),
+  'doutor em emergencias': soma('doutor', 5, 'Tratar doença ou veneno.', (c) => em(c, 'medicina')),
+  'ruido branco': comDado('ruido', '1d6', 'Num lugar movimentado, com muitas conversas.', (c) => em(c, 'investigacao', 'percepcao')),
+  'sussurros e vultos': { dica: 'Tira 2 de Sanidade.', opcoes: (c) => se(em(c, ...['diplomacia', 'enganacao', 'intimidacao', 'intuicao']), { id: 'vultos', rotulo: '+5', custo: 0, san: 2, efeito: { teste: 5 } }) },
+  'turno invertido': soma('turno', 2, 'Contra o que deixaria você inconsciente.', resistencia),
+  'direcao defensiva': soma('defensiva', 2, 'Dirigindo ou dentro do veículo. A Defesa também sobe 2: some à mão.', resistencia),
+  'conhecimento oculto': soma('oculto', 2, 'Contra a criatura que você identificou, até o fim da missão.', (c) => !c.ataque && c.pericia !== 'luta'),
+  'registrar o paranormal': soma('registrar', 5, 'Contra a presença da criatura que você registrou.', (c) => em(c, 'vontade')),
+  'analise combativa': soma('combativa', 5, 'Usando Ciente das Cicatrizes.', (c) => em(c, 'investigacao', 'percepcao', 'medicina', 'ciencias', 'ocultismo')),
   // Trocar de perícia
+  'existe uma explicacao': comPericia('explicacao', 'ciencias', 'Qualquer teste de Ocultismo.', (c) => em(c, 'ocultismo')),
   'ciente das cicatrizes': {
     dica: 'Pista ligada a armas ou ferimentos.',
     opcoes: (c) => se(em(c, 'investigacao', 'percepcao', 'medicina', 'ciencias', 'ocultismo'), ...['luta', 'pontaria'].map((p) => ({ id: `cicatrizes-${p}`, rotulo: `Usar ${nomePericia(p)}`, custo: 0, texto: `com ${nomePericia(p)}`, efeito: { pericia: p }, exclusivo: 'pericia' }))),
@@ -332,7 +352,7 @@ export const OPCOES: Record<string, Definicao> = {
 /** Na barra e na lista, o nome sai da ficha; aqui, os que não têm custo no catálogo mas gastam. */
 const CUSTOS: Record<string, number> = { 'segurar o gatilho': 2, eloquencia: 1, 'modificador paranormal': 2, conexoes: 2, 'estalos macabros': 1 }
 /** O PE destas é pago em outro momento: na rolagem, não custam. */
-const SEM_CUSTO = new Set(['assassinar', 'nos olhos do monstro', 'paranoia defensiva', 'magnum opus', 'atraente', 'nao e fantasia, e cosplay!'])
+const SEM_CUSTO = new Set(['assassinar', 'nos olhos do monstro', 'paranoia defensiva', 'magnum opus', 'atraente', 'nao e fantasia, e cosplay!', 'fraternidade gauderia', 'registrar o paranormal'])
 
 const nome = (h: Habilidade) => h.title.replace(/^\s*nex\s*\d+\s*%?\s*[-–—:.]?\s*/i, '').replace(/\s*[(:].*$/, '').trim()
 
@@ -377,7 +397,7 @@ export function opcoesValidas(agente: Agente, pericia: string, ataque: Ataque | 
 }
 
 /** Têm também uma parte paga antes, com o botão da aba Habilidades: analisar o alvo, criar a arma, fazer a manobra. */
-const COM_PREPARO = new Set(['nos olhos do monstro', 'paranoia defensiva', 'assassinar', 'arma de sangue', 'membro fantasma', 'forca opressora'])
+const COM_PREPARO = new Set(['nos olhos do monstro', 'paranoia defensiva', 'assassinar', 'arma de sangue', 'membro fantasma', 'forca opressora', 'fraternidade gauderia', 'registrar o paranormal', 'ruido branco', 'ser amaldicoado', 'ser macabro', 'ser assustador', 'ser testado', 'ser expurgado', 'analise combativa', 'alvo-prioritario'])
 
 /** Onde a habilidade se usa, para a aba Habilidades. */
 export function ondeAparece(titulo: string): 'Combate' | 'Perícias' | null {

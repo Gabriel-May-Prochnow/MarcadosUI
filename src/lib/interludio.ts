@@ -6,7 +6,7 @@ import { achar } from './efeitoRolagem'
 import type { Agente, Ritual } from './esquema'
 import { acoesDeFabricar, type Fabricacao } from './fabricar'
 import type { Numeros } from './habilidadesAutomaticas'
-import { semAcento } from './agentes'
+import { semAcento } from './texto'
 import type { Atributo } from './regras'
 
 export const ACOES_POR_INTERLUDIO = 2

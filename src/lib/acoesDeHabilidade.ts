@@ -4,14 +4,18 @@
 
 import { achar, nomeDaHabilidade, vezes } from './efeitoRolagem'
 import type { Agente, Habilidade } from './esquema'
+import { ACOES_DO_MONSTRO } from './monstruoso'
 import { custoDaHabilidade } from './gasto'
+import type { Atributo } from './regras'
 import { dadosDoFurtivo } from './opcoesDeRolagem'
 
-export type BotaoDaHabilidade = { rotulo: string; custo: number } & (
+export type BotaoDaHabilidade = { rotulo: string; custo: number; /** Pontos de possessão que custa; menos que zero = recupera. */ pp?: number } & (
   | { faz: 'cura'; dados: string; recurso: 'pv' | 'san' | 'pe'; quem: 'alguem' | 'outra' | 'mim'; /** Não passa da metade do máximo. */ ateMetade?: boolean }
   | { faz: 'temporarios'; dados: string; /** O máximo que a habilidade dá por cena. */ limite?: number; /** Não acabam com a cena. */ ficam?: boolean; /** Dá também o mesmo de Vida temporária. */ comVida?: boolean }
   /** `forca`: quantas vezes o efeito conta. */
-  | { faz: 'cena'; forca: number }
+  | { faz: 'cena'; forca: number; /** De `EFEITOS_DE_CENA`, e soma com o que já houver; sem ela, a própria habilidade. */ chave?: string }
+  /** Só paga e diz o que acontece. */
+  | { faz: 'avisa'; texto: string }
   /** Pergunta o dano sofrido. `menos`: quanto segura; sem ele, a metade. */
   | { faz: 'metade'; menos?: number; usos?: string }
   /** Vida temporária. */
@@ -22,6 +26,8 @@ export type BotaoDaHabilidade = { rotulo: string; custo: number } & (
   | { faz: 'rola'; dados: string; diz: (total: number) => string }
   /** Só vale para os aliados. `porAliado`: o custo é por aliado, até tantos; na mesa, conta os escolhidos. `forca`: o número que vai junto. */
   | { faz: 'ajuda'; forca: number; porAliado?: number; /** Sai um dado de tática daqui. */ daTatica?: boolean }
+  /** Teste de atributo com DT. */
+  | { faz: 'atributo'; atributo: Atributo; dt: number }
   /** Um teste com DT. `tatica`: ao passar, guarda dados de tática com tantos lados. */
   | { faz: 'teste'; pericia: string; dt: number; passa: Consequencia; falha: Consequencia; tatica?: number }
 )
@@ -63,9 +69,10 @@ export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabi
     const mais = agente.nex >= 99 ? 3 : agente.nex >= 65 ? 2 : agente.nex >= 40 ? 1 : 0
     const extra = achar(agente, 'tecnica medicinal') && agente.attributes.INT > 0 ? `+${agente.attributes.INT}` : ''
     const base = custoDaHabilidade(h) || 2
+    const dado = achar(agente, 'medico da salvacao') ? 'd12' : 'd10'
     return {
       dica: 'Você ou um aliado ao lado, com kit de medicina. Ação padrão.',
-      botoes: Array.from({ length: mais + 1 }, (_, i) => ({ rotulo: `${2 + i}d10${extra}`, custo: base + i, faz: 'cura' as const, dados: `${2 + i}d10${extra}`, recurso: 'pv' as const, quem: 'alguem' as const })),
+      botoes: Array.from({ length: mais + 1 }, (_, i) => ({ rotulo: `${2 + i}${dado}${extra}`, custo: base + i, faz: 'cura' as const, dados: `${2 + i}${dado}${extra}`, recurso: 'pv' as const, quem: 'alguem' as const })),
     }
   },
   acalentar: ({ attributes }) => {
@@ -163,6 +170,21 @@ export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabi
   }),
   'leitura fria': () => ({ dica: 'Uma vez por interlúdio: 2 para cada pergunta sem resposta. Ficam até gastar ou acabar a missão.', botoes: [2, 4, 6].map((n) => ({ ...temporarios(n), ficam: true }) as BotaoDaHabilidade) }),
   'minha teoria absurda': () => ({ dica: 'Uma ação de interlúdio, se o mestre gostar das teorias. Ficam até gastar.', botoes: [{ ...temporarios('1d4+1'), ficam: true } as BotaoDaHabilidade] }),
+  ...ACOES_DO_MONSTRO,
+  'estudar a presa': cena('Quando a cena tem um ser do tipo que você estudou. Tire em "Nesta cena" contra os outros.', 0),
+  'analise combativa': cena('Contra uma ameaça que você investigou com Ciente das Cicatrizes.', 0),
+  'deixe os sussurros guiarem': cena('Uma vez por cena, com uma rodada. Cada teste que falhar tira 1 de Sanidade: tire à mão.', 2),
+  'acido corrosivo': (agente, h) => ({ dica: 'O dano sem arma vira químico. Com uma arma corpo a corpo na mão, some à mão: ela se desfaz no fim da cena, se não for amaldiçoada.', botoes: [{ rotulo: 'Usar', custo: custoDaHabilidade(h) || 1, faz: 'cena', forca: 1 }] }),
+  'remoer memorias': (_, h) => ({ dica: 'No lugar de um teste de Intelecto ou Presença, uma vez por cena.', botoes: [{ rotulo: 'Intelecto, DT 15', custo: custoDaHabilidade(h) || 2, faz: 'atributo', atributo: 'INT', dt: 15 }] }),
+  'aura de pavor': (agente, h) => ({ dica: `Alguém em alcance médio fica apavorado; Vontade DT ${10 + limitePe(agente) + agente.attributes.PRE + (vezes(agente, 'aura de pavor') > 1 ? 5 : 0)} reduz para abalado. Ação de movimento.`, botoes: [{ rotulo: 'Usar', custo: custoDaHabilidade(h) || 2, faz: 'avisa', texto: `Vontade DT ${10 + limitePe(agente) + agente.attributes.PRE + (vezes(agente, 'aura de pavor') > 1 ? 5 : 0)}.` }] }),
+  'cai dentro': (agente, h) => ({ dica: 'Quando alguém em alcance curto ataca um aliado seu. Gasta a reação.', botoes: [{ rotulo: 'Provocar', custo: custoDaHabilidade(h) || 1, faz: 'avisa', texto: `Vontade DT ${10 + limitePe(agente) + agente.attributes.VIG}: na falha, ele ataca você.` }] }),
+  'proteger refens': (_, h) => ({ dica: 'Fique no lugar de um ser a até 3 m; se for dano, pague de novo para a metade. Gasta a reação.', botoes: [{ rotulo: 'Ficar no lugar', custo: custoDaHabilidade(h) || 2, faz: 'avisa', texto: 'Você é o alvo agora.' }, { rotulo: 'Metade', custo: custoDaHabilidade(h) || 2, faz: 'metade' }] }),
+  'analise conturbada': () => ({ dica: 'Em investigação, com uma ação padrão. Cada um que aceita soma o resultado em testes de Intelecto e Presença na cena, e perde o mesmo de Sanidade.', botoes: [{ rotulo: 'Rolar 1d6', custo: 0, faz: 'rola', dados: '1d6', diz: (n) => `+${n} em Intelecto e Presença até o fim da cena, e −${n} de Sanidade.` }] }),
+  'sobrepor imprevisivel': (_, h) => ({ dica: 'No começo da rodada: par soma na sua iniciativa, ímpar tira.', botoes: [{ rotulo: 'Rolar 1d20', custo: custoDaHabilidade(h) || 2, faz: 'rola', dados: '1d20', diz: (n) => (n % 2 ? `Tire ${n} da iniciativa.` : `Some ${n} na iniciativa.`) }] }),
+  'equipe de trauma': (agente, h) => ({ dica: 'Num aliado ao lado, com uma ação padrão. Não tira morrendo.', botoes: [{ rotulo: 'Usar', custo: custoDaHabilidade(h) || 2, faz: 'avisa', texto: achar(agente, 'veterano da equipe de trauma') ? 'O aliado perde até três condições.' : 'O aliado perde uma condição.' }] }),
+  'determinacao inquestionavel': (_, h) => ({ dica: 'Uma vez por cena, com uma ação padrão. Condições de medo, mentais ou de paralisia.', botoes: [{ rotulo: 'Tirar uma condição', custo: custoDaHabilidade(h) || 5, faz: 'avisa', texto: 'Tire a condição escolhida.' }] }),
+  'medico da salvacao': (_, h) => ({ dica: 'Paramédico já rola d12. Uma vez por rodada, com 3 PE a mais, ele vira ação de movimento.', botoes: [{ rotulo: 'Ação de movimento', custo: custoDaHabilidade(h) || 3, faz: 'avisa', texto: 'Paramédico com uma ação de movimento.' }] }),
+  'drone em combate': (agente) => ({ dica: 'Quando o drone corre risco de dano. Para ligar a ajuda dele, use o item no Inventário.', botoes: [{ rotulo: 'Manter intacto', custo: achar(agente, 'drone de eficiencia maxima') ? 1 : achar(agente, 'drone em interludio') ? 2 : 3, faz: 'avisa', texto: 'O drone continua inteiro.' }] }),
   'luta ou fuga': () => ({ dica: 'Quando surge uma referência à sua premonição.', botoes: [temporarios(2)] }),
 }
 

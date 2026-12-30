@@ -5,6 +5,7 @@
 import type { Efeito } from './efeitoRolagem'
 import type { Agente } from './esquema'
 import type { Numeros } from './habilidadesAutomaticas'
+import { EFEITOS_DO_MONSTRO } from './monstruoso'
 import { PERICIAS } from './regras'
 
 export interface EfeitoDeCena {
@@ -12,7 +13,7 @@ export interface EfeitoDeCena {
   resumo: string
   numeros?: (forca: number, agente: Agente) => Numeros
   /** `perto`: ataque corpo a corpo. */
-  ataque?: (perto: boolean, forca: number) => Efeito | null
+  ataque?: (perto: boolean, forca: number, agente: Agente) => Efeito | null
   /** Dado somado a todos os testes. `impar`: Vida perdida quando ele sai ímpar. */
   somaDado?: { dados: string; impar?: string }
   /** O que acontece quando a cena acaba. */
@@ -42,6 +43,7 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   'medo:desespero': { nome: 'Desespero', resumo: 'Falha em todo teste de Vontade' },
   'medo:alucinacao': { nome: 'Alucinação', resumo: 'Se o maior d20 do teste for ímpar, falha' },
   'medo:pavor': { nome: 'Pavor', resumo: 'Só foge da fonte do medo' },
+  ...EFEITOS_DO_MONSTRO,
   'regra:espirito': { nome: 'Resguardar Espírito', resumo: '+2 em Vontade', numeros: () => ({ pericias: { vontade: 2 } }) },
 }
 

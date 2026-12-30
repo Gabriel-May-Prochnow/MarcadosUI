@@ -4,11 +4,12 @@
 // Livro de Regras, p. 16 a 35 e 114 a 116; Homebrews 1.1.
 
 import { achar, armaDoAtaque, ehFavorita, ehHomebrew, nomeDaHabilidade, vezes, type ArmaDoAtaque, type Efeito } from './efeitoRolagem'
-import { semAcento } from './agentes'
+import { semAcento } from './texto'
 import type { Agente, Ataque, Habilidade, Item, Ritual } from './esquema'
 import { efeitosEmUso } from './efeitosDeCena'
 import { numerosDoDescanso } from './interludio'
 import { efeitosDosItens } from './itensAutomaticos'
+import { automaticasDoMonstro } from './monstruoso'
 import { ATRIBUTOS, ELEMENTOS, NOMES_ATRIBUTOS, PERICIAS, nomePericia, type Atributo } from './regras'
 
 interface NoAtaque {
@@ -70,7 +71,7 @@ export interface NoRitual {
   limite?: number
 }
 
-interface Automatica {
+export interface Automatica {
   /** O que faz, em poucas palavras, para a pessoa conferir antes de ligar. */
   resumo: string
   ataque?: (c: NoAtaque) => Efeito | null
@@ -113,13 +114,21 @@ function bonusDoTreino(a: Agente, h: Habilidade, pericia: string, ate = 5): numb
   return null
 }
 /** "Você recebe treinamento em X ou, se já for treinado, +2": quase todo poder geral do Sobrevivendo ao Horror. */
-const treina = (pericia: string, mais?: (a: Agente, h: Habilidade) => Numeros, resumo = ''): Automatica => ({
-  resumo: `Treina ${nomePericia(pericia)} ou, se você já era treinado, dá +2${resumo && `; ${resumo}`}`,
+const treina = (pericia: string, mais?: (a: Agente, h: Habilidade) => Numeros, resumo = '', senao = 2): Automatica => ({
+  resumo: `Treina ${nomePericia(pericia)} ou, se você já era treinado, dá +${senao}${resumo && `; ${resumo}`}`,
   treina: pericia,
   numeros: (a, h) => {
     const { pericias = {}, ...outros } = mais?.(a, h) ?? {}
-    return { ...outros, pericias: { ...pericias, [pericia]: (pericias[pericia] ?? 0) + (bonusDoTreino(a, h, pericia) ?? 2) } }
+    return { ...outros, pericias: { ...pericias, [pericia]: (pericias[pericia] ?? 0) + (bonusDoTreino(a, h, pericia) ?? senao) } }
   },
+})
+/** O mesmo, entre duas perícias à escolha. */
+const treinaUma = (...entre: string[]): Automatica => ({
+  resumo: `Treina ${entre.map(nomePericia).join(' ou ')} ou, se você já era treinado, dá +2`,
+  escolha: 'pericia',
+  entre,
+  treina: '',
+  numeros: (a, h) => comPericia((p) => ({ pericias: { [p]: bonusDoTreino(a, h, p) ?? 2 } }))(a, h),
 })
 /** Afinidade: o poder paranormal escolhido de novo. */
 const comAfinidade = (a: Agente, titulo: string) => vezes(a, titulo) > 1
@@ -239,13 +248,12 @@ export const AUTOMATICAS: Record<string, Automatica> = {
     ...treina('tatica', undefined, 'soma o bônus de Tática no dano com armas de fogo'),
     ataque: (c) => (deFogo(c) ? { dano: c.agente.skills.tatica.training + c.agente.skills.tatica.other + (bonusDoTreino(c.agente, c.h, 'tatica') ?? 2) } : null),
   },
-  carteirada: {
-    resumo: 'Treina Diplomacia ou Enganação ou, se você já era treinado, dá +2',
-    escolha: 'pericia',
-    entre: ['diplomacia', 'enganacao'],
-    treina: '',
-    numeros: (a, h) => comPericia((p) => ({ pericias: { [p]: bonusDoTreino(a, h, p) ?? 2 } }))(a, h),
-  },
+  carteirada: treinaUma('diplomacia', 'enganacao'),
+  'companheiro drone': treinaUma('pilotagem', 'tecnologia'),
+  'apaixonado por veiculos': treina('pilotagem'),
+  'direcao defensiva': treina('pilotagem'),
+  'laboratorio de campo': treina('profissao', undefined, '', 5),
+  'meus bebes': treina('profissao', undefined, '', 5),
   'poder da fe': {
     resumo: 'Veterano em Religião ou, se você já era, +1 dado',
     treina: 'religiao',
@@ -274,6 +282,13 @@ export const AUTOMATICAS: Record<string, Automatica> = {
   },
   valentao: { resumo: 'Intimidação usa Força, se for maior que a Presença', numeros: () => ({ atributos: { intimidacao: 'FOR' } }) },
   'o sorriso': { resumo: '+2 em Diplomacia e Enganação', numeros: () => ({ pericias: { diplomacia: 2, enganacao: 2 } }) },
+  patrulha: { resumo: '+2 na Defesa', numeros: () => ({ defesa: 2 }) },
+  'muito sorrateiro': { resumo: '+3 em Furtividade', numeros: () => ({ pericias: { furtividade: 3 } }) },
+  'adaptacao climatica': { resumo: '+2 em Fortitude', numeros: () => ({ pericias: { fortitude: 2 } }) },
+  'especialista em protecao leve': {
+    resumo: '+2 na Defesa e em Reflexos com proteção leve',
+    numeros: (a) => (a.inventory.items.some((i) => i.equipped && i.kind === 'protecao' && /lev/i.test(i.name)) ? { defesa: 2, pericias: { reflexos: 2 } } : {}),
+  },
   conexoes: { resumo: '+2 em Diplomacia', numeros: () => ({ pericias: { diplomacia: 2 } }) },
   'luta ou fuga': { resumo: '+2 em Vontade', numeros: () => ({ pericias: { vontade: 2 } }) },
   'espreitar da besta': { resumo: '+5 em Furtividade (+10 com Afinidade)', numeros: (a) => ({ pericias: { furtividade: comAfinidade(a, 'espreitar da besta') ? 10 : 5 } }) },
@@ -285,6 +300,7 @@ export const AUTOMATICAS: Record<string, Automatica> = {
   'ferramenta de trabalho': { resumo: '+1 no ataque, no dano e na margem com a arma escolhida', escolha: 'arma', ataque: (c) => (mesmoNome(escolhaDe(c.h), c.ataque.name) ? { teste: 1, dano: 1, margem: 1 } : null) },
   'resistir a': { resumo: 'Resistência 10 ao elemento escolhido (20 com Afinidade)', escolha: 'elemento', numeros: (a, h) => (escolhaDe(h) ? { resiste: { [escolhaDe(h)]: a.abilities.filter((x) => nomeDaHabilidade(x) === 'resistir a' && mesmoNome(escolhaDe(x), escolhaDe(h))).length > 1 ? 20 : 10 } } : {}) },
   'o que restou': { resumo: 'Resistência 10 ao elemento escolhido', escolha: 'elemento', numeros: (_, h) => (escolhaDe(h) ? { resiste: { [escolhaDe(h)]: 10 } } : {}) },
+  ...automaticasDoMonstro(treina),
   // Só enquanto machucado
   'sangue fervente': {
     resumo: '+1 em Agilidade ou Força enquanto estiver machucado (+2 com Afinidade)',
@@ -304,6 +320,14 @@ export const AUTOMATICAS: Record<string, Automatica> = {
   'acostumado ao extremo': { resumo: 'Já usado: cada novo uso custa 1 PE a mais', cena: true },
   'instinto de fuga': { resumo: '+2 em todas as perícias', cena: true, numeros: () => ({ pericias: todas(2) }) },
   'a culpa e das estrelas': { resumo: '+2 em todas as perícias', cena: true, numeros: () => ({ pericias: todas(2) }) },
+  'estudar a presa': { resumo: 'Contra a sua presa: +1 dado em perícias, +1 na margem e no multiplicador, e resistência a dano 5', cena: true, ataque: () => ({ margem: 1, multiplicador: 1 }), numeros: () => ({ dadosDe: Object.fromEntries(PERICIAS.map((p) => [p.chave, 1])), resiste: { Dano: 5 } }) },
+  'analise combativa': { resumo: '+2 nos testes contra a ameaça que você investigou', cena: true, numeros: () => ({ pericias: todas(2) }) },
+  'deixe os sussurros guiarem': { resumo: '+2 em Investigação e Percepção; cada teste que falhar tira 1 de Sanidade', cena: true, numeros: () => ({ pericias: { investigacao: 2, percepcao: 2 } }) },
+  'acido corrosivo': {
+    resumo: '+2 no ataque e +5 no dano sem arma (+4 e +10 com Afinidade)',
+    cena: true,
+    ataque: ({ agente, arma }) => (arma.semArma ? (comAfinidade(agente, 'acido corrosivo') ? { teste: 4, dano: 10 } : { teste: 2, dano: 5 }) : null),
+  },
   'poder da amizade': { resumo: '+2 em todas as perícias, perto do seu melhor amigo', cena: true, numeros: () => ({ pericias: todas(2) }) },
 }
 
@@ -411,7 +435,7 @@ export function efeitosNoAtaque(agente: Agente, ataque: Ataque): { nome: string;
       return efeito ? [{ nome: nomeBonito(h), efeito }] : []
     }),
     ...daCena.flatMap(({ efeito: x, forca }) => {
-      const efeito = x.ataque!(arma.tipo === 'Corpo a Corpo', forca)
+      const efeito = x.ataque!(arma.tipo === 'Corpo a Corpo', forca, agente)
       return efeito ? [{ nome: x.nome, efeito }] : []
     }),
   ]
@@ -435,6 +459,7 @@ export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNu
       // Já somados pela automação da própria habilidade (criação passo a passo, fichas do C.R.I.S.).
       if (h.automation.some((x) => x.target === 'pv.max')) delete numeros.pv
       if (h.automation.some((x) => x.target === 'pe.max')) delete numeros.pe
+      if (h.automation.some((x) => x.target === 'defesa')) delete numeros.defesa
       return { nome: nomeBonito(h), numeros }
     }),
     ...efeitosDosItens(agente),

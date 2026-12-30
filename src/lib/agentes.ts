@@ -1,3 +1,4 @@
+import { semAcento } from './texto'
 import { calcular } from './calculos'
 import { agenteSchema, type Agente } from './esquema'
 
@@ -12,7 +13,7 @@ export function criarAgente(parcial: Record<string, unknown> = {}): Agente {
 }
 
 /** Minúsculas e sem acentos, para comparar textos. */
-export const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+export { semAcento }
 
 /** Compara textos ignorando acentos e maiúsculas (para filtros). */
 export function contemTexto(texto: string, busca: string): boolean {

@@ -85,7 +85,7 @@
     <div class="niveis" class:muitas={lista.length > 5}>
       {#each lista as o (o.id)}
         <button aria-pressed={uso.opcoes.includes(o.id)} onclick={() => (uso.opcoes = alternarOpcao(outras, uso.opcoes, o.id))}>
-          <strong>{o.rotulo}</strong><small>{[o.custo && `${o.custo} ${recurso.sigla}`, o.pv && `${o.pv} de Vida`].filter(Boolean).join(' e ') || 'sem custo'}</small>
+          <strong>{o.rotulo}</strong><small>{[o.custo && `${o.custo} ${recurso.sigla}`, o.pv && `${o.pv} de Vida`, o.san && `${o.san} de ${recurso.chave === 'pd' ? 'PD' : 'Sanidade'}`].filter(Boolean).join(' e ') || 'sem custo'}</small>
         </button>
       {/each}
     </div>
@@ -128,7 +128,7 @@
       Você tem {tem} {recurso.sigla}{#if conta.custo > limite && !conta.noMinimo}. Passa do limite de {limite} por turno{/if}
     </small>
     <button class="botao-primario" onclick={rolar} aria-label="Rolar {ataque?.name ?? 'a perícia'} {conta.custo ? `gastando ${conta.custo} ${recurso.sigla}` : 'sem gastar'}">
-      <Icone nome="d20" /> Rolar {#if conta.custo}<b>{conta.custo} {recurso.sigla}</b>{/if}{#if conta.pv}<b>{conta.pv} de Vida</b>{/if}
+      <Icone nome="d20" /> Rolar {#if conta.custo}<b>{conta.custo} {recurso.sigla}</b>{/if}{#if conta.pv}<b>{conta.pv} de Vida</b>{/if}{#if conta.san}<b>{conta.san} de {recurso.chave === 'pd' ? 'PD' : 'Sanidade'}</b>{/if}
     </button>
   </div>
   {/if}
