@@ -53,6 +53,7 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   'regra:pressao': { nome: 'Resistir à Pressão', resumo: '+2 em todas as perícias, só na rodada a mais da investigação', numeros: () => ({ pericias: Object.fromEntries(PERICIAS.map((p) => [p.chave, 2])) }) },
   'mestre:sangue': { nome: 'Grão-Mestre em Sangue', resumo: '+2d4 de dano de Sangue', ataque: () => ({ danoExtra: { dados: '2d4', tipo: 'Sangue' } }) },
   'mestre:conhecimento': { nome: 'Grão-Mestre em Conhecimento', resumo: '+2 em todas as perícias', numeros: () => ({ pericias: Object.fromEntries(PERICIAS.map((p) => [p.chave, 2])) }) },
+  'acao:investida': { nome: 'Investida', resumo: '−5 na Defesa até o seu próximo turno: tire quando ele chegar', numeros: () => ({ defesa: -5 }) },
   // Usos de perícia (`usosDePericia.ts`).
   'uso:blindar': { nome: 'Blindar a mente', resumo: '+5 no próximo teste de Vontade: tire daqui depois dele', numeros: () => ({ pericias: { vontade: 5 } }) },
   'uso:impressionou': { nome: 'Impressionou', resumo: '+2 nos testes de Presença, só com quem você impressionou', numeros: () => ({ pericias: dePresenca(2) }) },

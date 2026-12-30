@@ -4,6 +4,7 @@
 import { pontosDePossessao, recuperaDePossessao } from './monstruoso'
 import { gastarPontos, totalDePontos } from './pontosTemporarios'
 import type { Agente, Ataque, ChaveRecurso, Habilidade, Item, Ritual, RitualPreparado } from './esquema'
+import { novoAtaque } from './esquema'
 import { ErroExpressao, formatarDetalhe, rolarAtaque, rolarExpressao, rolarTeste, type Dado, type ResultadoAtaque, type ResultadoTeste } from './dados'
 import { confirmar } from './dialogos.svelte'
 import { avisar, ficha, registrarRolagem, type Aviso } from './estado.svelte'
@@ -18,6 +19,7 @@ import { danoQuePassa } from './mesa/acerto'
 import { defesasDaFicha } from './mesa/ataques'
 import { ACOES_DE_HACKING, dtDaAcao, fecharRodada, impedimento, programar, quebrar, testar, type AcaoDeHacking } from './hacking'
 import { hacking, mudarHacking } from './hacking.svelte'
+import { bonusDeManobra, confrontoPor, morreNoGolpe, semArma } from './manobras'
 import { ANDAR, contaDoUsoDePericia, resultadoDoUso, type Dificuldade, type Escolhas, type UsoDePericia } from './usosDePericia'
 import { PERIGOS, dadosDaQueda, dtDoPerigo, enfrentar, type DepoisDoTeste } from './perigos'
 import { EFEITOS_DE_CENA, efeitosEmUso } from './efeitosDeCena'
@@ -441,6 +443,71 @@ export function rolarAtaqueDaFicha(ataque: Ataque, { conta, pago, daMesa }: { co
     const sorte = afortunado(r.dano.dados, id)
     const gastou = pago ? () => avisoDe(id, [pago, ...(saida ? [saida] : [])]) : aoGastarBonus(saida)
     registrarRolagem(doAtaque(ataque, r, automaticos, teste, conta, menos), gastou || sorte.depois ? () => ({ ...gastou?.(), ...sorte }) : undefined)
+  } catch (e) {
+    erro(e, ataque.name || 'Ataque')
+  }
+}
+
+/** Manobra de combate: um teste de ataque corpo a corpo, sem dano, contra o do alvo. Sem ataque = desarmado. */
+export function rolarManobra(chave: string, ataque: Ataque | null, daMesa = false) {
+  const agente = ficha.agente
+  const m = confrontoPor(chave)
+  if (!agente || !m) return
+  const { id } = agente
+  const com = !ataque || semArma(chave) ? { ...novoAtaque(), name: 'desarmado', skill: 'luta', damage: '1', attackDice: ataque?.attackDice ?? 0 } : ataque
+  const mais = bonusDeManobra(agente)
+  try {
+    const { r, atributo, automaticos, menos } = rolarOAtaque(agente, com, undefined, daMesa, mais ? [{ teste: mais }] : [])
+    const { r: teste, saida } = comBonus(r.ataque, atributo)
+    registrarRolagem(
+      {
+        kind: 'skill',
+        label: `${m.nome}: ${nomePericia(com.skill)}`,
+        detail: comMotivo(teste.detalhe, [com.name || 'Ataque', ...textosDosDescontos(menos), ...(mais ? ['Técnicas de Contenção +5'] : []), ...(automaticos.length ? [`Já somado: ${automaticos.join(', ')}`] : [])]),
+        dice: converter(teste.dados),
+        modifier: teste.bonus,
+        total: teste.total,
+        attack: null,
+        damage: null,
+        critical: false,
+      },
+      () => (ehDaFicha(id) ? avisoDe(id, [...(saida ? [saida] : []), { texto: 'Compare com Luta do alvo. No empate, rolem de novo.', devolver: null }]) : {}),
+    )
+  } catch (e) {
+    erro(e, m.nome)
+  }
+}
+
+/** Investida: +1d20 no ataque e −5 na Defesa até o próximo turno. */
+export function rolarInvestida(ataque: Ataque, daMesa = false) {
+  if (!ficha.agente) return
+  rolarAtaqueDaFicha({ ...ataque, attackDice: ataque.attackDice + 1 }, { daMesa, pago: ligarNaCena('acao:investida') })
+}
+
+/** Golpe de misericórdia: crítico certo, e um d4 para saber se a vítima morre na hora. */
+export function rolarMisericordia(ataque: Ataque) {
+  const agente = ficha.agente
+  if (!agente) return
+  const { id } = agente
+  try {
+    // Todo resultado do d20 fica na margem: o crítico é automático, e o teste não vale.
+    const { r, automaticos } = rolarOAtaque(agente, { ...ataque, critMargin: 1 })
+    const d4 = rolarExpressao('1d4')
+    const { dano } = r
+    registrarRolagem(
+      {
+        kind: 'attack',
+        label: `${ataque.name || 'Ataque'}, golpe de misericórdia`,
+        detail: `Dano ${dano.detalhe} · CRÍTICO${automaticos.length ? ` · Já somado: ${automaticos.join(', ')}` : ''}${escreverTipos(r.partes)}`,
+        dice: converter([...dano.dados, ...d4.dados]),
+        modifier: 0,
+        total: dano.total,
+        attack: null,
+        damage: dano.total,
+        critical: true,
+      },
+      () => (ehDaFicha(id) ? avisoDe(id, [{ texto: `1d4 = ${d4.total}. ${morreNoGolpe(d4.total)}.`, devolver: null }]) : {}),
+    )
   } catch (e) {
     erro(e, ataque.name || 'Ataque')
   }

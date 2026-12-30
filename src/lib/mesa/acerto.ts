@@ -8,14 +8,15 @@ import type { DefesaEspecial } from './iniciativa'
 
 /** O que se sabe de um ataque: o total do teste e o dano por tipo (vazio = sem tipo conhecido). */
 export interface Golpe {
-  ataque: number
+  /** Null = não há teste a comparar (golpe de misericórdia). */
+  ataque: number | null
   partes: ParteDano[]
   /** A defesa especial de quem foi atacado, declarada antes do teste. */
   defesa?: { id: string; como: DefesaEspecial; valor: number }
 }
 
 /** Acerta com valor igual ou maior que a Defesa. Null = Defesa desconhecida. */
-export const acertou = (golpe: Pick<Golpe, 'ataque'>, defesa: number | null): boolean | null => (defesa === null ? null : golpe.ataque >= defesa)
+export const acertou = (golpe: Pick<Golpe, 'ataque'>, defesa: number | null): boolean | null => (defesa === null || golpe.ataque === null ? null : golpe.ataque >= defesa)
 
 /** O que cada condição tira da Defesa; as iguais não somam, vale a pior. */
 const PENALIDADES: Record<string, number> = {

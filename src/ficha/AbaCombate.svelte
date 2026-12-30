@@ -16,6 +16,7 @@
   import Modal from '../componentes/Modal.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import AcoesItem from './AcoesItem.svelte'
+  import Manobras from './Manobras.svelte'
   import NestaCena from './NestaCena.svelte'
   import BonusGuardados from './BonusGuardados.svelte'
   import GastarMunicao from './GastarMunicao.svelte'
@@ -185,6 +186,11 @@
     <p class="vazio">{filtro ? 'Nenhum ataque encontrado.' : 'Nenhum ataque. Crie um ou equipe uma arma no inventário.'}</p>
   {/each}
 </div>
+
+{#if !filtro && !ficha.somenteLeitura}
+  {#snippet manobras()}<Manobras />{/snippet}
+  <div class="lista"><Card titulo="Manobras" resumo="Derrubar, agarrar, empurrar, investida e outras" dica="Manobras de combate" uso={manobras} /></div>
+{/if}
 
 {#if municoes.length}
   <section class="municoes">
