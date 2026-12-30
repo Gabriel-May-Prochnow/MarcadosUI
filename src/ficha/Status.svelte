@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ficha } from '../lib/estado.svelte'
   import { OPCOES_NEX } from '../lib/regras'
+  import { ehSobrevivente, estagioDe } from '../lib/sobrevivente'
   import { mudarCondicaoNaFicha } from '../lib/condicoes'
   import { conta } from '../lib/conta.svelte'
   import { tema } from '../lib/tema.svelte'
@@ -36,12 +37,21 @@
 
 <section class="painel">
   <div class="numeros">
+    {#if ehSobrevivente(agente)}
+      <label title="Sobrevivente está no NEX 0% e sobe por estágio">
+        <span class="rotulo">Estágio</span>
+        <select value={estagioDe(agente)} onchange={(e) => (agente.info.stage = Number(e.currentTarget.value))}>
+          {#each [1, 2, 3, 4, 5] as n (n)}<option value={n}>{n}</option>{/each}
+        </select>
+      </label>
+    {:else}
     <label>
       <span class="rotulo">NEX</span>
       <select bind:value={agente.nex}>
         {#each OPCOES_NEX as nex (nex)}<option value={nex}>{nex}%</option>{/each}
       </select>
     </label>
+    {/if}
     <label>
       <span class="rotulo">PE / turno</span>
       <input

@@ -287,6 +287,8 @@ export const agenteSchema = z.object({
         .catch(null),
       /** Classe usada nas fórmulas de PV/PE/SAN (separada do texto livre "class"). */
       classCalc: z.enum(NOMES_CLASSES).default('Combatente'),
+      /** Estágio do sobrevivente, de 1 a 5; 0 = nunca foi. Continua depois de virar outra classe (`sobrevivente.ts`). */
+      stage: z.number().int().min(0).max(5).default(0).catch(0),
     })
     .prefault({}),
   attributes: z

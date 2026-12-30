@@ -130,6 +130,19 @@ export const CRIACAO_CLASSES: Record<ClasseCalculo, CriacaoDaClasse> = {
     atributos: { AGI: 1, FOR: 1, INT: 2, PRE: 3, VIG: 2 },
     pericias: ['investigacao', 'percepcao', 'fortitude', 'reflexos', 'religiao', 'intuicao', 'ciencias', 'diplomacia', 'iniciativa', 'medicina'],
   },
+  // Sobrevivendo ao Horror, p. 30 e 31.
+  Sobrevivente: {
+    resumo: 'Uma pessoa comum em meio ao terror. Bem mais fraca que as outras classes, de propósito: foge, se esconde e resiste.',
+    fixas: [],
+    opcoes: [],
+    livres: 1,
+    grau: 0,
+    proficiencias: 'Armas simples',
+    habilidades: [['sobrevivente-empenho', 5]],
+    rituais: null,
+    atributos: { AGI: 2, FOR: 1, INT: 2, PRE: 1, VIG: 2 },
+    pericias: ['furtividade', 'percepcao', 'atletismo', 'vontade', 'fortitude', 'reflexos'],
+  },
   // Homebrews 1.1 (não oficiais).
   Arcano: {
     resumo: 'Mistura combate com o paranormal.',

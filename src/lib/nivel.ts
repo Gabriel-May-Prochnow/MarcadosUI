@@ -31,6 +31,7 @@ import type { Agente, Habilidade } from './esquema'
 import { nomeSimples } from './gasto'
 import { nomeDaHabilidade } from './habilidadesClasse'
 import type { PassoNivel } from './nivelPassos'
+import { ehSobrevivente } from './sobrevivente'
 import { ATRIBUTOS, CHAVES_PERICIAS, NOMES_CLASSES, OPCOES_NEX, type Atributo, type ClasseCalculo } from './regras'
 import { NEX_AFINIDADE, VALORES_AFINIDADE, temaDaAfinidade } from './temas'
 
@@ -69,6 +70,8 @@ export type Subida = z.output<typeof subidaSchema>
 const semAumentos = () => ({ AGI: 0, FOR: 0, INT: 0, PRE: 0, VIG: 0 })
 
 /** Os NEX para onde a ficha pode subir. */
+/** O sobrevivente sobe por estágio, em outra janela. */
+export const podePassarDeNivel = (agente: Agente) => !ehSobrevivente(agente) && nexAcima(agente.nex).length > 0
 export const nexAcima = (nex: number) => OPCOES_NEX.filter((n) => n > nex)
 
 // ---------- O que a ficha já tem ----------
@@ -478,9 +481,12 @@ export function passarDeNivel(agente: Agente, escolhas: Subida, descricao: (id: 
  * Números digitados à mão (as fichas do C.R.I.S. têm muitos) sobem o mesmo tanto que a conta das regras.
  * Quando o resultado é igual ao da conta, o número volta a ser automático.
  */
-function ajustarNumeros(agente: Agente, novo: Agente) {
+export function ajustarNumeros(
+  agente: Agente,
+  novo: Agente,
   // Com a classe de agora nos dois lados, a diferença é só o que o nível deu.
-  const antes = calcular({ ...agente, info: { ...agente.info, classCalc: novo.info.classCalc } })
+  antes = calcular({ ...agente, info: { ...agente.info, classCalc: novo.info.classCalc } }),
+) {
   const somar = (valor: number | null, de: number, para: number) => (valor === null || valor + para - de === para ? null : valor + para - de)
   novo.peLimitOverride = somar(agente.peLimitOverride, antes.nivel, nivelDoNex(novo.nex))
   let depois = calcular(novo)

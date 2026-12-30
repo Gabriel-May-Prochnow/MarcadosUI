@@ -30,13 +30,15 @@
     </label>
     <label>
       <span class="rotulo">NEX inicial</span>
-      <select value={e.nex} onchange={(ev) => escolher({ nex: Number(ev.currentTarget.value) })}>
+      <select disabled={e.classe === 'Sobrevivente'} value={e.nex} onchange={(ev) => escolher({ nex: Number(ev.currentTarget.value) })}>
         {#each OPCOES_NEX as n (n)}<option value={n}>{n}%</option>{/each}
       </select>
     </label>
   </div>
   <p class="dica">
-    {#if ganhos.length}
+    {#if e.classe === 'Sobrevivente'}
+      Sobrevivente começa no NEX 0%, no 1º estágio. Para escolher o NEX, troque a classe.
+    {:else if ganhos.length}
       Com NEX {e.nex}%, você também vai escolher {juntar.format(ganhos)}.
     {:else}
       Agente novo começa com NEX 5%. Aumente só se o mestre pedir uma ficha mais avançada.

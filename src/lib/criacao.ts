@@ -148,7 +148,9 @@ export const MAXIMO_INICIAL = 3
 const somar = (a: Record<Atributo, number>) => ATRIBUTOS.reduce((t, k) => t + a[k], 0)
 
 export const aumentosDoNex = (nex: number) => NEX_ATRIBUTO.filter((n) => nex >= n).length
-export const pontosRestantes = (e: Escolhas) => SOMA_INICIAL - somar(e.base)
+/** O sobrevivente não passou pelo treinamento de agente: um ponto a menos. */
+export const somaInicial = (e: Escolhas) => SOMA_INICIAL - (e.classe === 'Sobrevivente' ? 1 : 0)
+export const pontosRestantes = (e: Escolhas) => somaInicial(e) - somar(e.base)
 export const aumentosRestantes = (e: Escolhas) => aumentosDoNex(e.nex) - somar(e.aumentos)
 
 export function atributosFinais(e: Escolhas): Record<Atributo, number> {
@@ -354,7 +356,7 @@ export function poderesDaFicha(e: Escolhas): PoderDaFicha[] {
   if (o) r.push({ poder: o.poder, motivo: `Origem: ${o.nome}`, nex: 0 })
   for (const [id, nex] of criacaoDaClasse(e)?.habilidades ?? []) {
     const poder = poderPorId(id)
-    if (poder && e.nex >= nex) r.push({ poder, motivo: `${e.classe}, NEX ${nex}%`, nex })
+    if (poder && e.nex >= nex) r.push({ poder, motivo: e.classe === 'Sobrevivente' ? 'Sobrevivente, 1º estágio' : `${e.classe}, NEX ${nex}%`, nex })
   }
   for (const poder of trilhasDaClasse(e.classe).find((t) => t.nome === e.trilha)?.poderes ?? [])
     if (e.nex >= poder.nex!) r.push({ poder, motivo: `${e.trilha}, NEX ${poder.nex}%`, nex: poder.nex! })
@@ -444,6 +446,9 @@ const CREDITO: Partial<Record<Patente, number>> = { Operador: 1, 'Agente especia
  */
 export function arrumar(e: Escolhas): Escolhas {
   const r = { ...e }
+  // O sobrevivente está no NEX 0%, que a ficha guarda como 5%.
+  if (r.classe === 'Sobrevivente') Object.assign(r, { nex: 5, patente: 'Mundano' })
+  else if (r.patente === 'Mundano') r.patente = 'Recruta'
   const c = criacaoDaClasse(r)
   if (!trilhasDaClasse(r.classe).some((t) => t.nome === r.trilha) || r.nex < NEX_TRILHA) r.trilha = ''
   if (r.nex < NEX_AFINIDADE) r.afinidade = ''
@@ -598,7 +603,7 @@ export function montarAgente(escolhas: Escolhas, descricao: (id: string) => stri
   const credito = (CREDITO[e.patente] ?? 0) + (e.origem === 'Magnata' ? 1 : 0)
 
   const agente = criarAgente({
-    info: { name: e.nome.trim(), player: e.jogador.trim(), origin: e.origem, class: e.classe, track: e.trilha, classCalc: e.classe || undefined },
+    info: { name: e.nome.trim(), player: e.jogador.trim(), origin: e.origem, class: e.classe, track: e.trilha, classCalc: e.classe || undefined, stage: e.classe === 'Sobrevivente' ? 1 : 0 },
     nex: e.nex,
     affinity: e.afinidade,
     theme: temaDaAfinidade(e.afinidade) ?? '',

@@ -2,6 +2,7 @@
   import { CRIACAO_CLASSES } from '../lib/catalogo/criacao'
   import { poderPorId, trilhasDaClasse } from '../lib/criacao'
   import { CLASSES, NOMES_CLASSES_HOMEBREW, NOMES_CLASSES_OFICIAIS, nomePericia, type ClasseCalculo } from '../lib/regras'
+  import { TRILHAS_SOBREVIVENTE } from '../lib/sobreviventeSubir'
   import Icone from '../componentes/Icone.svelte'
   import TextoPoder from './TextoPoder.svelte'
   import { mostrarEscolhida } from './mostrar'
@@ -12,6 +13,7 @@
   let lista: HTMLElement | undefined = $state()
   const classes = $derived<ClasseCalculo[]>([
     ...NOMES_CLASSES_OFICIAIS,
+    'Sobrevivente',
     ...NOMES_CLASSES_HOMEBREW.filter((c) => e.naoOficial || e.classe === c),
   ])
 
@@ -38,6 +40,7 @@
           <strong class="letra-tema">{classe}</strong>
           {#if escolhida}<Icone nome="check" tamanho={22} />{/if}
         </span>
+        {#if classe === 'Sobrevivente'}<small class="aviso">NEX 0%, do Sobrevivendo ao Horror</small>{/if}
         {#if naoOficial(classe)}<small class="aviso">Não oficial</small>{/if}
         <span class="resumo">{regra.resumo}</span>
         <span class="numeros">
@@ -51,8 +54,14 @@
           <dl>
             <dt>Perícias</dt><dd>{textoPericias(classe)}</dd>
             {#if regra.proficiencias}<dt>Sabe usar</dt><dd>{regra.proficiencias}</dd>{/if}
-            <dt>A cada NEX</dt><dd>+{c.pvPorNex} PV (+ Vigor), +{c.pePorNex} PE (+ Presença), +{c.sanPorNex} SAN</dd>
-            <dt>Trilhas</dt><dd>{trilhasDaClasse(classe).map((t) => t.nome).join(', ')}</dd>
+            {#if classe === 'Sobrevivente'}
+              <dt>A cada estágio</dt><dd>+2 PV, +1 PE, +2 SAN. São cinco, um por missão, e se sobe na própria ficha</dd>
+              <dt>Trilhas</dt><dd>{TRILHAS_SOBREVIVENTE.join(', ')}, no 2º estágio</dd>
+              <dt>Depois</dt><dd>Com treinamento, vira combatente, especialista ou ocultista no NEX 5%</dd>
+            {:else}
+              <dt>A cada NEX</dt><dd>+{c.pvPorNex} PV (+ Vigor), +{c.pePorNex} PE (+ Presença), +{c.sanPorNex} SAN</dd>
+              <dt>Trilhas</dt><dd>{trilhasDaClasse(classe).map((t) => t.nome).join(', ')}</dd>
+            {/if}
           </dl>
           <div class="habilidades">
             {#each regra.habilidades.filter(([, nex]) => e.nex >= nex) as [id] (id)}

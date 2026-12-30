@@ -2,6 +2,7 @@
 // Nada daqui é salvo; tudo é recalculado a cada mudança.
 
 import { categoriaDoItem, numerosAutomaticos } from './habilidadesAutomaticas'
+import { baseDoSobrevivente, ehSobrevivente } from './sobrevivente'
 import { pacotesCheios } from './municao'
 import type { Agente, ChaveRecurso } from './esquema'
 import { ATRIBUTOS, CLASSES, LIMITES_PATENTE, PERICIAS, type AlvoAutomacao, type Atributo } from './regras'
@@ -79,6 +80,8 @@ export function bonusAutomacao(agente: Agente, alvo: AlvoAutomacao, nivel: numbe
 export function maximosDaClasse(agente: Agente, nivel: number): Record<ChaveRecurso, number> {
   const c = CLASSES[agente.info.classCalc]
   const { VIG, PRE } = agente.attributes
+  const daVida = baseDoSobrevivente(agente)
+  if (daVida) return daVida
   const niveisExtras = nivel - 1
   return {
     pv: c.pvInicial + VIG + niveisExtras * (c.pvPorNex + VIG),
@@ -98,7 +101,8 @@ export function cargaMaxima(forca: number): number {
 }
 
 export function calcular(agente: Agente): Calculado {
-  const nivel = nivelDoNex(agente.nex)
+  // O sobrevivente está no NEX 0%: PE por turno sempre 1.
+  const nivel = ehSobrevivente(agente) ? 1 : nivelDoNex(agente.nex)
   const base = maximosDaClasse(agente, nivel)
   const res = agente.resources
   const pv = maximo(base.pv + bonusAutomacao(agente, 'pv.max', nivel) + numerosAutomaticos(agente).pv, res.pv.maxOverride)

@@ -1,6 +1,7 @@
 // Escudo do Mestre: o resumo de cada ficha da campanha (funções puras, testadas no Vitest).
 // Nada daqui é salvo: é recalculado a partir da ficha a cada mudança, como o resto dos derivados.
 
+import { rotuloDoNex } from './sobrevivente'
 import { totalDePontos } from './pontosTemporarios'
 import { calcular } from './calculos'
 import { condicoesDaFicha, nomeCondicao } from './condicoes'
@@ -20,6 +21,8 @@ export interface ResumoEscudo {
   nome: string
   classe: string
   nex: number
+  /** "NEX 40%" ou "Estágio 2". */
+  rotuloNex: string
   recursos: RecursoEscudo[]
   defesa: number
   bloqueio: number
@@ -72,6 +75,7 @@ export function resumoEscudo(agente: Agente): ResumoEscudo {
     nome: agente.info.name || 'Agente sem nome',
     classe: agente.info.class || agente.info.classCalc,
     nex: agente.nex,
+    rotuloNex: rotuloDoNex(agente),
     recursos: chaves.map(({ chave, rotulo }) => ({
       chave,
       rotulo,

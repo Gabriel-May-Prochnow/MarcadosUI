@@ -79,7 +79,7 @@
     {/if}
     <div class="titulo">
       <a href={enderecoDa({ pagina: 'ficha', id: agente.id })} title="Abrir a ficha">{r.nome}</a>
-      <small>{jogador} · {r.classe} · NEX {r.nex}%</small>
+      <small>{jogador} · {r.classe} · {r.rotuloNex}</small>
     </div>
   </header>
 

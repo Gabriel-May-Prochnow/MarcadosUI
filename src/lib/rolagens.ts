@@ -919,6 +919,19 @@ async function fazerAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido: numbe
     return dizer({ texto: `Deu um dado de tática. Você fica com ${ficha.agente!.restBonuses.tactics}.`, devolver: () => ficha.agente!.restBonuses.tactics++ })
   }
   if (b.faz === 'ajuda') return dizer({ texto: 'O bônus é dos aliados.', devolver: null })
+  if (b.faz === 'sacrifica') {
+    if (semMudar) return dizer({ texto: b.texto, devolver: null })
+    const { id: qual } = h
+    const mudar = (n: number) => {
+      const a = ficha.agente!.abilities.find((x) => x.id === qual)
+      if (!a) return
+      const alvo = `${b.recurso}.max` as const
+      const total = a.automation.filter((x) => x.target === alvo).reduce((t, x) => t + x.flat, 0) + n
+      a.automation = [...a.automation.filter((x) => x.target !== alvo), ...(total ? [{ target: alvo, perNex: 0, flat: total }] : [])]
+    }
+    mudar(-1)
+    return dizer({ texto: `${b.texto} O máximo caiu 1.`, devolver: () => mudar(1) })
+  }
   if (b.faz === 'avisa') return dizer({ texto: b.texto, devolver: null })
   if (b.faz === 'atributo') return rolarAtributo(b.atributo, nome, b.dt, pagos), true
   if (b.faz === 'cena') {
@@ -934,7 +947,7 @@ async function fazerAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido: numbe
     const vida = b.comVida ? ganharVida(nome, Number(b.dados)) : null
     return dizer(vida ? { texto: `${pe.texto} ${vida.texto}`, devolver: () => (pe.devolver?.(), vida.devolver?.()) } : pe)
   }
-  if (b.faz === 'vida') return dizer(semMudar ? { texto: `Ganharia ${b.dados} de Vida temporária.`, devolver: null } : ganharVida(nome, Number(b.dados)))
+  if (b.faz === 'vida' && !b.dados.includes('d')) return dizer(semMudar ? { texto: `Ganharia ${b.dados} de Vida temporária.`, devolver: null } : ganharVida(nome, Number(b.dados)))
   if (b.faz === 'fica1') return dizer(semMudar ? { texto: `Ficaria com 1 de ${NOMES_RECURSOS[b.recurso]}.`, devolver: null } : ficarCom1(b.recurso, b.pv ?? 0))
   if (b.faz === 'cura' && b.quem === 'mim' && !b.dados.includes('d')) return dizer(semMudar ? { texto: `Cura ${b.dados}.`, devolver: null } : ganhar(b.recurso === 'pe' ? recursoDoGasto(ficha.agente!).chave : b.recurso, b.ateMetade ? Math.max(0, Math.min(Number(b.dados), Math.floor(ficha.calc!.pv.max / 2) - ficha.agente!.resources.pv.current)) : Number(b.dados)))
   const r = rolarExpressao(b.dados)
@@ -943,6 +956,7 @@ async function fazerAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido: numbe
     () => {
       if (!ehDaFicha(id)) return { texto: 'A ficha foi fechada antes: some o resultado à mão.' }
       if (b.faz === 'rola') return avisoDe(id, [...pagos, { texto: b.diz(r.total), devolver: null }])
+      if (b.faz === 'vida') return avisoDe(id, [...pagos, semMudar ? { texto: `Ganharia ${r.total} de Vida temporária.`, devolver: null } : ganharVida(nome, r.total)])
       if (b.faz === 'temporarios') return avisoDe(id, [...pagos, semMudar ? { texto: `Ganharia ${r.total} ${recursoDoGasto(ficha.agente!).sigla} temporários.`, devolver: null } : ganharTemporarios(r.total, b)])
       const recurso = b.recurso === 'pe' ? recursoDoGasto(ficha.agente!).chave : b.recurso
       const oque = NOMES_RECURSOS[recurso]
@@ -969,7 +983,7 @@ function gastarPossessao(quantos: number): Saida {
   const antes = ficha.agente!.possession
   ficha.agente!.possession = Math.max(0, antes + quantos)
   const resta = pontosDePossessao(ficha.agente!) - ficha.agente!.possession
-  return { texto: quantos > 0 ? `Gastou ${quantos} de possessão, restam ${resta}.` : '', devolver: () => (ficha.agente!.possession = antes) }
+  return { texto: quantos > 0 ? `Gastou ${quantos} de possessão, restam ${resta}.` : `Recuperou ${-quantos} de possessão.`, devolver: () => (ficha.agente!.possession = antes) }
 }
 
 /** Tática de Abordagem: os dados do plano novo, no lugar dos que sobraram do anterior. */
@@ -1230,6 +1244,10 @@ export async function usarDoItem(item: Item, uso: UsoDoItem) {
 function darNaFicha(da: NonNullable<UsoDoItem['da']>, total: number, fonte: string): Saida {
   if (da === 'vida') return ganharVida(fonte, total)
   if (da === 'tempPe') return ganharTemporarios(total)
+  if (da === 'leitura') {
+    ficha.agente!.restBonuses.reading += total
+    return { texto: '+1d6 guardado no Status, para um teste de Intelecto ou Presença.', devolver: () => (ficha.agente!.restBonuses.reading -= total) }
+  }
   return ganhar(da === 'pe' ? recursoDoGasto(ficha.agente!).chave : da, total)
 }
 

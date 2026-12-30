@@ -300,6 +300,7 @@ export const AUTOMATICAS: Record<string, Automatica> = {
   'ferramenta de trabalho': { resumo: '+1 no ataque, no dano e na margem com a arma escolhida', escolha: 'arma', ataque: (c) => (mesmoNome(escolhaDe(c.h), c.ataque.name) ? { teste: 1, dano: 1, margem: 1 } : null) },
   'resistir a': { resumo: 'Resistência 10 ao elemento escolhido (20 com Afinidade)', escolha: 'elemento', numeros: (a, h) => (escolhaDe(h) ? { resiste: { [escolhaDe(h)]: a.abilities.filter((x) => nomeDaHabilidade(x) === 'resistir a' && mesmoNome(escolhaDe(x), escolhaDe(h))).length > 1 ? 20 : 10 } } : {}) },
   'o que restou': { resumo: 'Resistência 10 ao elemento escolhido', escolha: 'elemento', numeros: (_, h) => (escolhaDe(h) ? { resiste: { [escolhaDe(h)]: 10 } } : {}) },
+  durao: { resumo: '+4 de Vida, e mais 2 a partir do 3º estágio', numeros: (a) => ({ pv: a.info.stage >= 3 ? 6 : 4 }) },
   ...automaticasDoMonstro(treina),
   // Só enquanto machucado
   'sangue fervente': {

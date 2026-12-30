@@ -69,7 +69,7 @@
         </form>
       {:else}
         <button onclick={() => usar(b)} aria-label="{nome}: {b.rotulo}{custo(b) ? `, ${custo(b)}` : ''}">
-          {#if (b.faz === 'cura' || b.faz === 'rola') && b.dados.includes('d')}<Icone nome="d20" tamanho={14} />{/if}
+          {#if (b.faz === 'cura' || b.faz === 'rola' || b.faz === 'vida') && b.dados.includes('d')}<Icone nome="d20" tamanho={14} />{/if}
           {b.rotulo}{#if custo(b)} <b>{custo(b)}</b>{/if}
         </button>
       {/if}

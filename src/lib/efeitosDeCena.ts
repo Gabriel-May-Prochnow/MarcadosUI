@@ -5,6 +5,7 @@
 import type { Efeito } from './efeitoRolagem'
 import type { Agente } from './esquema'
 import type { Numeros } from './habilidadesAutomaticas'
+import { EFEITOS_DOS_DRONES } from './drones'
 import { EFEITOS_DO_MONSTRO } from './monstruoso'
 import { PERICIAS } from './regras'
 
@@ -44,6 +45,7 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   'medo:alucinacao': { nome: 'Alucinação', resumo: 'Se o maior d20 do teste for ímpar, falha' },
   'medo:pavor': { nome: 'Pavor', resumo: 'Só foge da fonte do medo' },
   ...EFEITOS_DO_MONSTRO,
+  ...EFEITOS_DOS_DRONES,
   'regra:espirito': { nome: 'Resguardar Espírito', resumo: '+2 em Vontade', numeros: () => ({ pericias: { vontade: 2 } }) },
 }
 

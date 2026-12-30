@@ -14,6 +14,8 @@ export type BotaoDaHabilidade = { rotulo: string; custo: number; /** Pontos de p
   | { faz: 'temporarios'; dados: string; /** O máximo que a habilidade dá por cena. */ limite?: number; /** Não acabam com a cena. */ ficam?: boolean; /** Dá também o mesmo de Vida temporária. */ comVida?: boolean }
   /** `forca`: quantas vezes o efeito conta. */
   | { faz: 'cena'; forca: number; /** De `EFEITOS_DE_CENA`, e soma com o que já houver; sem ela, a própria habilidade. */ chave?: string }
+  /** Tira 1 do máximo para sempre. */
+  | { faz: 'sacrifica'; recurso: 'pv' | 'pe'; texto: string }
   /** Só paga e diz o que acontece. */
   | { faz: 'avisa'; texto: string }
   /** Pergunta o dano sofrido. `menos`: quanto segura; sem ele, a metade. */
@@ -185,6 +187,14 @@ export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabi
   'determinacao inquestionavel': (_, h) => ({ dica: 'Uma vez por cena, com uma ação padrão. Condições de medo, mentais ou de paralisia.', botoes: [{ rotulo: 'Tirar uma condição', custo: custoDaHabilidade(h) || 5, faz: 'avisa', texto: 'Tire a condição escolhida.' }] }),
   'medico da salvacao': (_, h) => ({ dica: 'Paramédico já rola d12. Uma vez por rodada, com 3 PE a mais, ele vira ação de movimento.', botoes: [{ rotulo: 'Ação de movimento', custo: custoDaHabilidade(h) || 3, faz: 'avisa', texto: 'Paramédico com uma ação de movimento.' }] }),
   'drone em combate': (agente) => ({ dica: 'Quando o drone corre risco de dano. Para ligar a ajuda dele, use o item no Inventário.', botoes: [{ rotulo: 'Manter intacto', custo: achar(agente, 'drone de eficiencia maxima') ? 1 : achar(agente, 'drone em interludio') ? 2 : 3, faz: 'avisa', texto: 'O drone continua inteiro.' }] }),
+  cicatrizado: () => ({
+    dica: 'Uma vez por sessão, como reação. O ponto não volta. Contra o perigo que marcou você, −1 dado nas resistências.',
+    botoes: [
+      { rotulo: 'Perder 1 de Vida máxima', custo: 0, faz: 'sacrifica', recurso: 'pv', texto: 'Ignore um dano mental ou um gasto de PE.' },
+      { rotulo: 'Perder 1 PE máximo', custo: 0, faz: 'sacrifica', recurso: 'pe', texto: 'Reduza um dano físico à metade.' },
+    ],
+  }),
+  esoterico: (_, h) => ({ dica: 'Ação padrão, em alcance curto.', botoes: [{ rotulo: 'Sentir o paranormal', custo: custoDaHabilidade(h) || 1, faz: 'avisa', texto: 'O mestre diz o que você sente por perto.' }] }),
   'luta ou fuga': () => ({ dica: 'Quando surge uma referência à sua premonição.', botoes: [temporarios(2)] }),
 }
 

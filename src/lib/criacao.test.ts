@@ -60,10 +60,11 @@ describe('dados da criação', () => {
     for (const nome of NOMES_CLASSES) {
       const c = CRIACAO_CLASSES[nome]
       for (const [id] of c.habilidades) expect(poderPorId(id), id).toBeTruthy()
-      expect(ATRIBUTOS.reduce((t, a) => t + c.atributos[a], 0), nome).toBe(9)
+      expect(ATRIBUTOS.reduce((t, a) => t + c.atributos[a], 0), nome).toBe(nome === 'Sobrevivente' ? 8 : 9)
       expect(Math.max(...Object.values(c.atributos))).toBeLessThanOrEqual(3)
       for (const p of [...c.fixas, ...c.opcoes.flat(), ...c.pericias]) expect(CHAVES_PERICIAS).toContain(p)
-      expect(trilhasDaClasse(nome).length, nome).toBeGreaterThanOrEqual(4)
+      // As trilhas do sobrevivente vêm por estágio (`sobreviventeSubir.ts`).
+      if (nome !== 'Sobrevivente') expect(trilhasDaClasse(nome).length, nome).toBeGreaterThanOrEqual(4)
     }
   })
 })

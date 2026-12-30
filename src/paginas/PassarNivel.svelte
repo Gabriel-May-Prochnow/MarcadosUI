@@ -1,6 +1,7 @@
 <script lang="ts">
   // "Passar de nível": escolhe o NEX novo e passa só pelos passos que têm algo para fazer.
   // As contas ficam em `lib/nivel.ts` e as escolhas em `nivel/subida.svelte.ts`; a ficha só é gravada no fim.
+  import { ehSobrevivente } from '../lib/sobrevivente'
   import { onDestroy, onMount, tick } from 'svelte'
   import { podeEditar } from '../lib/acesso'
   import { armazenamentoAtual } from '../lib/armazenamento'
@@ -49,6 +50,7 @@
       const agente = await armazenamento.obter(id)
       if (!agente) motivo = 'Esta ficha não foi encontrada.'
       else if (armazenamento.tipo === 'nuvem' && !podeEditar(metaDoAgente(agente), usuarioAcesso())) motivo = 'Você pode ver esta ficha, mas não mudar.'
+      else if (ehSobrevivente(agente)) motivo = 'Sobrevivente sobe por estágio, na própria ficha.'
       else if (!nexAcima(agente.nex).length) motivo = 'Este agente já está no NEX 99%, o máximo.'
       else subida.abrir(agente)
     } catch (erro) {
