@@ -1,6 +1,7 @@
 // Valores derivados da ficha. Funções puras: recebem o agente e devolvem números.
 // Nada daqui é salvo; tudo é recalculado a cada mudança.
 
+import { vidaTiradaPelosPerigos } from './perigos'
 import { categoriaDoItem, espacosDoItem, numerosAutomaticos } from './habilidadesAutomaticas'
 import { baseDoSobrevivente, ehSobrevivente } from './sobrevivente'
 import { pacotesCheios } from './municao'
@@ -106,6 +107,8 @@ export function calcular(agente: Agente): Calculado {
   const base = maximosDaClasse(agente, nivel)
   const res = agente.resources
   const pv = maximo(base.pv + bonusAutomacao(agente, 'pv.max', nivel) + numerosAutomaticos(agente).pv, res.pv.maxOverride)
+  // Doença que tira da Vida máxima vale também sobre o número escrito à mão.
+  pv.max = Math.max(0, pv.max - vidaTiradaPelosPerigos(agente))
   const auto = numerosAutomaticos(agente, res.pv.current <= pv.max / 2)
 
   const atributos = Object.fromEntries(ATRIBUTOS.map((a) => [a, agente.attributes[a] + auto.atributosMais[a]])) as Record<Atributo, number>

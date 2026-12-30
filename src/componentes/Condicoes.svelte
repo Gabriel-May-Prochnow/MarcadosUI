@@ -5,6 +5,7 @@
   import Colinha from './Colinha.svelte'
   import ExplicaCondicao from './ExplicaCondicao.svelte'
   import Icone from './Icone.svelte'
+  import type { Snippet } from 'svelte'
   import Modal from './Modal.svelte'
   import SeloCondicao from './SeloCondicao.svelte'
 
@@ -15,8 +16,10 @@
     rodadas?: (chave: string) => number | null
     sem?: string[]
     editavel?: boolean
+    /** Botão a mais, ao lado da colinha. */
+    extra?: Snippet
   }
-  let { ativas, mudar, rodadas, sem = [], editavel = true }: Props = $props()
+  let { ativas, mudar, rodadas, sem = [], editavel = true, extra }: Props = $props()
 
   const id = $props.id()
   let nova = $state('')
@@ -49,6 +52,7 @@
     </span>
   {/each}
   <button class="abrir-colinha" onclick={() => (todas = true)} title="O que cada condição faz"><Icone nome="livro" tamanho={14} /> Colinha</button>
+  {@render extra?.()}
   {#if editavel}
     <form onsubmit={adicionar}>
       <input class="nome" list={id} bind:value={nova} maxlength="40" placeholder="Condição" aria-label="Nova condição, da lista ou escrita por você" autocomplete="off" />

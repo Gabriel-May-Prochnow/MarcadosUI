@@ -14,6 +14,9 @@ import { efeitosNoAtaque, nomeBonito } from './habilidadesAutomaticas'
 import type { BotaoDaHabilidade, Consequencia } from './acoesDeHabilidade'
 import { desastre, dtParaAprender, pontosPresos, type Desastre, type EfeitoComplexo } from './conjuracaoComplexa'
 import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha, nomeCondicao } from './condicoes'
+import { danoQuePassa } from './mesa/acerto'
+import { defesasDaFicha } from './mesa/ataques'
+import { PERIGOS, dadosDaQueda, dtDoPerigo, enfrentar, type DepoisDoTeste } from './perigos'
 import { EFEITOS_DE_CENA, efeitosEmUso } from './efeitosDeCena'
 import { curaDoRitual, EXPLOSIVOS, type UsoDoItem } from './usosDeItem'
 import { descontosDasCondicoes, somaDosDescontos, type Desconto, type TesteComCondicao } from './condicoesNoTeste'
@@ -831,6 +834,108 @@ export function sofrerDano(nome: string, dados: string, em: 'pv' | 'mental') {
       return avisoDe(id, [...(segura ? [{ texto: `A resistência mental segurou ${Math.min(segura, r.total)}.`, devolver: null }] : []), saida])
     },
   )
+}
+
+/** Aplica o que um perigo fez: o dano já rolado, as condições e como ele continua na ficha. */
+function aplicarPerigo(chave: string, d: DepoisDoTeste, dano: { total: number; detalhe: string } | null): Saida[] {
+  const agente = ficha.agente!
+  const p = PERIGOS[chave]
+  const saidas: Saida[] = []
+  const conta = dano && danoQuePassa(dano.total, d.golpe?.tipo ? [{ valor: dano.total, tipo: d.golpe.tipo }] : [], defesasNaFicha(agente), d.metade)
+  // Sem tipo, é perda de Vida: resistência nenhuma segura.
+  const valor = !dano ? 0 : d.golpe?.tipo ? conta!.valor : d.metade ? Math.floor(dano.total / 2) : dano.total
+  const comoFoi = dano ? `${dano.detalhe}${d.metade ? ', metade' : ''}${d.golpe?.tipo && conta!.motivos.length ? `, ${conta!.motivos.join(', ')}` : ''}.` : ''
+  const texto = (oque: string) => saidas.push({ texto: oque, devolver: null })
+  if (semMudarNada()) {
+    if (dano) texto(`Perderia ${valor} de Vida.`)
+    if (d.golpe?.condicoes) texto(`Ficaria ${d.golpe.condicoes.map((c) => nomeCondicao(c).toLowerCase()).join(', ')}.`)
+    return [...saidas, { texto: d.golpe?.texto ?? '', devolver: null }]
+  }
+  const antes = copia({ hazards: agente.hazards, conditions: agente.conditions })
+  if (dano) {
+    texto(comoFoi)
+    if (valor) saidas.push(d.golpe?.tipo ? levarDano(valor, conta!.fisico > 0) : perderVida(valor))
+  }
+  if (d.golpe?.metadeDaVida) saidas.push(perderVida(Math.floor(Math.max(0, agente.resources.pv.current) / 2)))
+  if (d.golpe?.derruba) saidas.push(perderVida(Math.max(0, agente.resources.pv.current)))
+  let perdeu = 0
+  if (d.tiraDoMaximo && d.fica) {
+    perdeu = rolarExpressao(d.tiraDoMaximo).total
+    d.fica.lost += perdeu
+  }
+  for (const c of d.saem) mudarCondicaoNaFicha(agente.conditions, c, false)
+  const novas = [...(d.golpe?.condicoes ?? []), ...(d.golpe?.derruba ? ['morrendo', 'inconsciente'] : [])].filter((c) => !condicoesDaFicha(agente.conditions).includes(c))
+  for (const c of novas) mudarCondicaoNaFicha(agente.conditions, c, true)
+  if (d.fica) d.fica.conditions = [...d.fica.conditions.filter((c) => !d.saem.includes(c)), ...novas]
+  agente.hazards = [...agente.hazards.filter((h) => h.key !== chave), ...(d.fica ? [d.fica] : [])]
+  const vida = agente.resources.pv.current
+  if (perdeu) agente.resources.pv.current = Math.min(vida, Math.max(0, calcular(agente).pv.max))
+  const caiu = vida - agente.resources.pv.current
+  const nomes = (lista: string[]) => lista.map((c) => nomeCondicao(c).toLowerCase()).join(' e ')
+  saidas.push({
+    texto: [
+      novas.length ? `Ficou ${nomes(novas)}${d.golpe?.dura ? ` por ${rolarExpressao(d.golpe.dura).total} rodadas` : ''}.` : '',
+      d.saem.length ? `Saiu de ${nomes(d.saem)}.` : '',
+      perdeu ? `−${perdeu} de Vida máxima.` : '',
+      d.golpe?.texto,
+      d.curou ? (antes.hazards.some((h) => h.key === chave) ? 'Curou-se da doença.' : 'Resistiu à doença.') : '',
+      d.fica && p.grupo === 'doenca' ? (d.golpe ? `Estágio ${d.fica.stage}: no fim de cada cena, teste de novo.` : 'Não piorou. Falta passar em mais um teste.') : '',
+      !d.golpe && !d.curou && p.grupo !== 'doenca' ? 'Passou: nada acontece.' : '',
+    ].filter(Boolean).join(' '),
+    devolver: () => {
+      const f = ficha.agente!
+      f.hazards = antes.hazards
+      f.conditions = antes.conditions
+      f.resources.pv.current += caiu
+    },
+  })
+  return saidas
+}
+
+const defesasNaFicha = (agente: Agente) => {
+  const d = defesasDaFicha(agente)
+  return { ...d, resistencias: [...d.resistencias, ...ficha.calc!.resistencias] }
+}
+
+/** Expõe a ficha a um perigo, ou passa para a vez seguinte de um que já está nela. */
+export function enfrentarPerigo(chave: string, { ajuda = 0, metros = 0, agua = false }: { ajuda?: number; metros?: number; agua?: boolean } = {}) {
+  const agente = ficha.agente
+  const p = PERIGOS[chave]
+  if (!agente || !p || ficha.somenteLeitura) return
+  const { id } = agente
+  const antes = agente.hazards.find((h) => h.key === chave)
+  const depois = (passou: boolean) => enfrentar(chave, antes ? copia(antes) : undefined, passou, (dados) => rolarExpressao(dados).total)
+  const dt = dtDoPerigo(chave, antes)
+  if (dt !== null) {
+    rolarPericia(p.pericia!, ajuda, p.nome, { dt, aoFim: (passou) => {
+      const d = depois(passou)
+      const r = d.golpe?.dano ? rolarExpressao(d.golpe.dano) : null
+      return aplicarPerigo(chave, d, r && { total: r.total, detalhe: `${d.golpe!.dano}: ${r.total}${d.golpe!.tipo ? ` de ${d.golpe!.tipo.toLowerCase()}` : ''}` })
+    } })
+    return
+  }
+  const d = depois(false)
+  const dados = p.altura ? `${dadosDaQueda(metros, agua)}d6` : d.golpe?.dano
+  if (!dados || dados === '0d6') return avisar({ tipo: 'info', titulo: p.nome, texto: 'Sem dano.' })
+  const r = rolarExpressao(dados)
+  registrarRolagem(
+    { kind: 'free', label: comTeste(p.altura ? `Queda de ${String(metros).replace('.', ',')} m` : p.nome), detail: r.detalhe, dice: converter(r.dados), modifier: r.modificador, total: r.total, attack: null, damage: null, critical: false },
+    () => (ehDaFicha(id) ? avisoDe(id, aplicarPerigo(chave, d, { total: r.total, detalhe: `${dados}: ${r.total}${d.golpe?.tipo ? ` de ${d.golpe.tipo.toLowerCase()}` : ''}` })) : { texto: 'A ficha foi fechada antes: tire o dano à mão.' }),
+  )
+}
+
+/** O perigo acabou ou a doença foi curada: saem ele e as condições que vieram dele. */
+export function sairDoPerigo(chave: string) {
+  const agente = ficha.agente
+  const e = agente?.hazards.find((h) => h.key === chave)
+  if (!agente || !e || ficha.somenteLeitura) return
+  const antes = copia({ hazards: agente.hazards, conditions: agente.conditions })
+  agente.hazards = agente.hazards.filter((h) => h.key !== chave)
+  for (const c of e.conditions) mudarCondicaoNaFicha(agente.conditions, c, false)
+  avisar({ tipo: 'info', titulo: PERIGOS[chave]?.nome ?? 'Perigo', ...avisoDe(agente.id, [{ texto: e.conditions.length ? `Acabou. Saiu de ${e.conditions.map((c) => nomeCondicao(c).toLowerCase()).join(' e ')}.` : 'Acabou.', devolver: () => {
+    ficha.agente!.hazards = antes.hazards
+    ficha.agente!.conditions = antes.conditions
+  } }]) })
 }
 
 /** Perde 1 de um atributo para sempre e fica com a condição: os desastres de ritual desconhecido. */
