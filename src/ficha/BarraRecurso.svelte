@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import { vidaTiradaPelosPerigos } from '../lib/perigos'
   import { ficha } from '../lib/estado.svelte'
   import type { ChaveRecurso } from '../lib/esquema'
   import { confirmar } from '../lib/dialogos.svelte'
@@ -66,7 +67,9 @@
   function definirMaximo(valor: number) {
     if (!Number.isFinite(valor)) return
     const v = Math.max(0, Math.trunc(valor))
-    recurso.maxOverride = v === maximo.calculado ? null : v
+    // O campo mostra o máximo já sem o que uma doença tirou.
+    const inteiro = v + (chave === 'pv' ? vidaTiradaPelosPerigos(ficha.agente!) : 0)
+    recurso.maxOverride = inteiro === maximo.calculado ? null : inteiro
   }
 
   /** Sanidade perdida para sempre: só volta se o mestre deixar. */

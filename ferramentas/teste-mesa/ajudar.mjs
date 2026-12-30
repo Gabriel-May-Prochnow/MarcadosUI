@@ -32,7 +32,7 @@ const fichas = [
   ['longe', 'Longe', m.uid, true, []],
 ]
 for (const [id, name, ownerId, gmCanEdit, poderes] of fichas) {
-  const agente = { ...base, id: `${id}-${m.campanha}`, nex: 65, attributes: { ...base.attributes, INT: 3 }, info: { ...base.info, name }, abilities: poderes.map(poder), resources: { ...base.resources, pe: { current: 20 } } }
+  const agente = { ...base, id: `${id}-${m.campanha}`, nex: 65, attributes: { ...base.attributes, INT: 3 }, info: { ...base.info, name }, abilities: poderes.map(poder), resources: { ...base.resources, pe: { current: 20 } }, ...(id === 'bia' ? { skills: { ...base.skills, medicina: { ...base.skills.medicina, training: 15 }, tatica: { ...base.skills.tatica, training: 15 } } } : {}), ...(id === 'duda' ? {} : { conditions: { dying: id === 'caio', active: id === 'caio' ? ['inconsciente'] : [] } }), ...(id === 'caio' ? { resources: { ...base.resources, pv: { current: 0, maxOverride: null } } } : {}) }
   await gravar(`agentes/${agente.id}`, { json: JSON.stringify(agente), name, ownerName: 'x', updatedAt: agora, version: 1, ownerId, campaignId: m.campanha, private: false, gmCanEdit, anyoneCanEdit: false })
 }
 await B.goto(`${SITE}/#/mesa/${m.codigo}`)
@@ -43,7 +43,7 @@ await esperar(P, 'as fichas chegaram ao mestre', () => window.mesaTeste.fichas.l
 await P.evaluate(async () => {
   const s = window.mesaTeste
   s.alterar((c) => Object.assign(c.grade, { tamanho: 70, x: 0, y: 0, metros: 1.5 }))
-  const onde = { Roberto: 5, Ana: 7, Caio: 8, Duda: 4, Longe: 30 }
+  const onde = { Roberto: 5, Ana: 7, Caio: 6, Duda: 4, Longe: 30 }
   for (const f of s.fichas) await s.adicionarFicha(f, 35 + 70 * onde[f.nome], 350)
 })
 await esperar(B, 'os tokens chegaram', () => window.mesaTeste.cena.tokens.length === 5)
@@ -109,6 +109,39 @@ try {
   await P.getByText('Percepção, de novo').first().waitFor()
   conferir(true, 'o teste do aliado foi rolado de novo')
   await foto(P, 'ajudar-3')
+
+  console.log('Primeiros socorros')
+  const limpar = async () => { for (let n = await B.locator('.avisos .aviso').count(); n > 0; n--) await B.locator('.avisos .aviso').first().getByRole('button', { name: /Fechar/ }).click().catch(() => {}) }
+  await limpar()
+  // Só os dados: os bytes são dos nomes dos documentos, que não podem repetir.
+  await B.evaluate(() => { const antes = crypto.getRandomValues.bind(crypto); crypto.getRandomValues = (a) => (a instanceof Uint32Array ? a.fill(4e9 | 1) : antes(a)) })
+  const partes = lado.getByRole('button', { name: 'Perícias', exact: true }).or(lado.getByRole('tab', { name: 'Perícias', exact: true }))
+  await partes.first().click()
+  await lado.getByRole('button', { name: /^Medicina/ }).click()
+  await lado.getByRole('button', { name: /^Primeiros socorros/ }).click()
+  const socorro = lado.getByRole('group', { name: 'Primeiros socorros', exact: true })
+  conferir(!(await socorro.getByRole('radio', { name: 'Ana' }).count()), 'só quem está ao lado')
+  await socorro.getByRole('radio', { name: 'Caio' }).check()
+  await foto(B, 'socorro-1')
+  await socorro.getByRole('button', { name: /Socorrer, DT 20/ }).click()
+  await P.getByText('Caio saiu de Morrendo, com 1 de Vida.').waitFor()
+  const caio = async () => { const a = JSON.parse((await ler(`agentes/caio-${m.campanha}`)).json.stringValue); return `${a.resources.pv.current} ${!!a.conditions.dying} ${a.conditions.active}` }
+  const fica = async (valor) => { for (let i = 0; i < 40; i++) { if ((await caio()) === valor) return true; await B.waitForTimeout(150) } return console.log(await caio()), false }
+  conferir(await fica('1 false '), 'Caio acordou na ficha dele')
+  await foto(P, 'socorro-2')
+  await P.locator('.aviso', { hasText: 'Primeiros socorros' }).getByRole('button', { name: 'Desfazer' }).last().click()
+  conferir(await fica('0 true inconsciente'), 'o mestre desfaz')
+
+  console.log('Plano de ação')
+  await P.evaluate(() => { const s = window.mesaTeste; const id = (n) => s.cena.tokens.find((t) => t.nome === n).id; s.alterar((c) => (c.iniciativa = { rodada: 1, vez: id('Roberto'), ordem: [{ id: id('Longe'), valor: 20 }, { id: id('Roberto'), valor: 15 }, { id: id('Duda'), valor: 9 }, { id: id('Ana'), valor: 8 }] })) })
+  await limpar()
+  await lado.getByRole('button', { name: /^Tática/ }).click()
+  await lado.getByRole('button', { name: /^Plano de ação/ }).click()
+  const plano = lado.getByRole('group', { name: 'Plano de ação', exact: true })
+  await plano.getByRole('radio', { name: 'Ana' }).check()
+  await plano.getByRole('button', { name: /Orientar, DT 20/ }).click()
+  await esperar(P, 'a Ana subiu na ordem', () => { const s = window.mesaTeste; return s.cena.iniciativa.ordem.map((o) => `${s.cena.tokens.find((t) => t.id === o.id).nome} ${o.valor}`).join() === 'Longe 20,Roberto 15,Ana 13,Duda 9' })
+  conferir(true, 'a ordem mudou para todos')
 } catch (e) {
   if (pasta) for (const [p, n] of [[P, 'mestre'], [B, 'bia']]) await p.screenshot({ path: `${pasta}/falha-${n}.png` })
   conferir(false, e.message.split('\n').slice(0, 5).join(' '))

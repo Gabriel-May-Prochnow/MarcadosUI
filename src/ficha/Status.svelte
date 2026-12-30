@@ -12,11 +12,14 @@
   import BonusGuardados from './BonusGuardados.svelte'
   import Interludio from './Interludio.svelte'
   import Medo from './Medo.svelte'
+  import Perigos from './Perigos.svelte'
+  import PerigosNaFicha from './PerigosNaFicha.svelte'
   import Icone from '../componentes/Icone.svelte'
 
   const agente = $derived(ficha.agente!)
   const calc = $derived(ficha.calc!)
   let interludio = $state(false)
+  let perigos = $state(false)
 
   function definirLimitePe(valor: number) {
     if (!Number.isFinite(valor)) return
@@ -105,6 +108,7 @@
 
   <NestaCena />
   <Medo />
+  <PerigosNaFicha />
 
   <div class="descanso">
     {#if !ficha.somenteLeitura}
@@ -139,7 +143,12 @@
       ativas={agente.conditions.active}
       sem={['morrendo', 'enlouquecendo']}
       mudar={(chave, ligar) => mudarCondicaoNaFicha(agente.conditions, chave, ligar)}
-    />
+    >
+      {#snippet extra()}
+        {#if !ficha.somenteLeitura}<button class="perigo" onclick={() => (perigos = true)} title="Venenos, doenças, quedas, fome, frio e armadilhas"><Icone nome="alerta" tamanho={14} /> Perigo</button>{/if}
+      {/snippet}
+    </Condicoes>
+    <Perigos aberto={perigos} onfechar={() => (perigos = false)} />
   </div>
 
   <label class="opcional" title="Regra opcional de Sobrevivendo ao Horror: troca Sanidade e Esforço por Determinação">
@@ -247,6 +256,18 @@
     accent-color: var(--cor);
     width: 18px;
     height: 18px;
+  }
+  .perigo {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    font-size: var(--texto-p);
+  }
+  @media (max-width: 760px) {
+    .perigo {
+      min-height: 40px;
+    }
   }
   .outras {
     margin-top: var(--space-2);

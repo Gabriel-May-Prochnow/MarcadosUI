@@ -1,0 +1,227 @@
+// Perigos que não são seres: venenos, doenças, armadilhas, fome, frio, queda... (Livro de Regras, p. 297 a 301;
+// Arquivos Secretos 6, p. 76). Só dados de regra, com palavras nossas. Puro, testado no Vitest.
+// O que continua valendo depois do primeiro teste fica em `hazards` do agente, até a pessoa se livrar dele.
+
+import type { Agente } from './esquema'
+import type { Numeros } from './habilidadesAutomaticas'
+
+export type GrupoDePerigo = 'veneno' | 'doenca' | 'ambiente'
+
+/** O que cai em quem falha (ou, em parte, em quem passa). */
+export interface Golpe {
+  condicoes?: string[]
+  dano?: string
+  /** Tipo do dano; sem ele, é perda de Vida, que resistência não segura. */
+  tipo?: string
+  /** Vida a 0 e morrendo. */
+  derruba?: boolean
+  /** Perde metade da Vida que tem. */
+  metadeDaVida?: boolean
+  /** Dados de quantas rodadas a condição dura: vira lembrete. */
+  dura?: string
+  texto?: string
+}
+
+export interface Perigo {
+  nome: string
+  grupo: GrupoDePerigo
+  /** Como pega, ou o que é. */
+  como: string
+  /** Sem ela, não há teste: o golpe da falha é certo. */
+  pericia?: 'fortitude' | 'reflexos' | 'vontade'
+  dt?: number
+  /** Quanto a DT sobe a cada teste já feito. */
+  sobe?: number
+  /** Um golpe por falha, na ordem; o último vale para as seguintes. */
+  falha: Golpe[]
+  passa?: Golpe | 'metade'
+  /** Volta a cada tanto. `rodadas`: dados de quantas vezes acontece; sem isso, até a pessoa sair dele. */
+  repete?: { quando: string; rodadas?: string; /** O primeiro teste decide tudo: depois, só o dano. */ umaVez?: boolean; rodadasSePassar?: string }
+  /** Queda: o dano vem da altura. */
+  altura?: boolean
+  /** O que os estágios da doença mudam nos números. */
+  numeros?: (estagio: number, agente: Agente) => Numeros
+  /** Vida máxima perdida a cada estágio novo. */
+  tiraDoMaximo?: string
+  lembrete?: string
+}
+
+/** Um perigo que ainda vale na ficha. */
+export interface PerigoNaFicha {
+  key: string
+  /** Doença: o estágio. Nos outros: quantas falhas. */
+  stage: number
+  /** Testes já feitos. */
+  tests: number
+  /** Doença: testes seguidos em que passou. */
+  passes: number
+  /** Quantas vezes ainda acontece; null = até sair dele. */
+  left: number | null
+  /** Vida máxima perdida. */
+  lost: number
+  /** Condições que vieram dele: saem junto. */
+  conditions: string[]
+}
+
+const f = (...condicoes: string[]): Golpe => ({ condicoes })
+const veneno = (nome: string, como: string, dt: number, falha: Golpe, passa?: Golpe | 'metade', repete?: Perigo['repete']): Perigo => ({ nome, grupo: 'veneno', como, pericia: 'fortitude', dt, falha: [falha], passa, repete })
+const lugar = (nome: string, como: string, resto: Omit<Perigo, 'nome' | 'grupo' | 'como'>): Perigo => ({ nome, grupo: 'ambiente', como, ...resto })
+const porRodada = 'Próxima rodada'
+/** Atributo reduzido, sem passar de zero. */
+const menos = (agente: Agente, atributo: 'INT' | 'VIG', quanto: number) => ({ atributosMais: { [atributo]: -Math.max(0, Math.min(quanto, agente.attributes[atributo])) } })
+
+export const PERIGOS: Record<string, Perigo> = {
+  // Venenos
+  arsenico: veneno('Arsênico', 'Ingestão', 15, { dano: '1d12' }, undefined, { quando: porRodada, rodadas: '1d4' }),
+  batracotoxina: veneno('Batracotoxina', 'Contato', 25, f('exausto', 'paralisado', 'asfixiado'), f('exausto')),
+  beladona: veneno('Beladona', 'Ferimento', 20, f('fraco')),
+  cianeto: veneno('Cianeto de potássio', 'Ingestão', 25, f('inconsciente', 'asfixiado'), f('asfixiado')),
+  cloroformio: veneno('Clorofórmio', 'Inalação', 25, f('inconsciente'), { condicoes: ['enjoado'], texto: 'Por 1 rodada.' }),
+  curare: veneno('Curare', 'Ferimento', 20, { condicoes: ['imovel'], dura: '1d6' }, { condicoes: ['lento'], dura: '1d6' }),
+  estricnina: veneno('Estricnina', 'Ferimento', 25, { dano: '2d12' }, 'metade', { quando: porRodada, rodadas: '2d4' }),
+  neurotoxico: veneno('Gás neurotóxico', 'Inalação', 25, f('paralisado'), f('imovel')),
+  inseticida: veneno('Inseticida', 'Inalação', 15, f('enjoado')),
+  lixo: veneno('Lixo químico', 'Contato', 20, f('debilitado'), f('fraco')),
+  'peconha-fraca': veneno('Peçonha fraca', 'Ferimento', 15, { dano: '1d12' }, 'metade'),
+  'peconha-potente': veneno('Peçonha potente', 'Ferimento', 20, { dano: '1d12' }, 'metade', { quando: porRodada, rodadas: '1d4' }),
+  'peconha-mortal': veneno('Peçonha mortal', 'Ferimento', 25, { derruba: true }, { dano: '10d6' }),
+  ricina: veneno('Ricina', 'Inalação', 25, { dano: '4d6' }, { dano: '2d6' }, { quando: porRodada, umaVez: true, rodadasSePassar: '1d4+1' }),
+  sonifero: veneno('Sonífero', 'Ingestão', 20, f('inconsciente'), { condicoes: ['enjoado'], texto: 'Por 1 rodada.' }),
+  cardiotoxica: veneno('Toxina cardiotóxica', 'Ferimento', 25, { derruba: true }, { metadeDaVida: true }),
+
+  // Doenças: um golpe por estágio
+  'febre-hemorragica': { nome: 'Febre hemorrágica', grupo: 'doenca', como: 'Mordida de ratos', pericia: 'fortitude', dt: 15, falha: [f('fraco'), f('debilitado'), { condicoes: ['debilitado'], texto: 'Todo dano de corte, balístico ou de perfuração deixa você sangrando.' }] },
+  'mente-embaralhada': {
+    nome: 'Mente embaralhada', grupo: 'doenca', como: 'Implantada na mente', pericia: 'vontade', dt: 20,
+    falha: [{ texto: '−1 de Intelecto.' }, { texto: 'No começo de cada turno, Intelecto DT 15; se falhar, perde a ação de movimento.' }, { texto: 'Vê qualquer um como ameaça: o mestre conduz o personagem em parte.' }],
+    numeros: (_, a) => menos(a, 'INT', 1),
+  },
+  'putrefacao-acelerada': {
+    nome: 'Putrefação acelerada', grupo: 'doenca', como: 'Inalação', pericia: 'fortitude', dt: 20,
+    falha: [{ texto: '−1 de Vigor.' }, { texto: '−2 de Vigor e metade do deslocamento (mude à mão).' }, { texto: 'Vigor 0, deslocamento de 1,5 m e uma lesão, que fica mesmo depois da cura.' }],
+    numeros: (e, a) => menos(a, 'VIG', e >= 3 ? 99 : e),
+  },
+  'sangue-quente': {
+    nome: 'Sangue quente', grupo: 'doenca', como: 'Contato', pericia: 'fortitude', dt: 15,
+    falha: [{ texto: '+1 de Força e de Agilidade.' }, f('confuso'), { condicoes: ['confuso'], texto: 'Vulnerável a todo tipo de dano: ele vem em dobro.' }],
+    numeros: () => ({ atributosMais: { FOR: 1, AGI: 1 } }),
+  },
+  infecticidio: {
+    nome: 'Vírus do infecticídio', grupo: 'doenca', como: 'Contato', pericia: 'fortitude', dt: 30, tiraDoMaximo: '2d10',
+    falha: [{}, {}, { texto: 'Agora você passa o vírus por contato.' }],
+    lembrete: 'Passar só conta para a cura abaixo de 0 °C. Se a Vida máxima chegar a 0, o personagem morre.',
+  },
+
+  // Ambiente
+  acido: lugar('Ácido', 'Respingo, a cada rodada', { falha: [{ dano: '1d6', tipo: 'Químico' }] }),
+  'acido-imersao': lugar('Ácido, corpo inteiro', 'A cada rodada, e mais uma depois de sair', { falha: [{ dano: '10d6', tipo: 'Químico' }] }),
+  arame: lugar('Arame farpado', 'Ao atravessar', { falha: [{ dano: '1d6+2', tipo: 'Corte' }] }),
+  'armadilha-de-caca': lugar('Armadilha de caça', 'Prende a perna', { pericia: 'reflexos', dt: 20, falha: [{ dano: '4d6', tipo: 'Corte', condicoes: ['lento', 'imovel'], texto: 'Para se soltar, Força DT 15; cada falha tira 1d6 de corte. Lento até curar o dano.' }], passa: 'metade' }),
+  calor: lugar('Calor forte', 'Acima de 50 °C, um teste por dia; acima de 60 °C, por minuto', { pericia: 'fortitude', dt: 5, sobe: 5, falha: [{ dano: '1d6', tipo: 'Fogo', texto: 'Só cura fora do calor.' }], repete: { quando: 'Mais um teste' } }),
+  frio: lugar('Frio forte', 'Abaixo de −10 °C, um teste por dia; abaixo de −20 °C, por minuto', { pericia: 'fortitude', dt: 5, sobe: 5, falha: [{ dano: '1d6', tipo: 'Frio', texto: 'Só cura fora do frio.' }], repete: { quando: 'Mais um teste' } }),
+  choque: lugar('Choque fraco', 'Bateria, soquete', { falha: [{ dano: '1d6', tipo: 'Eletricidade' }] }),
+  'choque-baixo': lugar('Choque de tomada', 'Caixa de fusíveis', { falha: [{ dano: '2d8', tipo: 'Eletricidade' }] }),
+  'choque-medio': lugar('Choque forte', 'Cerca elétrica, transformador', { falha: [{ dano: '4d10', tipo: 'Eletricidade' }] }),
+  raio: lugar('Raio', 'Alta tensão ou tempestade', { falha: [{ dano: '8d12', tipo: 'Eletricidade' }] }),
+  descarga: lugar('Armadilha elétrica', 'Quem está a até 3 m; quem disparou não faz o teste', { pericia: 'reflexos', dt: 20, falha: [{ dano: '6d6', tipo: 'Eletricidade' }], passa: 'metade' }),
+  fogo: lugar('Fogo', 'Contato com chamas', { pericia: 'reflexos', dt: 15, falha: [{ condicoes: ['em-chamas'], texto: '1d6 de fogo no começo de cada turno, até apagar.' }] }),
+  fome: lugar('Fome e sede', 'Um teste por dia, depois do primeiro', { pericia: 'fortitude', dt: 15, sobe: 1, falha: [f('fraco'), f('debilitado'), f('inconsciente'), { texto: 'Quarta falha: o personagem morre.' }], repete: { quando: 'Mais um dia' } }),
+  sono: lugar('Noites sem dormir', 'Um teste por dia, depois da primeira noite', { pericia: 'fortitude', dt: 15, sobe: 1, falha: [f('fatigado'), f('exausto'), { condicoes: ['inconsciente'], texto: 'Só acorda depois de 8 horas.' }], repete: { quando: 'Mais um dia' } }),
+  fosso: lugar('Fosso camuflado', 'Queda de 3 m', { pericia: 'reflexos', dt: 20, falha: [{ dano: '2d6', tipo: 'Impacto', texto: 'Para escalar de volta, Atletismo DT 20.' }] }),
+  fumaca: lugar('Fumaça densa', 'No começo de cada turno', { pericia: 'fortitude', dt: 10, sobe: 1, falha: [{ texto: 'Perde o turno tossindo.' }, { dano: '1d6', texto: 'Perde o turno tossindo.' }], repete: { quando: 'Próximo turno' } }),
+  lava: lugar('Lava ou metal derretido', 'A cada rodada, e mais uma depois de sair', { falha: [{ dano: '2d6', tipo: 'Fogo' }] }),
+  'lava-imersao': lugar('Lava, corpo inteiro', 'A cada rodada, e mais uma depois de sair', { falha: [{ dano: '20d6', tipo: 'Fogo' }] }),
+  queda: lugar('Queda', '1d6 a cada 1,5 m', { altura: true, falha: [{ tipo: 'Impacto' }] }),
+  sufocamento: lugar('Sem respirar', 'Depois de tantas rodadas quanto o Vigor', { pericia: 'fortitude', dt: 5, sobe: 5, falha: [{ condicoes: ['inconsciente', 'asfixiado'], dano: '1d6' }], repete: { quando: porRodada } }),
+}
+
+export const GRUPOS_DE_PERIGO: { chave: GrupoDePerigo; nome: string }[] = [
+  { chave: 'veneno', nome: 'Venenos' },
+  { chave: 'doenca', nome: 'Doenças' },
+  { chave: 'ambiente', nome: 'Ambiente' },
+]
+
+/** Os que afogam ou queimam depois da primeira falha não pedem outro teste: o dano é certo. */
+const semNovoTeste = (chave: string, p: Perigo, e: PerigoNaFicha) => !!p.repete?.umaVez || (chave === 'sufocamento' && e.stage > 0)
+
+/** A DT do próximo teste; null = não há teste. */
+export function dtDoPerigo(chave: string, e?: PerigoNaFicha): number | null {
+  const p = PERIGOS[chave]
+  if (!p?.pericia || (e && semNovoTeste(chave, p, e))) return null
+  return p.dt! + (p.sobe ?? 0) * (e?.tests ?? 0)
+}
+
+/** Dados da queda: 1d6 a cada 1,5 m, até 40; na água, conta 6 m a menos. */
+export const dadosDaQueda = (metros: number, agua: boolean) => Math.max(0, Math.min(40, Math.floor(metros / 1.5) - (agua ? 4 : 0)))
+
+export interface DepoisDoTeste {
+  /** Como o perigo fica na ficha; null = acabou. */
+  fica: PerigoNaFicha | null
+  golpe: Golpe | null
+  metade: boolean
+  /** Doença que acabou de piorar: tira do máximo. */
+  tiraDoMaximo?: string
+  /** Condições do estágio de antes que este troca. */
+  saem: string[]
+  curou: boolean
+}
+
+const novo = (key: string): PerigoNaFicha => ({ key, stage: 0, tests: 0, passes: 0, left: null, lost: 0, conditions: [] })
+
+/** O que acontece depois do teste (ou sem ele, com `passou` false). `rolar` sorteia os dados das rodadas. */
+export function enfrentar(chave: string, antes: PerigoNaFicha | undefined, passou: boolean, rolar: (dados: string) => number): DepoisDoTeste {
+  const p = PERIGOS[chave]
+  const e: PerigoNaFicha = antes ? { ...antes, conditions: [...antes.conditions] } : novo(chave)
+  e.tests++
+  const nada: DepoisDoTeste = { fica: null, golpe: null, metade: false, saem: [], curou: false }
+
+  if (p.grupo === 'doenca') {
+    if (passou) {
+      e.passes++
+      const curou = !antes || e.passes >= 2
+      return { ...nada, fica: curou ? null : e, saem: curou ? e.conditions : [], curou }
+    }
+    e.passes = 0
+    const antesDele = e.conditions
+    // Do terceiro em diante o estágio é o mesmo, mas o que tira do máximo continua.
+    e.stage = Math.min(3, e.stage + 1)
+    const golpe = p.falha[e.stage - 1]
+    const ficam = golpe.condicoes ?? []
+    return { ...nada, fica: e, golpe, tiraDoMaximo: p.tiraDoMaximo, saem: antesDele.filter((c) => !ficam.includes(c)) }
+  }
+
+  // Quem já sabe se passou no primeiro teste segue com o mesmo golpe.
+  const caiu = p.repete?.umaVez && antes ? antes.stage > 0 : !passou
+  // Na fumaça, só falhas seguidas somam.
+  if (caiu) e.stage++
+  else if (chave === 'fumaca') e.stage = 0
+  const golpe = caiu ? p.falha[Math.min(e.stage, p.falha.length) - 1] : p.passa === 'metade' ? { ...p.falha[0], condicoes: undefined, texto: undefined } : (p.passa ?? null)
+  if (p.repete) {
+    if (!antes) {
+      const rodadas = caiu ? p.repete.rodadas : (p.repete.rodadasSePassar ?? p.repete.rodadas)
+      e.left = rodadas ? rolar(rodadas) : null
+    }
+    if (e.left !== null) e.left--
+  }
+  const fica = p.repete && e.left !== 0 ? e : null
+  return { ...nada, fica, golpe, metade: !caiu && p.passa === 'metade', saem: caiu && golpe?.condicoes ? e.conditions.filter((c) => !golpe.condicoes!.includes(c)) : [] }
+}
+
+/** O que os perigos que ainda valem mudam nos números da ficha. */
+export function numerosDosPerigos(agente: Agente): { nome: string; numeros: Numeros }[] {
+  return agente.hazards.flatMap((e) => {
+    const p = PERIGOS[e.key]
+    return p?.numeros && e.stage > 0 ? [{ nome: p.nome, numeros: p.numeros(e.stage, agente) }] : []
+  })
+}
+
+/** Vida máxima que as doenças tiraram. */
+export const vidaTiradaPelosPerigos = (agente: Pick<Agente, 'hazards'>) => agente.hazards.reduce((t, e) => t + e.lost, 0)
+
+/** O que lembrar na ficha: "Estágio 2 · Confuso". */
+export function resumoDoPerigo(e: PerigoNaFicha): string {
+  const p = PERIGOS[e.key]
+  if (!p) return ''
+  if (p.grupo === 'doenca') return [`Estágio ${e.stage}`, p.falha[e.stage - 1]?.texto, e.lost ? `−${e.lost} de Vida máxima.` : '', e.passes ? 'Falta passar em mais um teste.' : ''].filter(Boolean).join(' · ')
+  return [e.left === null ? 'Até sair dele' : `Mais ${e.left} ${e.left === 1 ? 'rodada' : 'rodadas'}`, e.stage > 1 && !p.repete?.umaVez ? `${e.stage} falhas` : ''].filter(Boolean).join(' · ')
+}

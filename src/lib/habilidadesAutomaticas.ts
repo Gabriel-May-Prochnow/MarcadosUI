@@ -10,6 +10,7 @@ import { efeitosEmUso } from './efeitosDeCena'
 import { numerosDoDescanso } from './interludio'
 import { efeitosDosItens } from './itensAutomaticos'
 import { automaticasDoMonstro } from './monstruoso'
+import { numerosDosPerigos } from './perigos'
 import { ATRIBUTOS, ELEMENTOS, NOMES_ATRIBUTOS, PERICIAS, nomePericia, type Atributo } from './regras'
 
 interface NoAtaque {
@@ -471,6 +472,7 @@ export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNu
     }),
     ...efeitosDosItens(agente),
     ...numerosDoDescanso(agente),
+    ...numerosDosPerigos(agente),
     ...efeitosEmUso(agente).map(({ efeito, forca }) => ({ nome: efeito.nome, numeros: efeito.numeros?.(forca, agente) ?? {} })),
   ]
   for (const { nome, numeros } of fontes) {

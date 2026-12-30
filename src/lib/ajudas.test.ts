@@ -10,9 +10,9 @@ describe('ajudar os aliados', () => {
   it('toda ajuda tem botão na habilidade, efeito que existe e texto', () => {
     for (const nome of CHAVES_AJUDA) {
       const a: Ajuda = AJUDAS[nome]
-      const quem = agente([a.nome])
-      expect(ajudasDaFicha(quem)).toEqual([nome])
-      expect(acaoDaHabilidade(quem, quem.abilities[0])?.botoes.length, nome).toBeGreaterThan(0)
+      const quem = a.pericia ? agente([], { skills: { [a.pericia.chaves[0]]: { training: a.pericia.treino } } }) : agente([a.nome])
+      expect(ajudasDaFicha(quem)).toContain(nome)
+      if (!a.pericia) expect(acaoDaHabilidade(quem, quem.abilities[0])?.botoes.length, nome).toBeGreaterThan(0)
       if (a.faz === 'efeito') expect(EFEITOS_DE_CENA[a.efeito!], nome).toBeDefined()
       expect(textoDaAjuda(nome, 2).length).toBeGreaterThan(5)
     }

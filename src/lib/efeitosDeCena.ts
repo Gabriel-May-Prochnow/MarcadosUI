@@ -24,6 +24,8 @@ export interface EfeitoDeCena {
 /** Perícias de Força, Agilidade e Vigor. */
 const dasFisicas = (n: number) => Object.fromEntries(PERICIAS.filter((p) => ['FOR', 'AGI', 'VIG'].includes(p.atributo)).map((p) => [p.chave, n]))
 
+const dePresenca = (n: number) => Object.fromEntries(PERICIAS.filter((p) => p.atributo === 'PRE').map((p) => [p.chave, n]))
+
 export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   'item:rubra': { nome: 'Rubra', resumo: '+5 nos testes de Força, Agilidade e Vigor', numeros: () => ({ pericias: dasFisicas(5) }), aoFim: { texto: 'Rubra: sem outra dose, você perde 1d3 pontos de atributos físicos até dormir (1d6 para cada: 1 e 2 Força, 3 e 4 Agilidade, 5 e 6 Vigor)' } },
   'item:adrenalina': { nome: 'Aplicador de adrenalina', resumo: '+2 nos testes de Força, Agilidade e Vigor; some os 3 m de deslocamento à mão', numeros: () => ({ pericias: dasFisicas(2) }), aoFim: { texto: 'Adrenalina: fatigado por uma cena', condicao: 'fatigado' } },
@@ -51,6 +53,10 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   'regra:pressao': { nome: 'Resistir à Pressão', resumo: '+2 em todas as perícias, só na rodada a mais da investigação', numeros: () => ({ pericias: Object.fromEntries(PERICIAS.map((p) => [p.chave, 2])) }) },
   'mestre:sangue': { nome: 'Grão-Mestre em Sangue', resumo: '+2d4 de dano de Sangue', ataque: () => ({ danoExtra: { dados: '2d4', tipo: 'Sangue' } }) },
   'mestre:conhecimento': { nome: 'Grão-Mestre em Conhecimento', resumo: '+2 em todas as perícias', numeros: () => ({ pericias: Object.fromEntries(PERICIAS.map((p) => [p.chave, 2])) }) },
+  // Usos de perícia (`usosDePericia.ts`).
+  'uso:blindar': { nome: 'Blindar a mente', resumo: '+5 no próximo teste de Vontade: tire daqui depois dele', numeros: () => ({ pericias: { vontade: 5 } }) },
+  'uso:impressionou': { nome: 'Impressionou', resumo: '+2 nos testes de Presença, só com quem você impressionou', numeros: () => ({ pericias: dePresenca(2) }) },
+  'uso:decepcionou': { nome: 'Decepcionou', resumo: '−2 nos testes de Presença, só com quem viu', numeros: () => ({ pericias: dePresenca(-2) }) },
   'regra:espirito': { nome: 'Resguardar Espírito', resumo: '+2 em Vontade', numeros: () => ({ pericias: { vontade: 2 } }) },
 }
 

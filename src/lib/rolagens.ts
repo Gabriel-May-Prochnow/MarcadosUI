@@ -14,8 +14,14 @@ import { efeitosNoAtaque, nomeBonito } from './habilidadesAutomaticas'
 import type { BotaoDaHabilidade, Consequencia } from './acoesDeHabilidade'
 import { desastre, dtParaAprender, pontosPresos, type Desastre, type EfeitoComplexo } from './conjuracaoComplexa'
 import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha, nomeCondicao } from './condicoes'
+import { danoQuePassa } from './mesa/acerto'
+import { defesasDaFicha } from './mesa/ataques'
+import { ACOES_DE_HACKING, dtDaAcao, fecharRodada, impedimento, programar, quebrar, testar, type AcaoDeHacking } from './hacking'
+import { hacking, mudarHacking } from './hacking.svelte'
+import { ANDAR, contaDoUsoDePericia, resultadoDoUso, type Dificuldade, type Escolhas, type UsoDePericia } from './usosDePericia'
+import { PERIGOS, dadosDaQueda, dtDoPerigo, enfrentar, type DepoisDoTeste } from './perigos'
 import { EFEITOS_DE_CENA, efeitosEmUso } from './efeitosDeCena'
-import { curaDoRitual, EXPLOSIVOS, type UsoDoItem } from './usosDeItem'
+import { SEM_BATERIA, curaDoRitual, EXPLOSIVOS, type UsoDoItem } from './usosDeItem'
 import { descontosDasCondicoes, somaDosDescontos, type Desconto, type TesteComCondicao } from './condicoesNoTeste'
 import { opcoesDeNovo, trocarPior, umParaRolar, type DeNovo } from './rolarDeNovo'
 import { alcanceDoAtaque } from './mesa/alcance'
@@ -203,11 +209,15 @@ interface DoTeste {
   dt?: number
   /** Dados de d20 a mais ou a menos. */
   dados?: number
+  /** O resultado em palavras, quando nada muda na ficha: ainda dá para rolar de novo. */
+  diz?: (total: number) => string
+  /** Outros botões no resultado. */
+  botoes?: Aviso['depois']
   /** Quando os dados param: o que mudou na ficha. */
   aoFim?: (passou: boolean, total: number) => Saida[]
 }
 
-export function rolarPericia(chave: string, extra = 0, motivo = '', { dt, dados = 0, aoFim }: DoTeste = {}) {
+export function rolarPericia(chave: string, extra = 0, motivo = '', { dt, dados = 0, aoFim, diz, botoes = [] }: DoTeste = {}) {
   const p = ficha.calc?.pericias[chave]
   const id = ficha.agente?.id
   if (!p || !id) return
@@ -215,10 +225,11 @@ export function rolarPericia(chave: string, extra = 0, motivo = '', { dt, dados 
   const valor = p.valorAtributo + somaDosDescontos(menos) + dados
   const { r, saida } = comBonus(rolarTeste(valor, p.bonus + extra), p.atributo)
   // Com o fim já contado, rolar de novo mudaria o que saiu da ficha.
-  const depois = aoFim ? {} : depoisDoTeste(chave, r, valor)
+  const deNovo = aoFim ? {} : depoisDoTeste(chave, r, valor)
+  const depois = botoes.length ? { depois: [...botoes, ...(deNovo.depois ?? [])] } : deNovo
   const gastou = aoGastarBonus(saida)
   const passou = dt === undefined || r.total >= dt
-  const fim = aoFim ? () => (ehDaFicha(id) ? avisoDe(id, [...(saida ? [saida] : []), ...aoFim(passou, r.total)]) : { texto: 'A ficha foi fechada antes: acerte à mão.' }) : gastou
+  const fim = aoFim ? () => (ehDaFicha(id) ? avisoDe(id, [...(saida ? [saida] : []), ...aoFim(passou, r.total)]) : { texto: 'A ficha foi fechada antes: acerte à mão.' }) : diz ? () => avisoDe(id, [...(saida ? [saida] : []), { texto: `${diz(r.total)}.`, devolver: null }]) : gastou
   registrarRolagem({
     kind: 'skill',
     label: `${motivo ? `${motivo}: ` : ''}${nomePericia(chave)}${dt === undefined ? '' : `, DT ${dt}: ${passou ? 'passou' : 'falhou'}`}`,
@@ -230,6 +241,38 @@ export function rolarPericia(chave: string, extra = 0, motivo = '', { dt, dados 
     damage: null,
     critical: r.natural === 20,
   }, fim || depois.depois ? () => ({ ...fim?.(), ...depois }) : undefined)
+}
+
+/** Um uso da perícia (`usosDePericia.ts`): paga, rola com a DT do livro e conta o que aconteceu. `emOutro`: o efeito não é nesta ficha. */
+export async function usarPericia(pericia: string, u: UsoDePericia, d: Dificuldade | null, escolhas: Escolhas, { emOutro = false, aoPassar }: { emOutro?: boolean; aoPassar?: () => void } = {}) {
+  const pago = await pagar(u.nome, u.custo ?? 0, false)
+  if (!pago || !ficha.agente) return
+  const { id } = ficha.agente
+  const conta = contaDoUsoDePericia(u, escolhas)
+  const naFicha = !emOutro && !semMudarNada()
+  if (!d) {
+    const entrar = (nome: string, efeito: string) => ({ nome, fazer: () => void (ehDaFicha(id) && avisar({ tipo: 'info', titulo: u.nome, ...avisoDe(id, [ligarNaCena(efeito)]) })) })
+    const botoes = u.efeito && naFicha ? [entrar('Venci', u.efeito.passa), ...(u.efeito.falha ? [entrar('Perdi', u.efeito.falha)] : [])] : []
+    return rolarPericia(pericia, conta.bonus, u.nome, { dados: conta.dados, botoes, diz: (total) => (u.contra === ANDAR ? `Anda o deslocamento mais ${total} quadrados` : `Compare com: ${u.contra}`) })
+  }
+  const dt = d.dt + conta.dt
+  const muda = !!u.custo || !!u.efeito || !!u.tira || !!u.aliado
+  rolarPericia(pericia, conta.bonus, u.nome, {
+    dt,
+    dados: conta.dados,
+    diz: (total) => resultadoDoUso(u, total, dt),
+    ...(muda ? { aoFim: (passou, total) => {
+      const deitado = passou && naFicha && u.tira && ficha.agente!.conditions.active.includes(u.tira)
+      if (deitado) mudarCondicaoNaFicha(ficha.agente!.conditions, u.tira!, false)
+      if (passou && !semMudarNada()) aoPassar?.()
+      const efeito = passou ? u.efeito?.passa : u.efeito?.falha
+      return [
+        ...(u.custo ? [pago] : []),
+        { texto: `${resultadoDoUso(u, total, dt)}.`, devolver: deitado ? () => mudarCondicaoNaFicha(ficha.agente!.conditions, u.tira!, true) : null },
+        ...(efeito && naFicha ? [ligarNaCena(efeito)] : []),
+      ]
+    } } : {}),
+  })
 }
 
 /** Paga as habilidades de classe escolhidas. Null = a pessoa desistiu. */
@@ -833,6 +876,108 @@ export function sofrerDano(nome: string, dados: string, em: 'pv' | 'mental') {
   )
 }
 
+/** Aplica o que um perigo fez: o dano já rolado, as condições e como ele continua na ficha. */
+function aplicarPerigo(chave: string, d: DepoisDoTeste, dano: { total: number; detalhe: string } | null): Saida[] {
+  const agente = ficha.agente!
+  const p = PERIGOS[chave]
+  const saidas: Saida[] = []
+  const conta = dano && danoQuePassa(dano.total, d.golpe?.tipo ? [{ valor: dano.total, tipo: d.golpe.tipo }] : [], defesasNaFicha(agente), d.metade)
+  // Sem tipo, é perda de Vida: resistência nenhuma segura.
+  const valor = !dano ? 0 : d.golpe?.tipo ? conta!.valor : d.metade ? Math.floor(dano.total / 2) : dano.total
+  const comoFoi = dano ? `${dano.detalhe}${d.metade ? ', metade' : ''}${d.golpe?.tipo && conta!.motivos.length ? `, ${conta!.motivos.join(', ')}` : ''}.` : ''
+  const texto = (oque: string) => saidas.push({ texto: oque, devolver: null })
+  if (semMudarNada()) {
+    if (dano) texto(`Perderia ${valor} de Vida.`)
+    if (d.golpe?.condicoes) texto(`Ficaria ${d.golpe.condicoes.map((c) => nomeCondicao(c).toLowerCase()).join(', ')}.`)
+    return [...saidas, { texto: d.golpe?.texto ?? '', devolver: null }]
+  }
+  const antes = copia({ hazards: agente.hazards, conditions: agente.conditions })
+  if (dano) {
+    texto(comoFoi)
+    if (valor) saidas.push(d.golpe?.tipo ? levarDano(valor, conta!.fisico > 0) : perderVida(valor))
+  }
+  if (d.golpe?.metadeDaVida) saidas.push(perderVida(Math.floor(Math.max(0, agente.resources.pv.current) / 2)))
+  if (d.golpe?.derruba) saidas.push(perderVida(Math.max(0, agente.resources.pv.current)))
+  let perdeu = 0
+  if (d.tiraDoMaximo && d.fica) {
+    perdeu = rolarExpressao(d.tiraDoMaximo).total
+    d.fica.lost += perdeu
+  }
+  for (const c of d.saem) mudarCondicaoNaFicha(agente.conditions, c, false)
+  const novas = [...(d.golpe?.condicoes ?? []), ...(d.golpe?.derruba ? ['morrendo', 'inconsciente'] : [])].filter((c) => !condicoesDaFicha(agente.conditions).includes(c))
+  for (const c of novas) mudarCondicaoNaFicha(agente.conditions, c, true)
+  if (d.fica) d.fica.conditions = [...d.fica.conditions.filter((c) => !d.saem.includes(c)), ...novas]
+  agente.hazards = [...agente.hazards.filter((h) => h.key !== chave), ...(d.fica ? [d.fica] : [])]
+  const vida = agente.resources.pv.current
+  if (perdeu) agente.resources.pv.current = Math.min(vida, Math.max(0, calcular(agente).pv.max))
+  const caiu = vida - agente.resources.pv.current
+  const nomes = (lista: string[]) => lista.map((c) => nomeCondicao(c).toLowerCase()).join(' e ')
+  saidas.push({
+    texto: [
+      novas.length ? `Ficou ${nomes(novas)}${d.golpe?.dura ? ` por ${rolarExpressao(d.golpe.dura).total} rodadas` : ''}.` : '',
+      d.saem.length ? `Saiu de ${nomes(d.saem)}.` : '',
+      perdeu ? `−${perdeu} de Vida máxima.` : '',
+      d.golpe?.texto,
+      d.curou ? (antes.hazards.some((h) => h.key === chave) ? 'Curou-se da doença.' : 'Resistiu à doença.') : '',
+      d.fica && p.grupo === 'doenca' ? (d.golpe ? `Estágio ${d.fica.stage}: no fim de cada cena, teste de novo.` : 'Não piorou. Falta passar em mais um teste.') : '',
+      !d.golpe && !d.curou && p.grupo !== 'doenca' ? 'Passou: nada acontece.' : '',
+    ].filter(Boolean).join(' '),
+    devolver: () => {
+      const f = ficha.agente!
+      f.hazards = antes.hazards
+      f.conditions = antes.conditions
+      f.resources.pv.current += caiu
+    },
+  })
+  return saidas
+}
+
+const defesasNaFicha = (agente: Agente) => {
+  const d = defesasDaFicha(agente)
+  return { ...d, resistencias: [...d.resistencias, ...ficha.calc!.resistencias] }
+}
+
+/** Expõe a ficha a um perigo, ou passa para a vez seguinte de um que já está nela. */
+export function enfrentarPerigo(chave: string, { ajuda = 0, metros = 0, agua = false }: { ajuda?: number; metros?: number; agua?: boolean } = {}) {
+  const agente = ficha.agente
+  const p = PERIGOS[chave]
+  if (!agente || !p || ficha.somenteLeitura) return
+  const { id } = agente
+  const antes = agente.hazards.find((h) => h.key === chave)
+  const depois = (passou: boolean) => enfrentar(chave, antes ? copia(antes) : undefined, passou, (dados) => rolarExpressao(dados).total)
+  const dt = dtDoPerigo(chave, antes)
+  if (dt !== null) {
+    rolarPericia(p.pericia!, ajuda, p.nome, { dt, aoFim: (passou) => {
+      const d = depois(passou)
+      const r = d.golpe?.dano ? rolarExpressao(d.golpe.dano) : null
+      return aplicarPerigo(chave, d, r && { total: r.total, detalhe: `${d.golpe!.dano}: ${r.total}${d.golpe!.tipo ? ` de ${d.golpe!.tipo.toLowerCase()}` : ''}` })
+    } })
+    return
+  }
+  const d = depois(false)
+  const dados = p.altura ? `${dadosDaQueda(metros, agua)}d6` : d.golpe?.dano
+  if (!dados || dados === '0d6') return avisar({ tipo: 'info', titulo: p.nome, texto: 'Sem dano.' })
+  const r = rolarExpressao(dados)
+  registrarRolagem(
+    { kind: 'free', label: comTeste(p.altura ? `Queda de ${String(metros).replace('.', ',')} m` : p.nome), detail: r.detalhe, dice: converter(r.dados), modifier: r.modificador, total: r.total, attack: null, damage: null, critical: false },
+    () => (ehDaFicha(id) ? avisoDe(id, aplicarPerigo(chave, d, { total: r.total, detalhe: `${dados}: ${r.total}${d.golpe?.tipo ? ` de ${d.golpe.tipo.toLowerCase()}` : ''}` })) : { texto: 'A ficha foi fechada antes: tire o dano à mão.' }),
+  )
+}
+
+/** O perigo acabou ou a doença foi curada: saem ele e as condições que vieram dele. */
+export function sairDoPerigo(chave: string) {
+  const agente = ficha.agente
+  const e = agente?.hazards.find((h) => h.key === chave)
+  if (!agente || !e || ficha.somenteLeitura) return
+  const antes = copia({ hazards: agente.hazards, conditions: agente.conditions })
+  agente.hazards = agente.hazards.filter((h) => h.key !== chave)
+  for (const c of e.conditions) mudarCondicaoNaFicha(agente.conditions, c, false)
+  avisar({ tipo: 'info', titulo: PERIGOS[chave]?.nome ?? 'Perigo', ...avisoDe(agente.id, [{ texto: e.conditions.length ? `Acabou. Saiu de ${e.conditions.map((c) => nomeCondicao(c).toLowerCase()).join(' e ')}.` : 'Acabou.', devolver: () => {
+    ficha.agente!.hazards = antes.hazards
+    ficha.agente!.conditions = antes.conditions
+  } }]) })
+}
+
 /** Perde 1 de um atributo para sempre e fica com a condição: os desastres de ritual desconhecido. */
 export function sofrerPerda(nome: string, atributo: Atributo, condicao: string) {
   const agente = ficha.agente
@@ -1185,6 +1330,8 @@ function mudarItem(id: string, mudar: (i: Item) => void, texto = ''): Saida {
   } }
 }
 
+const comTexto = (s: Saida, texto: string): Saida => ({ ...s, texto })
+
 /** Usa um item: gasta, rola e muda a ficha. O que serve a outra pessoa só entra nesta ficha por "Em mim". */
 export async function usarDoItem(item: Item, uso: UsoDoItem) {
   const agente = ficha.agente
@@ -1200,7 +1347,8 @@ export async function usarDoItem(item: Item, uso: UsoDoItem) {
   if (uso.carga === 'guarda') {
     const quanto = Math.min(20, Math.max(0, ficha.agente!.resources.pv.current - 1))
     if (!semMudarNada()) saidas.push(perderVida(quanto), mudarItem(item.id, (i) => (i.charge = quanto), `O frasco guarda ${quanto}.`))
-  } else if (uso.carga) saidas.push(mudarItem(item.id, (i) => (i.charge = uso.carga === 'solta' ? 0 : Math.max(0, i.charge + (uso.carga === 'mais' ? 1 : -1)))))
+  } else if (uso.carga === 'recarrega') saidas.push(mudarItem(item.id, (i) => (i.charge = 0)))
+  else if (uso.carga && uso.carga !== 'bateria') saidas.push(mudarItem(item.id, (i) => (i.charge = uso.carga === 'solta' ? 0 : Math.max(0, i.charge + (uso.carga === 'mais' ? 1 : -1)))))
 
   const emMim = (total: number): Saida[] => [
     ...(uso.da ? [semMudarNada() ? { texto: `Daria ${total}.`, devolver: null } : darNaFicha(uso.da, total, nome)] : []),
@@ -1219,6 +1367,7 @@ export async function usarDoItem(item: Item, uso: UsoDoItem) {
   const botaoDoTeste = teste ? [{ nome: `Rolar ${nomePericia(teste.pericia)}${teste.bonus ? ` +${teste.bonus}` : ''}${teste.dt ? `, DT ${teste.dt}` : ''}`, fazer: rolarTesteDoItem }] : []
   /** O aviso final: já entrou na ficha ou, para o que serve a outra pessoa, espera o "Em mim". */
   const aviso = (total: number): Pick<Aviso, 'texto' | 'acao' | 'outra' | 'depois'> => {
+    if (uso.carga === 'bateria') saidas.push(comTexto(mudarItem(item.id, (i) => (i.charge = total === 1 ? SEM_BATERIA : i.charge + 1)), total === 1 ? 'Saiu 1: a bateria acabou.' : 'Ainda tem bateria.'))
     const espera = uso.outra && (uso.da || uso.cena)
     const base = comLembrete(avisoDe(id, [...saidas, ...(espera ? [] : uso.outra ? [] : emMim(total))]), uso.dica)
     return {
@@ -1520,6 +1669,40 @@ export function gastarMunicao(item: Item) {
 }
 
 /** Rolagem livre por expressão. Devolve false se a expressão for inválida. */
+/** Uma ação da cena de hacking: `quantos` dados virtuais, nas que gastam. */
+export function hackear(a: AcaoDeHacking, quantos = 1) {
+  const agente = ficha.agente
+  const h = hacking.atual
+  if (!agente || !h || ficha.somenteLeitura || impedimento(h, a, agente.skills.tecnologia.training)) return
+  const { id } = agente
+  const { nome } = ACOES_DE_HACKING.find((x) => x.chave === a)!
+  const dt = dtDaAcao(h, a)
+  if (a === 'brechas' || a === 'rastros') {
+    rolarPericia('tecnologia', h.dor ? -2 : 0, nome, { dt: dt!, aoFim: (passou, total) => {
+      mudarHacking(id, (x) => testar(x, a, passou, total))
+      return [{ texto: hacking.atual?.feitos[0] ?? '', devolver: null }]
+    } })
+    return
+  }
+  if (a !== 'codigos') return mudarHacking(id, (x) => programar(x, a, quantos))
+  const r = rolarExpressao(`${Math.min(quantos, h.dados)}d6`)
+  // Os uns rolados de novo já saem na jogada, para os dados mostrarem o que vale.
+  const faces = r.dados.map((d) => d.valor)
+  const novas = h.rastros ? faces.map((f) => (f === 1 ? rolarExpressao('1d6').total : 0)) : []
+  const valem = faces.map((f, i) => novas[i] || f)
+  const total = valem.reduce((t, f) => t + f, 0)
+  registrarRolagem({ kind: 'free', label: comTeste(`Hacking: ${nome.toLowerCase()}`), detail: `[${valem.join(', ')}] = ${total}${novas.some(Boolean) ? ' · os 1 rolados de novo' : ''}`, dice: r.dados.map((d, i) => ({ value: valem[i], sides: d.lados, kept: true })), modifier: 0, total, attack: null, damage: null, critical: false }, () => {
+    let i = 0
+    const novos = novas.filter(Boolean)
+    mudarHacking(id, (x) => void quebrar(x, faces, () => novos[i++] ?? 1))
+    return { texto: hacking.atual?.feitos[0] ?? '' }
+  })
+}
+
+export function passarRodadaDoHacking() {
+  if (ficha.agente) mudarHacking(ficha.agente.id, (h) => void fecharRodada(h, () => rolarExpressao('2d6').total))
+}
+
 export function rolarLivre(expressao: string): boolean {
   try {
     const r = rolarExpressao(expressao)

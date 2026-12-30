@@ -24,6 +24,18 @@ export function definirIniciativa(ini: Iniciativa, id: string, valor: number | n
   ordenar(ini)
 }
 
+/** Plano de Ação: +5 na ordem. Quem ainda vai agir nesta rodada e passaria à frente de quem orientou age logo depois dele, para não perder a vez. */
+export function orientar(ini: Iniciativa, id: string, autor?: string) {
+  const onde = (qual?: string | null) => ini.ordem.findIndex((o) => o.id === qual)
+  const item = ini.ordem[onde(id)]
+  if (typeof item?.valor !== 'number') return false
+  const quem = ini.ordem[onde(autor)]
+  const novo = item.valor + 5
+  const aindaVai = ini.vez === autor && onde(id) > onde(autor)
+  definirIniciativa(ini, id, aindaVai && typeof quem?.valor === 'number' ? Math.min(novo, quem.valor) : novo, item.desempate)
+  return true
+}
+
 /** Tira da ordem; se era a vez dele, passa para o seguinte. */
 export function tirarDaIniciativa(ini: Iniciativa, ids: string[]) {
   if (ini.vez && ids.includes(ini.vez)) {

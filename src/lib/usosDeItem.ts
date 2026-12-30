@@ -36,7 +36,16 @@ export interface UsoDoItem {
   /** Conta no dia: o teste fica mais difícil a cada uso. */
   conta?: boolean
   /** Muda o que o item guarda. `guarda`: tira da Vida e soma aqui; `solta`: devolve tudo. */
-  carga?: 'guarda' | 'solta' | 'mais' | 'menos'
+  carga?: 'guarda' | 'solta' | 'mais' | 'menos' | 'bateria' | 'recarrega'
+}
+
+/** Bateria: na primeira vez em cada cena, um dado que diminui a cada uso; no 1, ela acaba (opção, Sobrevivendo ao Horror, p. 39). */
+const COM_BATERIA = ['celular', 'notebook', 'lanterna-tatica', 'lanterna-reveladora', 'oculos-de-visao-noturna', 'equipamento-de-escuta']
+export const SEM_BATERIA = 99
+export const temBateria = (item: Item) => COM_BATERIA.includes(item.catalogId) || (!item.weapon && /\b(lanterna|celular|notebook|tablet|radio|walkie)\b/.test(semAcento(item.name)))
+export function dadoDaBateria(item: Item): string {
+  const passos = temMod(item, 'acessorio-bateria-potente') ? Math.floor(item.charge / 2) : item.charge
+  return `1d${Math.max(4, 12 - 2 * passos)}`
 }
 
 const LIMITES = (agente: Agente) => agente.peLimitOverride ?? (agente.nex >= 99 ? 20 : Math.max(1, Math.floor(agente.nex / 5)))
@@ -176,6 +185,10 @@ export function usosDoItem(agente: Agente, item: Item): UsoDoItem[] {
     case 'taser':
       lista.push({ id: 'usar', rotulo: temMod(item, 'acessorio-bateria-potente') ? 'Rolar 1d8' : 'Rolar 1d6', dica: 'Quem falha fica atordoado por uma rodada', dados: temMod(item, 'acessorio-bateria-potente') ? '1d8' : '1d6', dano: { tipos: ['Eletricidade'], chave: 'fortitude', dt: dtDe(agente, 'AGI') + (temMod(item, 'acessorio-bateria-potente') ? 5 : 0) } })
       break
+  }
+  if (temBateria(item)) {
+    if (item.charge < SEM_BATERIA) lista.push({ id: 'bateria', rotulo: `Bateria nesta cena: ${dadoDaBateria(item)}`, dica: 'Regra opcional: na primeira vez em que usar na cena', dados: dadoDaBateria(item), carga: 'bateria' })
+    if (item.charge) lista.push({ id: 'recarrega', rotulo: item.charge >= SEM_BATERIA ? 'Sem bateria: recarregar' : 'Recarregar', dica: 'Bateria cheia: volta a 1d12', carga: 'recarrega' })
   }
   // Maldição de medicamento: PE junto do remédio, com teste.
   if (temMod(item, 'as06-esforco-espiral')) lista.push({ id: 'espiral', rotulo: 'Esforço Espiral: 1d8+1 PE', dica: 'Junto do medicamento. Na falha, frustrado', dados: '1d8+1', da: 'pe', teste: { pericia: 'fortitude', dt: 20 } })

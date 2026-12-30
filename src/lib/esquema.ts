@@ -302,6 +302,22 @@ export const agenteSchema = z.object({
   peLimitOverride: numeroOuNulo(),
   /** Pontos de possessão já gastos (trilha Possuído; `monstruoso.ts`). */
   possession: z.number().int().min(0).default(0).catch(0),
+  /** Venenos, doenças e outros perigos que ainda valem (`perigos.ts`). */
+  hazards: z
+    .array(
+      z.object({
+        key: texto(),
+        stage: z.number().int().min(0).default(0),
+        tests: z.number().int().min(0).default(0),
+        passes: z.number().int().min(0).default(0),
+        left: z.number().int().min(0).nullable().default(null),
+        lost: z.number().int().min(0).default(0),
+        conditions: z.array(texto()).default([]),
+      }),
+    )
+    .max(20)
+    .default([])
+    .catch([]),
   movement: z.object({ meters: numero(9) }).prefault({}),
   resources: z
     .object({ pv: recursoSchema, san: recursoSchema, pe: recursoSchema, pd: recursoSchema })
