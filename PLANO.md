@@ -261,7 +261,8 @@ Falta:
 - [x] Publicar (25/12/2026).
 - [x] Ataques das ameaças do Livro de Regras (versão 1.2): 20 fichas completadas; silhueta, máscara do desespero e os dois enxames não têm teste de ataque.
 - [x] Ameaças do Sobrevivendo ao Horror (versão 1.3): 14 fichas ganharam ataques, 5 não têm teste de ataque no livro e os outros números foram conferidos (29/12/2026).
-- [ ] Ataques das 31 ameaças dos Arquivos Secretos (01, 02, 04, 05, 06, 07 e 09). Precisa dos PDFs.
+- [x] Ameaças dos Arquivos Secretos (01, 02, 04, 05, 06, 07 e 09), conferidas com os PDFs: 27 ganharam ataques, 4 não têm teste de ataque no livro, e as que já tinham receberam o crítico e os ataques que faltavam (29/12/2026).
+- [ ] Publicar as ameaças dos Arquivos Secretos (só hosting), com o ok do usuário.
 - [x] Tamanho das criaturas colossais conferido no livro: 9 m, 6 quadrados.
 
 ## Etapa 12: alcance dos ataques no mapa (25/12/2026, pedido do usuário)

@@ -18,6 +18,10 @@ export const SEM_TESTE_DE_ATAQUE = [
   'sah-melancolia',
   'sah-rascunho',
   'sah-enxame-de-tocandiras',
+  'as04-simulacro',
+  'as05-interflorado',
+  'as05-bilu',
+  'as06-estimulo',
 ]
 
 /** "3d20+10" → 3 dados e +10; "-2d20" (dois dados, fica o menor) → 0 dados. */

@@ -324,8 +324,8 @@ describe('catálogo de ameaças', () => {
     expect(porLivro('sah')).toBe(30)
   })
 
-  it('no Livro de Regras e no Sobrevivendo ao Horror, só fica sem ataques quem não tem teste de ataque', () => {
-    const sem = AMEACAS.filter((a) => ['base', 'sah'].includes(a.fonte[0]) && !a.ataques.length).map((a) => a.id)
+  it('em todos os livros, só fica sem ataques quem não tem teste de ataque', () => {
+    const sem = AMEACAS.filter((a) => !a.ataques.length).map((a) => a.id)
     expect(sem.sort()).toEqual([...SEM_TESTE_DE_ATAQUE].sort())
   })
 })
