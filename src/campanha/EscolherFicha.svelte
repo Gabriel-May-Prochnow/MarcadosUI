@@ -1,5 +1,6 @@
 <script lang="ts">
   // Lista para escolher qual ficha (das suas, na conta) jogar numa campanha.
+  import { rotuloDoNex } from '../lib/sobrevivente'
   import type { Agente } from '../lib/esquema'
   import { imagemDaFicha, posicaoDaFoto } from '../lib/foto'
   import { conta } from '../lib/conta.svelte'
@@ -28,7 +29,7 @@
       <span class="texto">
         <strong>{f.info.name || 'Agente sem nome'}</strong>
         <small>
-          {f.info.class || f.info.classCalc} · NEX {f.nex}%
+          {f.info.class || f.info.classCalc} · {rotuloDoNex(f)}
           {#if f.campaignId && f.campaignId !== campanhaId}
             · está em {nomeCampanha(f.campaignId)} (vai sair de lá)
           {/if}

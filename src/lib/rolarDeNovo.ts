@@ -3,6 +3,7 @@
 // Livro de Regras, p. 114 e 115; Sobrevivendo ao Horror, p. 10 a 36 e 47.
 
 import { rolarDado, type Aleatorio, type Dado, type ResultadoTeste } from './dados'
+import { deNovoDoDrone } from './drones'
 import { achar, vezes } from './efeitoRolagem'
 import type { Agente, Habilidade } from './esquema'
 import { custoDaHabilidade } from './gasto'
@@ -55,11 +56,11 @@ const nome = (h: Habilidade) => h.title.replace(/^\s*nex\s*\d+\s*%?\s*[-–—:.
 
 /** O que dá para usar depois deste teste. */
 export function opcoesDeNovo(agente: Agente, pericia: string, r: ResultadoTeste): DeNovo[] {
-  return Object.entries(TABELA).flatMap(([titulo, d]) => {
+  return [...deNovoDoDrone(agente, pericia), ...Object.entries(TABELA).flatMap(([titulo, d]) => {
     const h = achar(agente, titulo)
     if (!h || !d.vale({ agente, pericia, r })) return []
     return [{ nome: nome(h), custo: d.custo && (h.cost ?? (custoDaHabilidade(h) || d.custo)), rotulo: 'rolar de novo', ...d.faz({ agente, pericia, r }) }]
-  })
+  })]
 }
 
 export const rolaDeNovo = (titulo: string) => titulo in TABELA && titulo !== 'afortunado' && titulo !== 'percepcao paranormal'

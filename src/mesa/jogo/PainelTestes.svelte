@@ -1,11 +1,13 @@
 <script lang="ts" module>
-  export type AbaTestes = 'teste' | 'investigar' | 'contar'
+  export type AbaTestes = 'teste' | 'investigar' | 'tensao' | 'medo' | 'contar'
 </script>
 
 <script lang="ts">
   // Fora do combate: pedir teste de perícia, conduzir a investigação e os contadores.
   import type { SalaMestre } from '../../lib/mesa/sala.svelte'
   import TopoCartao from '../TopoCartao.svelte'
+  import Assustar from './Assustar.svelte'
+  import ConduzirTensao from './ConduzirTensao.svelte'
   import EditarContadores from './EditarContadores.svelte'
   import Investigar from './Investigar.svelte'
   import PedirTeste from './PedirTeste.svelte'
@@ -15,6 +17,8 @@
   const ABAS = [
     ['teste', 'Teste'],
     ['investigar', 'Investigação'],
+    ['tensao', 'Perseguição e furtividade'],
+    ['medo', 'Medo'],
     ['contar', 'Contadores'],
   ] as const
 </script>
@@ -24,7 +28,7 @@
   <div class="abas" role="group" aria-label="O que fazer">
     {#each ABAS as [chave, nome] (chave)}<button aria-pressed={aba === chave} onclick={() => (aba = chave)}>{nome}</button>{/each}
   </div>
-  {#if aba === 'teste'}<PedirTeste {mestre} />{:else if aba === 'investigar'}<Investigar {mestre} />{:else}<EditarContadores {mestre} />{/if}
+  {#if aba === 'teste'}<PedirTeste {mestre} />{:else if aba === 'investigar'}<Investigar {mestre} />{:else if aba === 'tensao'}<ConduzirTensao {mestre} />{:else if aba === 'medo'}<Assustar {mestre} {fechar} />{:else}<EditarContadores {mestre} />{/if}
 </section>
 
 <style>
@@ -33,6 +37,7 @@
   }
   .abas {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-1);
   }
   .abas button {

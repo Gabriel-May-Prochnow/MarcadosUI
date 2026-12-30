@@ -36,6 +36,7 @@ const OPCOES: OpcaoDoRitual[] = [
   { id: 'acelerar', habilidade: 'acelerar ritual', nome: 'Acelerar Ritual', rotulo: 'Ação livre', dica: 'Uma vez por rodada.', custo: 4, texto: 'Acelerar Ritual: ação livre' },
   { id: 'camuflar', habilidade: 'camuflar ocultismo', nome: 'Camuflar Ocultismo', rotulo: 'Escondido', dica: 'Sem gestos nem componentes à vista.', custo: 2, texto: 'Camuflar Ocultismo: sem sinais à vista' },
   { id: 'discreto', habilidade: 'poker face', nome: 'Poker Face', rotulo: 'Discreto', dica: 'Não conta como ação chamativa.', custo: 1, texto: 'Poker Face: não é ação chamativa' },
+  { id: 'macula', habilidade: 'macula ritualistica', nome: 'Mácula Ritualística', rotulo: 'Sem gastar', dica: 'Só no ritual que a entidade deu a você, uma vez por cena. O que passar do custo básico ainda é pago.', custo: -1, texto: 'Mácula Ritualística: sem o custo básico' },
   { id: 'vida', habilidade: 'poder do flagelo', nome: 'Poder do Flagelo', rotulo: 'Pagar com Vida', dica: '2 de Vida por PE, que só voltam com descanso.', custo: 0, texto: 'Poder do Flagelo' },
   { id: 'vida-falta', habilidade: 'poder do flagelo', nome: 'Poder do Flagelo', rotulo: 'Vida só no que faltar', dica: '2 de Vida por PE, que só voltam com descanso.', custo: 0, texto: 'Poder do Flagelo' },
 ]
@@ -52,7 +53,8 @@ const tipoDoCatalisador = (i: Item) => (/catalisador/.test(semAcento(`${i.catalo
 
 /** As opções da ficha; com o ritual, só as que mudam algo nele. */
 export function opcoesDoRitual(agente: Agente, ritual?: Ritual): OpcaoDoRitual[] {
-  const lista = OPCOES.filter((o) => achar(agente, o.habilidade))
+  let lista = OPCOES.filter((o) => achar(agente, o.habilidade))
+  if (ritual && ritual.circle !== 1) lista = lista.filter((o) => o.id !== 'macula')
   // Ritual de Medo não leva componentes, e nada o fortalece no lugar deles.
   if (ritual && semAcento(ritual.element).trim() === 'medo') return lista
   const servem = CATALISADORES.filter((c) => !ritual || !c.vale || c.vale(ritual))
@@ -70,8 +72,8 @@ export function opcoesDoRitual(agente: Agente, ritual?: Ritual): OpcaoDoRitual[]
   return [...lista, ...daFe, ...itens]
 }
 
-/** Quantas do mesmo grupo cabem: Domínio Esotérico junta dois catalisadores. */
-const cabem = (agente: Agente, grupo: string) => (grupo === 'catalisador' && achar(agente, 'dominio esoterico') ? 2 : 1)
+/** Quantas do mesmo grupo cabem: Domínio Esotérico junta dois catalisadores; Especialista Esotérico, três. */
+const cabem = (agente: Agente, grupo: string) => (grupo !== 'catalisador' ? 1 : achar(agente, 'especialista esoterico') ? 3 : achar(agente, 'dominio esoterico') ? 2 : 1)
 
 export function alternarOpcaoDoRitual(marcadas: string[], id: string, agente?: Agente): string[] {
   if (marcadas.includes(id)) return marcadas.filter((x) => x !== id)
@@ -114,7 +116,7 @@ export function contaDoRitual(agente: Agente, ritual: Ritual, forma: FormaRitual
   const dtAMais = usadas.reduce((t, o) => t + (o.dt ?? 0), 0)
   const auto = efeitosNoRitual(agente, ritual)
   const vida = vidaDoRitual(ritual, forma)
-  const custo = Math.max(0, custoDoRitual(ritual, forma) + auto.custo) + usadas.reduce((t, o) => t + o.custo, 0)
+  const custo = Math.max(0, Math.max(0, custoDoRitual(ritual, forma) + auto.custo) + usadas.reduce((t, o) => t + o.custo, 0))
   const tem = Math.max(0, agente.resources[recursoDoGasto(agente).chave].current) + totalDePontos(agente.scene)
   const comVida = usadas.some((o) => o.id === 'vida') ? custo : usadas.some((o) => o.id === 'vida-falta') ? Math.max(0, custo - tem) : 0
   return {

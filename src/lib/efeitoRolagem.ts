@@ -1,7 +1,7 @@
 // O que uma habilidade muda numa rolagem, e como isso entra num ataque da ficha (puro, testado).
 // As habilidades estão em `habilidadesAutomaticas.ts` (valem sempre) e `opcoesDeRolagem.ts` (escolhidas na hora).
 
-import { semAcento } from './agentes'
+import { semAcento } from './texto'
 import { ITENS } from './catalogo'
 import type { Agente, Ataque, Habilidade } from './esquema'
 import { nomeSimples } from './gasto'

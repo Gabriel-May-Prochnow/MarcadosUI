@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rotuloDoNex } from '../lib/sobrevivente'
   import type { Calculado } from '../lib/calculos'
   import { lembretes, pendencias, periciasDaCriacao, poderesDaFicha, treinoDe, itemPorId, ritualPorId } from '../lib/criacao'
   import { PASSOS } from '../lib/criacaoPassos'
@@ -38,7 +39,7 @@
 
 <section class="painel">
   <h2 class="titulo-secao">{agente.info.name || 'Agente sem nome'}</h2>
-  <p class="sub">{[agente.info.class, agente.info.track, agente.info.origin, `NEX ${agente.nex}%`, afinidade && `Afinidade com ${nomeTema(afinidade)}`].filter(Boolean).join(' · ')}</p>
+  <p class="sub">{[agente.info.class, agente.info.track, agente.info.origin, rotuloDoNex(agente), afinidade && `Afinidade com ${nomeTema(afinidade)}`].filter(Boolean).join(' · ')}</p>
   <div class="numeros">
     <span><b>{calc.pv.max}</b> Vida</span>
     <span><b>{calc.pe.max}</b> Esforço</span>

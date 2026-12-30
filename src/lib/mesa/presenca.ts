@@ -65,6 +65,12 @@ export function perdaMental(dano: number, passou: boolean, resistencia = 0): num
   return Math.max(0, (passou ? Math.floor(dano / 2) : dano) - resistencia)
 }
 
+/** O que este pedido tira. O medo de uma visão custa sempre pelo menos 1, mesmo com resistência. */
+export function perdaDoPedido(p: Pick<PedidoPresenca, 'visao'>, dano: number, passou: boolean, resistencia = 0): number {
+  if (!p.visao) return perdaMental(dano, passou, resistencia)
+  return passou && p.visao.anula ? 0 : Math.max(1, perdaMental(dano, passou, resistencia))
+}
+
 const PASSOS_PARA_BAIXO: Record<string, number> = { 20: 12, 12: 10, 10: 8, 8: 6, 6: 4, 4: 3 }
 
 /**
@@ -123,6 +129,8 @@ export interface PedidoPresenca {
   id: string
   cena: string
   criaturas: { id: string; nome: string }[]
+  /** Medo sem criatura: uma visão (Sobrevivendo ao Horror, p. 87). `anula`: quem passa não perde nada. */
+  visao?: { nome: string; anula: boolean }
   dt: number
   expressao: string
   /** Rolado uma vez só, para todos. */
@@ -138,10 +146,11 @@ export const danoDaLinha = (p: Pick<PedidoPresenca, 'dano' | 'comPD'>, l: Pick<L
 export const SIGLA_PERDA = { san: 'SAN', pd: 'PD' } as const
 
 const MARCA = 'Presença Perturbadora'
+const MARCA_MEDO = 'Medo'
 
 /** Como o resultado fica no registro secreto da campanha, de onde o Escudo o lê. */
-export function rotuloDaPresenca(dt: number, l: Pick<LinhaPresenca, 'passou' | 'perda' | 'chave' | 'resistiu'>): string {
-  return `${MARCA} (DT ${dt}): ${l.passou ? 'passou' : 'falhou'}, −${l.perda} ${SIGLA_PERDA[l.chave]}${l.resistiu ? ` (resistiu a ${l.resistiu})` : ''}`
+export function rotuloDaPresenca(dt: number, l: Pick<LinhaPresenca, 'passou' | 'perda' | 'chave' | 'resistiu'>, visao = false): string {
+  return `${visao ? MARCA_MEDO : MARCA} (DT ${dt}): ${l.passou ? 'passou' : 'falhou'}, −${l.perda} ${SIGLA_PERDA[l.chave]}${l.resistiu ? ` (resistiu a ${l.resistiu})` : ''}`
 }
 
 /** Por quanto tempo o resultado fica no cartão da ficha. */
@@ -149,7 +158,7 @@ const VALE_NO_ESCUDO = 12 * 3600_000
 
 /** Último teste de presença desta ficha, para o Escudo do Mestre. `rolagens`: da mais antiga à mais nova. */
 export function ultimaPresenca(rolagens: Rolagem[], ficha: string, agora = Date.now()): { total: number; passou: boolean; texto: string } | null {
-  const r = rolagens.findLast((r) => r.secret && r.sheetId === ficha && r.label.startsWith(MARCA))
+  const r = rolagens.findLast((r) => r.secret && r.sheetId === ficha && (r.label.startsWith(MARCA) || r.label.startsWith(`${MARCA_MEDO} (`)))
   if (!r || agora - Date.parse(r.createdAt) > VALE_NO_ESCUDO) return null
   const m = /\(DT (\d+)\): (passou|falhou), (.+)$/.exec(r.label)
   return m && { total: r.total, passou: m[2] === 'passou', texto: `${m[2]} (${r.total} contra DT ${m[1]}), ${m[3]}` }

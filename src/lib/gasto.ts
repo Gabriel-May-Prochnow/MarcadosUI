@@ -1,7 +1,7 @@
 // Quanto custa usar um ritual ou uma habilidade e o que sobra depois (puro, testado).
 // Quem gasta de verdade é `rolagens.ts`, com a ficha aberta.
 
-import { semAcento } from './agentes'
+import { semAcento } from './texto'
 import type { Agente, Habilidade, Item, Modificacao, Ritual } from './esquema'
 import { ITENS, MODIFICACOES, PODERES, type ModificacaoCatalogo } from './catalogo'
 import { CUSTO_CIRCULO } from './regras'

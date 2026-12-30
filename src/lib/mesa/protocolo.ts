@@ -9,6 +9,8 @@ import { MAX_PECAS, type DadoJogado } from '../dados3d/solidos'
 import { casoSchema, mudancaSchema } from './casos'
 import { contadorSchema, LIMITE_CONTADORES } from './contadores'
 import { LETRAS_COMO, TIPOS_ACAO } from './investigacao'
+import { TIPOS_FURTIVAS } from './furtividade'
+import { TIPOS_CORRIDA } from './perseguicao'
 import { cenaSchema, consertar, focoSchema, LIMITE_PONTOS, LIMITE_LUZES, LIMITE_TOKENS } from './cena'
 
 /** Tamanho do diário do grupo e das anotações do mestre. */
@@ -98,6 +100,10 @@ const doJogador = z.discriminatedUnion('t', [
   z.object({ t: z.literal('teste'), id, ficha: z.string().min(1).max(128), pericia: z.string().max(40) }),
   /** O que este personagem faz na rodada de investigação. */
   z.object({ t: z.literal('investigar'), ficha: z.string().min(1).max(128), tipo: z.enum(TIPOS_ACAO), pericia: z.string().max(40), como: z.string().max(LETRAS_COMO), alvo: z.string().max(128).nullable() }),
+  /** O que este personagem faz nesta rodada da perseguição. */
+  z.object({ t: z.literal('correr'), ficha: z.string().min(1).max(128), acao: z.enum(TIPOS_CORRIDA), pericia: z.string().max(40), alvo: z.string().max(128).nullable(), atalho: z.boolean() }),
+  /** O que este personagem faz nesta rodada da cena de furtividade. */
+  z.object({ t: z.literal('furtivo'), ficha: z.string().min(1).max(128), acao: z.enum(TIPOS_FURTIVAS), alvo: z.string().max(128).nullable() }),
   /** Mudou de ideia antes de o mestre resolver. */
   z.object({ t: z.literal('desistir'), id }),
   /** Usou uma habilidade que ajuda os aliados; já pagou na própria ficha. */
@@ -116,6 +122,34 @@ const ajustes = z.array(z.object({ motivo: z.string().max(40), dados: z.number()
 
 const alvo = z.object({ quem: z.string().max(40), id })
 export type Alvo = z.infer<typeof alvo>
+
+/** Perseguição ou furtividade, na parte de quem recebe. */
+const daTensao = { id, nome: z.string(), rodada: z.number(), rolando: z.boolean(), minhas: z.array(z.string()).max(50), agir: z.array(z.string()).max(50) }
+const tensaoSchema = z.discriminatedUnion('tipo', [
+  z.object({
+    tipo: z.literal('perseguicao'),
+    ...daTensao,
+    presa: z.boolean(),
+    meta: z.number(),
+    limite: z.number(),
+    pericia: z.string(),
+    evento: z.object({ atalho: z.boolean(), nome: z.string(), teste: z.string(), dt: z.number() }).nullable(),
+    quem: z.array(z.object({ ficha: z.string(), nome: z.string(), folego: z.number().optional(), espreita: z.boolean().optional(), sucessos: z.number(), falhas: z.number(), esforcos: z.number(), escolheu: z.enum(TIPOS_CORRIDA).nullable(), fim: z.enum(['venceu', 'perdeu']).nullable() })).max(50),
+    feitos: z.array(z.object({ id, rodada: z.number(), ficha: z.string(), nome: z.string(), acao: z.enum(TIPOS_CORRIDA), pericia: z.string(), total: z.number().nullable(), passou: z.boolean(), nota: z.string() })).max(60),
+    /** O que cada personagem de quem recebe pode escolher agora. */
+    opcoes: z.array(z.object({ ficha: z.string(), acoes: z.array(z.enum(TIPOS_CORRIDA)), pericias: z.array(z.string()).max(60) })).max(50),
+  }),
+  z.object({
+    tipo: z.literal('furtividade'),
+    ...daTensao,
+    evento: z.string(),
+    grupo: z.boolean(),
+    distraiu: z.boolean(),
+    quem: z.array(z.object({ ficha: z.string(), nome: z.string(), visibilidade: z.number(), agiu: z.boolean(), visto: z.boolean() })).max(50),
+    feitos: z.array(z.object({ id, rodada: z.number(), nome: z.string(), texto: z.string(), total: z.number().nullable(), passou: z.boolean().nullable() })).max(60),
+  }),
+])
+export type TensaoDoJogador = z.infer<typeof tensaoSchema>
 
 const doMestre = z.discriminatedUnion('t', [
   /** `meus`: tokens que quem recebe pode mover; `olhos`: tokens pelos quais ele enxerga. */
@@ -173,6 +207,7 @@ const doMestre = z.discriminatedUnion('t', [
       pedidos: z.array(z.object({ id, ficha: z.string(), tipo: z.enum(TIPOS_ACAO), pericia: z.string() })).max(100),
       feitos: z.array(z.object({ id, nome: z.string(), tipo: z.enum(TIPOS_ACAO), pericia: z.string(), como: z.string(), rodada: z.number(), total: z.number().nullable(), passou: z.boolean().nullable() })).max(60),
     }).nullable(),
+    tensao: tensaoSchema.nullable().default(null),
     /** Perícias das fichas de quem recebe. */
     fichas: z.array(z.object({ id: z.string(), nome: z.string(), pericias: z.array(z.object({ chave: z.string(), dados: z.number(), bonus: z.number(), treinada: z.boolean() })).max(60) })).max(50),
     contadores: z.array(contadorSchema).max(LIMITE_CONTADORES),

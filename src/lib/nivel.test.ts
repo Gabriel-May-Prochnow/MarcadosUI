@@ -117,9 +117,12 @@ describe('ler a ficha', () => {
   })
 })
 
+/** O sobrevivente sobe por estágio. */
+const CLASSES_COM_NEX = NOMES_CLASSES.filter((c) => c !== 'Sobrevivente')
+
 describe('fichas completas', () => {
   it('nada parece faltar de antes, em nenhuma classe nem NEX', () => {
-    for (const classe of NOMES_CLASSES)
+    for (const classe of CLASSES_COM_NEX)
       for (const nex of OPCOES_NEX.slice(0, -1)) {
         const a = completa(classe, nex)
         expect(faltaDeAntes(a, novaSubida(a)), `${classe} ${nex}`).toEqual([])
@@ -138,7 +141,7 @@ describe('fichas completas', () => {
         manual: [c.pv.manual, c.pe.manual, c.san.manual],
       }
     }
-    for (const classe of NOMES_CLASSES)
+    for (const classe of CLASSES_COM_NEX)
       for (const [de, para] of [[5, 10], [5, 35], [10, 15], [15, 20], [30, 50], [45, 70], [65, 99], [5, 99]]) {
         const a = completa(classe, de)
         const s = preencher(a, novaSubida(a, para))

@@ -11,6 +11,7 @@ import { contadorSchema, LIMITE_CONTADORES, paraJogadores, type Contador } from 
 import { bonusDaAcao, DT_AJUDAR, devolverAcao, LETRAS_COMO, maisUmaAcao, nomeDaAcao, novaInvestigacao, pedirAcao, podeAgir, proximaRodada, resolverAcao, rodadasDisponiveis, acabou, type AcaoInvestigacao, type Investigacao } from './investigacao'
 import type { MensagemMestre } from './protocolo'
 import { fimDoTeste, passou, periciasDoTeste, placar, podeRolar, semFicha, tituloDoTeste, type PedidoTeste } from './testes'
+import { CenaTensa, type Tensao } from './tensao.svelte'
 import type { TestePreparado } from './testesPreparados'
 
 export interface PericiaDaFicha extends TesteMesa {
@@ -21,7 +22,10 @@ export interface FichaDoJogo {
   id: string
   nome: string
   dono: string | null
+  forca: number
   pericias: Record<string, PericiaDaFicha>
+  /** Habilidades que mudam a perseguição e a furtividade (`JEITOS`, em `perseguicao.ts`). */
+  jeitos: string[]
 }
 
 /** Um teste rolado pela ficha, na tela de todos ou só na do mestre. */
@@ -42,6 +46,8 @@ export interface SalaDoJogo {
   jogaCom: (jogador: { nome: string | null; uid?: string }, ficha: string) => boolean
   /** `junto` acontece quando os dados param. */
   rolarFicha: (r: RolagemDoJogo, junto: (total: number, natural: number) => void) => void
+  /** Falso = a ficha não deixa o mestre mudar. */
+  perder: (ficha: string, oque: 'pv' | 'mental', n: number) => Promise<boolean>
   /** Mudou: grava e manda a cada jogador a parte dele. */
   mudou: (quadro: boolean) => void
 }
@@ -50,6 +56,7 @@ export interface SalaDoJogo {
 export interface JogoGuardado {
   testes?: PedidoTeste[]
   investigacao?: Investigacao | null
+  tensao?: Tensao | null
   contadores?: Contador[]
   casos?: Caso[]
   casoAtual?: string
@@ -75,11 +82,17 @@ export class JogoMestre {
   /** Rolagem feita na própria ficha depois de pedir a ação, à espera de o mestre usar. */
   naFicha = $state.raw<Record<string, { total: number; natural: number }>>({})
 
-  constructor(private sala: SalaDoJogo) {}
+  /** Perseguição ou furtividade. */
+  readonly tensao: CenaTensa
+
+  constructor(private sala: SalaDoJogo) {
+    this.tensao = new CenaTensa(sala)
+  }
 
   abrir(g: JogoGuardado) {
     this.testes = g.testes ?? []
     this.investigacao = g.investigacao ?? null
+    this.tensao.atual = g.tensao ?? null
     this.contadores = (g.contadores ?? []).filter((c) => contadorSchema.safeParse(c).success)
     this.casos = (g.casos ?? []).flatMap((c) => casoSchema.safeParse(c).data ?? [])
     this.casoAtual = g.casoAtual ?? ''
@@ -87,7 +100,7 @@ export class JogoMestre {
   }
 
   guardar(): JogoGuardado {
-    return { testes: $state.snapshot(this.testes) as PedidoTeste[], investigacao: $state.snapshot(this.investigacao) as Investigacao | null, contadores: this.contadores, casos: this.casos, casoAtual: this.casoAtual, quadroLivre: this.quadroLivre }
+    return { testes: $state.snapshot(this.testes) as PedidoTeste[], investigacao: $state.snapshot(this.investigacao) as Investigacao | null, tensao: $state.snapshot(this.tensao.atual) as Tensao | null, contadores: this.contadores, casos: this.casos, casoAtual: this.casoAtual, quadroLivre: this.quadroLivre }
   }
 
   private ficha = (id: string) => this.sala.fichas.find((f) => f.id === id)
@@ -314,7 +327,7 @@ export class JogoMestre {
       minhas: minhas(t.quem),
       jogadas: t.jogadas.slice(-FEITOS_ENVIADOS).map((j) => ({ ficha: j.ficha, nome: t.quem.find((q) => q.ficha === j.ficha)?.nome ?? '', pericia: j.pericia, total: j.total, passou: t.verDt || t.sucessos !== null ? j.passou : null })),
     }))
-    const usadas = [...new Set([...doTeste.flatMap((t) => t.rolar), ...(i ? minhas(i.quem) : [])])]
+    const usadas = [...new Set([...doTeste.flatMap((t) => t.rolar), ...(i ? minhas(i.quem) : []), ...minhas(this.tensao.atual?.quem ?? [])])]
     return {
       t: 'jogo',
       testes: doTeste,
@@ -334,6 +347,7 @@ export class JogoMestre {
         const f = this.ficha(id)
         return f ? [{ id, nome: f.nome.slice(0, 60), pericias: Object.entries(f.pericias).map(([chave, p]) => ({ chave, dados: p.dados, bonus: p.bonus, treinada: p.treinada })) }] : []
       }),
+      tensao: this.tensao.paraJogador(minhas),
       contadores: paraJogadores(this.contadores, Date.now()),
       quadroLivre: this.quadroLivre,
     }

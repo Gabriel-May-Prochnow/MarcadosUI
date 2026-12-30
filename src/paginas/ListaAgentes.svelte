@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import { rotuloDoNex } from '../lib/sobrevivente'
   import { imagemDaFicha } from '../lib/foto'
   import { confirmar } from '../lib/dialogos.svelte'
   import { onMount, tick } from 'svelte'
@@ -467,7 +468,7 @@
           {#if imagemDaFicha(agente.info.photoUrl)}
             <FotoEnquadrada url={imagemDaFicha(agente.info.photoUrl)} foco={agente.info.photoFocus} />
           {/if}
-          <span class="nex">NEX {agente.nex}%</span>
+          <span class="nex">{rotuloDoNex(agente)}</span>
         </a>
         <div class="info">
           <h2>{agente.info.name || 'Agente sem nome'}</h2>
@@ -621,7 +622,7 @@
         <li>
           <div>
             <strong>{p.agente.info.name || 'Agente sem nome'}</strong>
-            <small>{p.agente.info.class || p.agente.info.classCalc} · NEX {p.agente.nex}%</small>
+            <small>{p.agente.info.class || p.agente.info.classCalc} · {rotuloDoNex(p.agente)}</small>
             {#if p.repetido && !p.conflito}
               <small class="alerta">Mesmo id de outro agente deste arquivo</small>
             {/if}

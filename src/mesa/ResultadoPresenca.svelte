@@ -12,8 +12,8 @@
   const atual = (l: PedidoPresenca['linhas'][number]) => mestre.fichas.find((f) => f.id === l.ficha)
 </script>
 
-<CartaoDaVez nome="Resultado da presença" titulo="Presença Perturbadora, DT {pedido.dt}" {fechar}>
-  <p class="sem">{pedido.criaturas.map((c) => c.nome).join(', ')}. Dano mental: {rolados.join(' e ')}</p>
+<CartaoDaVez nome="Resultado da presença" titulo="{pedido.visao?.nome ?? 'Presença Perturbadora'}, DT {pedido.dt}" {fechar}>
+  <p class="sem">{pedido.visao ? '' : `${pedido.criaturas.map((c) => c.nome).join(', ')}. `}Dano mental: {rolados.join(' e ')}</p>
   <div class="linhas">
     {#each pedido.linhas as l (l.token)}
       {@const ficha = atual(l)}

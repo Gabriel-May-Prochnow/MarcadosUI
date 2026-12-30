@@ -157,6 +157,8 @@ export interface ContaDoUso {
   custo: number
   /** Vida gasta, além do PE. */
   pv: number
+  /** Sanidade perdida. */
+  san: number
   /** Quantas habilidades pagas entraram (Alquebrado cobra de cada uma). */
   pagas: number
   /** Uma habilidade só, no custo mínimo: o livro deixa usar mesmo acima do limite de PE por turno. */
@@ -182,7 +184,7 @@ const sinal = (n: number) => `+${n}`
 /** Confere o que foi escolhido com o que a ficha tem agora e soma tudo. `ataque`: a rolagem é de um ataque. */
 export function contaDoUso(agente: Agente, pericia: string, uso: Uso, ataque: DeAtaque = false): ContaDoUso {
   const custos: { custo: number; minimo: number }[] = []
-  const r: ContaDoUso = { custo: 0, pv: 0, pagas: 0, noMinimo: true, bonusTeste: 0, bonusDano: 0, dado: '', atributo: null, pericia: null, efeitos: [], aoAcertar: null, textos: [] }
+  const r: ContaDoUso = { custo: 0, pv: 0, san: 0, pagas: 0, noMinimo: true, bonusTeste: 0, bonusDano: 0, dado: '', atributo: null, pericia: null, efeitos: [], aoAcertar: null, textos: [] }
 
   const especial = ataque ? ataqueEspecial(agente, pericia) : null
   if (especial) {
@@ -220,6 +222,7 @@ export function contaDoUso(agente: Agente, pericia: string, uso: Uso, ataque: De
   for (const o of ataque === true ? [] : opcoesValidas(agente, pericia, oAtaque(ataque), uso.opcoes)) {
     if (o.custo) custos.push({ custo: o.custo, minimo: o.custo })
     r.pv += o.pv ?? 0
+    r.san += o.san ?? 0
     r.efeitos.push(o.efeito)
     r.atributo ??= o.efeito.atributo ?? null
     r.pericia ??= o.efeito.pericia ?? null

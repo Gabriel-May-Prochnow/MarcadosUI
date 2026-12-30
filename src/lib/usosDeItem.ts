@@ -4,6 +4,7 @@
 
 import { semAcento } from './agentes'
 import { calcular } from './calculos'
+import { usosDoDrone } from './drones'
 import { achar } from './efeitoRolagem'
 import type { Agente, Item } from './esquema'
 import type { Atributo } from './regras'
@@ -16,8 +17,8 @@ export interface UsoDoItem {
   /** PE que custa. */
   custo?: number
   dados?: string
-  /** Para onde vai o que os dados dão. `vida` = Vida temporária, `pe` = PE recuperados. */
-  da?: 'pv' | 'vida' | 'pe' | 'tempPe' | 'san'
+  /** Para onde vai o que os dados dão. `vida` = Vida temporária, `pe` = PE recuperados, `leitura` = o bônus de ler no interlúdio. */
+  da?: 'pv' | 'vida' | 'pe' | 'tempPe' | 'san' | 'leitura'
   /** Serve também a outra pessoa: o aviso oferece "Em mim". */
   outra?: boolean
   /** Explosivo ou droga: dano em quem está na área. */
@@ -86,7 +87,7 @@ export function usosDoItem(agente: Agente, item: Item): UsoDoItem[] {
   const doutor = !!achar(agente, 'doutor em emergencias')
   const medicinal = achar(agente, 'tecnica medicinal') && INT > 0 ? INT : 0
   const cura = (dados: string) => soma(dados, medicinal, doutor && '1d8', forte && '2d8')
-  const lista: UsoDoItem[] = []
+  const lista: UsoDoItem[] = usosDoDrone(agente, item)
 
   const explosivo = EXPLOSIVOS[id]
   if (explosivo) {

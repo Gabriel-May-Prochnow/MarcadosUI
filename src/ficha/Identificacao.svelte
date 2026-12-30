@@ -2,8 +2,10 @@
   import { getContext } from 'svelte'
   import { enderecoDa, ficha } from '../lib/estado.svelte'
   import { MESA_DA_FICHA } from '../lib/mesa/alcance'
-  import { nexAcima } from '../lib/nivel'
+  import { podePassarDeNivel } from '../lib/nivel'
+  import { ehSobrevivente, estagioDe } from '../lib/sobrevivente'
   import { NOMES_CLASSES_HOMEBREW, NOMES_CLASSES_OFICIAIS } from '../lib/regras'
+  import Sobrevivente from './Sobrevivente.svelte'
   import EditorFoto from '../componentes/EditorFoto.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Simbolo from '../componentes/Simbolo.svelte'
@@ -14,6 +16,7 @@
   /** No celular os dados ficam recolhidos, para a vida aparecer logo. */
   let dadosAbertos = $state(false)
   let editandoFoto = $state(false)
+  let subindo = $state(false)
   /** Ao lado do mapa não há como sair para outra página sem fechar a mesa. */
   const naMesa = !!getContext(MESA_DA_FICHA)
 </script>
@@ -69,16 +72,20 @@
         <optgroup label="Oficiais">
           {#each NOMES_CLASSES_OFICIAIS as classe (classe)}<option>{classe}</option>{/each}
         </optgroup>
+        <optgroup label="Sobrevivendo ao Horror"><option>Sobrevivente</option></optgroup>
         <optgroup label="Homebrew (não oficial)">
           {#each NOMES_CLASSES_HOMEBREW as classe (classe)}<option value={classe}>{classe} (homebrew)</option>{/each}
         </optgroup>
       </select>
     </label>
-    {#if !ficha.somenteLeitura && !naMesa && nexAcima(agente.nex).length}
+    {#if ehSobrevivente(agente) && !ficha.somenteLeitura}
+      <button class="subir" onclick={() => (subindo = true)}><Icone nome="subir" tamanho={18} /> {estagioDe(agente) < 5 ? 'Subir de estágio' : 'Virar outra classe'}</button>
+    {:else if !ficha.somenteLeitura && !naMesa && podePassarDeNivel(agente)}
       <a class="subir" href={enderecoDa({ pagina: 'nivel', id: agente.id, passo: 'nivel' })}><Icone nome="subir" tamanho={18} /> Passar de nível</a>
     {/if}
   </div>
 </section>
+{#if subindo}<Sobrevivente onfechar={() => (subindo = false)} />{/if}
 
 <style>
   .identificacao {
