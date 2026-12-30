@@ -694,7 +694,14 @@ Livro de Regras, Sobrevivendo ao Horror e Arquivos Secretos. O usuário pediu tu
   - Perseguição: cada um escolhe a ação e o mestre rola a rodada de uma vez; quem não escolheu só corre. A DT não aparece para os jogadores. Atrapalhar usa a melhor entre Luta e Reflexos da vítima.
   - Uma cena por vez (perseguição ou furtividade). Visões de medo pedem o personagem no mapa, como a Presença Perturbadora.
   - O medo é opcional em cada ficha e só vale sem Determinação. A perda de atributo do Trauma e a duração em rodadas ficam como lembrete.
-- [ ] Leva 8, regras próprias: Sobrevivente, Possuído, Monstruoso, drones e os poderes simples que faltam.
+- [x] Leva 8, regras próprias: Sobrevivente, Possuído, Monstruoso, drones e os poderes simples que faltavam (teste `monstro.mjs`).
+  - Monstruoso: a etapa, o experimento ou a escarificação do dia conta como feita; quem não fez desliga em "Somar sozinha". Os +1 e −1 permanentes de atributo são postos à mão. O que foi devorado fica em "Nesta cena" até tirar.
+  - Trocar o atributo dos PE: "pode usar" só troca se for maior; "passa a usar" troca sempre.
+  - Possuído: 3 pontos de possessão e mais 2 por poder paranormal; dormir recupera. As perícias do Conhecimento e os deslocamentos são à mão.
+  - Drones: o tipo vem do nome do item ("Drone médico", "Drone utilitário (Crime)"); sem tipo, oferece todos. A ajuda fica ligada até o fim da cena.
+  - Sobrevivente: mostra "Estágio N" e guarda NEX 5% por dentro; a criação começa no estágio 1. Ao virar outra classe, os PD sobem pela diferença entre as bases, também nas homebrew.
+  - Cicatrizado tira 1 do máximo a cada uso; Fuga Obstinada dá uma falha a mais; Mácula Ritualística desconta só o custo básico do 1º círculo.
+  - Continuam só como texto: contatos, identidades, Método Investigativo e o que depende de conversa com o mestre.
 - As regras do Firestore não mudaram.
 - [x] Levas 4 a 6 publicadas em 30/12/2026, 01:48 (32fe34a).
 - [ ] Publicar as levas 7 e 8 (só hosting): o usuário já autorizou.
