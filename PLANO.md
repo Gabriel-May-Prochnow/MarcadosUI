@@ -739,4 +739,5 @@ Pedido do usuário: "Pense em mais levas de automação também para ir fazendo 
   - O d10 da camuflagem é rolado pela mesa, e só o mestre vê.
   - Dano massivo só para personagens dos jogadores, porque o texto do livro fala com eles; inimigos ficam de fora. A mesa rola a Fortitude, e o mestre pode trocar antes de confirmar.
   - A conta usa todo o dano que passou, também a parte que a vida temporária segurou.
-- [ ] Publicar da leva 12 em diante (só hosting): espera o ok escrito do usuário.
+- [x] Levas 12 a 14 publicadas em 30/12/2026, 08:37 (6d2828b).
+- [x] Manobras numa aba própria no alto de Combate, ao lado de Ataques, e sem passar da largura do celular (pedido do usuário, 30/12/2026).

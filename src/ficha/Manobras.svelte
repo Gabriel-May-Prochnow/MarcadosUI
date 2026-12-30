@@ -53,6 +53,11 @@
 </div>
 
 <style>
+  /* O nome comprido de uma arma não pode alargar a página. */
+  .manobras {
+    flex: 1;
+    min-width: 0;
+  }
   label {
     display: flex;
     align-items: center;
@@ -61,7 +66,12 @@
   select {
     flex: 1;
     min-width: 0;
-    min-height: 40px;
+    min-height: 44px;
+    text-overflow: ellipsis;
+  }
+  .manobras li > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .manobras .lista.lista {
     display: block;
