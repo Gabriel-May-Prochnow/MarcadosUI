@@ -16,6 +16,7 @@
     aoRolar,
     aoEscolher,
     fora = [],
+    daMesa = false,
   }: {
     pericia: string
     ataque?: Ataque
@@ -24,6 +25,8 @@
     aoEscolher?: (uso: Uso) => void
     /** Opções que não valem nesta rolagem. */
     fora?: string[]
+    /** Na vez do jogador: a mesa já contou as condições nos dados do ataque. */
+    daMesa?: boolean
   } = $props()
 
   const agente = $derived(ficha.agente!)
@@ -56,7 +59,7 @@
     ficha.ultimoUso = { ...ficha.ultimoUso, ...(ataque && usados ? { ataque: uso.ataque, dano: uso.dano } : {}), ...(uso.perito ? { perito: uso.perito } : {}), ...(uso.treino ? { treino: uso.treino } : {}) }
     // O alvo analisado vale para um ataque só.
     if (!ataque) void rolarPericiaCom(pericia, { ...uso })
-    else if (await rolarAtaqueCom(ataque, { ...uso })) uso.opcoes = uso.opcoes.filter((id) => id !== 'assassinar')
+    else if (await rolarAtaqueCom(ataque, { ...uso }, daMesa)) uso.opcoes = uso.opcoes.filter((id) => id !== 'assassinar')
     // Desistiu na pergunta do PE: as opções continuam à vista.
     else return
     aoRolar?.()
@@ -82,7 +85,7 @@
     <div class="niveis" class:muitas={lista.length > 5}>
       {#each lista as o (o.id)}
         <button aria-pressed={uso.opcoes.includes(o.id)} onclick={() => (uso.opcoes = alternarOpcao(outras, uso.opcoes, o.id))}>
-          <strong>{o.rotulo}</strong><small>{o.custo ? `${o.custo} ${recurso.sigla}` : 'sem custo'}</small>
+          <strong>{o.rotulo}</strong><small>{[o.custo && `${o.custo} ${recurso.sigla}`, o.pv && `${o.pv} de Vida`].filter(Boolean).join(' e ') || 'sem custo'}</small>
         </button>
       {/each}
     </div>
@@ -125,7 +128,7 @@
       Você tem {tem} {recurso.sigla}{#if conta.custo > limite && !conta.noMinimo}. Passa do limite de {limite} por turno{/if}
     </small>
     <button class="botao-primario" onclick={rolar} aria-label="Rolar {ataque?.name ?? 'a perícia'} {conta.custo ? `gastando ${conta.custo} ${recurso.sigla}` : 'sem gastar'}">
-      <Icone nome="d20" /> Rolar {#if conta.custo}<b>{conta.custo} {recurso.sigla}</b>{/if}
+      <Icone nome="d20" /> Rolar {#if conta.custo}<b>{conta.custo} {recurso.sigla}</b>{/if}{#if conta.pv}<b>{conta.pv} de Vida</b>{/if}
     </button>
   </div>
   {/if}

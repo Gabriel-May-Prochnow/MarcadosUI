@@ -6,7 +6,7 @@
 import { achar, armaDoAtaque, ehFavorita, ehHomebrew, nomeDaHabilidade, vezes, type ArmaDoAtaque, type Efeito } from './efeitoRolagem'
 import { semAcento } from './agentes'
 import type { Agente, Ataque, Habilidade, Item, Ritual } from './esquema'
-import { ELEMENTOS, nomePericia, type Atributo } from './regras'
+import { ATRIBUTOS, ELEMENTOS, NOMES_ATRIBUTOS, PERICIAS, nomePericia, type Atributo } from './regras'
 
 interface NoAtaque {
   agente: Agente
@@ -30,8 +30,29 @@ export interface Numeros {
   mental?: number
   /** Dados de d20 a mais em todos os testes de perícia. */
   dados?: number
+  /** Dados de d20 a mais ou a menos em algumas perícias. */
+  dadosDe?: Record<string, number>
   /** Atributo que a perícia pode usar no lugar do dela, se for maior. */
   atributos?: Record<string, Atributo>
+  /** Soma ao atributo por um tempo: muda testes, dano e Defesa, não os máximos. */
+  atributosMais?: Partial<Record<Atributo, number>>
+  pv?: number
+  /** Espaços a mais para carregar. */
+  espacos?: number
+  /** Itens de meio espaço ocupam um quarto. */
+  leves?: boolean
+  /** Resistência a dano: 'Dano' = qualquer um, ou o tipo. */
+  resiste?: Record<string, number>
+}
+
+export type TipoDeEscolha = 'elemento' | 'ritual' | 'pericia' | 'arma' | 'atributo'
+/** Nome do campo e do aviso de quando falta escolher. */
+export const NOMES_ESCOLHA: Record<TipoDeEscolha, [string, string]> = {
+  elemento: ['Elemento', 'Falta escolher o elemento'],
+  ritual: ['Ritual', 'Falta escolher o ritual'],
+  pericia: ['Perícia', 'Falta escolher a perícia'],
+  arma: ['Arma', 'Falta escolher a arma'],
+  atributo: ['Atributo', 'Falta escolher o atributo'],
 }
 
 /** O que uma habilidade muda num ritual. */
@@ -55,7 +76,11 @@ interface Automatica {
   /** Só vale depois de usada, até o fim da cena (`agente.scene.effects`). */
   cena?: boolean
   /** Pede uma escolha, guardada em `choice`; dá para ter a habilidade mais de uma vez. */
-  escolha?: 'elemento' | 'ritual'
+  escolha?: TipoDeEscolha
+  /** Só estas perícias ou atributos entram na escolha. */
+  entre?: string[]
+  /** Treina a perícia ou, se já era treinada, dá outra coisa. '' = a escolhida. */
+  treina?: string
   /** Quanto cai a categoria do item. */
   categoria?: (agente: Agente, item: Item) => number
   /** Pede a arma favorita. */
@@ -70,6 +95,33 @@ const tatica = (c: NoAtaque) => !ehHomebrew(c.h) || !c.arma.proficiencia || c.ar
 const semArma = (nex: number) => (nex >= 70 ? '1d10' : nex >= 35 ? '1d8' : '1d6')
 const resistencias = (n: number) => ({ fortitude: n, reflexos: n, vontade: n })
 const doElemento = (efeito: NoRitual) => (_: Agente, h: Habilidade, r: Ritual) => (escolhaDe(h) && semAcento(r.element).trim() === semAcento(escolhaDe(h)).trim() ? efeito : null)
+/** Nome ou chave da perícia escolhida. */
+const periciaDe = (h: Habilidade) => {
+  const nome = semAcento(escolhaDe(h)).trim()
+  return nome ? (PERICIAS.find((p) => p.chave === nome || semAcento(p.nome) === nome)?.chave ?? '') : ''
+}
+const comPericia = (faz: (pericia: string, a: Agente) => Numeros) => (a: Agente, h: Habilidade) => (periciaDe(h) ? faz(periciaDe(h), a) : {})
+const todas = (n: number) => Object.fromEntries(PERICIAS.map((p) => [p.chave, n]))
+
+/** Treinado antes do poder (+2) ou por ele (+5 enquanto o treino não está anotado na ficha). */
+function bonusDoTreino(a: Agente, h: Habilidade, pericia: string, ate = 5): number | null {
+  const tem = a.skills[pericia].training
+  if (h.trained ?? tem < ate) return Math.max(0, ate - tem)
+  return null
+}
+/** "Você recebe treinamento em X ou, se já for treinado, +2": quase todo poder geral do Sobrevivendo ao Horror. */
+const treina = (pericia: string, mais?: (a: Agente, h: Habilidade) => Numeros, resumo = ''): Automatica => ({
+  resumo: `Treina ${nomePericia(pericia)} ou, se você já era treinado, dá +2${resumo && `; ${resumo}`}`,
+  treina: pericia,
+  numeros: (a, h) => {
+    const { pericias = {}, ...outros } = mais?.(a, h) ?? {}
+    return { ...outros, pericias: { ...pericias, [pericia]: (pericias[pericia] ?? 0) + (bonusDoTreino(a, h, pericia) ?? 2) } }
+  },
+})
+/** Afinidade: o poder paranormal escolhido de novo. */
+const comAfinidade = (a: Agente, titulo: string) => vezes(a, titulo) > 1
+const FISICAS = PERICIAS.filter((p) => ['FOR', 'AGI', 'VIG'].includes(p.atributo)).map((p) => p.chave)
+
 const daFavorita = (quanto: number) => (agente: Agente, item: Item) => (item.weapon && ehFavorita(agente, item.name) ? quanto : 0)
 
 export const AUTOMATICAS: Record<string, Automatica> = {
@@ -149,13 +201,144 @@ export const AUTOMATICAS: Record<string, Automatica> = {
   standoff: { resumo: '+5 em Iniciativa', numeros: () => ({ pericias: { iniciativa: 5 } }) },
   arquearia: { resumo: 'Armas de disparo: mais um dado de dano, e soma Presença', ataque: ({ agente, arma }) => (arma.tipo === 'Disparo' ? { dadosDaArma: 1, dano: agente.attributes.PRE } : null) },
   'mente superior': { resumo: 'Soma também Intelecto na DT dos rituais', numeros: (a) => ({ dtRituais: a.attributes.INT }) },
+  // ---------- Sobrevivendo ao Horror e Arquivos Secretos ----------
+  acrobatico: treina('acrobacia'),
+  'as do volante': treina('pilotagem'),
+  atletico: treina('atletismo', undefined, 'some os 3 m de deslocamento à mão'),
+  'dedos ageis': treina('crime'),
+  'detector de mentiras': treina('intuicao'),
+  'especialista em emergencias': treina('medicina'),
+  informado: treina('atualidades'),
+  interrogador: treina('intimidacao'),
+  'mentiroso nato': treina('enganacao'),
+  observador: treina('investigacao', (a) => ({ pericias: { intuicao: a.attributes.INT } }), 'soma Intelecto em Intuição'),
+  'pai de pet': treina('adestramento'),
+  'palavras de devocao': treina('religiao'),
+  'pensamento tatico': treina('tatica'),
+  persuasivo: treina('diplomacia'),
+  'pesquisador cientifico': treina('ciencias'),
+  proativo: treina('iniciativa'),
+  'rato de computador': treina('tecnologia'),
+  'resposta rapida': treina('reflexos'),
+  'sentidos agucados': treina('percepcao'),
+  sobrevivencialista: treina('sobrevivencia'),
+  sorrateiro: treina('furtividade'),
+  talentoso: treina('artes'),
+  'teimosia obstinada': treina('vontade'),
+  tenacidade: treina('fortitude'),
+  'personalidade esoterica': treina('ocultismo', () => ({ pe: 3 }), '+3 PE'),
+  mascate: treina('profissao', () => ({ espacos: 5 }), '+5 espaços'),
+  'instintos urbanos': treina('crime'),
+  'curiosidade oculta': treina('ocultismo'),
+  'rastrear o paranormal': treina('sobrevivencia'),
+  'revelacao do mal': treina('religiao'),
+  'close quarters battle': {
+    ...treina('tatica', undefined, 'soma o bônus de Tática no dano com armas de fogo'),
+    ataque: (c) => (deFogo(c) ? { dano: c.agente.skills.tatica.training + c.agente.skills.tatica.other + (bonusDoTreino(c.agente, c.h, 'tatica') ?? 2) } : null),
+  },
+  carteirada: {
+    resumo: 'Treina Diplomacia ou Enganação ou, se você já era treinado, dá +2',
+    escolha: 'pericia',
+    entre: ['diplomacia', 'enganacao'],
+    treina: '',
+    numeros: (a, h) => comPericia((p) => ({ pericias: { [p]: bonusDoTreino(a, h, p) ?? 2 } }))(a, h),
+  },
+  'poder da fe': {
+    resumo: 'Veterano em Religião ou, se você já era, +1 dado',
+    treina: 'religiao',
+    numeros: (a, h) => {
+      const bonus = bonusDoTreino(a, h, 'religiao', 10)
+      return bonus === null ? { dadosDe: { religiao: 1 } } : { pericias: { religiao: bonus } }
+    },
+  },
+  'foco em pericia': { resumo: '+1 dado na perícia escolhida', escolha: 'pericia', entre: PERICIAS.map((p) => p.chave).filter((p) => p !== 'luta' && p !== 'pontaria'), numeros: comPericia((p) => ({ dadosDe: { [p]: 1 } })) },
+  'companheiro animal': { resumo: '+2 na perícia escolhida, com o animal por perto', escolha: 'pericia', numeros: comPericia((p) => ({ pericias: { [p]: 2 } })) },
+  mutacao: { resumo: 'Resistência a dano 2, +2 na perícia escolhida e −1 dado em Diplomacia', escolha: 'pericia', entre: FISICAS, numeros: (a, h) => ({ ...comPericia((p) => ({ pericias: { [p]: 2 } }))(a, h), dadosDe: { diplomacia: -1 }, resiste: { Dano: 2 } }) },
+  'a forca do saber': {
+    resumo: 'Soma Intelecto no total de PE, e a perícia escolhida usa Intelecto. O +1 em Intelecto é à mão',
+    escolha: 'pericia',
+    numeros: (a, h) => ({ pe: a.attributes.INT, ...comPericia((p) => ({ atributos: { [p]: 'INT' } }))(a, h) }),
+  },
+  'vitalidade reforcada': { resumo: '+1 PV por NEX e +2 em Fortitude', numeros: (a) => ({ pv: nivel(a), pericias: { fortitude: 2 } }) },
+  'vontade inabalavel': { resumo: '+1 PE a cada 10% de NEX e +2 em Vontade', numeros: (a) => ({ pe: Math.floor(a.nex / 10), pericias: { vontade: 2 } }) },
+  'combatente esforcado': { resumo: '+1 PE por NEX', numeros: (a) => ({ pe: nivel(a) }) },
+  'folego de nadador': { resumo: '+5 PV', numeros: () => ({ pv: 5 }) },
+  mochileiro: { resumo: '+5 espaços', numeros: () => ({ espacos: 5 }) },
+  'inventario organizado': { resumo: 'Soma Intelecto nos espaços, e itens de meio espaço ocupam um quarto', numeros: (a) => ({ espacos: a.attributes.INT, leves: true }) },
+  'racionalidade inflexivel': {
+    resumo: 'Intelecto no lugar de Presença em Vontade e no total de PE, se for maior',
+    numeros: (a) => ({ atributos: { vontade: 'INT' }, pe: Math.max(0, a.attributes.INT - a.attributes.PRE) * nivel(a) }),
+  },
+  valentao: { resumo: 'Intimidação usa Força, se for maior que a Presença', numeros: () => ({ atributos: { intimidacao: 'FOR' } }) },
+  'o sorriso': { resumo: '+2 em Diplomacia e Enganação', numeros: () => ({ pericias: { diplomacia: 2, enganacao: 2 } }) },
+  conexoes: { resumo: '+2 em Diplomacia', numeros: () => ({ pericias: { diplomacia: 2 } }) },
+  'luta ou fuga': { resumo: '+2 em Vontade', numeros: () => ({ pericias: { vontade: 2 } }) },
+  'espreitar da besta': { resumo: '+5 em Furtividade (+10 com Afinidade)', numeros: (a) => ({ pericias: { furtividade: comAfinidade(a, 'espreitar da besta') ? 10 : 5 } }) },
+  'sofrimento de sangue': {
+    resumo: 'Resistência a dano mental 2, mais 1 a cada dois rituais ou poderes de Sangue',
+    numeros: (a) => ({ mental: 2 + Math.floor((a.rituals.list.filter((r) => ehSangue(r.element)).length + a.abilities.filter((x) => /paranorm|^sangue$/i.test(x.element) && ehSangue(x.element)).length) / 2) }),
+  },
+  'ritual intenso': { resumo: 'Soma Presença no dano e na cura dos rituais', ritual: (a) => ({ dano: a.attributes.PRE }) },
+  'ferramenta de trabalho': { resumo: '+1 no ataque, no dano e na margem com a arma escolhida', escolha: 'arma', ataque: (c) => (mesmoNome(escolhaDe(c.h), c.ataque.name) ? { teste: 1, dano: 1, margem: 1 } : null) },
+  'resistir a': { resumo: 'Resistência 10 ao elemento escolhido (20 com Afinidade)', escolha: 'elemento', numeros: (a, h) => (escolhaDe(h) ? { resiste: { [escolhaDe(h)]: a.abilities.filter((x) => nomeDaHabilidade(x) === 'resistir a' && mesmoNome(escolhaDe(x), escolhaDe(h))).length > 1 ? 20 : 10 } } : {}) },
+  'o que restou': { resumo: 'Resistência 10 ao elemento escolhido', escolha: 'elemento', numeros: (_, h) => (escolhaDe(h) ? { resiste: { [escolhaDe(h)]: 10 } } : {}) },
+  // Só enquanto machucado
+  'sangue fervente': {
+    resumo: '+1 em Agilidade ou Força enquanto estiver machucado (+2 com Afinidade)',
+    escolha: 'atributo',
+    entre: ['AGI', 'FOR'],
+    numeros: (a, h, { machucado }) => {
+      const qual = ATRIBUTOS.find((x) => mesmoNome(NOMES_ATRIBUTOS[x], escolhaDe(h)))
+      return machucado && qual ? { atributosMais: { [qual]: comAfinidade(a, 'sangue fervente') ? 2 : 1 } } : {}
+    },
+  },
+  'sangue prazeroso': { resumo: 'Resistência a dano 5 enquanto estiver machucado', numeros: (_, __, { machucado }) => (machucado ? { resiste: { Dano: 5 } } : {}) },
+  // Só depois de usadas
+  'placas sanguinolentas': { resumo: 'O círculo do ritual de Sangue na Defesa', cena: true, numeros: (a, _, { forca }) => ({ defesa: forca + (comAfinidade(a, 'placas sanguinolentas') ? 2 : 0) }) },
+  'cicatrizes expostas': { resumo: '+1d8 de dano; −1 dado em Vontade e Furtividade', cena: true, ataque: () => ({ danoExtra: { dados: '1d8' } }), numeros: () => ({ dadosDe: { vontade: -1, furtividade: -1 } }) },
+  'sangue corrosivo': { resumo: 'Quem fere você de perto também sofre dano de Sangue', cena: true },
+  'explorador da nevoa': { resumo: 'Rituais custam 1 PE a menos', cena: true, ritual: () => ({ custo: -1 }) },
+  'acostumado ao extremo': { resumo: 'Já usado: cada novo uso custa 1 PE a mais', cena: true },
+  'instinto de fuga': { resumo: '+2 em todas as perícias', cena: true, numeros: () => ({ pericias: todas(2) }) },
+  'a culpa e das estrelas': { resumo: '+2 em todas as perícias', cena: true, numeros: () => ({ pericias: todas(2) }) },
+  'poder da amizade': { resumo: '+2 em todas as perícias, perto do seu melhor amigo', cena: true, numeros: () => ({ pericias: todas(2) }) },
 }
+
+const mesmoNome = (a: string, b: string) => !!a.trim() && semAcento(a).trim() === semAcento(b).trim()
+const ehSangue = (elemento: string) => /\bsangue\b/i.test(elemento)
 
 const elementoDaAfinidade = (agente: Agente) => agente.affinity.charAt(0).toUpperCase() + agente.affinity.slice(1)
 
 /** O elemento ou o ritual da habilidade: o escolhido na ficha ou o que está no nome, "Mestre em Elemento (Sangue)". */
 export const escolhaDe = (h: Habilidade): string =>
   h.choice || (automaticaDe(h)?.escolha === 'elemento' ? (ELEMENTOS.find((e) => e !== 'Varia' && new RegExp(`\\b${semAcento(e)}\\b`).test(semAcento(h.title))) ?? '') : (h.title.match(/\((.+)\)/)?.[1] ?? '').trim())
+
+/** O que dá para escolher, com o nome que aparece. */
+export function opcoesDaEscolha(agente: Agente, h: Habilidade): string[] {
+  const a = automaticaDe(h)
+  const lista = {
+    elemento: () => ELEMENTOS.filter((e) => e !== 'Varia'),
+    ritual: () => agente.rituals.list.map((r) => r.name),
+    pericia: () => PERICIAS.filter((p) => !a?.entre || a.entre.includes(p.chave)).map((p) => p.nome),
+    arma: () => agente.attacks.map((x) => x.name),
+    atributo: () => (a?.entre ?? ATRIBUTOS).map((x) => NOMES_ATRIBUTOS[x as Atributo]),
+  }
+  return a?.escolha ? [...new Set([...lista[a.escolha](), escolhaDe(h)])].filter(Boolean) : []
+}
+
+/** A perícia que a habilidade treina, ou '' se ela não treina nenhuma ou ainda falta escolher. */
+export function periciaTreinada(h: Habilidade): string {
+  const { treina } = automaticaDe(h) ?? {}
+  return treina === undefined ? '' : treina || periciaDe(h)
+}
+
+/** Guarda se foi o poder que treinou a perícia: subir o treino depois não vira +2. */
+export function anotarTreinos(agente: Agente) {
+  for (const h of agente.abilities) {
+    const pericia = periciaTreinada(h)
+    if (pericia && h.automatic && h.trained === null) h.trained = agente.skills[pericia].training < (nomeDaHabilidade(h) === 'poder da fe' ? 10 : 5)
+  }
+}
 
 export const automaticaDe = (h: Habilidade): Automatica | undefined => AUTOMATICAS[nomeDaHabilidade(h)]
 
@@ -204,6 +387,13 @@ export function efeitosNoRitual(agente: Agente, ritual: Ritual): Required<NoRitu
 export function ligarAutomatica(agente: Agente, h: Habilidade, ligar: boolean) {
   const nome = nomeDaHabilidade(h)
   for (const x of agente.abilities) if (nomeDaHabilidade(x) === nome) x.automatic = ligar
+  anotarTreinos(agente)
+}
+
+/** Nas fichas de antes, a perícia já treinada pode ter sido treinada por este poder: aí não há o que somar. */
+export const jaTreinada = (agente: Agente, h: Habilidade) => {
+  const pericia = periciaTreinada(h)
+  return !!pericia && h.trained === null && agente.skills[pericia].training > 0
 }
 
 export function efeitosNoAtaque(agente: Agente, ataque: Ataque): { nome: string; efeito: Efeito }[] {
@@ -220,20 +410,32 @@ export function efeitosNoAtaque(agente: Agente, ataque: Ataque): { nome: string;
 /** O nome como está na ficha, sem o "NEX 40% - " da frente. */
 export const nomeBonito = (h: Habilidade) => h.title.replace(/^\s*nex\s*\d+\s*%?\s*[-–—:.]?\s*/i, '').trim()
 
-export interface SomaDosNumeros extends Required<Omit<Numeros, 'pericias'>> {
+export interface SomaDosNumeros extends Required<Omit<Numeros, 'pericias' | 'atributosMais'>> {
+  atributosMais: Record<Atributo, number>
   pericias: Record<string, number>
   /** De onde vem o bônus de cada perícia: "Gatuno +5". */
   origens: Record<string, string[]>
 }
 
 export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNumeros {
-  const r: SomaDosNumeros = { pericias: {}, origens: {}, defesa: 0, bloqueio: 0, carga: 0, pe: 0, limitePe: 0, dtRituais: 0, mental: 0, dados: 0, atributos: {} }
+  const r: SomaDosNumeros = { pericias: {}, origens: {}, defesa: 0, bloqueio: 0, carga: 0, pe: 0, limitePe: 0, dtRituais: 0, mental: 0, dados: 0, dadosDe: {}, atributos: {}, atributosMais: { AGI: 0, FOR: 0, INT: 0, PRE: 0, VIG: 0 }, pv: 0, espacos: 0, leves: false, resiste: {} }
   for (const { h, a, forca } of ligadas(agente)) {
-    const { pericias = {}, mental = 0, atributos, ...n } = a.numeros?.(agente, h, { forca, machucado }) ?? {}
+    const { pericias = {}, mental = 0, atributos, dadosDe = {}, atributosMais = {}, leves = false, resiste = {}, ...n } = a.numeros?.(agente, h, { forca, machucado }) ?? {}
+    // Já somados pela automação da própria habilidade (criação passo a passo, fichas do C.R.I.S.).
+    if (h.automation.some((x) => x.target === 'pv.max')) delete n.pv
+    if (h.automation.some((x) => x.target === 'pe.max')) delete n.pe
     for (const [chave, valor] of Object.entries(pericias)) {
+      if (!valor) continue
       r.pericias[chave] = (r.pericias[chave] ?? 0) + valor
-      ;(r.origens[chave] ??= []).push(`${nomeBonito(h)} +${valor}`)
+      ;(r.origens[chave] ??= []).push(`${nomeBonito(h)} ${valor > 0 ? '+' : '−'}${Math.abs(valor)}`)
     }
+    for (const [chave, valor] of Object.entries(dadosDe)) {
+      r.dadosDe[chave] = (r.dadosDe[chave] ?? 0) + valor
+      ;(r.origens[chave] ??= []).push(`${nomeBonito(h)} ${valor > 0 ? '+' : '−'}${Math.abs(valor)} dado`)
+    }
+    for (const [chave, valor] of Object.entries(atributosMais)) r.atributosMais[chave as Atributo] += valor
+    r.leves ||= leves
+    for (const [tipo, valor] of Object.entries(resiste)) r.resiste[tipo] = Math.max(r.resiste[tipo] ?? 0, valor)
     for (const [chave, valor] of Object.entries(n)) r[chave as 'defesa'] += valor
     Object.assign(r.atributos, atributos)
     // Resistências ao mesmo tipo de dano não somam: vale a maior.

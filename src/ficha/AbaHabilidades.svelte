@@ -9,7 +9,7 @@
   import { ondeSeUsa } from '../lib/habilidadesClasse'
   import { acaoDaHabilidade } from '../lib/acoesDeHabilidade'
   import { contemTexto, ordenarPorNome } from '../lib/agentes'
-  import { ALVOS_AUTOMACAO, ELEMENTOS, LIMITE_NOME } from '../lib/regras'
+  import { ALVOS_AUTOMACAO, ELEMENTOS, LIMITE_NOME, nomePericia } from '../lib/regras'
   import Card from '../componentes/Card.svelte'
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
@@ -17,7 +17,7 @@
   import EscolhaDaHabilidade from './EscolhaDaHabilidade.svelte'
   import NestaCena from './NestaCena.svelte'
   import Automaticas from './Automaticas.svelte'
-  import { automaticaDe, escolhaDe, ligarAutomatica } from '../lib/habilidadesAutomaticas'
+  import { anotarTreinos, automaticaDe, escolhaDe, ligarAutomatica, NOMES_ESCOLHA, periciaTreinada } from '../lib/habilidadesAutomaticas'
   import ModoTeste from './ModoTeste.svelte'
   import MenuTeste from './MenuTeste.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
@@ -111,6 +111,7 @@
     const i = agente.abilities.findIndex((h) => h.id === editandoId)
     if (i >= 0) agente.abilities[i] = copia
     else agente.abilities.push(copia)
+    anotarTreinos(agente)
     rascunho = null
   }
 
@@ -164,7 +165,7 @@
         {#if acao}<AcaoDaHabilidade {h} {acao} />{/if}
       </div>
     {/snippet}
-    <Card titulo={h.title} elemento={h.element} resumo={pedeEscolha ? (automatica!.escolha === 'ritual' ? 'Falta escolher o ritual' : 'Falta escolher o elemento') : ''} dica={acao && !ficha.somenteLeitura ? 'Abra para usar' : ''} uso={(acao || pedeEscolha) && !ficha.somenteLeitura ? uso : undefined}>
+    <Card titulo={h.title} elemento={h.element} resumo={pedeEscolha ? NOMES_ESCOLHA[automatica!.escolha!][1] : ''} dica={acao && !ficha.somenteLeitura ? 'Abra para usar' : ''} uso={(acao || pedeEscolha) && !ficha.somenteLeitura ? uso : undefined}>
       {#snippet cabecalho()}
         {#if h.automation.length || (automatica && h.automatic)}
           <span class="auto" title="Altera números da ficha automaticamente"><Icone nome="raio" tamanho={16} /></span>
@@ -186,6 +187,12 @@
             <input type="checkbox" checked={!!h.automatic} disabled={ficha.somenteLeitura} onchange={(e) => ligarAutomatica(agente, h, e.currentTarget.checked)} />
             <span><strong>Somar sozinha</strong> <small>{automatica.resumo}</small></span>
           </label>
+          {#if h.automatic && periciaTreinada(h)}
+            <label class="ligar">
+              <input type="checkbox" checked={h.trained === false} disabled={ficha.somenteLeitura} onchange={(e) => (h.trained = !e.currentTarget.checked)} />
+              <span><strong>Já era treinado antes</strong> <small>Sem marcar, o treino em {nomePericia(periciaTreinada(h))} veio deste poder</small></span>
+            </label>
+          {/if}
         {/if}
         {#if custo}
           <form class="outro" onsubmit={(e) => (e.preventDefault(), usarHabilidade(h, valores[h.id] ?? custo))}>

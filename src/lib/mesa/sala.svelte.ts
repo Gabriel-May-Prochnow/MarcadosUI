@@ -118,6 +118,7 @@ import { comRelogioDaqui } from './contadores'
 import type { TipoAcao } from './investigacao'
 import { defesasDaFicha, foraDeCombate, grupoDaVez, nomeComVezes, rolarGolpe, vezesDaAcao } from './ataques'
 import { comecam, DT_SANGRANDO, rolarComeco, type EfeitoDoComeco } from './comeco'
+import { descontosDasCondicoes, somaDosDescontos } from '../condicoesNoTeste'
 import { ajustesDoAtaque, type Ajuste } from './posicao'
 import { lerDt, rituaisDaFicha, type RitualNaMesa } from './rituais'
 import { abaloDaPerda, dadosContraMedo, danoDaLinha, danoParaPD, juntarPresencas, perdaMental, presencaDoToken, resistenciaMental, rotuloDaPresenca, SIGLA_PERDA, type LinhaPresenca, type PedidoPresenca, type Presenca } from './presenca'
@@ -3412,23 +3413,26 @@ export class SalaMestre extends Sala {
       try {
         const agente = await documentoParaAgente(doc, new Map())
         const calc = calcular(agente)
-        const { valorAtributo, bonus } = calc.pericias.iniciativa
-        const resistencia = (chave: ChaveResistencia): TesteMesa => ({ dados: calc.pericias[chave].valorAtributo, bonus: calc.pericias[chave].bonus })
+        const daFicha = defesasDaFicha(agente)
+        const condicoes = condicoesDaFicha(agente.conditions)
+        // Os testes que o mestre rola pela ficha já saem com o que as condições tiram.
+        const dadosEm = (chave: string) => calc.pericias[chave].valorAtributo + somaDosDescontos(descontosDasCondicoes(condicoes, { atributo: calc.pericias[chave].atributo, pericia: chave }))
+        const resistencia = (chave: ChaveResistencia): TesteMesa => ({ dados: dadosEm(chave), bonus: calc.pericias[chave].bonus })
         fichas.push({
           id,
           nome: agente.info.name || 'Agente sem nome',
           foto: imagemDaFicha(agente.info.photoUrl),
           pv: { atual: Math.max(-9999, Math.min(9999, Math.trunc(agente.resources.pv.current))), max: Math.max(1, Math.min(9999, Math.trunc(calc.pv.max))) },
           temporaria: agente.scene.tempPv.filter((v) => v.amount > 0),
-          condicoes: condicoesDaFicha(agente.conditions).filter((c) => c && c.length <= 40).slice(0, 60),
-          iniciativa: { valorAtributo, bonus },
+          condicoes: condicoes.filter((c) => c && c.length <= 40).slice(0, 60),
+          iniciativa: { valorAtributo: dadosEm('iniciativa'), bonus: calc.pericias.iniciativa.bonus },
           resistencias: { fortitude: resistencia('fortitude'), reflexos: resistencia('reflexos'), vontade: resistencia('vontade') },
           vigor: agente.attributes.VIG,
-          pericias: Object.fromEntries(Object.entries(calc.pericias).map(([c, p]) => [c, { dados: p.valorAtributo, bonus: p.bonus, treinada: (agente.skills[c]?.training ?? 0) > 0 }])),
+          pericias: Object.fromEntries(Object.entries(calc.pericias).map(([c, p]) => [c, { dados: dadosEm(c), bonus: p.bonus, treinada: (agente.skills[c]?.training ?? 0) > 0 }])),
           nex: agente.nex,
           mental: Math.max(resistenciaMental(agente), calc.mental),
           contraMedo: dadosContraMedo(agente),
-          defesasDano: defesasDaFicha(agente),
+          defesasDano: { ...daFicha, resistencias: [...daFicha.resistencias, ...calc.resistencias] },
           turnosMorrendo: agente.conditions.deathMarks.filter(Boolean).length,
           editavel: doc.gmCanEdit,
           ...resumir(agente),

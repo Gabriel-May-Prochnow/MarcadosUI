@@ -21,6 +21,7 @@
   import GastarMunicao from './GastarMunicao.svelte'
   import UsarNaRolagem from './UsarNaRolagem.svelte'
   import Automaticas from './Automaticas.svelte'
+  import CondicoesNoTeste from './CondicoesNoTeste.svelte'
   import { nomesDoUso } from '../lib/habilidadesClasse'
   import { comEfeitos } from '../lib/efeitoRolagem'
   import { descreverEfeito, efeitosNoAtaque, pedeFavorita } from '../lib/habilidadesAutomaticas'
@@ -119,6 +120,7 @@
 <NestaCena soNoCelular />
 <BonusGuardados />
 <Automaticas />
+<CondicoesNoTeste />
 {#if pedeFavorita(agente) && !ficha.somenteLeitura}
   <label class="favorita">
     <span><strong>Arma favorita</strong> <small>Usada pelos poderes da sua trilha.</small></span>

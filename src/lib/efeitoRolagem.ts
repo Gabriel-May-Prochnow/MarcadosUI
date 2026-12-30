@@ -12,6 +12,8 @@ export interface Efeito {
   teste?: number
   /** Dados de d20 a mais ou a menos no teste. */
   dados?: number
+  /** Um dado somado ao resultado do teste. */
+  somaDado?: { dados: string; nome: string }
   /** Somado ao dano; não multiplica no crítico. */
   dano?: number
   /** Dados a mais iguais aos da arma, que multiplicam no crítico. */

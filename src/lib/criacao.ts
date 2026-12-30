@@ -2,6 +2,7 @@
 // Funções puras (testadas em criacao.test.ts); a tela é `src/paginas/Criar.svelte`.
 // Regras do livro básico; quantidades por classe em `catalogo/criacao.ts`.
 
+import { anotarTreinos } from './habilidadesAutomaticas'
 import { circuloDoNex } from './interludio'
 import { z } from 'zod'
 import { criarAgente } from './agentes'
@@ -596,7 +597,7 @@ export function montarAgente(escolhas: Escolhas, descricao: (id: string) => stri
   const limites = limitesDaPatente(e.patente)
   const credito = (CREDITO[e.patente] ?? 0) + (e.origem === 'Magnata' ? 1 : 0)
 
-  return criarAgente({
+  const agente = criarAgente({
     info: { name: e.nome.trim(), player: e.jogador.trim(), origin: e.origem, class: e.classe, track: e.trilha, classCalc: e.classe || undefined },
     nex: e.nex,
     affinity: e.afinidade,
@@ -618,4 +619,6 @@ export function montarAgente(escolhas: Escolhas, descricao: (id: string) => stri
     },
     description: { appearance: e.aparencia, personality: e.personalidade, history: e.historico, goal: e.objetivo },
   })
+  anotarTreinos(agente)
+  return agente
 }

@@ -7,6 +7,8 @@ import { armaDoAtaque, comEfeitos, nomeDaHabilidade, somarDano } from './efeitoR
 import { ataqueSchema, type Agente } from './esquema'
 import { AUTOMATICAS, automaticasPorDecidir, efeitosNoAtaque, ligarAutomatica } from './habilidadesAutomaticas'
 import { contaDoUso, nomesDoUso, ondeSeUsa, semUso } from './habilidadesClasse'
+import { ACOES } from './acoesDeHabilidade'
+import { TABELA } from './rolarDeNovo'
 import { OPCOES, alternarOpcao, dadosDoFurtivo, opcoesDeRolagem } from './opcoesDeRolagem'
 
 const poder = (id: string) => habilidadeDoCatalogo(PODERES.find((p) => p.id === id)!)
@@ -23,7 +25,7 @@ const ids = (a: Agente, pericia: string, at: ReturnType<typeof ataque> | null = 
 describe('nomes', () => {
   it('toda habilidade das tabelas existe no catálogo', () => {
     const nomes = new Set(PODERES.map((p) => nomeDaHabilidade({ title: p.nome })))
-    expect([...Object.keys(AUTOMATICAS), ...Object.keys(OPCOES)].filter((n) => !nomes.has(n))).toEqual([])
+    expect([AUTOMATICAS, OPCOES, ACOES, TABELA].flatMap((t) => Object.keys(t)).filter((n) => !nomes.has(n))).toEqual([])
   })
   it('as de C.R.I.S. valem pelo nome, com o NEX na frente', () => {
     expect(ids(criarAgente({ nex: 10, abilities: [{ title: 'NEX 10% - ATAQUE FURTIVO' }] }), 'luta', ataque())).toEqual(['furtivo'])

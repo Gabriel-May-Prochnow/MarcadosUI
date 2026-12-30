@@ -117,8 +117,10 @@ export const habilidadeSchema = z.object({
   automation: z.array(automacaoSchema).default([]),
   /** Entra sozinha nas contas (`habilidadesAutomaticas.ts`). null = a pessoa ainda não disse: pode estar somada à mão. */
   automatic: z.boolean().nullable().default(null),
-  /** O elemento ou o ritual escolhido, nas habilidades que pedem um (Mestre em Elemento, Ritual Predileto). */
+  /** O elemento, o ritual, a perícia, a arma ou o atributo escolhido, nas habilidades que pedem um. */
   choice: texto(),
+  /** Nas que treinam uma perícia "ou +2 se já for treinado": true = ela treinou, false = já era. null = pelo treino de agora. */
+  trained: z.boolean().nullable().default(null),
   /** PE gastos ao usar. null = lido do catálogo ou da descrição (ver `gasto.ts`); 0 = não gasta. */
   cost: z.number().int().min(0).nullable().default(null),
   /** Entrada do catálogo que originou este registro ('' = criado à mão). */

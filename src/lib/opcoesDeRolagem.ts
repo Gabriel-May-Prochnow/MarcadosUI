@@ -5,7 +5,7 @@
 import { achar, armaDoAtaque, dadoDaArma, ehFavorita, vezes, type ArmaDoAtaque, type Efeito } from './efeitoRolagem'
 import type { Agente, Ataque, Habilidade } from './esquema'
 import { custoDaHabilidade } from './gasto'
-import { NOMES_ATRIBUTOS, type Atributo } from './regras'
+import { NOMES_ATRIBUTOS, nomePericia, type Atributo } from './regras'
 
 export interface OpcaoDeRolagem {
   id: string
@@ -18,6 +18,8 @@ export interface OpcaoDeRolagem {
   efeito: Efeito
   /** O que entra no aviso e no log depois do nome. */
   texto: string
+  /** Vida gasta, além do PE. */
+  pv?: number
   /** Só uma destas por rolagem. */
   exclusivo?: string
   /** Só com esta outra marcada. */
@@ -45,6 +47,10 @@ interface Definicao {
   dica: string
   opcoes: (c: Contexto) => Parcial[]
 }
+
+/** Quem virou combatente ou especialista perde o poder de sobrevivente e paga menos no da classe. */
+const temAtaqueEspecial = (a: Agente) => !!achar(a, 'ataque especial')
+const ehEspecialista = (a: Agente) => !!achar(a, 'perito')
 
 /** Dados do Ataque Furtivo pelo NEX. */
 export const dadosDoFurtivo = (nex: number) => (nex >= 99 ? 4 : nex >= 65 ? 3 : nex >= 40 ? 2 : 1)
@@ -74,6 +80,20 @@ const comAtributos = (id: string, atributos: Atributo[], dica: string, vale: (c:
   dica,
   opcoes: (c) => se(vale(c), ...atributos.filter((a) => a !== c.atributo).map((a) => ({ id: `${id}-${a}`, rotulo: `Usar ${NOMES_ATRIBUTOS[a]} (${c.agente.attributes[a]})`, texto: `com ${NOMES_ATRIBUTOS[a]}`, efeito: { atributo: a }, exclusivo: 'atributo' }))),
 })
+
+/** Trocar a perícia do teste por outra. */
+const comPericia = (id: string, nova: string, dica: string, vale: (c: Contexto) => boolean, custo?: number): Definicao => ({
+  dica,
+  opcoes: (c) => se(vale(c) && c.pericia !== nova, { id, rotulo: `Usar ${nomePericia(nova)}`, texto: `com ${nomePericia(nova)}`, efeito: { pericia: nova }, exclusivo: 'pericia', ...(custo === undefined ? {} : { custo }) }),
+})
+/** Mais um d20. */
+const maisUmDado = (id: string, dica: string, vale: (c: Contexto) => boolean): Definicao => ({ dica, opcoes: (c) => se(vale(c), { id, rotulo: '+1d20', texto: '+1d20', efeito: { dados: 1 } }) })
+/** Um dado somado ao resultado do teste. */
+const comDado = (id: string, dados: string, dica: string, vale: (c: Contexto) => boolean): Definicao => ({
+  dica,
+  opcoes: (c) => se(vale(c), { id, rotulo: `+${dados}`, texto: `+${dados}`, efeito: { somaDado: { dados, nome: nome(c.h) } } }),
+})
+const doDisparo = (c: Contexto) => !!c.ataque && (c.arma!.tipo === 'Disparo' || c.arma!.tipo === 'Arma de Fogo')
 
 const furtivo: Definicao = {
   dica: 'Alvo desprevenido ou flanqueado, em corpo a corpo ou alcance curto. Uma vez por rodada.',
@@ -176,6 +196,34 @@ export const OPCOES: Record<string, Definicao> = {
   'lamina maldita': { dica: 'Com a arma amaldiçoada pelo seu ritual.', opcoes: (c) => se(!!c.ataque && c.pericia !== 'ocultismo', { id: 'lamina-maldita', rotulo: 'Atacar com Ocultismo', custo: 0, texto: 'com Ocultismo', efeito: { pericia: 'ocultismo' }, exclusivo: 'pericia' }) },
   'pente amaldicoado': { dica: 'No lugar de Luta ou Pontaria.', opcoes: (c) => se(!!c.ataque && c.pericia !== 'ocultismo', { id: 'pente', rotulo: 'Atacar com Ocultismo', custo: 0, texto: 'com Ocultismo', efeito: { pericia: 'ocultismo' }, exclusivo: 'pericia' }) },
 
+  // Sobrevivendo ao Horror e Arquivos Secretos
+  'pancada forte': maisUmDado('pancada', 'Em qualquer ataque.', (c) => !!c.ataque && !temAtaqueEspecial(c.agente)),
+  'ferro maculado': {
+    dica: 'Munição amaldiçoada. O livro fala em arma de disparo; com arma de fogo, veja com o mestre.',
+    opcoes: (c) => {
+      const dados = vezes(c.agente, 'ferro maculado') > 1 ? '1d8' : '1d6'
+      return se(doDisparo(c), { id: 'ferro', rotulo: `+${dados} Sangue`, custo: 0, pv: 2, texto: `+${dados} de Sangue`, efeito: { danoExtra: { dados, tipo: 'Sangue', multiplica: true } } })
+    },
+  },
+  'tiro intuitivo': {
+    dica: 'Ataque à distância sem mirar.',
+    opcoes: (c) =>
+      se(
+        aDistancia(c),
+        { id: 'intuitivo', rotulo: 'Margem +2', custo: 0, texto: '+2 na margem', efeito: { margem: 2 } },
+        { id: 'intuitivo-forte', rotulo: 'Multiplicador +1', custo: 2, requer: 'intuitivo', texto: '+1 no multiplicador, ignora 10 de resistência', efeito: { multiplicador: 1 } },
+      ),
+  },
+  'chuva de balas': {
+    dica: 'Sacrifica pacotes inteiros de munição: tire da ficha em "Gastar munição".',
+    opcoes: (c) => {
+      const dado = c.ataque && dadoDaArma(c.ataque)
+      return se(deFogo(c) && !!dado, ...[1, 2, 3].map((n) => ({ id: `chuva-${n}`, rotulo: `${n} ${n > 1 ? 'pacotes' : 'pacote'}`, custo: 0, texto: `+${n * 2}${dado}, gaste ${n} ${n > 1 ? 'pacotes' : 'pacote'}`, efeito: { danoExtra: { dados: `${n * 2}${dado}` } }, exclusivo: 'chuva' })))
+    },
+  },
+  'ripostar ousado': { dica: 'Contra-ataque: +5 na Defesa contra aquele ataque e, se ele errar, +5 no seu.', opcoes: (c) => se(luta(c), { id: 'ripostar', rotulo: 'Contra-atacar com +5', texto: 'contra-ataque com +5', efeito: { teste: 5 }, exclusivo: 'motivo' }) },
+  'full metal jacket': { dica: 'Ignora uma penalidade em Luta ou Pontaria. Se ela vem de uma condição, toque nela para não contar.', opcoes: (c) => se(!!c.ataque, { id: 'jacket', rotulo: 'Ignorar uma penalidade', texto: 'sem uma penalidade' }) },
+
   // ---------- Perícias ----------
   'saber e poder': soma('saber', 5, 'Qualquer teste com Intelecto.', (c) => !c.ataque && c.atributo === 'INT'),
   '110%': soma('cento-e-dez', 5, 'Força ou Agilidade, menos Luta e Pontaria.', (c) => teste(c) && (c.atributo === 'FOR' || c.atributo === 'AGI')),
@@ -227,12 +275,64 @@ export const OPCOES: Record<string, Definicao> = {
     opcoes: (c) => se(!c.ataque, { id: ID_CAOS, rotulo: '+1d20', custo: 0, texto: '+1d20', efeito: { dados: 1 } }),
   },
   'lendas e historias': { dica: 'Rolar de novo um teste de informação ou de identificar.', opcoes: (c) => se(em(c, 'ciencias', 'ocultismo', 'atualidades', 'religiao'), { id: 'lendas', rotulo: 'Rolar de novo', texto: 'rolando de novo' }) },
+  // Sobrevivendo ao Horror e Arquivos Secretos: pagar por um bônus
+  'encontrar a verdade': {
+    dica: 'Qualquer teste de Investigação. No lugar de Diplomacia, só para persuadir ou mudar atitude.',
+    opcoes: (c) => [
+      ...se(em(c, 'investigacao'), { id: 'verdade', rotulo: '+5', efeito: { teste: 5 } }),
+      ...se(em(c, 'diplomacia'), { id: 'verdade-pericia', rotulo: 'Usar Investigação', custo: 0, texto: 'com Investigação', efeito: { pericia: 'investigacao' }, exclusivo: 'pericia' }),
+    ],
+  },
+  'atraves da lente': soma('lente', 5, 'Olhando por uma câmera ou analisando fotos.', (c) => em(c, 'investigacao', 'percepcao')),
+  'manual do sobrevivente': soma('manual', 5, 'Resistir a armadilha, clima, doença, fome, sede, fumaça, sono ou veneno.', resistencia),
+  'luto habitual': soma('luto', 5, 'Primeiros socorros ou necropsia.', (c) => em(c, 'medicina')),
+  'maos no volante': soma('volante', 5, 'Enquanto estiver pilotando.', (c) => em(c, 'pilotagem') || resistencia(c)),
+  'maos firmes': maisUmDado('maos-firmes', 'Esconder-se ou manipular um objeto sem ser notado.', (c) => em(c, 'furtividade')),
+  'minha dor me impulsiona': comDado('minha-dor', '1d6', 'Com pelo menos 5 pontos de dano na Vida.', (c) => em(c, 'acrobacia', 'atletismo', 'furtividade')),
+  'identificacao macabra': comDado('macabra', '1d10', 'Identificar itens amaldiçoados e maldições.', (c) => em(c, 'ocultismo')),
+  entendido: comDado('entendido', '1d4', 'Só nas duas perícias que você escolheu.', (c) => teste(c) && c.agente.skills[c.pericia].training > 0 && !ehEspecialista(c.agente)),
+  empenho: soma('empenho', 2, 'Qualquer teste de perícia.', (c) => !c.ataque),
+  'teimosia obstinada': soma('teimosia', 5, 'Contra condição mental ou quem tenta mudar a sua atitude.', (c) => em(c, 'vontade')),
+  'treinado nas telas': { dica: 'Soma Intelecto ao teste.', opcoes: (c) => se(em(c, 'iniciativa', 'reflexos') && c.agente.attributes.INT > 0, { id: 'telas', rotulo: `+${c.agente.attributes.INT}`, efeito: { teste: c.agente.attributes.INT } }) },
+  'conhecimento pratico': comAtributos('pratico', ['INT'], 'Menos em Luta e Pontaria.', (c) => teste(c) && !achar(c.agente, 'conhecimento aplicado')),
+  'antecipar vitalidade': { dica: 'Uma carga por vez. Cada uma tira a cura de uma ação dormir.', opcoes: (c) => se(true, { id: 'antecipar', rotulo: '+1d20', custo: 0, texto: `+1d20, 1 carga (até ${c.agente.attributes.VIG + (vezes(c.agente, 'antecipar vitalidade') > 1 ? 2 : 0)})`, efeito: { dados: 1 } }) },
+  'espirito civico': { dica: 'Ajudar alguém: o bônus que você dá aumenta em 2.', opcoes: (c) => se(teste(c), { id: 'civico', rotulo: 'Ajuda com +2', texto: 'a ajuda dá +2 a mais' }) },
+  // Sem custo: a pessoa diz se vale agora
+  'magnum opus': soma('opus', 5, 'Contra quem reconhece você, uma vez por missão.', (c) => !c.ataque && c.atributo === 'PRE'),
+  atraente: soma('atraente', 5, 'Contra quem pode se sentir atraído por você.', (c) => em(c, 'artes', 'diplomacia', 'enganacao', 'intimidacao')),
+  'nao e fantasia, e cosplay!': soma('cosplay', 2, 'Com um disfarce que combina com o teste.', teste),
+  'adepto do escuro': soma('escuro', 5, 'Com pouca luz.', (c) => em(c, 'investigacao', 'percepcao')),
+  'saudosista hi-tech': soma('hi-tech', 5, 'Aparelhos de antes dos anos 2000, ou consertar.', (c) => em(c, 'tecnologia')),
+  'quem nao arrisca, nao petisca': soma('petisca', 2, 'Contra condição mental ou de medo. Se falhar, +1d20 no próximo teste.', resistencia),
+  'nos olhos do monstro': soma('olhos', 5, 'Contra a criatura que você encarou nesta cena.', (c) => !c.ataque),
+  'paranoia defensiva': soma('paranoia', 5, 'Um teste só, depois de usar a habilidade nesta cena.', (c) => !c.ataque),
+  'fuga obstinada': maisUmDado('fuga', 'Fugir de um inimigo.', teste),
+  'correria desesperada': maisUmDado('correria', 'Fugir numa perseguição.', teste),
+  // Trocar de perícia
+  'ciente das cicatrizes': {
+    dica: 'Pista ligada a armas ou ferimentos.',
+    opcoes: (c) => se(em(c, 'investigacao', 'percepcao', 'medicina', 'ciencias', 'ocultismo'), ...['luta', 'pontaria'].map((p) => ({ id: `cicatrizes-${p}`, rotulo: `Usar ${nomePericia(p)}`, custo: 0, texto: `com ${nomePericia(p)}`, efeito: { pericia: p }, exclusivo: 'pericia' }))),
+  },
+  'estalos macabros': {
+    dica: 'Distrair ou fintar alguém.',
+    opcoes: (c) =>
+      se(
+        em(c, 'enganacao', 'furtividade'),
+        { id: 'estalos', rotulo: 'Usar Ocultismo', texto: 'com Ocultismo', efeito: { pericia: 'ocultismo' }, exclusivo: 'pericia' },
+        { id: 'estalos-pessoa', rotulo: 'Pessoa ou animal: +5', texto: 'com Ocultismo e +5', efeito: { pericia: 'ocultismo', teste: 5 }, exclusivo: 'pericia' },
+      ),
+  },
+  terapia: comPericia('terapia', 'profissao', 'Se a sua Profissão é psicólogo.', (c) => em(c, 'diplomacia'), 0),
+  informado: comPericia('informado', 'atualidades', 'Testes sobre informações, se o mestre permitir.', teste, 0),
+  'pesquisador cientifico': comPericia('pesquisador', 'ciencias', 'Identificar criaturas ou animais.', (c) => em(c, 'ocultismo', 'sobrevivencia'), 0),
+  'curiosidade oculta': comPericia('curiosidade', 'ocultismo', 'Qualquer teste de Vontade.', (c) => em(c, 'vontade')),
+  conexoes: comPericia('conexoes', 'diplomacia', 'Se um contato seu puder ajudar, com 10 minutos.', teste),
 }
 
 /** Na barra e na lista, o nome sai da ficha; aqui, os que não têm custo no catálogo mas gastam. */
-const CUSTOS: Record<string, number> = { 'segurar o gatilho': 2, eloquencia: 1, 'modificador paranormal': 2 }
+const CUSTOS: Record<string, number> = { 'segurar o gatilho': 2, eloquencia: 1, 'modificador paranormal': 2, conexoes: 2, 'estalos macabros': 1 }
 /** O PE destas é pago em outro momento: na rolagem, não custam. */
-const SEM_CUSTO = new Set(['assassinar'])
+const SEM_CUSTO = new Set(['assassinar', 'nos olhos do monstro', 'paranoia defensiva', 'magnum opus', 'atraente', 'nao e fantasia, e cosplay!'])
 
 const nome = (h: Habilidade) => h.title.replace(/^\s*nex\s*\d+\s*%?\s*[-–—:.]?\s*/i, '').replace(/\s*[(:].*$/, '').trim()
 
@@ -277,7 +377,7 @@ export function opcoesValidas(agente: Agente, pericia: string, ataque: Ataque | 
 }
 
 /** Têm também uma parte paga antes, com o botão da aba Habilidades: analisar o alvo, criar a arma, fazer a manobra. */
-const COM_PREPARO = new Set(['assassinar', 'arma de sangue', 'membro fantasma', 'forca opressora'])
+const COM_PREPARO = new Set(['nos olhos do monstro', 'paranoia defensiva', 'assassinar', 'arma de sangue', 'membro fantasma', 'forca opressora'])
 
 /** Onde a habilidade se usa, para a aba Habilidades. */
 export function ondeAparece(titulo: string): 'Combate' | 'Perícias' | null {

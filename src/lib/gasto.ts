@@ -80,6 +80,8 @@ export interface AcaoDoItem {
   dados: string
   /** Os dados recuperam PV de quem usa, na hora. */
   cura: boolean
+  /** Dá Vida temporária e gasta uma unidade, sem PE. */
+  vida?: boolean
   /** Lembrete curto do efeito. */
   resumo: string
 }
@@ -94,6 +96,12 @@ export function custoSugeridoDoItem(item: Item): number {
   return itemPorId.get(item.catalogId)?.custoPE ?? custoNoTexto(item.description)
 }
 
+/** Itens que dão Vida temporária (Arquivos Secretos 1 e 6). */
+const VIDA_DO_ITEM: Record<string, { dados: string; resumo: string }> = {
+  'as01-rubra': { dados: '10', resumo: 'O bônus nos testes e o que acontece no fim da cena ficam com você' },
+  'as06-aplicador-de-adrenalina': { dados: '2d8+2', resumo: '' },
+}
+
 /** O que dá para usar no item gastando PE: o efeito dele e os das maldições e modificações. */
 export function acoesDoItem(item: Item): AcaoDoItem[] {
   const acoes: AcaoDoItem[] = []
@@ -102,6 +110,8 @@ export function acoesDoItem(item: Item): AcaoDoItem[] {
     const c = itemPorId?.get(item.catalogId)
     acoes.push({ id: item.id, nome: item.name || 'Item', custo: custoItem, variavel: !!c?.custoVariavel, dados: c?.dadosPE ?? '', cura: false, resumo: '' })
   }
+  const vida = VIDA_DO_ITEM[item.catalogId]
+  if (vida) acoes.push({ id: `${item.id}-vida`, nome: item.name || 'Item', custo: 0, variavel: false, cura: false, vida: true, ...vida })
   for (const m of item.mods) {
     const custo = m.cost ?? custoSugeridoDaModificacao(m)
     if (!custo) continue

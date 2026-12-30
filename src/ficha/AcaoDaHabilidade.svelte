@@ -30,11 +30,11 @@
       {#if b.faz === 'metade'}
         <form onsubmit={(e) => cortar(e, b)}>
           <label>Dano sofrido <CampoNumero bind:valor={sofrido} nulo min={0} max={999} aria-label="Dano sofrido, para {nome}" /></label>
-          <button disabled={!sofrido}>Tirar metade <b>{custo(b)}</b></button>
+          <button disabled={!sofrido}>{b.menos ? `Tirar ${b.menos}` : 'Tirar metade'} <b>{custo(b)}</b></button>
         </form>
       {:else}
         <button onclick={() => usarAcao(h, b)} aria-label="{nome}: {b.rotulo}{custo(b) ? `, ${custo(b)}` : ''}">
-          {#if b.faz === 'cura'}<Icone nome="d20" tamanho={14} />{/if}
+          {#if (b.faz === 'cura' || b.faz === 'rola') && b.dados.includes('d')}<Icone nome="d20" tamanho={14} />{/if}
           {b.rotulo}{#if custo(b)} <b>{custo(b)}</b>{/if}
         </button>
       {/if}

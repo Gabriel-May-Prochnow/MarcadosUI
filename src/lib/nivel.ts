@@ -3,6 +3,7 @@
 // `src/paginas/PassarNivel.svelte`. Nada do que a ficha já tem é apagado.
 // As quantidades por classe ficam em `catalogo/criacao.ts`; as regras de escolha, em `criacao.ts`.
 
+import { anotarTreinos } from './habilidadesAutomaticas'
 import { z } from 'zod'
 import { semAcento } from './agentes'
 import { calcular, cargaMaxima, nivelDoNex } from './calculos'
@@ -437,6 +438,8 @@ export function passarDeNivel(agente: Agente, escolhas: Subida, descricao: (id: 
   const x = situacaoDe(agente, s)
   const novo = structuredClone(agente)
 
+  // Antes de subir o treino: o que o poder treinou não vira +2.
+  anotarTreinos(novo)
   novo.nex = s.para
   novo.info.classCalc = s.classe
   if (!novo.info.class.trim()) novo.info.class = s.classe
@@ -466,6 +469,7 @@ export function passarDeNivel(agente: Agente, escolhas: Subida, descricao: (id: 
   }
   for (const id of s.rituais) novo.rituals.list.push({ ...ritualDoCatalogo(ritualPorId(id)!), description: descricao(id) })
 
+  anotarTreinos(novo)
   ajustarNumeros(agente, novo)
   return novo
 }

@@ -265,6 +265,8 @@
   }
   .material {
     font-weight: 600;
+    display: flex;
+    gap: 0.4em;
   }
   .material small {
     display: inline;

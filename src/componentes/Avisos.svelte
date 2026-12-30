@@ -33,6 +33,9 @@
         {#if aviso.outra}
           <button class="acao" onclick={() => (aviso.outra?.fazer(), fecharAviso(aviso.id))}>{aviso.outra.nome}</button>
         {/if}
+        {#each aviso.depois ?? [] as d (d.nome)}
+          <button class="acao" onclick={() => (fecharAviso(aviso.id), d.fazer())}>{d.nome}</button>
+        {/each}
       </div>
       <button class="botao-icone" onclick={() => fecharAviso(aviso.id)} aria-label="Fechar aviso">
         <Icone nome="fechar" tamanho={14} />
