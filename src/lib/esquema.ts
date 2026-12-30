@@ -320,6 +320,8 @@ export const agenteSchema = z.object({
       effects: z.array(texto()).default([]),
       /** PE (ou PD) temporários: são gastos primeiro. */
       tempPe: z.number().int().min(0).default(0),
+      /** PE (ou PD) temporários que não acabam com a cena: ficam até gastar. */
+      lastingPe: z.number().int().min(0).default(0),
       /** Quantos já vieram das habilidades que têm um máximo por cena. */
       tempGained: z.number().int().min(0).default(0),
       /** Vida temporária: o dano gasta esta primeiro (ver `vidaTemporaria.ts`). */

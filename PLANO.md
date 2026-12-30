@@ -659,6 +659,13 @@ Regras do Sobrevivendo ao Horror (v1.3), p. 104 a 118. Opcionais: nada muda em q
 - [x] Leva 2: as condições marcadas descontam dos testes, e um toque desliga; Saúde Sobrenatural, Escapar da Morte, Sangue Vivo, Fôlego de Emergência, Placas Sanguinolentas e outros.
 - [x] Leva 3: pagar por um bônus, trocar de perícia e rolar de novo depois de ver o resultado (O Sorriso, Poder da Fé, Afortunado...).
 - As regras do Firestore não mudaram.
-- [ ] Publicar (só hosting), com o ok do usuário.
+- [x] Publicar (só hosting): no ar em 30/12/2026, 00:45 (907995b).
 - [ ] Testar num celular de verdade.
 - Faltam as levas 4 a 8 do estudo e os homebrews em dúvida da Etapa 44.
+
+## Etapa 51: PE temporário (30/12/2026, pedido do usuário)
+
+- [x] Campo pequeno junto do PE (ou dos PD, com Determinação), gasto primeiro, na ficha, no Escudo e na mesa. Dois tipos: até o fim da cena e até gastar.
+- [x] Leitura Fria, Minha Teoria Absurda, Pergaminho da Pertinácia e o prato favorito do interlúdio (com Determinação) ligados; os outros poderes já estavam.
+- As regras do Firestore não mudaram.
+- [ ] Publicar (só hosting), com o ok do usuário.

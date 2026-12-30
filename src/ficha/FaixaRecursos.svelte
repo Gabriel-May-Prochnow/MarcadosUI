@@ -23,6 +23,7 @@
 
 <script lang="ts">
   // Vida, Sanidade e Esforço sempre à vista no celular. Tocar num deles abre os botões de mudar.
+  import { totalDePontos } from '../lib/pontosTemporarios'
   import { ficha } from '../lib/estado.svelte'
   import type { ChaveRecurso } from '../lib/esquema'
   import { totalTemporaria } from '../lib/vidaTemporaria'
@@ -43,7 +44,7 @@
         ],
   )
   const temporaria = $derived(totalTemporaria(agente.scene.tempPv))
-  const extras = (chave: ChaveRecurso) => (chave === 'pv' ? temporaria : chave === 'san' ? 0 : agente.scene.tempPe)
+  const extras = (chave: ChaveRecurso) => (chave === 'pv' ? temporaria : chave === 'san' ? 0 : totalDePontos(agente.scene))
   let escolhido = $state<ChaveRecurso | null>(null)
   const aberto = $derived(recursos.find((r) => r.chave === escolhido))
   const parte = (chave: ChaveRecurso) => Math.min(100, Math.max(0, (agente.resources[chave].current / (calc[chave].max || 1)) * 100))

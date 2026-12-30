@@ -1,5 +1,6 @@
 <script lang="ts">
   // Os rituais da ficha na barra "Sua vez": tocar no nome mostra as formas, e tocar na forma gasta o PE e rola.
+  import { totalDePontos } from '../lib/pontosTemporarios'
   import { ordenarPorNome } from '../lib/agentes'
   import type { Agente, Ritual } from '../lib/esquema'
   import { contaDoRitual } from '../lib/conjurar'
@@ -12,7 +13,7 @@
   let { agente, chega, desligado, usar }: { agente: Agente; /** O alvo está neste alcance? */ chega: (alcance: ChaveAlcance) => boolean; desligado: boolean; usar: (r: Ritual, forma: FormaRitual) => void } = $props()
 
   const recurso = $derived(recursoDoGasto(agente))
-  const tem = $derived(Math.max(0, agente.resources[recurso.chave].current) + agente.scene.tempPe)
+  const tem = $derived(Math.max(0, agente.resources[recurso.chave].current) + totalDePontos(agente.scene))
   const rituais = $derived(ordenarPorNome(agente.rituals.list, (r) => r.name))
   /** Só as formas de um ritual à vista por vez. */
   let aberto = $state('')

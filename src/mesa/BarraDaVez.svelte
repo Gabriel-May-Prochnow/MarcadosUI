@@ -1,6 +1,7 @@
 <script lang="ts">
   // Na vez do jogador: em quem ele mira, os ataques da ficha num toque e "Terminar a minha vez". Sem a conta
   // aberta ou sem ficha na campanha, só o alvo e o botão de terminar.
+  import { totalDePontos } from '../lib/pontosTemporarios'
   import { ficha as aberto } from '../lib/estado.svelte'
   import type { Ataque, Ritual } from '../lib/esquema'
   import { recursoDoGasto, type FormaRitual } from '../lib/gasto'
@@ -118,7 +119,7 @@
     <div class="titulo"><strong>{especial.name || 'Ataque'}</strong><button onclick={() => (especial = null)}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
     <UsarNaRolagem pericia={especial.skill} ataque={comAjustes(especial)} daMesa aoRolar={() => ((especial = null), pausa())} />
   {:else if agente && tela === 'rituais'}
-    <div class="titulo"><span><strong>Rituais</strong> <small class="sem">Você tem {Math.max(0, agente.resources[recursoDoGasto(agente).chave].current) + agente.scene.tempPe} {recursoDoGasto(agente).sigla}</small></span><button onclick={() => (tela = 'ataques')}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
+    <div class="titulo"><span><strong>Rituais</strong> <small class="sem">Você tem {Math.max(0, agente.resources[recursoDoGasto(agente).chave].current) + totalDePontos(agente.scene)} {recursoDoGasto(agente).sigla}</small></span><button onclick={() => (tela = 'ataques')}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
     <RituaisDaVez {agente} chega={alcanca} desligado={esperando} usar={conjurar} />
   {:else if agente}
     {#if ataques.length}

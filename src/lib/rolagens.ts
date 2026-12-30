@@ -1,6 +1,7 @@
 // Ações da ficha aberta: juntam os dados do agente, rolam e registram no log; rituais, habilidades e
 // itens gastam PE; interlúdio e munição mudam o que está guardado. Todo gasto tem "Desfazer".
 
+import { gastarPontos, totalDePontos } from './pontosTemporarios'
 import type { Agente, Ataque, ChaveRecurso, Habilidade, Item, Ritual, RitualPreparado } from './esquema'
 import { ErroExpressao, formatarDetalhe, rolarAtaque, rolarExpressao, rolarTeste, type Dado, type ResultadoAtaque, type ResultadoTeste } from './dados'
 import { confirmar } from './dialogos.svelte'
@@ -412,7 +413,7 @@ async function pagar(nome: string, custo: number, conferirLimite: boolean, limit
   if (ficha.modoTeste || ficha.somenteLeitura) {
     return { texto: `${ficha.modoTeste ? 'Modo teste' : 'Somente leitura'}: nenhum ${sigla} foi gasto (custa ${custo}).`, devolver: null }
   }
-  const tem = Math.max(0, ficha.agente.resources[chave].current) + ficha.agente.scene.tempPe
+  const tem = Math.max(0, ficha.agente.resources[chave].current) + totalDePontos(ficha.agente.scene)
   if (custo > tem) {
     const usar = await confirmar(`${nome} custa ${custo} ${sigla} e você tem ${tem}. Usando assim mesmo, você fica com 0.`, {
       titulo: `${sigla} insuficiente`,
@@ -433,18 +434,21 @@ function tirarPontos(custo: number): Saida {
   const { chave, sigla } = recursoDoGasto(ficha.agente!)
   const recurso = ficha.agente!.resources[chave]
   const { scene } = ficha.agente!
-  const temporarios = Math.min(scene.tempPe, custo)
-  scene.tempPe -= temporarios
-  const { gasto, resta } = contaDoGasto(recurso.current, custo - temporarios)
-  recurso.current = resta
+  const g = gastarPontos(scene, recurso.current, custo)
+  scene.tempPe -= g.daCena
+  scene.lastingPe -= g.dosQueFicam
+  recurso.current = g.resta
+  const sobra = totalDePontos(scene)
   return {
-    texto: `−${gasto + temporarios} ${sigla}${temporarios ? ` (${temporarios} ${temporarios > 1 ? 'temporários' : 'temporário'})` : ''}, ficou com ${resta}${scene.tempPe ? ` e ${scene.tempPe} ${scene.tempPe > 1 ? 'temporários' : 'temporário'}` : ''}.`,
+    texto: `−${g.daFicha + g.temporarios} ${sigla}${g.temporarios ? ` (${g.temporarios} ${plural(g.temporarios)})` : ''}, ficou com ${g.resta}${sobra ? ` e ${sobra} ${plural(sobra)}` : ''}.`,
     devolver: () => {
-      ficha.agente!.resources[chave].current += gasto
-      ficha.agente!.scene.tempPe += temporarios
+      ficha.agente!.resources[chave].current += g.daFicha
+      ficha.agente!.scene.tempPe += g.daCena
+      ficha.agente!.scene.lastingPe += g.dosQueFicam
     },
   }
 }
+const plural = (n: number) => (n > 1 ? 'temporários' : 'temporário')
 
 /** Tira Vida da ficha aberta, para pagar um ritual (Poder do Flagelo). */
 async function pagarComVida(nome: string, custo: number): Promise<Saida | null> {
@@ -801,8 +805,8 @@ export async function usarAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido 
     return dizer({ texto: 'Já somado na ficha. Tire em "Nesta cena" quando acabar.', devolver: () => (ficha.agente!.scene.effects = antes) })
   }
   if (b.faz === 'temporarios' && !b.dados.includes('d')) {
-    if (semMudar) return dizer({ texto: `Ganharia ${b.dados} PE temporários.`, devolver: null })
-    const pe = ganharTemporarios(Number(b.dados), b.limite)
+    if (semMudar) return dizer({ texto: `Ganharia ${b.dados} ${recursoDoGasto(ficha.agente!).sigla} temporários.`, devolver: null })
+    const pe = ganharTemporarios(Number(b.dados), b)
     const vida = b.comVida ? ganharVida(nome, Number(b.dados)) : null
     return dizer(vida ? { texto: `${pe.texto} ${vida.texto}`, devolver: () => (pe.devolver?.(), vida.devolver?.()) } : pe)
   }
@@ -815,7 +819,7 @@ export async function usarAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido 
     () => {
       if (!ehDaFicha(id)) return { texto: 'A ficha foi fechada antes: some o resultado à mão.' }
       if (b.faz === 'rola') return avisoDe(id, [...pagos, { texto: b.diz(r.total), devolver: null }])
-      if (b.faz === 'temporarios') return avisoDe(id, [...pagos, semMudar ? { texto: `Ganharia ${r.total} PE temporários.`, devolver: null } : ganharTemporarios(r.total, b.limite)])
+      if (b.faz === 'temporarios') return avisoDe(id, [...pagos, semMudar ? { texto: `Ganharia ${r.total} ${recursoDoGasto(ficha.agente!).sigla} temporários.`, devolver: null } : ganharTemporarios(r.total, b)])
       const recurso = b.recurso === 'pe' ? recursoDoGasto(ficha.agente!).chave : b.recurso
       const oque = NOMES_RECURSOS[recurso]
       if (semMudar) return avisoDe(id, [...pagos, { texto: `Cura ${r.total} de ${oque}.`, devolver: null }])
@@ -865,21 +869,32 @@ function usarItemDeVida(item: Item, dados: string) {
   )
 }
 
-function ganharTemporarios(quantos: number, limite?: number): Saida {
+/** `ficam`: não acabam com a cena. */
+function ganharTemporarios(quantos: number, { limite, ficam }: { limite?: number; ficam?: boolean } = {}): Saida {
   const { scene } = ficha.agente!
   const { sigla } = recursoDoGasto(ficha.agente!)
   const veio = limite === undefined ? quantos : Math.max(0, Math.min(quantos, limite - scene.tempGained))
   if (!veio) return { texto: `Já ganhou o máximo desta cena (${limite}).`, devolver: null }
-  scene.tempPe += veio
+  const onde = ficam ? 'lastingPe' : 'tempPe'
+  scene[onde] += veio
   if (limite !== undefined) scene.tempGained += veio
   return {
-    texto: `+${veio} ${sigla} ${veio > 1 ? 'temporários' : 'temporário'}, até o fim da cena.`,
+    texto: `+${veio} ${sigla} ${plural(veio)}, até ${ficam ? 'gastar' : 'o fim da cena'}.`,
     devolver: () => {
       const cena = ficha.agente!.scene
-      cena.tempPe = Math.max(0, cena.tempPe - veio)
+      cena[onde] = Math.max(0, cena[onde] - veio)
       if (limite !== undefined) cena.tempGained = Math.max(0, cena.tempGained - veio)
     },
   }
+}
+
+/** PE (ou PD) temporários escritos à mão. */
+export function adicionarPontosTemporarios(quantos: number, ficam: boolean) {
+  if (ficha.agente && !ficha.somenteLeitura && quantos > 0) ganharTemporarios(quantos, { ficam })
+}
+
+export function tirarPontosTemporarios(qual: 'tempPe' | 'lastingPe') {
+  if (ficha.agente && !ficha.somenteLeitura) ficha.agente.scene[qual] = 0
 }
 
 /** Tira um efeito da cena ou, sem nome, tudo o que valia só nela. */
@@ -889,7 +904,7 @@ export function acabarCena(efeito?: string) {
   const antes = copia(agente.scene)
   if (efeito) agente.scene.effects = agente.scene.effects.filter((x) => x !== efeito)
   else {
-    agente.scene = { effects: [], tempPe: 0, tempGained: 0, tempPv: [] }
+    agente.scene = { effects: [], tempPe: 0, lastingPe: agente.scene.lastingPe, tempGained: 0, tempPv: [] }
     avisar({ tipo: 'info', titulo: 'Fim da cena', ...avisoDe(agente.id, [{ texto: 'Os efeitos, a Vida e os PE temporários acabaram.', devolver: () => (ficha.agente!.scene = antes) }]) })
   }
 }
@@ -907,6 +922,13 @@ export function rolarEfeito(nome: string, dados: string) {
 /** Usa a maldição ou o efeito de um item: gasta o PE e, se o efeito cura, rola e recupera os PV. */
 export async function usarItem(item: Item, acao: AcaoDoItem, custo = acao.custo) {
   if (acao.vida) return ficha.agente && usarItemDeVida(item, acao.dados)
+  if (acao.pontos) {
+    if (!ficha.agente) return
+    const { id } = ficha.agente
+    const veio = semMudarNada() ? { texto: `Daria ${acao.pontos} temporários.`, devolver: null } : ganharTemporarios(acao.pontos)
+    const aviso = comLembrete(avisoDe(id, [veio]), acao.resumo)
+    return avisar({ tipo: 'info', titulo: item.name, ...aviso, ...(acao.teste && { outra: { nome: `Rolar ${nomePericia(acao.teste)}`, fazer: () => ehDaFicha(id) && rolarPericia(acao.teste!) } }) }, 20_000)
+  }
   const nome = acao.id === item.id ? acao.nome : `${acao.nome} (${item.name || 'item'})`
   const pago = await pagar(nome, custo, true, 0, 0)
   const id = ficha.agente?.id
@@ -959,7 +981,7 @@ export function fazerInterludio(i: Interludio) {
   if (i.dormir) saidas.push(ganhar('pv', g.pv))
   if (agente.optionalRules.determination) {
     if (i.relaxar) saidas.push(ganhar('pd', g.pd))
-    if (g.temporarios) saidas.push(ganharTemporarios(g.temporarios))
+    if (g.temporarios) saidas.push(ganharTemporarios(g.temporarios, { ficam: true }))
   } else {
     if (i.dormir) saidas.push(ganhar('pe', g.pe))
     if (i.relaxar) saidas.push(ganhar('san', g.san))

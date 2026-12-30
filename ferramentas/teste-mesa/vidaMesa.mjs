@@ -30,8 +30,8 @@ const agente = {
   info: { ...base.info, name: 'Roberto' },
   // Treinado no que as três defesas especiais pedem.
   skills: { ...base.skills, fortitude: { ...base.skills.fortitude, training: 10 }, reflexos: { ...base.skills.reflexos, training: 5 }, luta: { ...base.skills.luta, training: 5 } },
-  resources: { ...base.resources, pv: { current: 40, maxOverride: 80 } },
-  scene: { tempPv: [{ source: 'Tela de Ruído', amount: 30, physical: true }] },
+  resources: { ...base.resources, pv: { current: 40, maxOverride: 80 }, pe: { current: 10, maxOverride: 30 } },
+  scene: { tempPv: [{ source: 'Tela de Ruído', amount: 30, physical: true }], tempPe: 2, lastingPe: 7 },
   attacks: [ataque('fz', 'Fuzil', 'Longo', 'pontaria', '21', 60, 'Balístico'), ataque('ps', 'Pistola', 'Médio', 'pontaria', '10', -60, 'Balístico'), ataque('fc', 'Faca', '-', 'luta', '1d4+2', 0, 'Corte')],
 }
 await gravar(`campanhas/${m.campanha}`, { name: 'Teste', gmUid: m.uid, gmName: 'Mestre', members: [uid], createdAt: new Date().toISOString() })
@@ -68,6 +68,17 @@ async function chega(oque, pv, temporaria) {
   conferir(false, `${oque}: ${JSON.stringify(visto)}`)
 }
 
+async function pontos(oque, certo) {
+  let visto
+  for (let i = 0; i < 40; i++) {
+    const { resources, scene } = JSON.parse((await ler(`agentes/${ficha}`)).json.stringValue)
+    visto = [resources.pe.current, scene.tempPe, scene.lastingPe].join()
+    if (visto === certo) return conferir(true, oque)
+    await P.waitForTimeout(150)
+  }
+  conferir(false, `${oque}: ${visto}`)
+}
+
 await P.keyboard.press('m')
 await P.getByLabel('Escolher a imagem do mapa').setInputFiles(await mapaDeTeste(P))
 await esperar(P, 'o mapa chegou', () => window.mesaTeste.cena.mapa)
@@ -94,6 +105,8 @@ await parte('Na mesa', async () => {
   await P.evaluate(() => { const s = window.mesaTeste; return s.mudarTemporarios(s.cena.tokens.find((t) => t.nome === 'Roberto').id, 9) })
   await chega('o mestre escreve o total', 35, 9)
   await foto(P, 'vida-mesa')
+  await P.evaluate(() => { const s = window.mesaTeste; return s.somarRecurso([s.cena.tokens.find((t) => t.nome === 'Roberto').id], 'pe', -3) })
+  await pontos('o PE que o mestre tira sai dos temporários', '10,0,6')
 })
 await parte('No Escudo', async () => {
   const E = await m.contexto.newPage()
@@ -104,6 +117,9 @@ await parte('No Escudo', async () => {
   await E.getByRole('button', { name: 'PV −5 em Roberto' }).click()
   await chega('o dano do Escudo gasta a temporária', 35, 4)
   await foto(E, 'vida-escudo')
+  await E.getByRole('button', { name: 'PE −5 em Roberto' }).click()
+  await pontos('no Escudo também', '10,0,1')
+  await E.getByText('+1', { exact: true }).first().waitFor()
 })
 await navegador.close()
 const todas = [...falhas, ...erros]
