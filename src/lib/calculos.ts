@@ -154,7 +154,7 @@ export function calcular(agente: Agente): Calculado {
     limitePe,
     limitePeCalculado,
     mental: auto.mental,
-    resistencias: Object.entries(auto.resiste).map(([tipo, valor]) => `${tipo} ${valor}`),
+    resistencias: [...Object.entries(auto.resiste).map(([tipo, valor]) => `${tipo} ${valor}`), ...auto.metade.map((tipo) => `${tipo}: metade`)],
     atributos,
     dados: auto.dados,
     pv,

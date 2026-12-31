@@ -9,6 +9,8 @@ const agente = (titulos: string[], mais = {}) => agenteSchema.parse({ abilities:
 describe('ajudar os aliados', () => {
   it('toda ajuda tem botão na habilidade, efeito que existe e texto', () => {
     for (const nome of CHAVES_AJUDA) {
+      // Os rituais têm o próprio teste, em efeitosDeRitual.test.ts.
+      if (nome === 'ritual') continue
       const a: Ajuda = AJUDAS[nome]
       const quem = a.pericia ? agente([], { skills: { [a.pericia.chaves[0]]: { training: a.pericia.treino } } }) : agente([a.nome])
       expect(ajudasDaFicha(quem)).toContain(nome)

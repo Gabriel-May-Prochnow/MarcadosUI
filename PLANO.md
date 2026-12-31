@@ -741,3 +741,16 @@ Pedido do usuário: "Pense em mais levas de automação também para ir fazendo 
   - A conta usa todo o dano que passou, também a parte que a vida temporária segurou.
 - [x] Levas 12 a 14 publicadas em 30/12/2026, 08:37 (6d2828b).
 - [x] Manobras numa aba própria no alto de Combate, ao lado de Ataques, e sem passar da largura do celular (pedido do usuário, 30/12/2026).
+
+## Etapa 55: terminar as automações, levas 15 a 24 (30/12/2026, pedido do usuário)
+
+O usuário escolheu "Todas, nesta ordem" para as levas 15 a 23; a 24 (homebrew) espera as respostas dele. Publicar só com o ok dele.
+
+- [x] Leva 15, rituais que deixam algo somado, em você ou num aliado (testes `rituais.mjs` e `ajudar.mjs`). São 29.
+  - Ao conjurar, a pessoa diz quem recebe, o atributo, a arma ou o elemento. Ao lado do mapa, os aliados no alcance aparecem na lista e o mestre grava na ficha deles, se ela deixar.
+  - Conjurar de novo troca o efeito; em outra arma, valem os dois. A arma de um aliado é ele quem escolhe, em "Nesta cena"; até lá, vale em todas.
+  - Amaldiçoar Arma não rola mais os dados ao conjurar: eles entram em cada ataque com a arma.
+  - Armadura de Sangue só soma o que passar da proteção vestida. Aprimorar Mente em Presença sobe também a DT dos rituais; os PE não mudam.
+  - Ódio Incontrolável verdadeiro: metade do dano físico, sem a resistência 5 junto.
+  - Contato Paranormal dura um dia e não acaba com a cena. O dado entra no próximo teste, quando a pessoa pede.
+  - Ficam só como lembrete: a modificação de Amaldiçoar Tecnologia, os −1d20 dos inimigos (Fortalecimento Sensorial), a imunidade a condições (Medo Tangível) e a perda do personagem (Martírio de Sangue).

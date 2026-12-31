@@ -1,6 +1,7 @@
 <script lang="ts">
   // Na vez do jogador: em quem ele mira, os ataques da ficha num toque e "Terminar a minha vez". Sem a conta
   // aberta ou sem ficha na campanha, só o alvo e o botão de terminar.
+  import { setContext } from 'svelte'
   import { totalDePontos } from '../lib/pontosTemporarios'
   import { ficha as aberto } from '../lib/estado.svelte'
   import type { Ataque, Ritual } from '../lib/esquema'
@@ -8,7 +9,8 @@
   import { comEfeitos } from '../lib/efeitoRolagem'
   import { efeitosNoAtaque } from '../lib/habilidadesAutomaticas'
   import { nomesDoUso } from '../lib/habilidadesClasse'
-  import { alcanceDoAtaque, noAlcance, type ChaveAlcance } from '../lib/mesa/alcance'
+  import { alcanceDoAtaque, MESA_DA_FICHA, noAlcance, type ChaveAlcance, type MesaDaFicha } from '../lib/mesa/alcance'
+  import type { paraConjurar } from '../lib/destinoDoRitual.svelte'
   import type { Token } from '../lib/mesa/cena'
   import { TURNOS_PARA_MORRER, type ModoEspera } from '../lib/mesa/iniciativa'
   import { nomeDosDados, somaDosAjustes } from '../lib/mesa/posicao'
@@ -87,11 +89,23 @@
     rolarAtaqueDaFicha(comAjustes(ataque), { daMesa: true })
   }
 
-  function conjurar(ritual: Ritual, forma: FormaRitual) {
+  // Os rituais em aliados usam o mesmo caminho da ficha ao lado do mapa.
+  setContext<MesaDaFicha>(MESA_DA_FICHA, {
+    noMapa: true,
+    vendo: undefined,
+    verAlcance: () => {},
+    aliados: (chave) => {
+      const vistas = new Set<string>()
+      return noAlcance(jogador.cena, token, chave).filter((t) => t.fichaId && t.fichaId !== ficha && !t.oculto && !vistas.has(t.fichaId) && vistas.add(t.fichaId)).map((t) => ({ id: t.id, nome: t.nome || 'Personagem sem nome' }))
+    },
+    ajudar: (ajuda, forca, alvos, efeito) => ficha && jogador.ajudar(ficha, ajuda, forca, alvos, efeito),
+  })
+
+  function conjurar(ritual: Ritual, forma: FormaRitual, para: ReturnType<typeof paraConjurar>) {
     if (esperando) return
     pausa()
     tela = 'ataques'
-    void usarRitual(ritual, forma)
+    void usarRitual(ritual, forma, [], para)
   }
 
   function esperar(como: ModoEspera) {

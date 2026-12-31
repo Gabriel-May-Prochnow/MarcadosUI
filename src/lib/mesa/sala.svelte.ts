@@ -130,7 +130,8 @@ import { gastarPontos } from '../pontosTemporarios'
 import { ajustesDoAtaque, type Ajuste } from './posicao'
 import { dtDoDanoMassivo, SEM_PROTECAO, type Protecao } from './protecao'
 import { lerDt, rituaisDaFicha, type RitualNaMesa } from './rituais'
-import { AJUDAS, ajudasDaFicha, comAjuda, textoDaAjuda, type Ajuda, type ChaveAjuda } from '../ajudas'
+import { jeitosDosRituais, rituaisParaAliados } from '../efeitosDeRitual'
+import { AJUDAS, ajudasDaFicha, comAjuda, ritualDaAjuda, textoDaAjuda, type Ajuda, type ChaveAjuda } from '../ajudas'
 import { abaloDaPerda, dadosContraMedo, danoDaLinha, danoParaPD, juntarPresencas, perdaDoPedido, presencaDoToken, resistenciaMental, rotuloDaPresenca, SIGLA_PERDA, type LinhaPresenca, type PedidoPresenca, type Presenca } from './presenca'
 import { lanceDe } from '../dados3d/criticos'
 import { comPontos, sumiu, type Rastro } from './rastro'
@@ -671,6 +672,8 @@ export interface FichaMesa {
   contraPresenca: number
   /** Habilidades desta ficha que ajudam os aliados. */
   ajudas: ChaveAjuda[]
+  /** Rituais dela que deixam algo num aliado, pelo id do catálogo. */
+  fortalecem: string[]
   defesasDano: DefesasDano
   /** Turnos que começou morrendo: as marcas da ficha. */
   turnosMorrendo: number
@@ -3223,13 +3226,15 @@ export class SalaMestre extends Sala {
   aoAjudar: (titulo: string, texto: string, desfazer?: () => void) => void = () => {}
 
   /** A habilidade de `quem` nos personagens destes tokens: soma na ficha deles, ou só avisa os donos. */
-  async ajudar(quem: string, ajuda: ChaveAjuda, forca: number, tokens: string[], onde = this.cenaId) {
+  async ajudar(quem: string, ajuda: ChaveAjuda, forca: number, tokens: string[], onde = this.cenaId, chave?: string) {
     const autor = this.fichas.find((f) => f.id === quem)
-    const { faz, nome, efeito, um }: Ajuda = AJUDAS[ajuda]
+    const doRitual = ajuda === 'ritual' ? ritualDaAjuda(autor?.fortalecem ?? [], chave) : null
+    if (ajuda === 'ritual' && !doRitual) return
+    const { faz, nome, efeito, um }: Ajuda = doRitual ? { ...AJUDAS.ritual, nome: doRitual.nome, efeito: chave } : AJUDAS[ajuda]
     const alvos = [...new Set(this.viva(onde).tokens.filter((t) => tokens.includes(t.id) && t.fichaId !== quem && !t.oculto).map((t) => t.fichaId))].flatMap((id) => this.fichas.filter((f) => f.id === id)).slice(0, um ? 1 : 20)
     if (!autor?.ajudas.includes(ajuda) || !alvos.length) return
     const titulo = `${autor.nome}: ${nome}`.slice(0, 120)
-    const texto = textoDaAjuda(ajuda, forca)
+    const texto = textoDaAjuda(ajuda, forca, doRitual ? chave : undefined)
     if (faz === 'denovo') {
       const pericia = this.ultimoTeste.get(alvos[0].id)
       const p = pericia && alvos[0].pericias[pericia]
@@ -3789,13 +3794,14 @@ export class SalaMestre extends Sala {
           resistencias: { fortitude: resistencia('fortitude'), reflexos: resistencia('reflexos'), vontade: resistencia('vontade') },
           vigor: agente.attributes.VIG,
           forca: agente.attributes.FOR,
-          jeitos: JEITOS.filter((n) => achar(agente, n)),
+          jeitos: [...JEITOS.filter((n) => achar(agente, n)), ...jeitosDosRituais(agente.scene.effects)],
           pericias: Object.fromEntries(Object.entries(calc.pericias).map(([c, p]) => [c, { dados: dadosEm(c), bonus: p.bonus, treinada: (agente.skills[c]?.training ?? 0) > 0 }])),
           nex: agente.nex,
           mental: Math.max(resistenciaMental(agente), calc.mental),
           contraMedo: dadosContraMedo(agente),
           contraPresenca: agente.scene.effects.includes('ajuda:confianca') ? 5 : 0,
           ajudas: ajudasDaFicha(agente),
+          fortalecem: rituaisParaAliados(agente),
           defesasDano: { ...daFicha, resistencias: [...daFicha.resistencias, ...calc.resistencias] },
           turnosMorrendo: agente.conditions.deathMarks.filter(Boolean).length,
           editavel: doc.gmCanEdit,
@@ -4232,7 +4238,7 @@ export class SalaMestre extends Sala {
     } else if (m.t === 'ajudar') {
       if (!jogador.nome || Date.now() - jogador.ultimoSinal < INTERVALO_SINAL || !this.jogaCom(jogador, m.ficha)) return
       jogador.ultimoSinal = Date.now()
-      await this.ajudar(m.ficha, m.ajuda, m.forca, m.alvos.filter((id) => jogador.recebido.tokens.has(id)), this.cenaDe(jogador.nome))
+      await this.ajudar(m.ficha, m.ajuda, m.forca, m.alvos.filter((id) => jogador.recebido.tokens.has(id)), this.cenaDe(jogador.nome), m.efeito)
     } else if (m.t === 'agir' || m.t === 'defesa') {
       const onde = this.cenaDe(jogador.nome)
       const { iniciativa, tokens } = this.viva(onde)
@@ -5061,8 +5067,8 @@ export class SalaJogador extends Sala {
   /** Um aliado usou uma habilidade no personagem daqui. */
   aoAjuda: (titulo: string, texto: string) => void = () => {}
 
-  ajudar(ficha: string, ajuda: ChaveAjuda, forca: number, alvos: string[]) {
-    this.ligacao?.enviar({ t: 'ajudar', ficha, ajuda, forca, alvos } satisfies MensagemJogador)
+  ajudar(ficha: string, ajuda: ChaveAjuda, forca: number, alvos: string[], efeito?: string) {
+    this.ligacao?.enviar({ t: 'ajudar', ficha, ajuda, forca, alvos, efeito } satisfies MensagemJogador)
   }
 
   mandarBilhete(texto: string) {

@@ -8,9 +8,16 @@
   import { formasDoRitual, NOMES_FORMAS, recursoDoGasto, type FormaRitual } from '../lib/gasto'
   import { lerAlcance, type ChaveAlcance } from '../lib/mesa/alcance'
   import { vidaDoRitual } from '../lib/vidaTemporaria'
+  import { getContext } from 'svelte'
+  import { Destinos, paraConjurar } from '../lib/destinoDoRitual.svelte'
+  import { naoCabe, ritualQueFica } from '../lib/efeitosDeRitual'
+  import { MESA_DA_FICHA, type MesaDaFicha } from '../lib/mesa/alcance'
+  import ParaQuem from '../ficha/ParaQuem.svelte'
   import Icone from '../componentes/Icone.svelte'
 
-  let { agente, chega, desligado, usar }: { agente: Agente; /** O alvo está neste alcance? */ chega: (alcance: ChaveAlcance) => boolean; desligado: boolean; usar: (r: Ritual, forma: FormaRitual) => void } = $props()
+  let { agente, chega, desligado, usar }: { agente: Agente; /** O alvo está neste alcance? */ chega: (alcance: ChaveAlcance) => boolean; desligado: boolean; usar: (r: Ritual, forma: FormaRitual, para: ReturnType<typeof paraConjurar>) => void } = $props()
+  const mesa = getContext<MesaDaFicha | undefined>(MESA_DA_FICHA)
+  const destinos = new Destinos()
 
   const recurso = $derived(recursoDoGasto(agente))
   const tem = $derived(Math.max(0, agente.resources[recurso.chave].current) + totalDePontos(agente.scene))
@@ -34,15 +41,17 @@
       {#if aberto === r.id && agente.optionalRules.complexCasting}
         <button class="comecar botao-primario" disabled={desligado} onclick={() => comecarConjuracao(r)}>Começar a conjurar, em três rodadas</button>
       {:else if aberto === r.id}
+      <ParaQuem {agente} {r} destino={destinos.de(r.id)} />
       <div class="formas">
         {#each formasDoRitual(r) as f (f)}
           {@const conta = contaDoRitual(agente, r, f)}
           {@const custo = conta.custo}
           {@const dados = r.forms[f].trim() && `${r.forms[f].trim()}${conta.dano ? `+${conta.dano}` : ''}`}
           {@const vida = vidaDoRitual(r, f)?.valor}
-          <button disabled={desligado} onclick={() => usar(r, f)} aria-label="Usar {r.name || 'ritual'}, forma {NOMES_FORMAS[f]}: {custo} {recurso.sigla}{dados ? ` e rolar ${dados}` : vida ? `, +${vida} de Vida temporária` : ''}">
+          {@const falta = naoCabe(ritualQueFica(r, f), destinos.de(r.id))}
+          <button disabled={desligado || !!falta} onclick={() => usar(r, f, paraConjurar(r, f, destinos.de(r.id), mesa))} aria-label="Usar {r.name || 'ritual'}, forma {NOMES_FORMAS[f]}: {custo} {recurso.sigla}{dados ? ` e rolar ${dados}` : vida ? `, +${vida} de Vida temporária` : ''}">
             <small>{NOMES_FORMAS[f]} <b class:falta={custo > tem}>{custo} {recurso.sigla}</b></small>
-            <span>{#if dados}<Icone nome="d20" tamanho={14} /> {dados}{:else if vida}+{vida} de Vida temp.{:else}Usar{/if}</span>
+            <span>{#if dados}<Icone nome="d20" tamanho={14} /> {dados}{:else if vida}+{vida} de Vida temp.{:else}{falta || 'Usar'}{/if}</span>
           </button>
         {/each}
       </div>

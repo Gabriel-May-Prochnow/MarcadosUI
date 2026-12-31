@@ -1,13 +1,12 @@
 // Rituais com teste de resistência na mesa: o que a ficha de quem conjura diz deles. Puro, testado no Vitest.
 
 import { semAcento } from '../agentes'
-import { RITUAIS } from '../catalogo/rituais'
-import type { RitualCatalogo } from '../catalogo/tipos'
 import type { ParteDano } from '../dados'
-import type { Agente, Ritual } from '../esquema'
+import type { Agente } from '../esquema'
 import { FORMAS_RITUAL, formasDoRitual, nomeDaForma } from '../gasto'
 import { efeitosNoRitual } from '../habilidadesAutomaticas'
 import { TIPOS_DANO } from '../regras'
+import { ritualNoCatalogo } from '../ritualNoCatalogo'
 import { dtDoExplosivo, EXPLOSIVOS } from '../usosDeItem'
 import { lerAlcance, type ChaveAlcance } from './alcance'
 import type { ChaveResistencia } from './sala.svelte'
@@ -32,16 +31,6 @@ export function lerResistencia(texto: string): Pick<RitualNaMesa, 'chave' | 'pas
   const [chave, outra] = CHAVES.filter((c) => t.includes(c))
   if (!chave) return null
   return { chave, passa: outra ? 'confira' : /anula|evita|desacredita/.test(t) ? 'nada' : 'metade' }
-}
-
-let porId: Map<string, RitualCatalogo> | undefined
-let porNome: Map<string, RitualCatalogo> | undefined
-
-/** O do catálogo; pelo nome nas fichas vindas do C.R.I.S. */
-export function ritualNoCatalogo(r: Pick<Ritual, 'catalogId' | 'name'>): RitualCatalogo | undefined {
-  porId ??= new Map(RITUAIS.map((x) => [x.id, x]))
-  porNome ??= new Map(RITUAIS.map((x) => [semAcento(x.nome), x]))
-  return porId.get(r.catalogId) ?? porNome.get(semAcento(r.name).trim())
 }
 
 /** Os rituais e os explosivos da ficha que pedem teste, pelo nome que aparece na rolagem. */

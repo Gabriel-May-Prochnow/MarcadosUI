@@ -108,6 +108,10 @@ export function danoQuePassa(total: number, partes: ParteDano[], alvo: Defesas, 
       valor *= 2
       motivos.push(`${nome} em dobro`)
     }
+    if (tipo && valor > 0 && alvo.resistencias.some((x) => x.endsWith(': metade') && igual(x.slice(0, -8), tipo))) {
+      valor = Math.floor(valor / 2)
+      motivos.push(`metade de ${nome}`)
+    }
     const rd = tipo ? Math.max(0, ...alvo.resistencias.flatMap((x) => { const m = /^(.+) (\d+)$/.exec(x); return m && igual(m[1], tipo) ? [Number(m[2])] : [] })) : 0
     if (rd && valor > 0) {
       motivos.push(`−${Math.min(rd, valor)} de ${nome}`)

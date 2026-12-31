@@ -217,10 +217,10 @@
     return perto.filter((t) => t.fichaId && t.fichaId !== fichaAberta && !t.oculto && tabuleiro?.mostra(t) && !fichas.has(t.fichaId) && fichas.add(t.fichaId)).map((t) => ({ id: t.id, nome: t.nome || 'Personagem sem nome' }))
   }
 
-  function ajudarDaFicha(ajuda: ChaveAjuda, forca: number, alvos: string[]) {
+  function ajudarDaFicha(ajuda: ChaveAjuda, forca: number, alvos: string[], efeito?: string) {
     if (!fichaAberta) return
-    if (mestre) void mestre.ajudar(fichaAberta, ajuda, forca, alvos)
-    else jogador?.ajudar(fichaAberta, ajuda, forca, alvos)
+    if (mestre) void mestre.ajudar(fichaAberta, ajuda, forca, alvos, undefined, efeito)
+    else jogador?.ajudar(fichaAberta, ajuda, forca, alvos, efeito)
   }
 
   /** Mirar mostra a todos quem vai ser atacado; o dano rolado já vem com ele escolhido para o mestre. */

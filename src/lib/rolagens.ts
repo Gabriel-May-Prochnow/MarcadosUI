@@ -8,7 +8,7 @@ import { novoAtaque } from './esquema'
 import { ErroExpressao, formatarDetalhe, rolarAtaque, rolarExpressao, rolarTeste, type Dado, type ResultadoAtaque, type ResultadoTeste } from './dados'
 import { confirmar } from './dialogos.svelte'
 import { avisar, ficha, registrarRolagem, type Aviso } from './estado.svelte'
-import { contaDoGasto, custoDaHabilidade, custoDoParanormal, dtParaConjurar, nomeDaForma, recursoDoGasto, type AcaoDoItem, type CustoDoParanormal, type FormaRitual } from './gasto'
+import { FORMAS_RITUAL, contaDoGasto, custoDaHabilidade, custoDoParanormal, dtParaConjurar, nomeDaForma, recursoDoGasto, type AcaoDoItem, type CustoDoParanormal, type FormaRitual } from './gasto'
 import { NOMES_ATRIBUTOS, nomePericia, type Atributo } from './regras'
 import { achar, comEfeitos, nomeDaHabilidade, somarDano, type Efeito } from './efeitoRolagem'
 import { efeitosNoAtaque, nomeBonito } from './habilidadesAutomaticas'
@@ -22,7 +22,9 @@ import { hacking, mudarHacking } from './hacking.svelte'
 import { bonusDeManobra, confrontoPor, morreNoGolpe, semArma } from './manobras'
 import { ANDAR, contaDoUsoDePericia, resultadoDoUso, type Dificuldade, type Escolhas, type UsoDePericia } from './usosDePericia'
 import { PERIGOS, dadosDaQueda, dtDoPerigo, enfrentar, type DepoisDoTeste, escreverVeneno } from './perigos'
-import { EFEITOS_DE_CENA, efeitosEmUso } from './efeitosDeCena'
+import { semAcento } from './texto'
+import { efeitoDaCena, efeitosEmUso } from './efeitosDeCena'
+import { chaveDoRitual, comRitual, ritualQueFica, semNada, type EscolhasDoRitual } from './efeitosDeRitual'
 import { SEM_BATERIA, curaDoRitual, EXPLOSIVOS, type UsoDoItem } from './usosDeItem'
 import { descontosDasCondicoes, somaDosDescontos, type Desconto, type TesteComCondicao } from './condicoesNoTeste'
 import { opcoesDeNovo, trocarPior, umParaRolar, type DeNovo } from './rolarDeNovo'
@@ -67,7 +69,16 @@ function comBonus(r: ResultadoTeste, atributo: Atributo): { r: ResultadoTeste; s
   if (!ficha.agente) return guardado
   let teste = guardado.r
   const saidas = guardado.saida ? [guardado.saida] : []
-  for (const { efeito } of efeitosEmUso(ficha.agente)) {
+  for (const { chave, efeito } of efeitosEmUso(ficha.agente)) {
+    if (efeito.umDado && ficha.dadoArmado === chave) {
+      const { dados, tiraSanidade } = efeito.umDado
+      ficha.dadoArmado = ''
+      const soma = somarDado(teste, dados, efeito.nome)
+      teste = soma.r
+      const gasta = semMudarNada() ? null : tirarUmaVez(chave)
+      const cobrou = soma.saiu === Number(dados.split('d')[1])
+      saidas.push(juntas([{ texto: `${efeito.nome}: +${soma.saiu}.`, devolver: gasta }, ...(cobrou ? [perderSanidade({ dt: null, passou: false, sanidade: tiraSanidade, permanente: 0 }, efeito.nome)] : [])]))
+    }
     if (!efeito.somaDado) continue
     const { dados, impar } = efeito.somaDado
     const soma = somarDado(teste, dados, efeito.nome)
@@ -79,6 +90,27 @@ function comBonus(r: ResultadoTeste, atributo: Atributo): { r: ResultadoTeste; s
   if (!saidas.length) return { r: teste, saida: null }
   const voltas = saidas.flatMap((s) => s.devolver ?? [])
   return { r: teste, saida: { texto: saidas.map((s) => s.texto).join(' '), devolver: voltas.length ? () => voltas.forEach((v) => v()) : null } }
+}
+
+/** Várias saídas numa só, com um "Desfazer" para todas. */
+function juntas(saidas: Saida[]): Saida {
+  const voltas = saidas.flatMap((s) => s.devolver ?? [])
+  return { texto: saidas.map((s) => s.texto).filter(Boolean).join(' '), devolver: voltas.length ? () => voltas.forEach((v) => v()) : null }
+}
+
+/** Tira uma das vezes de um efeito da cena; devolve como desfazer. */
+export function tirarUmaVez(chave: string): (() => void) | null {
+  const efeitos = ficha.agente?.scene.effects
+  const i = efeitos?.indexOf(chave) ?? -1
+  if (!efeitos || i < 0 || ficha.somenteLeitura) return null
+  efeitos.splice(i, 1)
+  return () => ficha.agente!.scene.effects.push(chave)
+}
+
+/** O ritual passa a valer em outra arma da ficha. */
+export function trocarArmaDoRitual(chave: string, ataque: string) {
+  const nova = efeitoDaCena(chave)?.naArma?.com(ataque)
+  if (nova && ficha.agente && !ficha.somenteLeitura) ficha.agente.scene.effects = comRitual(ficha.agente.scene.effects.filter((x) => x !== chave), nova)
 }
 
 /** Gasta o bônus guardado que a pessoa escolheu, para o teste ou para o dano. Null = nenhum. */
@@ -211,6 +243,8 @@ interface DoTeste {
   dt?: number
   /** Dados de d20 a mais ou a menos. */
   dados?: number
+  /** No lugar do da perícia. */
+  atributo?: Atributo
   /** O resultado em palavras, quando nada muda na ficha: ainda dá para rolar de novo. */
   diz?: (total: number) => string
   /** Outros botões no resultado. */
@@ -219,8 +253,9 @@ interface DoTeste {
   aoFim?: (passou: boolean, total: number) => Saida[]
 }
 
-export function rolarPericia(chave: string, extra = 0, motivo = '', { dt, dados = 0, aoFim, diz, botoes = [] }: DoTeste = {}) {
-  const p = ficha.calc?.pericias[chave]
+export function rolarPericia(chave: string, extra = 0, motivo = '', { dt, dados = 0, aoFim, diz, botoes = [], atributo }: DoTeste = {}) {
+  const daFicha = ficha.calc?.pericias[chave]
+  const p = daFicha && atributo ? { ...daFicha, atributo, valorAtributo: ficha.calc!.atributos[atributo] + daFicha.dados } : daFicha
   const id = ficha.agente?.id
   if (!p || !id) return
   const menos = descontos({ atributo: p.atributo, pericia: chave })
@@ -773,12 +808,18 @@ interface MaisDaConjuracao {
   guardar?: 'corpo' | 'arma' | null
   /** Como reação, em vez de dar vida temporária (Tela de Ruído): o dano que levou, ou null se não foi escrito. */
   reacao?: { sofrido: number | null }
+  /** Quem recebe o que o ritual deixa somado, e em quê. */
+  fica?: { emMim: boolean; escolhas?: Partial<EscolhasDoRitual> }
+  /** Sede de Adrenalina: a perícia que falhou, refeita com Presença. */
+  refazer?: 'acrobacia' | 'atletismo'
+  /** O ritual funcionou: hora de contar à mesa quem recebeu. */
+  aoValer?: () => void
   /** Quando os dados param. */
   aoFim?: (passou: boolean) => void
 }
 
 /** Conjura: gasta o PE da forma, faz o teste de Ocultismo (se a ficha ou a campanha usam) e rola os dados dela. */
-export async function usarRitual(ritual: Ritual, forma: FormaRitual, opcoes: string[] = [], { teste = semAjuste(), complexa, guardar = null, reacao, aoFim }: MaisDaConjuracao = {}): Promise<boolean> {
+export async function usarRitual(ritual: Ritual, forma: FormaRitual, opcoes: string[] = [], { teste = semAjuste(), complexa, guardar = null, reacao, fica = { emMim: true }, refazer, aoValer, aoFim }: MaisDaConjuracao = {}): Promise<boolean> {
   const nome = nomeDaForma(ritual, forma)
   try {
     // Dados escritos errado aparecem antes de gastar.
@@ -813,9 +854,22 @@ export async function usarRitual(ritual: Ritual, forma: FormaRitual, opcoes: str
   const vida = vidaDoRitual(ritual, forma)
   const comReacao = reacao && vida?.reacao ? { ...reacao, segura: vida.reacao } : null
   const fonte = ritual.name || 'Ritual'
-  const rolar = () => rolarRitual(dados, nome, conta.dano, maisDt, vida ? { fonte, regra: vida } : undefined)
+  const deixa = ritualQueFica(ritual, forma)
+  const ligado = deixa && !semNada(deixa, fica.escolhas ?? {}) ? chaveDoRitual(deixa, ritual.element, fica.escolhas) : ''
+  const ligar = (): Saida[] => {
+    if (!ligado || comReacao) return []
+    if (fica.emMim) return [ligarNaCena(ligado, deixa!.vezes)]
+    return [{ texto: `Em quem recebeu: ${efeitoDaCena(ligado)!.resumo}.`, devolver: null }]
+  }
+  // Os dados de Amaldiçoar Arma são da arma, a cada ataque: não são rolados ao conjurar.
+  const daArma = !!deixa?.arma && !!dados
+  const rolar = () => {
+    if (!daArma) rolarRitual(dados, nome, conta.dano, maisDt, vida ? { fonte, regra: vida } : undefined)
+    aoValer?.()
+    if (refazer && !comReacao && ehDaFicha(id)) rolarPericia(refazer, 0, `${fonte}, de novo`, { atributo: 'PRE' })
+  }
   /** O que o ritual faz na própria ficha, sem dados. */
-  const naFicha = () => (comReacao ? [segurarDano(comReacao.segura, comReacao.sofrido)] : vida?.valor ? [ganharVida(fonte, vida.valor, vida.soFisica)] : [])
+  const naFicha = () => (comReacao ? [segurarDano(comReacao.segura, comReacao.sofrido), ...(vida!.valor === 0 && !semMudarNada() ? [ficarCom('atordoado')] : [])] : [...(vida?.valor ? [ganharVida(fonte, vida.valor, vida.soFisica)] : []), ...ligar()])
   const lembretes = [...(complexa?.aoPassar ?? []), ...(maisDt ? [`+${maisDt} na DT para resistir`] : [])]
   const lembrar = lembretes.length ? [{ texto: `${lembretes.join('. ')}.`, devolver: null }] : []
   if (!testa || !pericia) {
@@ -934,8 +988,11 @@ export function soltarRitual(r: RitualPreparado) {
   if (!agente || ficha.somenteLeitura) return
   if (!ficha.modoTeste) tirarPreparado(r.id)
   const guardado = vidaPeloNome(agente.rituals.list, r.name)
-  rolarRitual(r.dice, r.name, 0, r.dt, guardado ? { fonte: guardado.ritual.name, regra: guardado.vida } : undefined)
+  // Os dados de Amaldiçoar Arma são da arma.
+  if (!/^amaldicoar arma \(/.test(semAcento(r.name))) rolarRitual(r.dice, r.name, 0, r.dt, guardado ? { fonte: guardado.ritual.name, regra: guardado.vida } : undefined)
   const vida = guardado?.vida.valor ? [ganharVida(guardado.ritual.name, guardado.vida.valor, guardado.vida.soFisica)] : []
+  const deixa = agente.rituals.list.flatMap((x) => FORMAS_RITUAL.flatMap((f) => (nomeDaForma(x, f) === r.name ? [{ x, fica: ritualQueFica(x, f) }] : [])))[0]
+  if (deixa?.fica) vida.push(ligarNaCena(chaveDoRitual(deixa.fica, deixa.x.element), deixa.fica.vezes))
   const antes = { ...r }
   avisar({ tipo: 'info', titulo: r.name, ...avisoDe(agente.id, [{ texto: [r.note, r.dt ? `+${r.dt} na DT para resistir` : '', 'Solto. Os pontos gastos nele já podem voltar'].filter(Boolean).join('. ') + '.', devolver: ficha.modoTeste ? null : () => ficha.agente!.rituals.prepared.push(antes) }, ...vida]) })
 }
@@ -1277,7 +1334,7 @@ export function acabarCena(efeito?: string) {
   const antes = copia({ scene: agente.scene, ativas: agente.conditions.active })
   const acabaram = efeitosEmUso(agente).filter((x) => !efeito || x.chave === efeito).flatMap(({ efeito: e }) => (e.aoFim ? [e.aoFim] : []))
   if (efeito) agente.scene.effects = agente.scene.effects.filter((x) => x !== efeito)
-  else agente.scene = cenaNova(agente.scene.lastingPe)
+  else agente.scene = { ...cenaNova(agente.scene.lastingPe), effects: agente.scene.effects.filter((x) => efeitoDaCena(x)?.dia) }
   for (const { condicao } of acabaram) if (condicao) agente.conditions.active = comCondicao(agente.conditions.active, condicao, true)
   if (efeito && !acabaram.length) return
   const comTestes = acabaram.filter((x) => x.teste)
@@ -1394,11 +1451,11 @@ function sairDe(condicoes: string[]): Saida {
 
 /** Liga um efeito até o fim da cena, uma vez. */
 function ligarNaCena(chave: string, forca = 1): Saida {
-  const efeito = EFEITOS_DE_CENA[chave]
+  const efeito = efeitoDaCena(chave)!
   const texto = `${efeito.nome}: ${efeito.resumo.charAt(0).toLowerCase()}${efeito.resumo.slice(1)}, em "Nesta cena".`
   if (semMudarNada()) return { texto, devolver: null }
   const antes = [...ficha.agente!.scene.effects]
-  ficha.agente!.scene.effects = [...antes.filter((x) => x !== chave), ...Array<string>(forca).fill(chave)]
+  ficha.agente!.scene.effects = chave.startsWith('ritual:') ? comRitual(antes, chave, forca) : [...antes.filter((x) => x !== chave), ...Array<string>(forca).fill(chave)]
   return { texto, devolver: () => (ficha.agente!.scene.effects = antes) }
 }
 

@@ -107,7 +107,7 @@ const doJogador = z.discriminatedUnion('t', [
   /** Mudou de ideia antes de o mestre resolver. */
   z.object({ t: z.literal('desistir'), id }),
   /** Usou uma habilidade que ajuda os aliados; já pagou na própria ficha. */
-  z.object({ t: z.literal('ajudar'), ficha: z.string().min(1).max(128), ajuda: z.enum(CHAVES_AJUDA), forca: z.number().int().min(1).max(20), alvos: z.array(id).min(1).max(20) }),
+  z.object({ t: z.literal('ajudar'), ficha: z.string().min(1).max(128), ajuda: z.enum(CHAVES_AJUDA), forca: z.number().int().min(1).max(20), alvos: z.array(id).min(1).max(20), efeito: z.string().max(200).optional() }),
   /** Mexeu no quadro do caso. */
   z.object({ t: z.literal('quadro'), caso: id, mudanca: mudancaSchema }),
   /** Não precisa mais do resto deste arquivo. */

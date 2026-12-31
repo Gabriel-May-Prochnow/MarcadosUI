@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { getContext } from 'svelte'
+  import { Destinos, paraConjurar } from '../lib/destinoDoRitual.svelte'
+  import { naoCabe, ritualQueFica } from '../lib/efeitosDeRitual'
+  import { MESA_DA_FICHA, type MesaDaFicha } from '../lib/mesa/alcance'
+  import ParaQuem from './ParaQuem.svelte'
   import { descricaoDe } from '../lib/descricoes.svelte'
   import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
@@ -56,9 +61,12 @@
     aberto = aberto === r.id ? '' : r.id
     marcadas = []
   }
+  const mesa = getContext<MesaDaFicha | undefined>(MESA_DA_FICHA)
+  const destinos = new Destinos()
   async function conjurar(r: Ritual, f: (typeof FORMAS)[number]) {
     const reacao = comoReacao === r.id && vidaDoRitual(r, f)?.reacao ? { sofrido } : undefined
-    if (!(await usarRitual(r, f, [...doRitual(r)], { ...(comBonus === r.id ? { teste: $state.snapshot(teste) } : {}), reacao }))) return
+    const refaz = refazDe(r, f) && !reacao ? refazer : undefined
+    if (!(await usarRitual(r, f, [...doRitual(r)], { ...(comBonus === r.id ? { teste: $state.snapshot(teste) } : {}), reacao, refazer: refaz, ...paraConjurar(r, f, destinos.de(r.id), mesa) }))) return
     sofrido = null
     marcadas = []
     comBonus = ''
@@ -66,11 +74,15 @@
   /** Ritual com dois modos (Tela de Ruído): o que está como reação, e o dano que ela vai segurar. */
   let comoReacao = $state('')
   let sofrido = $state<number | null>(null)
+  /** Sede de Adrenalina: em vez da reação, refaz o teste que falhou. */
+  const refazDe = (r: Ritual, f: (typeof FORMAS)[number]) => vidaDoRitual(r, f)?.valor === 0
+  let refazer = $state<'acrobacia' | 'atletismo'>('acrobacia')
   /** O que o ritual faz na ficha quando não rola dados. */
   function semDados(r: Ritual, f: (typeof FORMAS)[number]) {
     const vida = vidaDoRitual(r, f)
     if (comoReacao === r.id && vida?.reacao) return `−${vida.reacao} do dano`
-    return vida?.valor ? `+${vida.valor} de Vida temporária` : ''
+    if (vida?.valor) return `+${vida.valor} de Vida temporária`
+    return vida?.valor === 0 ? 'Refazer com PRE' : ''
   }
   const precos = (c: { pe: number; pv: number }) => [c.pe || !c.pv ? `${c.pe} ${sigla}` : '', c.pv ? `${c.pv} PV` : ''].filter(Boolean).join(' + ')
 
@@ -235,25 +247,31 @@
         {/if}
         {#if vidaDoRitual(r, 'normal')?.reacao}
           <div class="modos" role="group" aria-label="Como conjurar {r.name}">
-            <button aria-pressed={comoReacao !== r.id} onclick={() => (comoReacao = '')}>Vida temporária</button>
+            <button aria-pressed={comoReacao !== r.id} onclick={() => (comoReacao = '')}>{refazDe(r, 'normal') ? 'Refazer o teste' : 'Vida temporária'}</button>
             <button aria-pressed={comoReacao === r.id} onclick={() => ((comoReacao = r.id), (sofrido = null))}>Reação ao dano</button>
           </div>
+          {#if comoReacao !== r.id && refazDe(r, 'normal')}
+            <label class="sofrido">Teste que falhou <select bind:value={refazer}><option value="acrobacia">Acrobacia</option><option value="atletismo">Atletismo</option></select></label>
+          {/if}
           {#if comoReacao === r.id}
             <label class="sofrido">Dano sofrido <CampoNumero bind:valor={sofrido} nulo min={0} max={999} placeholder="Se quiser tirar já" aria-label="Dano sofrido, para {r.name}" /></label>
           {/if}
         {/if}
+        <ParaQuem {agente} {r} destino={destinos.de(r.id)} />
         <div class="formas">
         {#each formasDoRitual(r) as f (f)}
           {@const conta = contaDoRitual(agente, r, f, doRitual(r))}
+          {@const falta = naoCabe(ritualQueFica(r, f), destinos.de(r.id))}
           {@const custo = precos({ pe: conta.pe + (comBonus === r.id ? aMais : 0), pv: conta.pv })}
           {@const efeito = `${comMaisDados(r.forms[f], conta.maisDados)}${conta.dano ? `+${conta.dano}` : ''}`}
           <button
             class="forma"
+            disabled={!!falta}
             onclick={() => conjurar(r, f)}
             aria-label="Usar {r.name || 'ritual'}, forma {NOMES_FORMAS[f]}: {custo}{r.forms[f].trim() ? ` e rolar ${efeito}` : semDados(r, f) ? `, ${semDados(r, f)}` : ''}"
           >
             <span class="nome-forma">{NOMES_FORMAS[f]} <b class="custo">{custo}</b></span>
-            <span class="efeito">{#if r.forms[f].trim()}<Icone nome="d20" tamanho={14} /> {efeito}{:else}{semDados(r, f) || 'Usar'}{/if}</span>
+            <span class="efeito">{#if r.forms[f].trim()}<Icone nome="d20" tamanho={14} /> {efeito}{:else}{falta || semDados(r, f) || 'Usar'}{/if}</span>
           </button>
         {/each}
         </div>
@@ -508,6 +526,7 @@
     align-items: center;
     gap: var(--space-2);
   }
+  .sofrido select,
   .sofrido :global(input) {
     flex: 1;
     min-width: 0;

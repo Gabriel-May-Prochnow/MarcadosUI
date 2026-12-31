@@ -32,7 +32,7 @@ const fichas = [
   ['longe', 'Longe', m.uid, true, []],
 ]
 for (const [id, name, ownerId, gmCanEdit, poderes] of fichas) {
-  const agente = { ...base, id: `${id}-${m.campanha}`, nex: 65, attributes: { ...base.attributes, INT: 3 }, info: { ...base.info, name }, abilities: poderes.map(poder), resources: { ...base.resources, pe: { current: 20 } }, ...(id === 'bia' ? { skills: { ...base.skills, medicina: { ...base.skills.medicina, training: 15 }, tatica: { ...base.skills.tatica, training: 15 } } } : {}), ...(id === 'duda' ? {} : { conditions: { dying: id === 'caio', active: id === 'caio' ? ['inconsciente'] : [] } }), ...(id === 'caio' ? { resources: { ...base.resources, pv: { current: 0, maxOverride: null } } } : {}) }
+  const agente = { ...base, id: `${id}-${m.campanha}`, nex: 65, attributes: { ...base.attributes, INT: 3 }, info: { ...base.info, name }, abilities: poderes.map(poder), resources: { ...base.resources, pe: { current: 20 } }, ...(id === 'bia' ? { skills: { ...base.skills, medicina: { ...base.skills.medicina, training: 15 }, tatica: { ...base.skills.tatica, training: 15 } } } : {}), ...(id === 'bia' ? { rituals: { list: [{ id: 'odio', name: 'Ódio Incontrolável', element: 'Sangue', circle: 1, range: 'Toque', target: '1 pessoa', extraCost: { discente: 2, verdadeiro: 5 } }] } } : {}), ...(id === 'duda' ? {} : { conditions: { dying: id === 'caio', active: id === 'caio' ? ['inconsciente'] : [] } }), ...(id === 'caio' ? { resources: { ...base.resources, pv: { current: 0, maxOverride: null } } } : {}) }
   await gravar(`agentes/${agente.id}`, { json: JSON.stringify(agente), name, ownerName: 'x', updatedAt: agora, version: 1, ownerId, campaignId: m.campanha, private: false, gmCanEdit, anyoneCanEdit: false })
 }
 await B.goto(`${SITE}/#/mesa/${m.codigo}`)
@@ -110,8 +110,23 @@ try {
   conferir(true, 'o teste do aliado foi rolado de novo')
   await foto(P, 'ajudar-3')
 
-  console.log('Primeiros socorros')
+  console.log('Ritual num aliado')
   const limpar = async () => { for (let n = await B.locator('.avisos .aviso').count(); n > 0; n--) await B.locator('.avisos .aviso').first().getByRole('button', { name: /Fechar/ }).click().catch(() => {}) }
+  await limpar()
+  await lado.getByRole('button', { name: 'Rituais', exact: true }).or(lado.getByRole('tab', { name: 'Rituais', exact: true })).first().click()
+  await abrirCartao(lado, 'Ódio Incontrolável')
+  conferir(!(await lado.getByRole('checkbox', { name: 'Longe' }).count()), 'quem está longe não aparece')
+  await lado.getByRole('checkbox', { name: 'Eu', exact: true }).uncheck()
+  await lado.getByRole('checkbox', { name: 'Ana' }).check()
+  await foto(B, 'ritual-1')
+  await lado.getByRole('button', { name: /Usar Ódio Incontrolável, forma Normal/ }).click()
+  const antesDoRitual = (await efeitos('ana')).split(',').filter((x) => x && !x.startsWith('ritual')).join()
+  conferir(await ate('ana', [antesDoRitual, 'ritual:odio-incontrolavel:0::'].filter(Boolean).join()), 'entrou na ficha da Ana')
+  await foto(P, 'ritual-2')
+  await P.locator('.aviso', { hasText: 'Ódio Incontrolável' }).getByRole('button', { name: 'Desfazer' }).last().click()
+  conferir(await ate('ana', antesDoRitual), 'o mestre desfaz')
+
+  console.log('Primeiros socorros')
   await limpar()
   // Só os dados: os bytes são dos nomes dos documentos, que não podem repetir.
   await B.evaluate(() => { const antes = crypto.getRandomValues.bind(crypto); crypto.getRandomValues = (a) => (a instanceof Uint32Array ? a.fill(4e9 | 1) : antes(a)) })

@@ -4,7 +4,7 @@
 
 import type { Ritual, VidaTemporaria } from './esquema'
 import { FORMAS_RITUAL, nomeDaForma, type FormaRitual } from './gasto'
-import { ritualNoCatalogo } from './mesa/rituais'
+import { ritualNoCatalogo } from './ritualNoCatalogo'
 
 export const totalTemporaria = (lista: VidaTemporaria[]): number => lista.reduce((t, v) => t + v.amount, 0)
 
@@ -53,6 +53,8 @@ const RITUAIS: Record<string, { valores: (number | 'dados' | 'por ser' | null)[]
   'tela-de-ruido': { valores: [30, 60, null], soFisica: true, reacao: [15, 30, 0] },
   'consumir-manancial': { valores: ['dados', 'dados', 'por ser'] },
   'forma-monstruosa': { valores: [30, 30, 50] },
+  'martirio-de-sangue': { valores: [30, 50, null] },
+  'sede-de-adrenalina': { valores: [0, 0, 0], reacao: [20, 40, 70] },
 }
 
 /** Null = o ritual não dá vida temporária nesta forma. */

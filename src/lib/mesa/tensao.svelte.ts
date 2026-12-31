@@ -26,11 +26,14 @@ export class CenaTensa {
   /** A cena ainda é a mesma? Enquanto os dados rolavam, o mestre pode ter encerrado. */
   private vale = (t: Tensao) => this.atual?.id === t.id
 
-  private rolar(ficha: string, teste: string, ajuste: number, rotulo: string): Promise<{ total: number; natural: number } | null> {
+  /** Tem agora o ritual ligado, mesmo que tenha sido conjurado no meio da cena. */
+  private com = (ficha: string, ritual: string) => !!this.ficha(ficha)?.jeitos.includes(`ritual:${ritual}`)
+
+  private rolar(ficha: string, teste: string, ajuste: number, rotulo: string, mais = 0): Promise<{ total: number; natural: number } | null> {
     const f = this.ficha(ficha)
     const p = teste === 'FOR' ? { dados: f?.forca ?? 0, bonus: 0 } : f?.pericias[teste]
     if (!f || !p) return Promise.resolve(null)
-    return new Promise((pronto) => this.sala.rolarFicha({ ficha, pericia: teste, dados: p.dados + ajuste, bonus: p.bonus, rotulo, secreta: false }, (total, natural) => pronto({ total, natural })))
+    return new Promise((pronto) => this.sala.rolarFicha({ ficha, pericia: teste, dados: p.dados + ajuste, bonus: p.bonus + mais, rotulo, secreta: false }, (total, natural) => pronto({ total, natural })))
   }
 
   encerrar() {
@@ -100,8 +103,9 @@ export class CenaTensa {
       await Promise.all(
         aqui.map(async (q) => {
           const { acao, pericia } = q.escolha ?? { acao: 'correr' as const, pericia: p.pericia }
-          const r = acao === 'sacrificio' ? null : await this.rolar(q.ficha, pericia, dadosDaCorrida(p, q.ficha, antes), `Perseguição: ${nomeDaCorrida(acao).toLowerCase()}`)
-          if (acao === 'esforco') {
+          const r = acao === 'sacrificio' ? null : await this.rolar(q.ficha, pericia, dadosDaCorrida(p, q.ficha, antes) + (acao === 'cortar' && this.com(q.ficha, 'tremeluzir') ? 2 : 0), `Perseguição: ${nomeDaCorrida(acao).toLowerCase()}`, pericia === 'atletismo' && this.com(q.ficha, 'odor-da-cacada') ? 5 : 0)
+          if (acao === 'esforco' && this.com(q.ficha, 'odor-da-cacada')) notas[q.ficha].push('Odor da Caçada: sem perder Vida')
+          else if (acao === 'esforco') {
             const perda = rolarExpressao(`${dadosDoEsforco(q)}d4`).total
             const saiu = await this.sala.perder(q.ficha, 'pv', perda)
             notas[q.ficha].push(`−${perda} de Vida${saiu ? '' : ', para anotar à mão'}`)
@@ -134,7 +138,9 @@ export class CenaTensa {
     if (pericia) this.rolando = true
     try {
       const r = pericia ? await this.rolar(ficha, pericia, 0, nomeDaFurtiva(acao)) : null
+      const antes = f.quem.find((q) => q.ficha === ficha)?.visibilidade ?? 0
       if (this.vale(f)) agirFurtivo(f, ficha, acao, alvo, { id: gerarCodigo(12), total: r?.total ?? null, passou: r ? !!passou(r.total, r.natural, dt) : null })
+      if (this.vale(f) && this.com(ficha, 'mutar') && (f.quem.find((q) => q.ficha === ficha)?.visibilidade ?? 0) > antes) somarVisibilidade(f, ficha, -1)
     } finally {
       this.rolando = false
       this.sala.mudou(false)

@@ -2,10 +2,11 @@
 // aliado, um efeito de medo (puro, testado). Ficam em `scene.effects` pela chave daqui; repetida = conta mais vezes.
 // As habilidades de cena estão em `habilidadesAutomaticas.ts`.
 
-import type { Efeito } from './efeitoRolagem'
-import type { Agente } from './esquema'
+import type { ArmaDoAtaque, Efeito } from './efeitoRolagem'
+import type { Agente, Ataque } from './esquema'
 import type { Numeros } from './habilidadesAutomaticas'
 import { EFEITOS_DOS_DRONES } from './drones'
+import { efeitoDoRitual } from './efeitosDeRitual'
 import { EFEITOS_DO_MONSTRO } from './monstruoso'
 import { PERICIAS } from './regras'
 
@@ -14,9 +15,18 @@ export interface EfeitoDeCena {
   resumo: string
   numeros?: (forca: number, agente: Agente) => Numeros
   /** `perto`: ataque corpo a corpo. */
-  ataque?: (perto: boolean, forca: number, agente: Agente) => Efeito | null
+  ataque?: (perto: boolean, forca: number, agente: Agente, no: { ataque: Ataque; arma: ArmaDoAtaque }) => Efeito | null
   /** Dado somado a todos os testes. `impar`: Vida perdida quando ele sai ímpar. */
   somaDado?: { dados: string; impar?: string }
+  /** Dado para somar a um teste, um por vez; se sair o máximo, tira isto de Sanidade. */
+  umDado?: { dados: string; tiraSanidade: number }
+  /** Vale numa arma: a escolhida (id do ataque; '' = em todas as que servem) e a chave com outra. */
+  naArma?: { escolhida: string; soPerto: boolean; com: (ataque: string) => string }
+  /** Botão que tira só uma das vezes. */
+  conta?: string
+  sustentada?: boolean
+  /** Continua depois da cena. */
+  dia?: boolean
   /** O que acontece quando a cena acaba. */
   aoFim?: { texto: string; /** Condição que entra. */ condicao?: string; /** Teste que evita. */ teste?: { pericia: string; dt: number } }
 }
@@ -61,10 +71,13 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   'regra:espirito': { nome: 'Resguardar Espírito', resumo: '+2 em Vontade', numeros: () => ({ pericias: { vontade: 2 } }) },
 }
 
+/** O efeito da chave: da tabela daqui ou de um ritual conjurado. */
+export const efeitoDaCena = (chave: string): EfeitoDeCena | undefined => EFEITOS_DE_CENA[chave] ?? efeitoDoRitual(chave) ?? undefined
+
 /** Os efeitos em uso na ficha, com quantas vezes cada um conta. */
 export function efeitosEmUso(agente: Agente): { chave: string; efeito: EfeitoDeCena; forca: number }[] {
   return [...new Set(agente.scene.effects)].flatMap((chave) => {
-    const efeito = EFEITOS_DE_CENA[chave]
+    const efeito = efeitoDaCena(chave)
     return efeito ? [{ chave, efeito, forca: agente.scene.effects.filter((x) => x === chave).length }] : []
   })
 }

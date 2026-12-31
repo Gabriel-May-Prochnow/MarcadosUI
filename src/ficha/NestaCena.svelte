@@ -4,7 +4,8 @@
   import { ficha } from '../lib/estado.svelte'
   import { recursoDoGasto } from '../lib/gasto'
   import { emUsoNaCena, nomeBonito } from '../lib/habilidadesAutomaticas'
-  import { acabarCena, passarVeneno, tirarPontosTemporarios, tirarVidaTemporaria } from '../lib/rolagens'
+  import { armasDoRitual } from '../lib/efeitosDeRitual'
+  import { acabarCena, passarVeneno, tirarPontosTemporarios, tirarUmaVez, tirarVidaTemporaria, trocarArmaDoRitual } from '../lib/rolagens'
   import { PERIGOS } from '../lib/perigos'
   import { efeitosEmUso } from '../lib/efeitosDeCena'
   import Icone from '../componentes/Icone.svelte'
@@ -55,7 +56,20 @@
     {/each}
     {#each efeitos as x (x.chave)}
       <span class="item">
-        <span>{x.efeito.nome}{x.forca > 1 ? ` ×${x.forca}` : ''} <small>{x.efeito.resumo}</small></span>
+        <span>{x.efeito.nome}{x.forca > 1 ? ` ×${x.forca}` : ''} <small>{x.efeito.resumo}</small>
+          {#if x.efeito.naArma && !ficha.somenteLeitura}
+            {@const { naArma } = x.efeito}
+            <select value={naArma.escolhida} onchange={(e) => trocarArmaDoRitual(x.chave, e.currentTarget.value)} aria-label="Arma de {x.efeito.nome}">
+              {#if !naArma.escolhida}<option value="">Todas: escolha a arma</option>{/if}
+              {#each armasDoRitual(agente, naArma.soPerto) as a (a.id)}<option value={a.id}>{a.name || 'Ataque sem nome'}</option>{/each}
+            </select>
+          {/if}
+          {#if x.efeito.umDado && !ficha.somenteLeitura}
+            <button class="menor" aria-pressed={ficha.dadoArmado === x.chave} onclick={() => (ficha.dadoArmado = ficha.dadoArmado === x.chave ? '' : x.chave)}>{ficha.dadoArmado === x.chave ? 'Entra no próximo teste' : `Somar ${x.efeito.umDado.dados} no próximo teste`}</button>
+          {:else if x.efeito.conta && !ficha.somenteLeitura}
+            <button class="menor" onclick={() => tirarUmaVez(x.chave)}>{x.efeito.conta}</button>
+          {/if}
+        </span>
         {#if !ficha.somenteLeitura}
           <button class="botao-icone" onclick={() => acabarCena(x.chave)} aria-label="Tirar {x.efeito.nome}"><Icone nome="fechar" tamanho={14} /></button>
         {/if}
@@ -81,6 +95,17 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
+  }
+  .item > span {
+    min-width: 0;
+  }
+  select {
+    max-width: 100%;
+    min-height: 44px;
+  }
+  .menor[aria-pressed='true'] {
+    border-color: var(--destaque);
+    background: color-mix(in srgb, var(--destaque) 18%, transparent);
   }
   .item button {
     flex: none;

@@ -48,6 +48,8 @@ export interface Numeros {
   leves?: boolean
   /** Resistência a dano: 'Dano' = qualquer um, ou o tipo. */
   resiste?: Record<string, number>
+  /** Tipos de dano de que só passa a metade. */
+  metade?: string[]
 }
 
 export type TipoDeEscolha = 'elemento' | 'ritual' | 'pericia' | 'arma' | 'atributo' | 'item'
@@ -443,7 +445,7 @@ export function efeitosNoAtaque(agente: Agente, ataque: Ataque): { nome: string;
       return efeito ? [{ nome: nomeBonito(h), efeito }] : []
     }),
     ...daCena.flatMap(({ efeito: x, forca }) => {
-      const efeito = x.ataque!(arma.tipo === 'Corpo a Corpo', forca, agente)
+      const efeito = x.ataque!(arma.tipo === 'Corpo a Corpo', forca, agente, { ataque, arma })
       return efeito ? [{ nome: x.nome, efeito }] : []
     }),
   ]
@@ -460,7 +462,7 @@ export interface SomaDosNumeros extends Required<Omit<Numeros, 'pericias' | 'atr
 }
 
 export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNumeros {
-  const r: SomaDosNumeros = { pericias: {}, origens: {}, defesa: 0, bloqueio: 0, carga: 0, pe: 0, limitePe: 0, dtRituais: 0, mental: 0, dados: 0, dadosDe: {}, atributos: {}, atributosMais: { AGI: 0, FOR: 0, INT: 0, PRE: 0, VIG: 0 }, pv: 0, espacos: 0, leves: false, resiste: {} }
+  const r: SomaDosNumeros = { pericias: {}, origens: {}, defesa: 0, bloqueio: 0, carga: 0, pe: 0, limitePe: 0, dtRituais: 0, mental: 0, dados: 0, dadosDe: {}, atributos: {}, atributosMais: { AGI: 0, FOR: 0, INT: 0, PRE: 0, VIG: 0 }, pv: 0, espacos: 0, leves: false, resiste: {}, metade: [] }
   const fontes = [
     ...ligadas(agente).map(({ h, a, forca }) => {
       const numeros = { ...a.numeros?.(agente, h, { forca, machucado }) }
@@ -476,7 +478,7 @@ export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNu
     ...efeitosEmUso(agente).map(({ efeito, forca }) => ({ nome: efeito.nome, numeros: efeito.numeros?.(forca, agente) ?? {} })),
   ]
   for (const { nome, numeros } of fontes) {
-    const { pericias = {}, mental = 0, atributos, dadosDe = {}, atributosMais = {}, leves = false, resiste = {}, ...n } = numeros
+    const { pericias = {}, mental = 0, atributos, dadosDe = {}, atributosMais = {}, leves = false, resiste = {}, metade = [], ...n } = numeros
     for (const [chave, valor] of Object.entries(pericias)) {
       if (!valor) continue
       r.pericias[chave] = (r.pericias[chave] ?? 0) + valor
@@ -488,6 +490,7 @@ export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNu
     }
     for (const [chave, valor] of Object.entries(atributosMais)) r.atributosMais[chave as Atributo] += valor
     r.leves ||= leves
+    r.metade.push(...metade.filter((t) => !r.metade.includes(t)))
     for (const [tipo, valor] of Object.entries(resiste)) r.resiste[tipo] = Math.max(r.resiste[tipo] ?? 0, valor)
     for (const [chave, valor] of Object.entries(n)) r[chave as 'defesa'] += valor
     Object.assign(r.atributos, atributos)
