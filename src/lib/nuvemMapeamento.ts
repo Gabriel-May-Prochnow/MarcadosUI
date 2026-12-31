@@ -38,6 +38,14 @@ export function ehImagemEmbutida(valor: unknown): valor is string {
   return typeof valor === 'string' && valor.startsWith('data:image/')
 }
 
+/** O trecho da música tema também vai num documento próprio, no mesmo lugar das imagens. */
+const ehSomEmbutido = (valor: string) => valor.startsWith('data:audio/')
+
+/** O documento com o trecho da música tema, lido do JSON da conta; null = a ficha não tem. */
+export function referenciaDoTema(json: string): string | null {
+  return json.match(new RegExp(`"clip":"${PREFIXO_IMAGEM}([0-9a-f]+)"`))?.[1] ?? null
+}
+
 /** SHA-256 em hexadecimal (32 primeiros caracteres), usado como id do documento da imagem. */
 export async function hashTexto(texto: string): Promise<string> {
   const bytes = new TextEncoder().encode(texto)
@@ -82,7 +90,7 @@ export function metaDoAgente(agente: Agente): MetaFicha {
 export async function agenteParaDocumento(agente: Agente, ownerName = ''): Promise<ResultadoParaDocumento> {
   const imagens = new Map<string, string>()
   const semImagens = await trocarStrings(agente, async (s, caminho) => {
-    if (!ehImagemEmbutida(s)) return s
+    if (!ehImagemEmbutida(s) && !ehSomEmbutido(s)) return s
     if (caminho === 'info.photoUrl' && s.length <= LIMITE_FOTO_EMBUTIDA) return s
     const hash = await hashTexto(s)
     imagens.set(hash, s)
@@ -96,6 +104,7 @@ export async function agenteParaDocumento(agente: Agente, ownerName = ''): Promi
   }
   for (const [hash, url] of imagens) {
     if (url.length > LIMITE_IMAGEM) {
+      if (ehSomEmbutido(url)) throw new Error(`A música tema da ficha "${agente.info.name || 'sem nome'}" ficou grande demais. Escolha a música de novo.`)
       throw new Error(`Uma imagem da ficha "${agente.info.name || 'sem nome'}" passa de 900 KB (${hash}). Reduza antes de enviar.`)
     }
   }

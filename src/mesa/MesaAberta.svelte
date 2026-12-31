@@ -727,7 +727,7 @@
   {#if jogador?.personagens.length}
     <button class="botao" onclick={acharPersonagem} aria-label="Achar meu personagem" title="Achar meu personagem"><Icone nome="achar" /></button>
   {/if}
-  {#if !mestre && sala.sons.length && !celular.current}
+  {#if !mestre && (sala.sons.length || sala.video) && !celular.current}
     <button class="botao" onclick={() => abrir('som')} aria-expanded={painel === 'som'} aria-label="Volume do som" title="Volume do som"><Icone nome="som" /></button>
   {/if}
   <button class="botao" onclick={() => abrir('pessoas')} aria-expanded={painel === 'pessoas'} aria-label="Quem está na mesa" title="Quem está na mesa">
@@ -951,7 +951,7 @@
 {#if fichaAberta}<FichaAoLado id={fichaAberta} pedida={abaPedida} noMapa={!!daFichaAberta} vendo={alcance?.ataque?.id} verAlcance={verAlcanceDaFicha} aliados={aliadosDaFicha} ajudar={ajudarDaFicha} {mestre} {campanha} fechar={() => (fichaAberta = null)} />{/if}
 
 {#if painel === 'diario'}<PainelDiario {sala} {mestre} {jogador} {ajustarTeste} abrirQuadro={mestre || jogador?.caso ? () => (painel = 'caso') : undefined} verPista={(hash) => (mestre ? tentar('Não foi possível mostrar a imagem', () => mestre.mostrarATodos(hash)) : (pista = hash))} fechar={sairDoPainel} />{/if}
-{#if painel === 'som' && (mestre || sala.sons.length)}<PainelSom {mestre} fechar={sairDoPainel} {ocupado} {tentar} bind:volume />{/if}
+{#if painel === 'som' && (mestre || sala.sons.length || sala.video)}<PainelSom {mestre} fechar={sairDoPainel} {ocupado} {tentar} bind:volume />{/if}
 {#if painel === 'caso'}
   <QuadroDoCaso bind:this={quadro} {mestre} {jogador} {ocupado} {tentar} fechar={sairDoPainel} ver={(hash) => (mestre ? tentar('Não foi possível abrir a imagem', async () => (await mestre.carregarImagens([hash]), (pista = hash))) : (pista = hash))} />
 {/if}
@@ -1123,7 +1123,7 @@
         />
       {/key}
     {/if}
-    {#if !mestre && sala.sons.length && celular.current}
+    {#if !mestre && (sala.sons.length || sala.video) && celular.current}
       <label>Volume do som <input type="range" min="0" max="1" step="0.05" bind:value={volume} /></label>
     {/if}
     {#if mestre}

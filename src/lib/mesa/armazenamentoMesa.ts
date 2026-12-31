@@ -6,6 +6,7 @@ import { semPastas, type Pastas } from './biblioteca'
 import { imagensDaCena, lerCena, type Cena, type Modelo, type TipoLuz } from './cena'
 import type { Lugar } from './divisao'
 import type { JogoGuardado } from './jogo.svelte'
+import { lerListas, type ListaMusica } from './musica'
 import type { PedidoPresenca } from './presenca'
 
 export interface CenaSalva {
@@ -16,6 +17,8 @@ export interface CenaSalva {
   /** Grupo em que o mestre a guardou, e o lugar na lista. */
   pasta?: string
   ordem?: number
+  /** Lista de músicas que toca nela. */
+  musica?: string
   cena: Cena
   /** A cena como estava guardada, quando só deu para ler uma parte dela. */
   original?: unknown
@@ -90,6 +93,12 @@ export interface OpcoesMesa {
   presencasVistas?: string[]
   /** Testes pedidos, investigação, contadores e quadros dos casos. */
   jogo?: JogoGuardado
+  /** Listas de músicas (no registro à parte, de todas as campanhas). */
+  listas?: ListaMusica[]
+  /** Lista do combate, volume da música e tema do personagem no acerto crítico. */
+  musicaCombate?: string
+  musicaVolume?: number
+  temaNoCritico?: boolean
   /** Última cópia de segurança e última vez que o mestre deixou para depois. */
   copiaEm?: string
   copiaAdiadaEm?: string
@@ -213,6 +222,17 @@ export async function lerPastas(campanhaId: string): Promise<Pastas> {
 
 export function salvarPastasDaBiblioteca({ mapa, token, imagem }: Pastas) {
   return salvarOpcoes({ campanhaId: DA_BIBLIOTECA, cenaId: '', mostrarPv: false, pastas: { mapa, token, imagem } })
+}
+
+/** As listas de músicas servem em todas as campanhas, como os sons. */
+const DAS_MUSICAS = '*musicas'
+
+export async function listarMusicas(): Promise<ListaMusica[]> {
+  return lerListas((await lerOpcoes(DAS_MUSICAS))?.listas)
+}
+
+export function salvarMusicas(listas: ListaMusica[]) {
+  return salvarOpcoes({ campanhaId: DAS_MUSICAS, cenaId: '', mostrarPv: false, listas })
 }
 
 /** As criaturas do mestre também servem em todas as campanhas. */

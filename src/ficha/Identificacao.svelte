@@ -5,6 +5,7 @@
   import { podePassarDeNivel } from '../lib/nivel'
   import { ehSobrevivente, estagioDe } from '../lib/sobrevivente'
   import { NOMES_CLASSES_HOMEBREW, NOMES_CLASSES_OFICIAIS } from '../lib/regras'
+  import MusicaTema from './MusicaTema.svelte'
   import Sobrevivente from './Sobrevivente.svelte'
   import EditorFoto from '../componentes/EditorFoto.svelte'
   import Icone from '../componentes/Icone.svelte'
@@ -83,6 +84,7 @@
     {:else if !ficha.somenteLeitura && !naMesa && podePassarDeNivel(agente)}
       <a class="subir" href={enderecoDa({ pagina: 'nivel', id: agente.id, passo: 'nivel' })}><Icone nome="subir" tamanho={18} /> Passar de nível</a>
     {/if}
+    {#if !naMesa}<MusicaTema />{/if}
   </div>
 </section>
 {#if subindo}<Sobrevivente onfechar={() => (subindo = false)} />{/if}

@@ -741,3 +741,20 @@ Pedido do usuário: "Pense em mais levas de automação também para ir fazendo 
   - A conta usa todo o dano que passou, também a parte que a vida temporária segurou.
 - [x] Levas 12 a 14 publicadas em 30/12/2026, 08:37 (6d2828b).
 - [x] Manobras numa aba própria no alto de Combate, ao lado de Ataques, e sem passar da largura do celular (pedido do usuário, 30/12/2026).
+
+## Etapa 55: músicas na mesa e na ficha (30/12/2026)
+
+Pedido do usuário: música tema em cada ficha e músicas do mestre na mesa, do aparelho, do YouTube ou do Spotify. Ele escolheu "Arquivos do aparelho, depois YouTube".
+
+- [x] Listas de músicas, com passagem suave, música por cena e no combate, também com o grupo dividido (teste `musicas.mjs`).
+- [x] Música tema da ficha com arquivo, tocada também na mesa pelo mestre, e botão para o Spotify (teste `tema.mjs`).
+- [x] YouTube na mesa e na ficha.
+- Escolhas do Claude, para ele rever:
+  - A música da cena só troca quando a cena ou o combate mudam; a que o mestre põe à mão continua até a cena pedir outra.
+  - A música inteira do tema fica no aparelho de quem escolheu; com a ficha vai um trecho de até 1 minuto. Num navegador que não comprime som, o trecho de um MP3 pode ficar menor.
+  - O tema nunca começa sozinho na ficha. No acerto crítico, toca só o começo, 12 segundos, e só se o mestre ligar.
+  - Tema do YouTube não toca na mesa pelo cartão do token: só o de arquivo.
+  - Quem fecha o vídeo do YouTube na mesa deixa de ouvir, porque as regras deles não deixam tocar escondido.
+- Falta conferir com o YouTube de verdade (os testes usam um de mentira) e num iPhone.
+- As regras do Firestore não mudaram; a CSP ganhou o endereço do quadro do YouTube.
+- [ ] Publicar (só hosting).
