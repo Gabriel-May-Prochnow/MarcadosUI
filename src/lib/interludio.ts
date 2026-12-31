@@ -6,6 +6,7 @@ import { achar } from './efeitoRolagem'
 import type { Agente, Ritual } from './esquema'
 import { acoesDeFabricar, type Fabricacao } from './fabricar'
 import type { Numeros } from './habilidadesAutomaticas'
+import { acoesDeSelar } from './selos'
 import { semAcento } from './texto'
 import type { Atributo } from './regras'
 
@@ -107,6 +108,10 @@ export interface Interludio {
   /** Um por ação gasta: falhando, dá para tentar de novo com outra. */
   aprender: Estudo[]
   fabricar: Fabricacao[]
+  /** Criar Selo: um ritual da ficha (id) por selo. */
+  selar: string[]
+  /** Estudar Fraquezas: pistas usadas; 0 = não estuda. */
+  fraquezas: number
   /** Meditação Ocultista: recupera PE sem dormir. */
   meditar: boolean
   /** Drone em Interlúdio: 3 PE, e dormir recupera mais. */
@@ -135,6 +140,8 @@ export const novoInterludio = (): Interludio => ({
   revisar: [],
   aprender: [],
   fabricar: [],
+  selar: [],
+  fraquezas: 0,
   meditar: false,
   drone: false,
   manual: '',
@@ -146,7 +153,7 @@ export const novoInterludio = (): Interludio => ({
 /** Com Gororoba, alimentar-se não gasta ação. */
 export function contarAcoes(i: Interludio, agente?: Agente): number {
   const comer = +(i.alimentar && !(agente && achar(agente, 'gororoba')))
-  return +i.dormir + +i.relaxar + comer + i.exercitar + i.ler + i.manutencao + i.revisar.length + i.aprender.length + +i.meditar + +!!i.manual + +!!i.municiar + +i.resolver + (agente ? acoesDeFabricar(agente, i.fabricar) : 0)
+  return +i.dormir + +i.relaxar + comer + i.exercitar + i.ler + i.manutencao + i.revisar.length + i.aprender.length + +i.meditar + +!!i.manual + +!!i.municiar + +i.resolver + +(i.fraquezas > 0) + (agente ? acoesDeFabricar(agente, i.fabricar) + acoesDeSelar(agente, i.selar.length) : 0)
 }
 
 /** Dados de pacotes que Municiador Ambulante prepara. */

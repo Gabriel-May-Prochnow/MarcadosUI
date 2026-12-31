@@ -10,7 +10,11 @@
   import type { Habilidade } from '../lib/esquema'
   import { recursoDoGasto } from '../lib/gasto'
   import { nomeBonito } from '../lib/habilidadesAutomaticas'
-  import { usarAcao } from '../lib/rolagens'
+  import type { ItemCatalogo } from '../lib/catalogo'
+  import { CATEGORIAS } from '../lib/regras'
+  import { serveNaHora } from '../lib/itemNaHora'
+  import { criarNaHora, usarAcao } from '../lib/rolagens'
+  import CatalogoItens from '../componentes/CatalogoItens.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import Icone from '../componentes/Icone.svelte'
 
@@ -31,7 +35,18 @@
   /** O custo por aliado segue quantos estão marcados. */
   const botoes = $derived(aliados.length ? acao.botoes.filter((b) => b.faz !== 'ajuda' || !b.porAliado || b.porAliado === escolhidos.length) : acao.botoes)
 
+  /** O item que surge na hora: o botão que abriu o catálogo e, na troca, o que sai. */
+  let escolhendo = $state<Extract<BotaoDaHabilidade, { faz: 'item' }> | null>(null)
+  let sai = $state('')
+  const itens = $derived(ficha.agente!.inventory.items)
+  const trocado = $derived(itens.find((i) => i.id === sai) ?? itens[0])
+  function adicionar(i: ItemCatalogo) {
+    if (escolhendo) void criarNaHora(h, escolhendo, i, escolhendo.item.troca ? trocado?.id : '')
+    escolhendo = null
+  }
+
   async function usar(b: BotaoDaHabilidade) {
+    if (b.faz === 'item') return void (escolhendo = b)
     const para = [...escolhidos]
     // Planejar a Tática não é ajudar ninguém ainda.
     if ((await usarAcao(h, b)) && ajuda && para.length && (b.faz === 'ajuda' || b.faz === 'cena')) mesa?.ajudar(chave, 'forca' in b ? b.forca : 1, para)
@@ -60,6 +75,11 @@
     </fieldset>
     {#if aliados.length && !botoes.length}<small>{escolhidos.length ? `No máximo ${acao.botoes.length}, pelo seu Intelecto.` : 'Marque quem recebe.'}</small>{/if}
   {/if}
+  {#if acao.botoes.some((b) => b.faz === 'item' && b.item.troca)}
+    <label class="troca">Sai <select value={trocado?.id} onchange={(e) => (sai = e.currentTarget.value)} aria-label="Item que sai">
+      {#each itens as i (i.id)}<option value={i.id}>{i.name || 'Item'} (cat. {CATEGORIAS[i.category]}, {i.spaces} esp.)</option>{/each}
+    </select></label>
+  {/if}
   <div class="botoes">
     {#each botoes as b (b.rotulo)}
       {#if b.faz === 'metade'}
@@ -68,7 +88,7 @@
           <button disabled={!sofrido}>{b.menos ? `Tirar ${b.menos}` : 'Tirar metade'} <b>{custo(b)}</b></button>
         </form>
       {:else}
-        <button onclick={() => usar(b)} aria-label="{nome}: {b.rotulo}{custo(b) ? `, ${custo(b)}` : ''}">
+        <button disabled={b.faz === 'item' && (ficha.somenteLeitura || (b.item.troca && !trocado))} onclick={() => usar(b)} aria-label="{nome}: {b.rotulo}{custo(b) ? `, ${custo(b)}` : ''}">
           {#if (b.faz === 'cura' || b.faz === 'rola' || b.faz === 'vida') && b.dados.includes('d')}<Icone nome="d20" tamanho={14} />{/if}
           {b.rotulo}{#if custo(b)} <b>{custo(b)}</b>{/if}
         </button>
@@ -76,6 +96,10 @@
     {/each}
   </div>
 </div>
+{#if escolhendo}
+  {@const b = escolhendo}
+  <CatalogoItens aberto titulo={nome} so={(i) => serveNaHora(b.item, i, trocado)} onfechar={() => (escolhendo = null)} jaAdicionados={new Set()} onadicionar={adicionar} />
+{/if}
 
 <style>
   .acao {
@@ -98,6 +122,14 @@
   legend {
     padding: 0;
     font-weight: 600;
+  }
+  .troca {
+    padding: 0 var(--space-1);
+  }
+  .troca select {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
   }
   .aliado {
     min-height: 44px;

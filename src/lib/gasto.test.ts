@@ -130,7 +130,7 @@ describe('itens que gastam PE', () => {
   })
 
   it('itens amaldiçoados têm o próprio custo; item comum que cita PE não', () => {
-    expect(usos(com([], { name: 'Talismã da Sorte', kind: 'amaldicoado', catalogId: 'talisma-da-sorte' }))).toEqual([['Talismã da Sorte', 3, '1d4']])
+    expect(usos(com([], { name: 'Jaqueta', kind: 'amaldicoado', catalogId: 'jaqueta-de-verissimo' }))).toEqual([['Jaqueta', 2, '']])
     expect(usos(com([], { kind: 'geral', description: 'Permite gastar 2 PE.' }))).toEqual([])
   })
 })

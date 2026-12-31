@@ -44,8 +44,8 @@ describe('ações da vez', () => {
     const nomes = new Set(PODERES.map((p) => nomeDaHabilidade({ title: p.nome })))
     for (const n of ['posicao de combate', 'surto de adrenalina', 'sempre alerta', 'surto temporal', 'movimento tatico', 'saque rapido']) expect(nomes.has(n), n).toBe(true)
   })
-  it('Traço de Inconsistência: o item escolhido não ocupa espaço', () => {
-    const a = agenteSchema.parse({ abilities: [{ id: 'h', title: 'Traço de Inconsistência', choice: 'Fuzil', automatic: true }], inventory: { items: [{ id: 'i', name: 'Fuzil', spaces: 2 }, { id: 'j', name: 'Faca', spaces: 1 }] } })
+  it('Foco Gravitacional: o item escolhido não ocupa espaço', () => {
+    const a = agenteSchema.parse({ abilities: [{ id: 'h', title: 'Foco Gravitacional', choice: 'Fuzil', automatic: true }], inventory: { items: [{ id: 'i', name: 'Fuzil', spaces: 2 }, { id: 'j', name: 'Faca', spaces: 1 }] } })
     expect(a.inventory.items.map((i) => espacosDoItem(a, i))).toEqual([0, 1])
   })
 })

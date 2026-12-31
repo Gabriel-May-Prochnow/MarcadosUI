@@ -21,11 +21,13 @@
   const PONTOS = [{ chave: 'tempPe', ate: 'até o fim da cena' }, { chave: 'lastingPe', ate: 'até gastar' }] as const
   /** Habilidades de uma vez por cena já usadas. */
   const usadas = $derived(agente.scene.effects.filter(ehMarcaDeUso).length)
+  /** Itens improvisados. */
+  const naHora = $derived(agente.inventory.items.filter((i) => i.temporary).length)
   /** Há algo que acaba com a cena. */
-  const daCena = $derived(usadas > 0 || emUso.length > 0 || efeitos.length > 0 || agente.scene.tempPe > 0 || venenos.length > 0 || agente.scene.tempPv.length > 0)
+  const daCena = $derived(usadas > 0 || emUso.length > 0 || efeitos.length > 0 || agente.scene.tempPe > 0 || venenos.length > 0 || agente.scene.tempPv.length > 0 || naHora > 0)
 </script>
 
-{#if usadas || emUso.length || efeitos.length || totalDePontos(agente.scene) || agente.scene.tempPv.length || venenos.length}
+{#if naHora || usadas || emUso.length || efeitos.length || totalDePontos(agente.scene) || agente.scene.tempPv.length || venenos.length}
   <div class="cena" class:soNoCelular role="group" aria-label="Nesta cena">
     <strong>{daCena ? 'Nesta cena' : 'Guardado'}</strong>
     {#each PONTOS as { chave, ate } (chave)}
@@ -59,6 +61,7 @@
       </span>
     {/each}
     <Sustentados />
+    {#if naHora}<span class="item"><span><small>{naHora === 1 ? 'Um item que some do inventário' : `${naHora} itens que somem do inventário`}</small></span></span>{/if}
     {#if usadas}<span class="item"><span><small>{usadas === 1 ? 'Uma habilidade de uma vez por cena já usada' : `${usadas} habilidades de uma vez por cena já usadas`}</small></span></span>{/if}
     {#each efeitos.filter((x) => ficha.somenteLeitura || !x.efeito.sustentada) as x (x.chave)}
       <span class="item">

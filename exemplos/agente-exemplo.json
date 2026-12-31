@@ -70,6 +70,16 @@
         "itemLimits": { "I": 3, "II": 1, "III": 0, "IV": 0 },
         "items": [
           {
+            "name": "Selo: Decadência",
+            "kind": "amaldicoado",
+            "catalogId": "selos-paranormais",
+            "reference": "Livro básico, p. 151",
+            "category": 2,
+            "spaces": 1,
+            "group": "Itens amaldiçoados",
+            "seal": { "easy": false, "supreme": false, "ritual": { "name": "Decadência", "catalogId": "decadencia", "element": "Morte", "circle": 1, "range": "Toque", "target": "1 ser", "duration": "Instantânea", "resistance": "Fortitude reduz à metade", "forms": { "normal": "2d8+2", "discente": "3d8+3" }, "extraCost": { "discente": 2 } } }
+          },
+          {
             "name": "Revólver",
             "kind": "arma",
             "catalogId": "revolver",

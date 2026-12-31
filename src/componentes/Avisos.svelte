@@ -23,7 +23,7 @@
         {:else if aviso.rolagem}
           <div class="detalhe">
             <code>{aviso.rolagem.detail.split(' = ')[0]}</code>
-            <span class="total">{aviso.rolagem.total}</span>
+            {#if aviso.rolagem.total || aviso.rolagem.dice.length}<span class="total">{aviso.rolagem.total}</span>{/if}
           </div>
         {/if}
         {#if aviso.texto}<p>{aviso.texto}</p>{/if}

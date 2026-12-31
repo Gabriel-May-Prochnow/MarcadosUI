@@ -788,3 +788,10 @@ O usuário escolheu "Todas, nesta ordem" para as levas 15 a 23; a 24 (homebrew) 
   - A área que continua fica no mapa e volta sozinha na vez certa (de quem está dentro ou de quem conjurou). Parar de sustentar tira a área.
   - Os jogadores veem só o desenho; nome, DT e lembretes ficam com o mestre.
   - Capturar Momento explode por um botão no painel Área; Apagar as Luzes apaga as luzes dos tokens e do mapa que estão dentro.
+- [x] Leva 20, itens, selos e itens criados na hora (testes `itens-novos.mjs` e `itens-mesa.mjs`).
+  - Granadas, armadilhas, taser, spray e outros 29 itens abrem na mesa a área ou o teste de quem foi atingido, só para o mestre.
+  - Selos: criados no interlúdio (aba "Outros"), guardam o ritual. Quem conhece paga só o que a forma tem a mais; quem não conhece usa a normal, com teste. O selo se gasta mesmo na falha.
+  - Improvisar, Preparado para Tudo, Achado Conveniente, Profissão Perigo e O Calor do Momento abrem o catálogo só com o que o livro deixa. O improvisado some com "Fim da cena".
+  - Munição Jurada, Projétil de Lodo, Combustível de Sangue, Punhos Enraivecidos, Espelho Refletor e outros aparecem entre as opções ao rolar.
+  - O item escolhido por Foco Gravitacional não ocupa espaço (antes estava em Traço de Inconsistência, por engano).
+  - Só lembretes: as "uma vez por missão", o preço das maldições (Acostumado à Maldição) e o que a Dose d'A Praga dá.

@@ -672,6 +672,8 @@ export interface EspecialUsado {
   /** Pega todos os personagens no alcance. */
   todos: boolean
   alvo?: string
+  /** O dano que a ficha já rolou. */
+  valor?: number
 }
 
 export interface RitualLancado {
@@ -2364,6 +2366,12 @@ export class SalaMestre extends Sala {
 
   private lancarRitual(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & SoDoMestre, valor: number) {
     this.danoRolado = null
+    const { especial } = r.ritual!
+    if (especial) {
+      const daqui = r.tokens.find((id) => this.cena.tokens.some((t) => t.id === id)) ?? ''
+      this.especialUsado = { id: ++this.proximoComeco, chave: especial, titulo: `${r.nome}: ${r.titulo}`, token: daqui, cena: this.cenaId, alcance: r.alcance?.chave, todos: false, alvo: this.alvosDe(r.nome, r.tokens)[0], valor }
+      return
+    }
     this.ritualLancado = { id: ++this.proximoComeco, titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance, ritual: { ...r.ritual!, dt: r.ritual!.dt + dtDasAreas(this.cena, r.tokens) }, valor }
   }
 
@@ -2559,7 +2567,7 @@ export class SalaMestre extends Sala {
 
   separarDano(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & SoDoMestre, valor?: number) {
     if (r.ataques) return void (this.ataquesRolados = r.ataques)
-    if (r.ritual?.noAlvo || r.ritual?.area) return this.lancarRitual(r, valor ?? 0)
+    if (r.ritual?.noAlvo || r.ritual?.area || r.ritual?.especial) return this.lancarRitual(r, valor ?? 0)
     const dano = this.danoDe(r, valor)
     if (dano) this.danoRolado = { ...dano, escolhido: true }
   }
@@ -4111,7 +4119,8 @@ export class SalaMestre extends Sala {
           ...resumir(agente),
           defesa: calc.defesa,
           alcances: alcancesDaFicha(agente.attacks),
-          rituais: rituaisDaFicha(agente, calc.dtRituais),
+          // O selo usado some da ficha antes de a rolagem dele chegar: os de antes continuam valendo.
+          rituais: new Map([...(this.fichas.find((x) => x.id === id)?.rituais ?? []), ...rituaisDaFicha(agente, calc.dtRituais)]),
           dono: doc.ownerId,
           nomeDono: doc.ownerName,
         })
@@ -4188,7 +4197,7 @@ export class SalaMestre extends Sala {
     const veneno = r.kind === 'attack' ? lerVeneno(r.detail) : undefined
     const separado = r.damage !== null ? this.danoDe({ ...rolagem, alcance, golpe, ritual, veneno }, r.damage) : null
     this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, golpe, ritual, veneno, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) }, () => {
-      if ((ritual?.noAlvo || ritual?.area) && this.fichas.some((f) => f.id === r.sheetId)) this.lancarRitual({ ...rolagem, alcance, ritual }, r.damage ?? 0)
+      if ((ritual?.noAlvo || ritual?.area || ritual?.especial) && this.fichas.some((f) => f.id === r.sheetId)) this.lancarRitual({ ...rolagem, alcance, ritual }, r.damage ?? 0)
       else if (separado) this.danoRolado = separado
       const c = r.kind === 'skill' && confrontoDoRotulo(r.label)
       if (c) this.confronto = { chave: c.chave, nome: r.characterName, total: r.total, de: rolagem.tokens, alvos: this.alvosDe(rolagem.nome, rolagem.tokens), cena: this.cenaId }

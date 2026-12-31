@@ -9,7 +9,11 @@ import { ELEMENTO_OPRESSOR, TIPOS_DANO } from '../regras'
 import { dadosContraElemento, ritualNoAlvo, type RitualNoAlvo } from '../rituaisNoAlvo'
 import { areaDoRitual } from '../rituaisDeArea'
 import { ritualNoCatalogo } from '../ritualNoCatalogo'
-import { dtDoExplosivo, EXPLOSIVOS } from '../usosDeItem'
+import { achar } from '../efeitoRolagem'
+import { rituaisComSelos } from '../selos'
+import { chaveDaArea } from '../especiais'
+import { ITENS_DE_AREA, ITENS_NO_ALVO } from '../itensNaMesa'
+import { dtDoItemNaMesa } from '../usosDeItem'
 import { lerAlcance, type ChaveAlcance } from './alcance'
 import type { ChaveResistencia } from './sala.svelte'
 
@@ -27,7 +31,9 @@ export interface RitualNaMesa {
   /** O que ele faz em quem é atingido, além do dano. */
   noAlvo?: RitualNoAlvo
   /** Ritual de área, pelo id do catálogo. */
-  area?: { id: string; forma: number }
+  area?: { id: string; forma: number; /** Metros a mais no raio. */ mais?: number }
+  /** Item usado em alguém: o perigo que ele é (`especiais.ts`). */
+  especial?: string
 }
 
 /** d20 a mais ou a menos de quem resiste a um ritual deste elemento. */
@@ -47,7 +53,7 @@ export function lerResistencia(texto: string): Pick<RitualNaMesa, 'chave' | 'pas
 /** Os rituais e os explosivos da ficha que pedem teste, pelo nome que aparece na rolagem. */
 export function rituaisDaFicha(agente: Agente, dtDaFicha: number): Map<string, RitualNaMesa> {
   const lista = new Map<string, RitualNaMesa>()
-  for (const r of agente.rituals.list) {
+  for (const r of rituaisComSelos(agente)) {
     const c = ritualNoCatalogo(r)
     const noAlvo = (forma: number) => (c ? ritualNoAlvo(c.id, forma) : null)
     const lida = lerResistencia(r.resistance)
@@ -66,7 +72,13 @@ export function rituaisDaFicha(agente: Agente, dtDaFicha: number): Map<string, R
     }
   }
   // Os explosivos também pedem teste. Entram todos: o que explodiu já saiu do inventário.
-  for (const x of Object.values(EXPLOSIVOS)) lista.set(x.nome, { chave: x.chave, dt: dtDoExplosivo(agente, x), passa: 'metade', tipos: x.tipos, alcance: null })
+  const mais = achar(agente, 'fogo amigo') ? 6 : 0
+  const deItem = { chave: 'fortitude' as const, passa: 'confira' as const, tipos: [''], alcance: null }
+  for (const [id, x] of Object.entries(ITENS_DE_AREA)) lista.set(x.nome, { ...deItem, dt: dtDoItemNaMesa(agente, id, x), area: { id, forma: 0, ...(mais && x.area.partes ? { mais } : {}) } })
+  for (const [id, x] of Object.entries(ITENS_NO_ALVO)) {
+    const dt = dtDoItemNaMesa(agente, id, x)
+    lista.set(x.nome, { ...deItem, dt, alcance: x.alcance ?? null, especial: chaveDaArea(x.nome, x.partes.replace('DT', String(dt)), x.lembrete ?? '', '') })
+  }
   return lista
 }
 

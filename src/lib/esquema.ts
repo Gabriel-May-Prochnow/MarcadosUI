@@ -243,6 +243,12 @@ export const itemSchema = z.object({
   usesToday: z.number().int().min(0).default(0),
   /** O que o item guarda: cargas, PV ou PE. */
   charge: z.number().int().min(0).default(0),
+  /** Feito na hora: some no fim da cena. */
+  temporary: z.boolean().default(false),
+  /** Não conta no limite de itens da patente (O Crime Compensa). */
+  offLimit: z.boolean().default(false),
+  /** Selo paranormal: o ritual que ele guarda e o que quem fez sabia (ver `selos.ts`). */
+  seal: z.object({ ritual: ritualSchema, easy: z.boolean().default(false), supreme: z.boolean().default(false) }).nullable().default(null),
   /** Entrada do catálogo que originou este registro ('' = criado à mão). */
   catalogId: texto(),
   /** Referência ao livro, ex.: "Livro básico, p. 124". */

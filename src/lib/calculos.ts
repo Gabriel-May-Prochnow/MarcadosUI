@@ -134,7 +134,7 @@ export function calcular(agente: Agente): Calculado {
   for (const item of agente.inventory.items) {
     cargaAtual += (auto.leves && item.spaces === 0.5 ? 0.25 : espacosDoItem(agente, item)) * pacotesCheios(item)
     const categoria = categoriaDoItem(agente, item)
-    if (categoria >= 1) itensPorCategoria[categoria - 1] += item.qty
+    if (categoria >= 1 && !item.offLimit) itensPorCategoria[categoria - 1] += item.qty
   }
   const cargaMax = agente.inventory.maxLoadOverride ?? cargaMaxima(agente.attributes.FOR + auto.carga) + auto.espacos
 

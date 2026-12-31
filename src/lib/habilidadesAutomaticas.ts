@@ -304,7 +304,7 @@ export const AUTOMATICAS: Record<string, Automatica> = {
   },
   'ritual intenso': { resumo: 'Soma Presença no dano e na cura dos rituais', ritual: (a) => ({ dano: a.attributes.PRE }) },
   'ferramenta favorita': { resumo: 'O item escolhido conta uma categoria abaixo', escolha: 'item', categoria: (_, i, h) => +mesmoNome(escolhaDe(h), i.name) },
-  'traco de inconsistencia': { resumo: 'O item escolhido não ocupa espaço', escolha: 'item', espacosDoItem: (i, h) => (mesmoNome(escolhaDe(h), i.name) ? i.spaces : 0) },
+  'foco gravitacional': { resumo: 'O item escolhido não ocupa espaço', escolha: 'item', espacosDoItem: (i, h) => (mesmoNome(escolhaDe(h), i.name) ? i.spaces : 0) },
   'forcas para enfrentar': { resumo: 'Imune a medo', cena: true },
   'instintos sanguinarios': { resumo: 'Com Afinidade: não é flanqueado nem fica desprevenido, e tem +5 nas resistências contra armadilhas' },
   'mochila de utilidades': { resumo: 'O item escolhido conta uma categoria abaixo e ocupa 1 espaço a menos', escolha: 'item', categoria: (_, i, h) => +mesmoNome(escolhaDe(h), i.name), espacosDoItem: (i, h) => +mesmoNome(escolhaDe(h), i.name) },

@@ -5,13 +5,15 @@
   import { recursoDoGasto, type AcaoDoItem } from '../lib/gasto'
   import { rolarEfeito, usarDoItem, usarItem } from '../lib/rolagens'
   import { usosDoItem } from '../lib/usosDeItem'
-  import { nomePericia } from '../lib/regras'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import Icone from '../componentes/Icone.svelte'
 
   let { item, acoes }: { item: Item; acoes: AcaoDoItem[] } = $props()
   const sigla = $derived(ficha.agente ? recursoDoGasto(ficha.agente).sigla : 'PE')
   const usos = $derived(ficha.agente ? usosDoItem(ficha.agente, item) : [])
+  const naMesa = $derived(usos.find((u) => u.naMesa))
+  const porPe = $derived(usos.find((u) => u.porPe)?.porPe ?? 0)
+  let maisDados = $state(0)
   /** Custos escritos na hora, para os que mudam a cada uso. */
   let valores = $state<Record<string, number>>({})
 </script>
@@ -20,12 +22,15 @@
   {#if usos.length}
     <div class="usos">
       {#each usos as u (u.id)}
-        <button class="usar" disabled={ficha.somenteLeitura} onclick={() => usarDoItem(item, u)} title={u.dica} aria-label="{item.name}: {u.rotulo}{u.custo ? `, ${u.custo} ${sigla}` : ''}">
+        <button class="usar" disabled={ficha.somenteLeitura} onclick={() => usarDoItem(item, u, u.porPe ? maisDados : 0)} title={u.dica} aria-label="{item.name}: {u.rotulo}{u.custo ? `, ${u.custo} ${sigla}` : ''}">
           {#if u.dados?.includes('d')}<Icone nome="d20" tamanho={14} />{/if}
           {u.rotulo}{#if u.custo} <b>{u.custo} {sigla}</b>{/if}
         </button>
       {/each}
-      {#if usos[0].dano}<small>{nomePericia(usos[0].dano.chave)} DT {usos[0].dano.dt} reduz à metade. {usos[0].dica}.</small>{/if}
+      {#if porPe}
+        <label class="mais">{sigla} a mais, +1 dado cada <CampoNumero bind:valor={() => maisDados, (v) => (maisDados = v ?? 0)} min={0} max={porPe} /></label>
+      {/if}
+      {#if naMesa}<small>{naMesa.naMesa!.resiste}. {naMesa.dica}{naMesa.dica ? '.' : ''}</small>{/if}
     </div>
   {/if}
   {#each acoes as a (a.id)}
@@ -62,6 +67,18 @@
     flex: 1 1 auto;
     justify-content: center;
     white-space: normal;
+  }
+  .mais {
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 0 var(--space-1);
+  }
+  .mais :global(input) {
+    width: 3.6em;
+    min-height: 44px;
   }
   .usos small {
     flex-basis: 100%;

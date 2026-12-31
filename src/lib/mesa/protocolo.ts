@@ -305,7 +305,9 @@ export function rolarNaMesa(pedido: PedidoRolagem, aleatorio?: Aleatorio): Pick<
 }
 
 /** Resultado de uma rolagem do log, em poucas palavras. */
-export function resultadoCurto(r: { total: number; attack: number | null; damage: number | null }): string {
+export function resultadoCurto(r: { total: number; attack: number | null; damage: number | null; dice?: unknown[] }): string {
+  // Um item usado sem dados nem teste, como a granada de fumaça.
+  if (r.dice && !r.dice.length && !r.total && r.damage === null) return 'usou'
   if (r.attack !== null) return r.damage === null ? String(r.attack) : `${r.attack} · dano ${r.damage}`
   return String(r.damage ?? r.total)
 }

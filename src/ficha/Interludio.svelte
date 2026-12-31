@@ -27,6 +27,9 @@
   import { custoDoFarmaceutico, daParaFabricar, dtParaFabricar, novaFabricacao } from '../lib/fabricar'
   import { DT_FOLGA, INTERESSES, novaFolga } from '../lib/folga'
   import { ehMunicao } from '../lib/municao'
+  import { ordenarPorNome } from '../lib/agentes'
+  import { contaDoRitual } from '../lib/conjurar'
+  import { maximoDeSelos, sabeFazerSelos, selosFeitos, selosPorAcao } from '../lib/selos'
   import CatalogoItens from '../componentes/CatalogoItens.svelte'
   import CatalogoRituais from '../componentes/CatalogoRituais.svelte'
   import { NOMES_ATRIBUTOS, PERICIAS, nomePericia } from '../lib/regras'
@@ -53,6 +56,15 @@
   let aba = $state<'descanso' | 'outros' | 'folga'>('descanso')
   let folga = $state(novaFolga())
   let catalogoItens = $state(false)
+  /** Selos: quantos ainda cabem, e o ritual que vai no próximo. */
+  const cabemSelos = $derived(maximoDeSelos(agente) - selosFeitos(agente))
+  const rituaisParaSelo = $derived(ordenarPorNome(agente.rituals.list, (r) => r.name))
+  let paraSelar = $state('')
+  const nomeDoRitual = (id: string) => agente.rituals.list.find((r) => r.id === id)?.name || 'Ritual'
+  const precoDoSelo = (id: string) => {
+    const r = agente.rituals.list.find((x) => x.id === id)
+    return r ? contaDoRitual(agente, r, 'normal').custo : 0
+  }
   const tem = (titulo: string) => !!achar(agente, titulo)
   const municoes = $derived(agente.inventory.items.filter(ehMunicao))
   const temManual = $derived(agente.inventory.items.filter((x) => x.catalogId === 'manual-operacional'))
@@ -121,7 +133,7 @@
 <Modal {aberto} {onfechar} titulo="Interlúdio" largura="560px">
   <div class="abas" role="tablist" aria-label="Partes do interlúdio">
     <button role="tab" aria-selected={aba === 'descanso'} onclick={() => (aba = 'descanso')}>Descanso</button>
-    <button role="tab" aria-selected={aba === 'outros'} onclick={() => (aba = 'outros')}>Outros{i.aprender.length + i.fabricar.length ? ` (${i.aprender.length + i.fabricar.length})` : ''}</button>
+    <button role="tab" aria-selected={aba === 'outros'} onclick={() => (aba = 'outros')}>Outros{i.aprender.length + i.fabricar.length + i.selar.length ? ` (${i.aprender.length + i.fabricar.length + i.selar.length})` : ''}</button>
     <button role="tab" aria-selected={aba === 'folga'} onclick={() => (aba = 'folga')}>Folga</button>
   </div>
   {#if aba === 'folga'}
@@ -191,6 +203,27 @@
     </ul>
     {#if semProfissao && i.fabricar.some((f) => !f.farmaceutico)}<p class="aviso">Pela regra, só quem é treinado em Profissão fabrica. Confirme com o mestre.</p>{/if}
     <button class="estudar" onclick={() => (catalogoItens = true)}><Icone nome="livro" tamanho={14} /> {i.fabricar.length ? 'Fabricar mais um' : 'Escolher o item'}</button>
+    {#if sabeFazerSelos(agente)}
+      <span class="rotulo">Criar selos</span>
+      <p class="fraco">{selosPorAcao(agente) > 1 ? `Até ${selosPorAcao(agente)} selos por ação.` : 'Uma ação por selo.'} Cada um custa o mesmo que conjurar o ritual. Você já tem {selosFeitos(agente)} de {maximoDeSelos(agente)}.</p>
+      <ul class="acoes">
+        {#each i.selar as id, n (n)}
+          <li class="feita">
+            <div class="cabeca">
+              <span><strong>{nomeDoRitual(id)}</strong><small>{precoDoSelo(id)} {recursoDoGasto(agente).sigla}</small></span>
+              <button class="tirar" onclick={() => (i.selar = i.selar.filter((_, x) => x !== n))} aria-label="Não selar {nomeDoRitual(id)}">Tirar</button>
+            </div>
+          </li>
+        {/each}
+      </ul>
+      {#if i.selar.length > cabemSelos}<p class="aviso">Pela regra, você mantém até {maximoDeSelos(agente)} selos ao mesmo tempo. Confirme com o mestre.</p>{/if}
+      {#if rituaisParaSelo.length}
+        <select class="estudar" bind:value={paraSelar} onchange={() => (paraSelar && i.selar.push(paraSelar), (paraSelar = ''))} aria-label="Ritual do selo">
+          <option value="">Escolher o ritual do selo</option>
+          {#each rituaisParaSelo as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
+        </select>
+      {:else}<p class="fraco">Só dá para selar rituais que você conhece.</p>{/if}
+    {/if}
   {:else}
   <fieldset class="descansos">
     <legend class="rotulo">Qualidade do descanso</legend>
@@ -235,6 +268,15 @@
           <input type="checkbox" bind:checked={i.meditar} />
           <span><strong>Meditar</strong><small>Recupera {semSanidade ? 'Determinação' : 'Esforço'}: o dobro do limite por turno</small></span>
         </label>
+      </li>
+    {/if}
+    {#if tem('estudar fraquezas')}
+      <li class:feita={i.fraquezas > 0}>
+        <label class="cabeca">
+          <input type="checkbox" checked={i.fraquezas > 0} onchange={(e) => (i.fraquezas = +e.currentTarget.checked)} />
+          <span><strong>Estudar fraquezas</strong><small>De um ser: uma informação e +1 nos testes contra ele por pista, até o fim da missão</small></span>
+        </label>
+        {#if i.fraquezas}<label class="opcao">Pistas ligadas a ele <CampoNumero bind:valor={i.fraquezas} min={1} max={20} /></label>{/if}
       </li>
     {/if}
     {#if agente.restBonuses.trouble}
@@ -317,7 +359,7 @@
     </li>
     <li class:feita={i.manutencao}>
       <div class="cabeca">
-        <span><strong>Manutenção</strong><small>Conserta um item quebrado</small></span>
+        <span><strong>Manutenção</strong><small>Conserta um item quebrado{tem('quase novo') ? '. Com Quase Novo: +10 PV no item e uma modificação de uma categoria, até o próximo interlúdio' : ''}</small></span>
         {@render repetir('Manutenção', i.manutencao, (n) => (i.manutencao = n))}
       </div>
     </li>

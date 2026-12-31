@@ -2,6 +2,7 @@
 // Quem gasta de verdade é `rolagens.ts`, com a ficha aberta.
 
 import { semAcento } from './texto'
+import { USO_COMPLETO } from './itensNaMesa'
 import type { Agente, Habilidade, Item, Modificacao, Ritual } from './esquema'
 import { ITENS, MODIFICACOES, PODERES, type ModificacaoCatalogo } from './catalogo'
 import { CUSTO_CIRCULO } from './regras'
@@ -97,7 +98,7 @@ export function custoSugeridoDoItem(item: Item): number {
 /** O que dá para usar no item gastando PE: o efeito dele e os das maldições e modificações. */
 export function acoesDoItem(item: Item): AcaoDoItem[] {
   const acoes: AcaoDoItem[] = []
-  const custoItem = item.cost ?? custoSugeridoDoItem(item)
+  const custoItem = item.cost ?? (USO_COMPLETO.has(item.catalogId) ? 0 : custoSugeridoDoItem(item))
   if (custoItem) {
     const c = itemPorId?.get(item.catalogId)
     acoes.push({ id: item.id, nome: item.name || 'Item', custo: custoItem, variavel: !!c?.custoVariavel, dados: c?.dadosPE ?? '', cura: false, resumo: '' })

@@ -17,7 +17,7 @@
   const u = untrack(() => mestre.especialUsado!)
   const p = perigoDe(u.chave)!
   const dano = p.falha[0].dano
-  const rolado = dano ? rolarExpressao(dano).total : 0
+  const rolado = dano ? u.valor || rolarExpressao(dano).total : 0
 
   const quais = (ids: string[]) => mestre.cena.tokens.filter((t) => ids.includes(t.id) && t.id !== u.token && !t.objeto && mestre.podeMudarFicha(t))
   const alcance = $derived(u.alcance && mestre.cenaId === u.cena ? mestre.alcanceDe({ tokens: [u.token], chave: u.alcance }) : null)

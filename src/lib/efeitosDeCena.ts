@@ -46,6 +46,10 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   'item:pe-de-coelho': { nome: 'Pé de Coelho', resumo: '+1d4 em todos os testes; ímpar tira 1d4 de Vida', somaDado: { dados: '1d4', impar: '1d4' } },
   'item:amolada': { nome: 'Arma amolada', resumo: '+1d4 de dano com armas de corte ou perfuração, corpo a corpo', ataque: (perto) => (perto ? { danoExtra: { dados: '1d4' } } : null) },
   'item:lodo': { nome: 'Injeção de Lodo', resumo: 'Ao chegar a 0 de Vida, fica com 1; vulnerável a dano balístico e de Energia' },
+  'item:praga': { nome: "Dose d'A Praga", resumo: 'Arma de Sangue, Sangue de Ferro e Sangue Vivo: marque o que valer à mão', aoFim: { texto: "Dose d'A Praga: na falha, 2d4 de dano mental. A DT sobe 5 por dose no dia", teste: { pericia: 'fortitude', dt: 20 } } },
+  'item:enxame': { nome: 'Enxame Fantasmagórico', resumo: 'Invisível; 1 de dano mental no começo de cada turno, que nada segura' },
+  ...Object.fromEntries(['Sangue', 'Morte', 'Conhecimento', 'Energia'].map((e): [string, EfeitoDeCena] => [`prato:${e.toLowerCase()}`, { nome: `Prato de ${e}`, resumo: `Resistência a ${e} 10, se o prato deu certo. Vale até o fim da próxima cena`, numeros: () => ({ resiste: { [e]: 10 } }) }])),
+  'estudo:fraqueza': { nome: 'Fraquezas estudadas', resumo: '+1 por pista contra o ser estudado, escolhido ao rolar. Tire no fim da missão', dia: true },
   // Da mesa: outra pessoa usou em você.
   'ajuda:discurso': { nome: 'Discurso Motivador', resumo: 'Dados a mais nos testes de perícia', numeros: (forca) => ({ dados: forca }) },
   'ajuda:resgate': { nome: 'Resgate', resumo: '+5 na Defesa, até o próximo turno de quem ajudou', numeros: () => ({ defesa: 5 }) },

@@ -4,6 +4,7 @@
 // p. 50 e 53; Arquivos Secretos 2, p. 66). Puro, testado.
 
 import { chaveDaArea } from './especiais'
+import { ITENS_DE_AREA } from './itensNaMesa'
 import { ritualNoCatalogo } from './ritualNoCatalogo'
 
 /** Quando a área age sozinha: no começo da vez de cada um que está dentro, ou no começo ou fim da vez de quem conjurou. */
@@ -44,6 +45,12 @@ export interface AreaDoRitual extends Omit<ModoDaArea, 'chave' | 'nome'> {
   opcoes?: ModoDaArea[]
   /** Apaga as luzes de dentro. */
   apaga?: boolean
+  /** Um cone ou uma linha desse tamanho, em vez de um círculo. */
+  cone?: boolean
+  linha?: boolean
+  cor?: string
+  /** O que faz quando volta, se for diferente. */
+  emSeguida?: string
   /** Uma cópia de quem conjurou, em vez de uma área. */
   copia?: boolean
 }
@@ -84,8 +91,11 @@ const TABELA: Record<string, (f: number) => AreaDoRitual> = {
 export const RITUAIS_DE_AREA = Object.keys(TABELA)
 
 /** Pelo id do catálogo; null = não é de área, ou nada a fazer no mapa. */
-export const areaDoRitual = (id: string, forma: number): AreaDoRitual | null => (Object.hasOwn(TABELA, id) && forma >= 0 && forma < 3 ? TABELA[id](forma) : null)
+export const areaDoRitual = (id: string, forma: number): AreaDoRitual | null => (Object.hasOwn(TABELA, id) && forma >= 0 && forma < 3 ? TABELA[id](forma) : Object.hasOwn(ITENS_DE_AREA, id) ? ITENS_DE_AREA[id].area : null)
+
+/** Do ritual ou do item. */
+export const nomeDaArea = (id: string) => ritualNoCatalogo({ catalogId: id, name: '' })?.nome ?? (Object.hasOwn(ITENS_DE_AREA, id) ? ITENS_DE_AREA[id].nome : 'Ritual')
 
 /** O perigo do que a área faz (`perigos.ts`). */
 export const chaveDasPartes = (id: string, partes: string, dt: number, lembrete = '', ocultismo = 0) =>
-  chaveDaArea(ritualNoCatalogo({ catalogId: id, name: '' })?.nome ?? 'Ritual', partes.replace('OCULTISMO', String(Math.max(0, ocultismo))).replace('DT', String(dt)), lembrete, id)
+  chaveDaArea(nomeDaArea(id), partes.replace('OCULTISMO', String(Math.max(0, ocultismo))).replace('DT', String(dt)), lembrete, id)

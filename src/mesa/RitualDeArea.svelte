@@ -11,8 +11,7 @@
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import { dtDoPerigo, perigoDe } from '../lib/perigos'
   import { nomePericia } from '../lib/regras'
-  import { areaDoRitual, chaveDasPartes } from '../lib/rituaisDeArea'
-  import { ritualNoCatalogo } from '../lib/ritualNoCatalogo'
+  import { areaDoRitual, chaveDasPartes, nomeDaArea } from '../lib/rituaisDeArea'
   import Icone from '../componentes/Icone.svelte'
   import LinhasDoPerigo from './LinhasDoPerigo.svelte'
 
@@ -23,7 +22,9 @@
   const { id, forma } = r.ritual.area!
   const regra = areaDoRitual(id, forma)!
   const dt = Math.min(99, r.ritual.dt)
-  const nome = ritualNoCatalogo({ catalogId: id, name: '' })?.nome ?? 'Ritual'
+  const nome = nomeDaArea(id)
+  // Fogo Amigo aumenta a área dos explosivos.
+  const raio = regra.raio + (r.ritual.area!.mais ?? 0)
   const efeito = gerarCodigo(12)
   const autor = untrack(() => mestre.cena.tokens.find((t) => r.de.includes(t.id)))
   const ocultismo = regra.noAgarrado && autor ? untrack(() => mestre.ocultismoDe(autor.id)) : 0
@@ -37,12 +38,12 @@
   const area = $derived(mestre.cenaId === r.cena ? mestre.cena.efeitos.find((e) => e.id === efeito) : undefined)
   function adicionar(em: { x: number; y: number }) {
     mestre.alterar((c) => {
-      const forma2 = comMetros(c, { tipo: 'circulo', x: em.x, y: em.y, x2: em.x + 1, y2: em.y }, regra.raio)
+      const forma2 = comMetros(c, { tipo: regra.cone ? 'cone' : regra.linha ? 'linha' : 'circulo', x: em.x, y: em.y, x2: em.x + 1, y2: em.y }, raio)
       const ja = c.efeitos.find((e) => e.id === efeito)
       if (ja) return void Object.assign(ja, forma2)
       c.efeitos.push({
         id: efeito,
-        cor: CORES[r.ritual.elemento ?? ''] ?? '#e8e8ee',
+        cor: regra.cor ?? CORES[r.ritual.elemento ?? ''] ?? '#e8e8ee',
         ...forma2,
         nome,
         ritual: { id, forma, autor: autor?.id ?? '', titulo: r.titulo, dtDoRitual: dt, chave: '', quando: null, rodadas: null, segue: !!regra.segue, poupa: !!regra.poupa, dt: regra.dt ?? 0, lembrete: '' },
@@ -100,7 +101,7 @@
     if (!modo.fica) return mestre.apagarArea(efeito)
     mestre.alterar((c) => {
       const r = c.efeitos.find((e) => e.id === efeito)?.ritual
-      if (r) Object.assign(r, { chave, quando: regra.volta ?? null, rodadas: regra.rodadas ?? null, lembrete: modo.lembrete ?? '' })
+      if (r) Object.assign(r, { chave: modo.partes && regra.emSeguida ? chaveDasPartes(id, regra.emSeguida, dt, modo.lembrete) : chave, quando: regra.volta ?? null, rodadas: regra.rodadas ?? null, lembrete: modo.lembrete ?? '' })
     }, `area-${efeito}`)
   }
   function desistir() {
