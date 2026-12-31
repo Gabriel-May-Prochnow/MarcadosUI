@@ -8,7 +8,7 @@ import { novoAtaque } from './esquema'
 import { ErroExpressao, formatarDetalhe, rolarAtaque, rolarExpressao, rolarTeste, type Dado, type ResultadoAtaque, type ResultadoTeste } from './dados'
 import { confirmar } from './dialogos.svelte'
 import { avisar, ficha, registrarRolagem, type Aviso } from './estado.svelte'
-import { FORMAS_RITUAL, contaDoGasto, custoDaHabilidade, custoDoParanormal, dtParaConjurar, nomeDaForma, recursoDoGasto, type AcaoDoItem, type CustoDoParanormal, type FormaRitual } from './gasto'
+import { FORMAS_RITUAL, contaDoGasto, custoDaHabilidade, custoDoParanormal, custoDoRitual, dtParaConjurar, nomeDaForma, recursoDoGasto, type AcaoDoItem, type CustoDoParanormal, type FormaRitual } from './gasto'
 import { NOMES_ATRIBUTOS, nomePericia, type Atributo } from './regras'
 import { achar, comEfeitos, nomeDaHabilidade, somarDano, type Efeito } from './efeitoRolagem'
 import { efeitosNoAtaque, nomeBonito } from './habilidadesAutomaticas'
@@ -47,6 +47,7 @@ import { escreverDt, partesDoRitual } from './mesa/rituais'
 import type { DadoRolado } from './armazenamento'
 import { calcular } from './calculos'
 import { escreverTipos } from './mesa/acerto'
+import { chaveDaCanalizacao, maximoDaTransfusao, NOMES_ATE, ROTULO_DISSIPAR, tirarEmprestados, type Ate } from './emprestados'
 import { BONUS_GUARDADOS, bonusDe, bonusValeEm, ganhosDoInterludio, dadoDoBonus, dadosDoMuniciador, limiteDoBonus, recuperar, type ChaveBonus, type Estudo, type Interludio } from './interludio'
 import { EFEITOS_DE_MEDO, passaComSanidade, qualMedo, somaDoMedo } from './medo'
 import { custoDoFarmaceutico, dtParaFabricar, type Fabricacao } from './fabricar'
@@ -891,7 +892,7 @@ export async function usarRitual(ritual: Ritual, forma: FormaRitual, opcoes: str
     daVida?.devolver?.()
     return false
   }
-  const partes = [doEsforco, daVida, conta.itens.length || selo ? gastarItens([...conta.itens, ...(selo ? [selo.item] : [])]) : null].filter((x) => !!x)
+  const partes = [doEsforco, daVida, ritual.temporary === 'once' ? gastarEmprestado(ritual) : null, conta.itens.length || selo ? gastarItens([...conta.itens, ...(selo ? [selo.item] : [])]) : null].filter((x) => !!x)
   const pago = comTextos([...conta.textos, ...(usos?.textos ?? [])], { texto: partes.map((x) => x.texto).filter(Boolean).join(' '), devolver: partes.some((x) => x.devolver) ? () => partes.forEach((x) => x.devolver?.()) : null })
   const pericia = ficha.calc?.pericias.ocultismo
   const maisDt = conta.dtAMais + (complexa?.dt ?? 0)
@@ -979,6 +980,15 @@ function segurarDano(segura: number, sofrido: number | null): Saida {
 const comSinal = (n: number) => (n > 0 ? `+${n}` : `−${-n}`)
 const somarNaExpressao = (dados: string, mais: number) => (dados && mais ? `${dados}${mais > 0 ? '+' : ''}${mais}` : dados)
 const semMudarNada = () => ficha.modoTeste || ficha.somenteLeitura
+
+/** O ritual dado por Canalizar o Medo sai da ficha depois de usado. */
+function gastarEmprestado(ritual: Ritual): Saida {
+  if (semMudarNada()) return { texto: '', devolver: null }
+  const lugar = ficha.agente!.rituals.list.findIndex((r) => r.id === ritual.id)
+  if (lugar < 0) return { texto: '', devolver: null }
+  const [tirado] = ficha.agente!.rituals.list.splice(lugar, 1)
+  return { texto: 'O ritual que você recebeu foi usado e saiu da ficha.', devolver: () => ficha.agente!.rituals.list.splice(lugar, 0, tirado) }
+}
 
 /** Gasta uma unidade de cada item. */
 function gastarItens(ids: string[]): Saida {
@@ -1290,7 +1300,11 @@ async function fazerAcao(h: Habilidade, b: BotaoDaHabilidade, danoSofrido: numbe
   }
   if (b.faz === 'guarda') return dizer(semMudar ? { texto: 'Guardaria o bônus.', devolver: null } : guardarBonus(b.bonus, 1))
   // A janela do catálogo é que escolhe o item.
-  if (b.faz === 'item') return false
+  if (b.faz === 'item' || b.faz === 'empresta') return false
+  if (b.faz === 'limpa') {
+    const saiu = sairDe(b.condicoes)
+    return dizer(saiu.texto ? saiu : { texto: 'Nenhuma dessas condições estava na ficha.', devolver: null })
+  }
   if (b.faz === 'ajuda') return dizer({ texto: 'O bônus é dos aliados.', devolver: null })
   if (b.faz === 'sacrifica') {
     if (semMudar) return dizer({ texto: b.texto, devolver: null })
@@ -1418,7 +1432,8 @@ export function acabarCena(efeito?: string) {
   const agente = ficha.agente
   if (!agente || ficha.somenteLeitura) return
   const { id } = agente
-  const antes = copia({ scene: agente.scene, condicoes: agente.conditions, hazards: agente.hazards, itens: agente.inventory.items, ataques: agente.attacks })
+  const antes = copia({ scene: agente.scene, condicoes: agente.conditions, hazards: agente.hazards, itens: agente.inventory.items, ataques: agente.attacks, habilidades: agente.abilities, rituais: agente.rituals.list })
+  const emprestados = efeito ? [] : tirarEmprestados(agente, 'scene')
   // O que foi improvisado deixa de funcionar.
   const improvisados = efeito ? [] : agente.inventory.items.filter((i) => i.temporary).map((i) => ({ id: i.id, nome: i.name }))
   if (improvisados.length) {
@@ -1439,11 +1454,15 @@ export function acabarCena(efeito?: string) {
   if (efeito && !acabaram.length) return
   const comTestes = acabaram.filter((x) => x.teste)
   const volta: Saida = {
-    texto: [efeito ? '' : 'Os efeitos, a Vida e os PE temporários acabaram.', improvisados.length ? `Fora do inventário: ${improvisados.map((i) => i.nome).join(', ')}.` : '', ...acabaram.map((x) => `${x.texto}.`)].filter(Boolean).join(' '),
+    texto: [efeito ? '' : 'Os efeitos, a Vida e os PE temporários acabaram.', improvisados.length ? `Fora do inventário: ${improvisados.map((i) => i.nome).join(', ')}.` : '', emprestados.length ? `Fora da ficha: ${emprestados.join(', ')}.` : '', ...acabaram.map((x) => `${x.texto}.`)].filter(Boolean).join(' '),
     devolver: () => {
       ficha.agente!.scene = antes.scene
       ficha.agente!.hazards = antes.hazards
       ficha.agente!.conditions = antes.condicoes
+      if (emprestados.length) {
+        ficha.agente!.abilities = antes.habilidades
+        ficha.agente!.rituals.list = antes.rituais
+      }
       if (improvisados.length) {
         ficha.agente!.inventory.items = antes.itens
         ficha.agente!.attacks = antes.ataques
@@ -1750,6 +1769,85 @@ export async function criarNaHora(h: Habilidade, b: Extract<BotaoDaHabilidade, {
   return true
 }
 
+/** O que veio de outra pessoa: habilidades, um ritual ou um efeito de cena. */
+export interface Emprestado {
+  nome: string
+  habilidades?: Habilidade[]
+  ritual?: Ritual
+  efeito?: string
+}
+
+/** Truque de Mestre, Multifacetado, Transmissões...: paga e coloca na ficha por um tempo. Quando é para outra pessoa, só paga. */
+export async function emprestar(h: Habilidade, b: Extract<BotaoDaHabilidade, { faz: 'empresta' }>, x: Emprestado): Promise<boolean> {
+  const nome = nomeBonito(h) || 'Habilidade'
+  const id = ficha.agente?.id
+  const pago = await pagar(nome, b.custo, false)
+  if (!pago || !id || !ehDaFicha(id)) return false
+  const { ate, outro } = b.empresta
+  const saidas = [...marcarUso(h, b), ...(b.custo ? [pago] : []), ...(b.san ? [perderSanidade({ dt: null, passou: false, sanidade: b.san, permanente: 0 }, nome)] : [])]
+  if (outro) saidas.push({ texto: `${x.nome}, para a outra pessoa, ${ate === 'rest' ? NOMES_ATE.rest : 'até você se recuperar'}.`, devolver: null })
+  else if (semMudarNada()) saidas.push({ texto: `${x.nome} entraria na ficha, ${NOMES_ATE[ate]}.`, devolver: null })
+  else if (x.efeito) saidas.push(ligarNaCena(x.efeito))
+  else saidas.push(receber(x, ate))
+  avisar({ tipo: 'info', titulo: nome, ...avisoDe(id, saidas) }, 15_000)
+  return !semMudarNada()
+}
+
+function receber({ nome, habilidades = [], ritual }: Emprestado, ate: Ate): Saida {
+  const novas = habilidades.map((x) => ({ ...copia(x), id: crypto.randomUUID(), temporary: ate }))
+  const r = ritual && { ...copia(ritual), id: crypto.randomUUID(), temporary: ate }
+  ficha.agente!.abilities.push(...novas)
+  if (r) ficha.agente!.rituals.list.push(r)
+  return { texto: `${nome} na ficha, ${NOMES_ATE[ate]}.`, devolver: () => {
+    ficha.agente!.abilities = ficha.agente!.abilities.filter((h) => !novas.some((n) => n.id === h.id))
+    if (r) ficha.agente!.rituals.list = ficha.agente!.rituals.list.filter((y) => y.id !== r.id)
+  } }
+}
+
+// ---------- Depois de conjurar (`emprestados.ts`) ----------
+
+const contarPasso = (r: Ritual, saida: Saida): boolean => (avisar({ tipo: 'info', titulo: r.name || 'Ritual', ...avisoDe(ficha.agente!.id, [saida]) }, 15_000), !semMudarNada())
+
+/** Transfusão Vital: a Vida sai daqui, e nunca passa de deixar com 1. */
+export function doarVida(r: Ritual, quanto: number): boolean {
+  const vai = Math.min(quanto, maximoDaTransfusao(ficha.agente!))
+  if (vai <= 0) return false
+  return contarPasso(r, semMudarNada() ? { texto: `Passaria ${vai} de Vida.`, devolver: null } : { ...perderVida(vai), texto: `Você perdeu ${vai} de Vida, e a outra pessoa recupera o mesmo.` })
+}
+
+/** Canalizar o Medo: o máximo de PE cai até a outra pessoa usar o ritual. */
+export function canalizarRitual(r: Ritual, dado: Ritual): boolean {
+  const chave = chaveDaCanalizacao(custoDoRitual(dado, 'normal'))
+  if (semMudarNada()) return contarPasso(r, { texto: `Daria ${dado.name}.`, devolver: null })
+  const antes = [...ficha.agente!.scene.effects]
+  ficha.agente!.scene.effects = [...antes, chave]
+  return contarPasso(r, { texto: `${dado.name} pode ser conjurado uma vez pela outra pessoa. ${efeitoDaCena(chave)!.resumo}.`, devolver: () => (ficha.agente!.scene.effects = antes) })
+}
+
+/** Milagre Ionizante em si: sai a condição, com a doença ou o veneno que a trouxe, e vem o teste contra a doença nova. */
+export function curarPorMilagre(r: Ritual, condicao: string) {
+  const { id } = ficha.agente!
+  const saiu = sairDe([condicao])
+  const grupo = condicao === 'doente' ? 'doenca' : condicao === 'envenenado' ? 'veneno' : ''
+  const antes = copia(ficha.agente!.hazards)
+  if (!semMudarNada()) ficha.agente!.hazards = ficha.agente!.hazards.filter((h) => !grupo || perigoDe(h.key)?.grupo !== grupo)
+  rolarPericia('fortitude', 0, r.name || 'Milagre Ionizante', { dt: 30, aoFim: (passou) => [
+    { ...saiu, texto: saiu.texto || 'A condição não estava na ficha.', devolver: semMudarNada() ? null : () => (saiu.devolver?.(), (ficha.agente!.hazards = antes)) },
+    { texto: passou ? 'Sem efeito ruim.' : 'Você pegou o vírus do infectcídio: combine com o mestre.', devolver: null },
+  ] })
+  return ehDaFicha(id)
+}
+
+export function teletransportar(r: Ritual, dt: number) {
+  rolarPericia('ocultismo', 0, r.name || 'Teletransporte', { dt, aoFim: (passou, total) => {
+    if (passou) return [{ texto: 'Todos chegam ao destino.', devolver: null }]
+    if (total > dt - 5) return [{ texto: `Vocês chegam a um lugar parecido, mas errado, a até ${rolarExpressao('1d10').total * 10} km do destino.`, devolver: null }]
+    return [{ texto: `O ritual falha, e você fica atordoado por ${rolarExpressao('1d4').total} rodadas.`, devolver: null }, ficarCom('atordoado')]
+  } })
+}
+
+export const dissipar = () => rolarPericia('ocultismo', 0, ROTULO_DISSIPAR.slice(0, -2), { diz: (total) => `Acabam os rituais com DT até ${total}, no alvo ou na área` })
+
 /** Rola os dados do efeito de um item, sem gastar nada. */
 export function rolarEfeito(nome: string, dados: string) {
   try {
@@ -1854,6 +1952,14 @@ export async function fazerInterludio(i: Interludio) {
         for (const u of usos) mudarItem(u.id, (x) => (x.usesToday = u.usesToday))
       },
     })
+  }
+  if (!semMudarNada()) {
+    const antes = copia({ habilidades: agente.abilities, rituais: agente.rituals.list })
+    const sairam = tirarEmprestados(agente, 'rest')
+    if (sairam.length) saidas.push({ texto: `Fora da ficha: ${sairam.join(', ')}.`, devolver: () => {
+      ficha.agente!.abilities = antes.habilidades
+      ficha.agente!.rituals.list = antes.rituais
+    } })
   }
   if (i.municiar) saidas.push(municiar(i.municiar))
   if (i.fraquezas && !semMudarNada()) {

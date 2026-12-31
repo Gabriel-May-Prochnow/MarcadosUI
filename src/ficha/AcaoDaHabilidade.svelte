@@ -14,6 +14,7 @@
   import { CATEGORIAS } from '../lib/regras'
   import { serveNaHora } from '../lib/itemNaHora'
   import { criarNaHora, usarAcao } from '../lib/rolagens'
+  import Emprestar from './Emprestar.svelte'
   import CatalogoItens from '../componentes/CatalogoItens.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import Icone from '../componentes/Icone.svelte'
@@ -49,7 +50,7 @@
     if (b.faz === 'item') return void (escolhendo = b)
     const para = [...escolhidos]
     // Planejar a Tática não é ajudar ninguém ainda.
-    if ((await usarAcao(h, b)) && ajuda && para.length && (b.faz === 'ajuda' || b.faz === 'cena')) mesa?.ajudar(chave, 'forca' in b ? b.forca : 1, para)
+    if ((await usarAcao(h, b)) && ajuda && para.length && (b.faz === 'ajuda' || (b.faz === 'cena' && !b.chave))) mesa?.ajudar(chave, 'forca' in b ? b.forca : 1, para)
   }
 
   function cortar(e: SubmitEvent, b: BotaoDaHabilidade) {
@@ -62,7 +63,7 @@
 
 <div class="acao" role="group" aria-label={nome}>
   <small>{acao.dica}</small>
-  {#if mesa && ajuda && acao.botoes.some((b) => b.faz === 'ajuda' || b.faz === 'cena')}
+  {#if mesa && ajuda && acao.botoes.some((b) => b.faz === 'ajuda' || (b.faz === 'cena' && !b.chave) || (b.faz === 'empresta' && b.empresta.outro))}
     <fieldset>
       <legend>{ajuda.um ? 'Em quem' : 'Quem recebe'}</legend>
       {#each aliados as a (a.id)}
@@ -87,6 +88,8 @@
           <label>Dano sofrido <CampoNumero bind:valor={sofrido} nulo min={0} max={999} aria-label="Dano sofrido, para {nome}" /></label>
           <button disabled={!sofrido}>{b.menos ? `Tirar ${b.menos}` : 'Tirar metade'} <b>{custo(b)}</b></button>
         </form>
+      {:else if b.faz === 'empresta'}
+        <Emprestar {h} {b} custo={[custo(b), b.san && `${b.san} SAN`].filter(Boolean).join(' e ')} enviar={(efeito) => escolhidos.length && mesa?.ajudar(chave, 1, [...escolhidos], efeito)} />
       {:else}
         <button disabled={b.faz === 'item' && (ficha.somenteLeitura || (b.item.troca && !trocado))} onclick={() => usar(b)} aria-label="{nome}: {b.rotulo}{custo(b) ? `, ${custo(b)}` : ''}">
           {#if (b.faz === 'cura' || b.faz === 'rola' || b.faz === 'vida') && b.dados.includes('d')}<Icone nome="d20" tamanho={14} />{/if}

@@ -37,6 +37,7 @@
   import ComecoDaVez from './ComecoDaVez.svelte'
   import AtaquesJuntos from './AtaquesJuntos.svelte'
   import Confronto from './Confronto.svelte'
+  import Dissipar from './Dissipar.svelte'
   import RitualNoAlvo from './RitualNoAlvo.svelte'
   import PerigoRolado from './PerigoRolado.svelte'
   import DanoMassivo from './DanoMassivo.svelte'
@@ -876,6 +877,7 @@
   {#if mestre?.perigosRolados.length}<PerigoRolado {mestre} />{/if}
   {#if mestre?.massivos.length}<DanoMassivo {mestre} />{/if}
   {#if mestre?.confronto}{#key mestre.confronto}<Confronto {mestre} {selecionados} />{/key}{/if}
+  {#if mestre?.dissipando}{#key mestre.dissipando}<Dissipar {mestre} {selecionados} />{/key}{/if}
   {#if mestre?.danoRolado}{#key mestre.danoRolado}<DanoRolado {mestre} {selecionados} />{/key}{/if}
   {#if mestre?.ritualLancado}{#key mestre.ritualLancado}{#if mestre.ritualLancado.ritual.area}<RitualDeArea {mestre} {selecionados} />{:else}<RitualNoAlvo {mestre} {selecionados} />{/if}{/key}{/if}
   {#if mestre?.especialUsado}{#key mestre.especialUsado}<EspecialNoAlvo {mestre} {selecionados} />{/key}{/if}

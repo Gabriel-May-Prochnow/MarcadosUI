@@ -3,8 +3,9 @@
   import { descricaoDe } from '../lib/descricoes.svelte'
   import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
-  import { novaHabilidade, type Automacao, type Habilidade } from '../lib/esquema'
+  import { novaHabilidade, type Habilidade } from '../lib/esquema'
   import { usarHabilidade } from '../lib/rolagens'
+  import { descreverAutomacao } from '../lib/descreverAutomacao'
   import { custoDaHabilidade, custoSugerido, recursoDoGasto } from '../lib/gasto'
   import { ondeSeUsa } from '../lib/habilidadesClasse'
   import { acaoDaHabilidade } from '../lib/acoesDeHabilidade'
@@ -22,8 +23,9 @@
   import MenuTeste from './MenuTeste.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import CampoImagem from '../componentes/CampoImagem.svelte'
-  import Catalogo, { type AbaCatalogo } from '../componentes/Catalogo.svelte'
-  import { PODERES, etiquetaPoder, habilidadeDoCatalogo, type PoderCatalogo } from '../lib/catalogo'
+  import CatalogoPoderes from '../componentes/CatalogoPoderes.svelte'
+  import { habilidadeDoCatalogo, type PoderCatalogo } from '../lib/catalogo'
+  import { NOMES_ATE } from '../lib/emprestados'
 
   const agente = $derived(ficha.agente!)
   let filtro = $state('')
@@ -38,51 +40,9 @@
     ),
   )
 
-  const nomeAlvo = (alvo: string) => ALVOS_AUTOMACAO.find((a) => a.chave === alvo)?.nome ?? alvo
-
-  function descreverAutomacao(a: Automacao) {
-    const partes = []
-    if (a.perNex) partes.push(`${a.perNex > 0 ? '+' : ''}${a.perNex} por NEX`)
-    if (a.flat) partes.push(`${a.flat > 0 ? '+' : ''}${a.flat}`)
-    return `${nomeAlvo(a.target)}: ${partes.join(' e ') || '0'}`
-  }
-
   // ---------- Catálogo ----------
   let catalogoAberto = $state(false)
   const naFicha = $derived(new Set(agente.abilities.map((h) => h.catalogId).filter(Boolean)))
-
-  function abaDeClasse(classe: string, nomePoderes: string): AbaCatalogo<PoderCatalogo> {
-    const daClasse = PODERES.filter((p) => p.classe === classe)
-    const trilhas = [...new Set(daClasse.filter((p) => p.trilha).map((p) => p.trilha!))]
-    const chips = [
-      { nome: nomePoderes, filtro: (p: PoderCatalogo) => p.tipo === 'classe' },
-      { nome: 'Habilidades de classe', filtro: (p: PoderCatalogo) => p.tipo === 'habilidade' },
-      ...trilhas.map((t) => ({ nome: t, filtro: (p: PoderCatalogo) => p.trilha === t })),
-    ].filter((c) => daClasse.some(c.filtro))
-    return { nome: classe, filtro: (p) => p.classe === classe, chips }
-  }
-
-  const ELEMENTOS_PODER = ['Conhecimento', 'Energia', 'Morte', 'Sangue', 'Varia']
-  const abasCatalogo: AbaCatalogo<PoderCatalogo>[] = [
-    abaDeClasse('Combatente', 'Poderes de Combatente'),
-    abaDeClasse('Especialista', 'Poderes de Especialista'),
-    abaDeClasse('Ocultista', 'Poderes de Ocultista'),
-    abaDeClasse('Sobrevivente', 'Poderes de Sobrevivente'),
-    // Classes do Homebrews 1.1 (não oficial): só aparecem com esse livro ligado.
-    abaDeClasse('Arcano', 'Poderes de Arcano'),
-    abaDeClasse('Holista', 'Poderes de Holista'),
-    { nome: 'Origens', filtro: (p) => p.tipo === 'origem' },
-    {
-      nome: 'Poderes Paranormais',
-      filtro: (p) => p.tipo === 'paranormal',
-      chips: ELEMENTOS_PODER.map((el) => ({ nome: el, filtro: (p: PoderCatalogo) => !!p.elemento?.includes(el) })),
-    },
-    { nome: 'Poderes Gerais', filtro: (p) => p.tipo === 'geral' },
-  ]
-
-  /** Poderes primeiro (por nome); depois as trilhas, cada uma em ordem de NEX/estágio. */
-  const ordemPoder = (p: PoderCatalogo) =>
-    p.trilha ? `1 ${p.trilha} ${String(p.nex ?? p.estagio ?? 0).padStart(2, '0')}` : `0 ${p.nome}`
 
   /** Abre o formulário de criação já preenchido com os números do catálogo. */
   function usarDoCatalogo(p: PoderCatalogo) {
@@ -131,26 +91,7 @@
 <NestaCena soNoCelular />
 <Automaticas />
 
-<Catalogo
-  aberto={catalogoAberto}
-  titulo="Adicionar habilidade do catálogo"
-  onfechar={() => (catalogoAberto = false)}
-  entradas={PODERES}
-  abas={abasCatalogo}
-  etiqueta={etiquetaPoder}
-  jaAdicionados={naFicha}
-  onadicionar={usarDoCatalogo}
-  ordem={ordemPoder}
->
-  {#snippet detalhes(p)}
-    <dl>
-      <dt>Tipo</dt><dd>{etiquetaPoder(p)}</dd>
-      {#if p.requisitos}<dt>Pré-requisito</dt><dd>{p.requisitos}</dd>{/if}
-      {#if p.custo}<dt>Custo</dt><dd>{p.custo}</dd>{/if}
-      {#if p.automacao?.length}<dt>Automação</dt><dd>{p.automacao.map((a) => descreverAutomacao({ perNex: 0, flat: 0, ...a })).join(', ')}</dd>{/if}
-    </dl>
-  {/snippet}
-</Catalogo>
+<CatalogoPoderes aberto={catalogoAberto} onfechar={() => (catalogoAberto = false)} jaAdicionados={naFicha} onadicionar={usarDoCatalogo} />
 
 <div class="lista">
   {#each habilidades as h (h.id)}
@@ -179,6 +120,7 @@
       {#snippet detalhes()}
         {#if imagemDaFicha(h.image)}<img class="ilustracao" src={imagemDaFicha(h.image)} alt="" />{/if}
         {#if h.element}<span class="tag">{h.element}</span>{/if}
+        {#if h.temporary}<p class="referencia">Fica na ficha {NOMES_ATE[h.temporary]}.</p>{/if}
         {#if h.description}<p class="texto">{h.description}</p>{/if}
         {#if h.reference}<p class="referencia">{h.reference}</p>{/if}
         {#if automatica?.escolha && !pedeEscolha}<EscolhaDaHabilidade {h} tipo={automatica.escolha} />{/if}
@@ -241,6 +183,10 @@
       <label>
         <span class="rotulo">Custo para usar (PE)</span>
         <CampoNumero bind:valor={rascunho.cost} nulo min={0} max={99} placeholder={custoSugerido(rascunho) ? `${custoSugerido(rascunho)} (do catálogo ou da descrição)` : 'Não gasta'} />
+      </label>
+      <label>
+        <span class="rotulo">Fica na ficha</span>
+        <select bind:value={rascunho.temporary}><option value="">Sempre</option><option value="scene">Até o fim da cena</option><option value="rest">Até o próximo interlúdio</option></select>
       </label>
       <div class="largo"><CampoImagem bind:valor={rascunho.image} rotulo="Imagem da habilidade" /></div>
       <label class="largo">

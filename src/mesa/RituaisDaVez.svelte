@@ -13,6 +13,7 @@
   import { naoCabe, ritualQueFica } from '../lib/efeitosDeRitual'
   import { MESA_DA_FICHA, type MesaDaFicha } from '../lib/mesa/alcance'
   import ParaQuem from '../ficha/ParaQuem.svelte'
+  import PassoDoRitual from '../ficha/PassoDoRitual.svelte'
   import Icone from '../componentes/Icone.svelte'
 
   let { agente, chega, desligado, usar }: { agente: Agente; /** O alvo está neste alcance? */ chega: (alcance: ChaveAlcance) => boolean; desligado: boolean; usar: (r: Ritual, forma: FormaRitual, para: ReturnType<typeof paraConjurar>) => void } = $props()
@@ -45,7 +46,7 @@
       <div class="formas">
         {#each formasDoRitual(r) as f (f)}
           {@const conta = contaDoRitual(agente, r, f)}
-          {@const custo = conta.custo}
+          {@const custo = conta.pe}
           {@const dados = r.forms[f].trim() && `${r.forms[f].trim()}${conta.dano ? `+${conta.dano}` : ''}`}
           {@const vida = vidaDoRitual(r, f)?.valor}
           {@const falta = naoCabe(ritualQueFica(r, f), destinos.de(r.id))}
@@ -55,6 +56,7 @@
           </button>
         {/each}
       </div>
+      <PassoDoRitual {agente} {r} />
       {/if}
     </li>
   {:else}

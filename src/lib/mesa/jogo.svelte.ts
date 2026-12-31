@@ -19,6 +19,8 @@ import type { TestePreparado } from './testesPreparados'
 
 export interface PericiaDaFicha extends TesteMesa {
   treinada: boolean
+  /** Grau de treino: 5, 10 ou 15. */
+  treino?: number
   atributo: string
 }
 

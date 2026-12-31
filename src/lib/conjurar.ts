@@ -121,7 +121,8 @@ export function contaDoRitual(agente: Agente, ritual: Ritual, forma: FormaRitual
   const comVida = usadas.some((o) => o.id === 'vida') ? custo : usadas.some((o) => o.id === 'vida-falta') ? Math.max(0, custo - tem) : 0
   return {
     custo,
-    pe: custo - comVida,
+    // O ritual dado por Canalizar o Medo já vem com a forma básica paga.
+    pe: Math.max(0, custo - comVida - (ritual.temporary === 'once' ? custoDoRitual(ritual, 'normal') : 0)),
     pv: comVida * 2,
     // Dados que viram vida temporária não são dano.
     dano: vida && !vida.porSer ? 0 : auto.dano,

@@ -5,7 +5,9 @@
 import { NOMES_DA_ACAO, type AcaoDaVez, type Limite } from './acoesDaVez'
 import { achar, nomeDaHabilidade, vezes } from './efeitoRolagem'
 import type { Agente, Habilidade } from './esquema'
+import type { Emprestimo } from './emprestados'
 import { semAcento } from './texto'
+import { DA_MENTE } from './emprestados'
 import { AS_PRESSAS, type ItemNaHora } from './itemNaHora'
 import { ACOES_DO_MONSTRO } from './monstruoso'
 import { custoDaHabilidade } from './gasto'
@@ -35,6 +37,10 @@ export type BotaoDaHabilidade = { rotulo: string; custo: number; /** Sanidade m�
   | { faz: 'guarda'; bonus: 'exercise' | 'reading' }
   /** Um item do catálogo surge na hora (`itemNaHora.ts`). */
   | { faz: 'item'; item: ItemNaHora }
+  /** Habilidade, ritual ou perícia de outra pessoa, por um tempo (`emprestados.ts`). `san`: Sanidade que custa. */
+  | { faz: 'empresta'; empresta: Emprestimo; san?: number }
+  /** Tira da própria ficha todas estas condições. */
+  | { faz: 'limpa'; condicoes: string[] }
   /** Teste de atributo com DT. */
   | { faz: 'atributo'; atributo: Atributo; dt: number }
   /** Um teste com DT. `tatica`: ao passar, guarda dados de tática com tantos lados. */
@@ -112,6 +118,31 @@ export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabi
   'achado conveniente': (_, h) => ({ dica: 'Ação completa. Até a categoria III, menos paranormais; some no fim da cena.', botoes: [naHora('Escolher o item', custoDaHabilidade(h) || 5, { quais: 'comum', ate: 3, some: true })] }),
   'profissao perigo': (_, h) => ({ dica: 'Uma vez por missão: troca um item seu por um operacional, de categoria e espaços iguais ou menores.', botoes: [naHora('Trocar um item', custoDaHabilidade(h) || 4, { quais: 'operacional', troca: true })] }),
   'o calor do momento': (_, h) => ({ dica: 'Um explosivo feito às pressas, mesmo no meio da luta. Ao usar, 25% de chance de explodir na sua mão.', botoes: [naHora('Escolher o explosivo', custoDaHabilidade(h) || 4, { quais: 'explosivo', sufixo: AS_PRESSAS })] }),
+  // De outra pessoa, por um tempo.
+  'truque de mestre': (_, h) => ({ dica: 'Imita uma habilidade que um aliado usou nesta cena, mesmo sem os pré-requisitos. Usar a habilidade tem o custo dela.', botoes: [{ rotulo: 'Escolher a habilidade', custo: custoDaHabilidade(h) || 5, faz: 'empresta', empresta: { quais: 'poder', ate: 'scene' } }] }),
+  multifacetado: () => ({ dica: 'Uma vez por cena: as habilidades de uma trilha até NEX 65%. Custa 5 de Sanidade, que só volta no fim da missão, e a trilha não se repete na missão.', botoes: [{ rotulo: 'Imitar a trilha', custo: 0, san: 5, limite: 'cena', faz: 'empresta', empresta: { quais: 'trilha', ate: 'scene' } }] }),
+  'transmissao de poder': (_, h) => ({ dica: 'Uma vez por cena, com ação de movimento: um poder de alguém em alcance curto que também tenha Transmissão de Poder.', botoes: [{ rotulo: 'Escolher o poder', custo: custoDaHabilidade(h) || 3, limite: 'cena', faz: 'empresta', empresta: { quais: 'poder', ate: 'scene' } }] }),
+  'transmissao de ritual': (_, h) => ({ dica: 'Uma vez por cena, com ação de movimento: um ritual de alguém em alcance curto que também tenha Transmissão de Ritual.', botoes: [{ rotulo: 'Escolher o ritual', custo: custoDaHabilidade(h) || 3, limite: 'cena', faz: 'empresta', empresta: { quais: 'ritual', ate: 'scene' } }] }),
+  'transmissao de pericia': (_, h) => ({ dica: 'Uma vez por cena: use os dados e o bônus que a outra pessoa tem na perícia.', botoes: [{ rotulo: 'Usar os valores', custo: custoDaHabilidade(h) || 2, limite: 'cena', faz: 'empresta', empresta: { quais: 'pericia', ate: 'scene' } }] }),
+  'reprogramacao mental': (_, h) => ({ dica: 'Uma ação de interlúdio dos dois. A outra pessoa fica com o poder até o próximo interlúdio dela: use depois de terminar este.', botoes: [{ rotulo: 'Escolher o poder', custo: custoDaHabilidade(h) || 5, faz: 'empresta', empresta: { quais: 'ensinado', ate: 'rest', outro: true } }] }),
+  'dead man switch': (agente) => ({ dica: vezes(agente, 'dead man switch') > 1 ? 'Ao ficar machucado: o seu treino em duas perícias, para até três pessoas em alcance médio. Dê uma por vez.' : 'Ao ficar machucado: alguém em alcance médio usa o seu treino numa perícia, até você se recuperar.', botoes: [{ rotulo: 'Dar o treino', custo: 0, faz: 'empresta', empresta: { quais: 'treino', ate: 'scene', outro: true } }] }),
+  // Em grupo
+  'sincronia paranormal': ({ attributes: { PRE } }) => ({
+    dica: 'Ação padrão para começar, e 1 PE no começo de cada rodada para manter. Divida os dados do turno entre quem participa, em perícias de Intelecto e Presença.',
+    botoes: [{ rotulo: 'Começar', custo: 2, faz: 'avisa', texto: `Vocês estão em sincronia: ${Math.max(0, PRE)}d20 por rodada para dividir.` }, { rotulo: 'Manter', custo: 1, faz: 'avisa', texto: `Mais uma rodada: ${Math.max(0, PRE)}d20 para dividir.` }, ...Array.from({ length: Math.max(0, Math.min(6, PRE)) }, (_, i) => ({ rotulo: `Dar +${i + 1}d20`, custo: 0, faz: 'ajuda' as const, forca: i + 1 })), { rotulo: 'Ficar com +1d20', custo: 0, faz: 'cena', chave: 'ajuda:sincronia', forca: 1 }],
+  }),
+  'sincronia conectiva': (_, h) => ({
+    dica: 'Reação. Cada um que entra paga, e vale até o fim da cena.',
+    botoes: [{ rotulo: 'Entrar', custo: custoDaHabilidade(h) || 3, faz: 'avisa', texto: 'Vocês podem usar a Iniciativa de qualquer um do grupo, gastar os PE uns dos outros e sofrer dano não mental ou outra perda no lugar de alguém.' }],
+  }),
+  'conexao comunicativa': () => ({ dica: 'Você fala pela mente com quem também tem este poder, a até 90 m.', botoes: [] }),
+  'a sanidade esta la fora': (_, h) => ({ dica: 'Ação de movimento: tira todas as condições de medo e mentais, de você ou de alguém ao lado.', botoes: [{ rotulo: 'Em mim', custo: custoDaHabilidade(h) || 5, faz: 'limpa', condicoes: DA_MENTE }, { rotulo: 'Em alguém', custo: custoDaHabilidade(h) || 5, faz: 'ajuda', forca: 1 }] }),
+  'resgatar da morte': (_, h) => ({ dica: 'Primeiros socorros que dão certo sem teste. Só uma vez na cena para cada pessoa.', botoes: [{ rotulo: 'Socorrer', custo: custoDaHabilidade(h) || 2, faz: 'ajuda', forca: 1 }] }),
+  reanimacao: (_, h) => ({ dica: 'Uma vez por cena, com ação completa: traz de volta quem morreu nesta cena, menos por dano massivo.', botoes: [{ rotulo: 'Reanimar', custo: custoDaHabilidade(h) || 10, limite: 'cena', faz: 'ajuda', forca: 1 }] }),
+  'manipular entropia': (agente, h) => ({ dica: `Quando alguém em alcance curto faz um teste de perícia: ${vezes(agente, 'manipular entropia') > 1 ? 'os dados que você escolher são rolados' : 'um dado é rolado'} de novo.`, botoes: [{ rotulo: 'Rolar 1d20', custo: custoDaHabilidade(h) || 2, faz: 'rola', dados: '1d20', diz: (n) => `Troque o dado escolhido por ${n}.` }, ...(vezes(agente, 'manipular entropia') > 1 ? [{ rotulo: 'Mais um dado', custo: 0, faz: 'rola' as const, dados: '1d20', diz: (n: number) => `Troque outro dado por ${n}.` }] : [])] }),
+  'ruido de comunicacao': (_, h) => ({ dica: 'Reação, uma vez por rodada, em alcance curto: os dados a mais de um teste viram a menos, e os a menos viram a mais.', botoes: [{ rotulo: 'Inverter', custo: custoDaHabilidade(h) || 3, limite: 'rodada', faz: 'avisa', texto: 'O teste é rolado com os dados a mais ou a menos trocados.' }] }),
+  'vontade sobre-humana': () => ({ dica: 'Você continua agindo mesmo morrendo. Quem tentar salvar você tem −5 em Medicina.', botoes: [] }),
+  'xeque-mate': (_, h) => ({ dica: 'Uma vez por missão, ou quando um aliado morre: um inimigo em alcance curto fica pasmo por 3 turnos, enquanto você olhar para ele.', botoes: [{ rotulo: 'Usar', custo: custoDaHabilidade(h) || 8, faz: 'avisa', texto: 'O inimigo está pasmo: 3 turnos, enquanto você olhar.' }] }),
   // Interlúdio
   'rato de biblioteca': () => ({ dica: 'Uma vez por cena, onde há muitos livros: alguns minutos, ou uma rodada na investigação.', botoes: [{ rotulo: 'Ler', custo: 0, faz: 'guarda', bonus: 'reading' }, { rotulo: 'Revisar o caso', custo: 0, faz: 'avisa', texto: 'Faça um teste para achar uma pista que passou: role a perícia dela.' }] }),
   'fome do outro lado': () => ({

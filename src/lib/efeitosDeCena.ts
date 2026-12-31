@@ -7,6 +7,7 @@ import type { Agente, Ataque } from './esquema'
 import type { Numeros } from './habilidadesAutomaticas'
 import { EFEITOS_DOS_DRONES } from './drones'
 import { efeitoDoRitual } from './efeitosDeRitual'
+import { efeitoEmprestado } from './emprestados'
 import { EFEITOS_DO_MONSTRO } from './monstruoso'
 import { PERICIAS } from './regras'
 
@@ -55,6 +56,7 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   'ajuda:resgate': { nome: 'Resgate', resumo: '+5 na Defesa, até o próximo turno de quem ajudou', numeros: () => ({ defesa: 5 }) },
   'ajuda:cobertura': { nome: 'Parede de Carne', resumo: '+5 na Defesa, enquanto estiver ao lado de quem protege', numeros: () => ({ defesa: 5 }) },
   'ajuda:confianca': { nome: 'Aura de Confiança', resumo: '+5 em Iniciativa e contra a presença perturbadora, perto de quem ajuda', numeros: () => ({ pericias: { iniciativa: 5 } }) },
+  'ajuda:sincronia': { nome: 'Sincronia Paranormal', resumo: 'Dados a mais em Intelecto e Presença, nesta rodada: tire depois', numeros: (forca) => ({ dadosDe: Object.fromEntries(PERICIAS.filter((p) => ['INT', 'PRE'].includes(p.atributo)).map((p) => [p.chave, forca])) }) },
   // Efeitos de medo (Sobrevivendo ao Horror, p. 87).
   'medo:adrenalina': { nome: 'Adrenalina', resumo: '+5 no ataque e no dano', ataque: () => ({ teste: 5, dano: 5 }) },
   'medo:histeria': { nome: 'Histeria', resumo: '−1 dado em todos os testes', numeros: () => ({ dados: -1 }) },
@@ -77,8 +79,8 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   'regra:espirito': { nome: 'Resguardar Espírito', resumo: '+2 em Vontade', numeros: () => ({ pericias: { vontade: 2 } }) },
 }
 
-/** O efeito da chave: da tabela daqui ou de um ritual conjurado. */
-export const efeitoDaCena = (chave: string): EfeitoDeCena | undefined => EFEITOS_DE_CENA[chave] ?? efeitoDoRitual(chave) ?? undefined
+/** O efeito da chave: da tabela daqui, de um ritual conjurado ou de algo emprestado. */
+export const efeitoDaCena = (chave: string): EfeitoDeCena | undefined => EFEITOS_DE_CENA[chave] ?? efeitoDoRitual(chave) ?? efeitoEmprestado(chave) ?? undefined
 
 /** Os efeitos em uso na ficha, com quantas vezes cada um conta. */
 export function efeitosEmUso(agente: Agente): { chave: string; efeito: EfeitoDeCena; forca: number }[] {

@@ -127,6 +127,8 @@ export const habilidadeSchema = z.object({
   catalogId: texto(),
   /** Referência ao livro, ex.: "Livro básico, p. 124". */
   reference: texto(),
+  /** Só por um tempo (`emprestados.ts`): até o fim da cena, o próximo interlúdio ou ser usado uma vez. '' = é da pessoa. */
+  temporary: z.enum(['', 'scene', 'rest', 'once']).default(''),
 })
 
 export const ritualSchema = z.object({
@@ -152,6 +154,7 @@ export const ritualSchema = z.object({
   catalogId: texto(),
   /** Referência ao livro, ex.: "Livro básico, p. 124". */
   reference: texto(),
+  temporary: z.enum(['', 'scene', 'rest', 'once']).default(''),
 })
 
 /** O catálogo dizia que os +3 PE de Desacelerar Impacto eram da forma verdadeira; no livro são da discente. */

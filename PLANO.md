@@ -801,3 +801,8 @@ O usuário escolheu "Todas, nesta ordem" para as levas 15 a 23; a 24 (homebrew) 
   - Causalidade Fortuita e Esconderijo Desesperado contam sozinhas. Quem usa Sentido Premonitório vê o evento antes dos outros e paga 1 PE por rodada.
   - Estigmado: depois do teste de medo, a pessoa pode trocar a perda de Sanidade por Vida. Apego Angustiado não desmaia a 0 de Vida e perde 2 de Sanidade no fim de cada vez, na mesa.
   - Acolher o Terror só lembra que são duas vezes por sessão. O −1d20 da ação discreta também é lembrete.
+- [x] Leva 22, aliados e reações (testes `emprestar.mjs` e `aliados.mjs`). São 17 habilidades e 5 rituais.
+  - Habilidades, rituais e perícias de outra pessoa ficam na ficha só por um tempo, e saem no fim da cena ou no interlúdio.
+  - Transfusão Vital, Dissipar Ritual, Canalizar o Medo, Teletransporte e Milagre Ionizante têm um passo depois de conjurados, no próprio cartão.
+  - Dissipar mostra ao mestre os rituais ativos. Os que deixam bônus na ficha não guardam a DT: o mestre confere.
+  - Só lembretes: Ruído de Comunicação, Sincronia Conectiva, Conexão Comunicativa, Vontade Sobre-humana e Xeque-Mate. Manipular Entropia rola o dado, e a pessoa troca à mão.

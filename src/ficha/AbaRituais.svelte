@@ -4,6 +4,8 @@
   import { naoCabe, ritualQueFica } from '../lib/efeitosDeRitual'
   import { MESA_DA_FICHA, type MesaDaFicha } from '../lib/mesa/alcance'
   import ParaQuem from './ParaQuem.svelte'
+  import PassoDoRitual from './PassoDoRitual.svelte'
+  import { NOMES_ATE } from '../lib/emprestados'
   import { descricaoDe } from '../lib/descricoes.svelte'
   import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
@@ -276,11 +278,13 @@
         {/each}
         </div>
         {/if}
+        <PassoDoRitual {agente} {r} />
         </div>
       {/snippet}
       {#snippet detalhes()}
         {@const conta = contaDoRitual(agente, r, 'normal')}
         <p class="elemento">{r.element} {r.circle}</p>
+        {#if r.temporary}<p class="referencia">Fica na ficha {NOMES_ATE[r.temporary]}.</p>{/if}
         <dl>
           <dt>Custo</dt>
           <dd>{conta.custo} {sigla}</dd>
@@ -350,6 +354,10 @@
       <label>
         <span class="rotulo">Custo (PE)</span>
         <CampoNumero bind:valor={rascunho.cost} nulo min={0} placeholder="{CUSTO_CIRCULO[rascunho.circle]} (do círculo)" />
+      </label>
+      <label>
+        <span class="rotulo">Fica na ficha</span>
+        <select bind:value={rascunho.temporary}><option value="">Sempre</option><option value="scene">Até o fim da cena</option><option value="rest">Até o próximo interlúdio</option><option value="once">Uma vez (Canalizar o Medo)</option></select>
       </label>
       <label><span class="rotulo">Alvo</span><input bind:value={rascunho.target} /></label>
       <label><span class="rotulo">Área</span><input bind:value={rascunho.area} /></label>

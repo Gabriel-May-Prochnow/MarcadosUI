@@ -9,6 +9,7 @@
   import { PERIGOS } from '../lib/perigos'
   import { efeitosEmUso } from '../lib/efeitosDeCena'
   import { ehMarcaDeUso } from '../lib/acoesDaVez'
+  import { emprestadosDaCena } from '../lib/emprestados'
   import Sustentados from './Sustentados.svelte'
   import Icone from '../componentes/Icone.svelte'
 
@@ -23,11 +24,13 @@
   const usadas = $derived(agente.scene.effects.filter(ehMarcaDeUso).length)
   /** Itens improvisados. */
   const naHora = $derived(agente.inventory.items.filter((i) => i.temporary).length)
+  /** Habilidades e rituais de outra pessoa. */
+  const emprestados = $derived(emprestadosDaCena(agente))
   /** Há algo que acaba com a cena. */
-  const daCena = $derived(usadas > 0 || emUso.length > 0 || efeitos.length > 0 || agente.scene.tempPe > 0 || venenos.length > 0 || agente.scene.tempPv.length > 0 || naHora > 0)
+  const daCena = $derived(usadas > 0 || emUso.length > 0 || efeitos.length > 0 || agente.scene.tempPe > 0 || venenos.length > 0 || agente.scene.tempPv.length > 0 || naHora > 0 || emprestados > 0)
 </script>
 
-{#if naHora || usadas || emUso.length || efeitos.length || totalDePontos(agente.scene) || agente.scene.tempPv.length || venenos.length}
+{#if emprestados || naHora || usadas || emUso.length || efeitos.length || totalDePontos(agente.scene) || agente.scene.tempPv.length || venenos.length}
   <div class="cena" class:soNoCelular role="group" aria-label="Nesta cena">
     <strong>{daCena ? 'Nesta cena' : 'Guardado'}</strong>
     {#each PONTOS as { chave, ate } (chave)}
@@ -62,6 +65,7 @@
     {/each}
     <Sustentados />
     {#if naHora}<span class="item"><span><small>{naHora === 1 ? 'Um item que some do inventário' : `${naHora} itens que somem do inventário`}</small></span></span>{/if}
+    {#if emprestados}<span class="item"><span><small>{emprestados === 1 ? 'Uma habilidade ou ritual que sai da ficha' : `${emprestados} habilidades e rituais que saem da ficha`}</small></span></span>{/if}
     {#if usadas}<span class="item"><span><small>{usadas === 1 ? 'Uma habilidade de uma vez por cena já usada' : `${usadas} habilidades de uma vez por cena já usadas`}</small></span></span>{/if}
     {#each efeitos.filter((x) => ficha.somenteLeitura || !x.efeito.sustentada) as x (x.chave)}
       <span class="item">
