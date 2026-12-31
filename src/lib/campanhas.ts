@@ -331,3 +331,10 @@ export async function alterarFicha(db: Firestore, fichaId: string, alterar: (age
     t.update(ref, { json: JSON.stringify(bruto), updatedAt })
   })
 }
+
+/** Uma imagem ou som da ficha, que fica à parte do documento dela. */
+export async function lerArquivoDaFicha(db: Firestore, fichaId: string, hash: string): Promise<string | null> {
+  const s = await getDoc(doc(db, 'agentes', fichaId, 'imagens', hash))
+  if (!s.exists() && s.metadata.fromCache) throw new Error('Sem internet para buscar a música.')
+  return s.exists() ? String(s.get('dados')) : null
+}

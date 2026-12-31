@@ -9,7 +9,7 @@ import { alcancesDaFicha, noAlcance, type ChaveAlcance } from './alcance'
 import { deCasas, emCasas, noChao } from './chao'
 import { gerarCodigo } from '../campanhaMapeamento'
 import { calcular } from '../calculos'
-import { alterarFicha, observarFichasDaCampanha, observarLog, registrarNoLog, type QuemSou } from '../campanhas'
+import { alterarFicha, lerArquivoDaFicha, observarFichasDaCampanha, observarLog, registrarNoLog, type QuemSou } from '../campanhas'
 import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha, nomeCondicao } from '../condicoes'
 import type { Agente, ChaveRecurso, VidaTemporaria } from '../esquema'
 import { comTotal, gastarVida, totalTemporaria } from '../vidaTemporaria'
@@ -20,7 +20,7 @@ import { tipoDoArquivo } from '../dados3d/arquivos'
 import { arquivosDaPele, peleDoTema, type Pele } from '../dados3d/peles'
 import { aoMudarInternet, comInternet, ehFaltaDeInternet, ErroSemInternet, internet } from '../internet.svelte'
 import { nomePericia, PERICIAS } from '../regras'
-import { agenteParaDocumento, documentoParaAgente, PREFIXO_IMAGEM, type DocumentoFicha } from '../nuvemMapeamento'
+import { agenteParaDocumento, documentoParaAgente, PREFIXO_IMAGEM, referenciaDoTema, type DocumentoFicha } from '../nuvemMapeamento'
 import type { AmeacaCatalogo } from '../catalogo/tipos'
 import { atualizarToken, lerTesteAmeaca, numerosDoToken, tokenDaAmeaca } from './ameacas'
 import { LIMITE_CRIATURAS } from './criatura'
@@ -117,6 +117,8 @@ import { atravessa, bloqueios, type Segmento } from './visao'
 import { lerVeneno, PERIGOS, type PerigoNaFicha } from '../perigos'
 import { casoDaLinha, linhaDoPerigo, voltaNaVez, type LinhaDoPerigo } from './perigo'
 import { confrontoDoRotulo, confrontoPor, type Confronto as ConfrontoMesa, type Resultado as ResultadoConfronto } from '../manobras'
+import { Musicas, type VideoDaMesa } from './musicas.svelte'
+import { juntarListas, SEGUNDOS_SUAVE } from './musica'
 import { JogoMestre, type PericiaDaFicha, type RolagemDoJogo } from './jogo.svelte'
 import { mudarCaso, type Caso, type MudancaQuadro } from './casos'
 import { comRelogioDaqui } from './contadores'
@@ -139,6 +141,7 @@ import { Cortador, MapaEmPedacos, ReceptorPedacos } from './pedacos'
 import { Observador, Recebido, type CenaRecortada } from './recorte'
 import * as sinal from './sinal'
 import { imagemDaFicha } from '../foto'
+import { somDaFicha } from '../musicaDaFicha'
 import { apagarMiniatura, lerMiniatura, salvarMiniatura } from './miniaturas'
 import { apagarLeve, guardarParte, guardarRecebido, lerLeve, lerMetade, lerRecebido, salvarLeve, type MapaLeve, type Metade } from './guardados'
 
@@ -214,6 +217,8 @@ export interface SomNoAr {
   volume: number
   /** No relógio deste aparelho. */
   comecou: number
+  /** Música de uma lista ou tema de um personagem; sem isto, som solto. */
+  papel?: 'musica' | 'tema'
 }
 
 /** Recado que só esta pessoa recebeu. */
@@ -261,6 +266,8 @@ export abstract class Sala {
   /** Imagem que o mestre está mostrando a todos por cima do mapa. */
   mostrada = $state<string | null>(null)
   sons = $state.raw<SomNoAr[]>([])
+  /** Música do YouTube que está tocando para todos. */
+  video = $state.raw<VideoDaMesa | null>(null)
   /** Recados recebidos que ainda não foram fechados. */
   bilhetes = $state.raw<Bilhete[]>([])
   private ultimoBilhete = 0
@@ -533,6 +540,8 @@ interface Jogador {
   /** Conta conferida pelas regras do banco no pedido de entrada, nunca pelo que ele diz. */
   uid?: string
   janela?: string
+  /** Os sons que já foram avisados a ele: só uma mudança é mandada. */
+  sons?: string
   /** Número do último movimento recebido dele. */
   movido?: number
   ultimoSinal: number
@@ -651,6 +660,8 @@ export interface FichaMesa {
   foto: string
   pv: { atual: number; max: number }
   temporaria: VidaTemporaria[]
+  /** Trecho da música tema: o documento dele na conta. */
+  tema: string | null
   /** SAN e PE, ou PD: só para o mestre. */
   recursos: RecursoEscudo[]
   condicoes: string[]
@@ -869,6 +880,7 @@ export class SalaMestre extends Sala {
     this.biblioteca = await guarda.listarBiblioteca()
     this.completarPastas()
     if (this.encerrada) return
+    this.musicas.conferir()
     this.conferirCopia()
     void this.lerCatalogo()
     // O mapa já está neste aparelho: a mesa abre sem esperar a conta, e continua se a internet cair.
@@ -988,6 +1000,10 @@ export class SalaMestre extends Sala {
     this.pistas = opcoes?.pistas ?? []
     this.tiposDeLuz = lerTipos(opcoes?.tiposDeLuz)
     this.mudouTipos = !!opcoes?.tiposDeLuz
+    this.musicas.listas = await guarda.listarMusicas()
+    this.musicas.doCombate = opcoes?.musicaCombate ?? ''
+    this.musicas.volume = opcoes?.musicaVolume ?? this.musicas.volume
+    this.musicas.temaNoCritico = opcoes?.temaNoCritico ?? false
     this.copia = { copiaEm: opcoes?.copiaEm, copiaAdiadaEm: opcoes?.copiaAdiadaEm }
     this.modelos = porNome([...(opcoes?.modelos ?? []), ...(await guarda.listarCriaturas())].flatMap((t) => consertar(modeloSchema, t) ?? []))
     // Antes do resto: abrir a cena já grava as opções, e as pastas vazias se perderiam.
@@ -1034,6 +1050,8 @@ export class SalaMestre extends Sala {
     this.verHistorico()
     this.aplicarFichas(this.cena)
     this.listarNomes()
+    this.musicaDaCena = c.musica ?? ''
+    this.conferirMusica()
     await this.ajustarFormatos()
     await this.salvarOpcoes()
   }
@@ -1099,7 +1117,7 @@ export class SalaMestre extends Sala {
   }
 
   private salvarOpcoes() {
-    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, lugares: this.lugares, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, movimento: this.movimento, animacoes: this.animacoes, pausada: this.pausada, diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos.filter((m) => !m.criatura), tiposDeLuz: this.mudouTipos ? this.tiposDeLuz : undefined, pastas: { cena: this.pastas.cena }, presencas: $state.snapshot(this.presencas), presencasVistas: [...this.presencasVistas].slice(-1000), jogo: this.jogo.guardar(), ...this.copia })
+    return guarda.salvarOpcoes({ campanhaId: this.mesa.campaignId, cenaId: this.cenaNoArId, lugares: this.lugares, mostrarPv: this.mostrarPv, mostrarMachucado: this.mostrarMachucado, jogadoresDesenham: this.jogadoresDesenham, jogadoresTrocamFigura: this.jogadoresTrocamFigura, movimento: this.movimento, animacoes: this.animacoes, pausada: this.pausada, diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos.filter((m) => !m.criatura), tiposDeLuz: this.mudouTipos ? this.tiposDeLuz : undefined, pastas: { cena: this.pastas.cena }, presencas: $state.snapshot(this.presencas), presencasVistas: [...this.presencasVistas].slice(-1000), jogo: this.jogo.guardar(), musicaCombate: this.musicas.doCombate, musicaVolume: this.musicas.volume, temaNoCritico: this.musicas.temaNoCritico, ...this.copia })
   }
 
   /** Mostra ou esconde os PV para os jogadores, em todas as cenas da campanha. */
@@ -1279,6 +1297,7 @@ export class SalaMestre extends Sala {
     for (const id of [...this.vistas.keys()]) if (!this.cenasNoAr.includes(id)) this.soltarVistas(id)
     this.alvos = this.alvosEm(this.cenaId)
     this.enviarCena()
+    this.conferirMusica()
     await this.salvarOpcoes()
   }
 
@@ -1397,7 +1416,7 @@ export class SalaMestre extends Sala {
 
   /** Cópia da cena aberta, com outro nome. As fichas continuam ligadas aos tokens. */
   async duplicarCena(nome: string) {
-    const nova = this.cenaNova(nome, fotografar(this.cena))
+    const nova = { ...this.cenaNova(nome, fotografar(this.cena)), musica: this.musicaDaCena }
     await guarda.salvarCena(nova)
     this.salvas.set(nova.id, nova)
     this.listarNomes()
@@ -1611,6 +1630,8 @@ export class SalaMestre extends Sala {
   private agendarEnvio(id: string) {
     this.aEnviar.add(id)
     this.enviarDepois ??= setTimeout(() => this.enviarCena([...this.aEnviar]), 80)
+    // O combate pode ter começado ou acabado.
+    this.musicas.conferir()
   }
 
   private enviarCena(ids = this.cenasNoAr) {
@@ -2381,32 +2402,109 @@ export class SalaMestre extends Sala {
     this.mudarPistas(this.pistas.filter((h) => h !== hash)).catch((e) => this.aoErro('Não foi possível salvar as pistas neste aparelho', e))
   }
 
-  private ultimoSom = 0
+  /** Nunca repete, nem depois de recarregar a página: é por ele que cada aparelho sabe que o som é outro. */
+  private ultimoSom = Date.now()
+  /** Sons soltos, iguais para todos. */
+  private efeitos: SomNoAr[] = []
 
-  private mudarSons(sons: SomNoAr[]) {
-    this.sons = sons
-    this.repassar(this.mensagemSons())
+  readonly musicas = new Musicas({
+    cenas: () => ({ noAr: this.cenasNoAr, ouvida: this.preparando ? this.cenaNoArId : this.cenaId }),
+    combate: (id) => !!this.viva(id).iniciativa,
+    daCena: (id) => this.salvas.get(id)?.musica,
+    duracao: (hash) => {
+      const som = this.biblioteca.find((b) => b.hash === hash)
+      return som && (som.duracao ?? 0)
+    },
+    numero: () => ++this.ultimoSom,
+    carregar: (hash) => this.carregarImagens([hash]),
+    mostrar: (hash, blob) => this.mostrarImagem(hash, blob),
+    lerTema: (ficha) => this.lerTema(ficha),
+    avisar: () => this.avisarSons(),
+    salvar: () => void this.salvarOpcoes().catch((e) => this.aoErro('Não foi possível salvar a música neste aparelho', e)),
+    salvarListas: (listas) => void guarda.salvarMusicas(listas).catch((e) => this.aoErro('Não foi possível salvar as listas neste aparelho', e)),
+    falhou: (titulo, e) => this.aoErro(titulo, e),
+  })
+  /** Lista da cena aberta aqui. */
+  musicaDaCena = $state('')
+
+  async escolherMusicaDaCena(lista: string) {
+    const salva = this.salvas.get(this.cenaId)
+    if (!salva) return
+    salva.musica = lista || undefined
+    this.musicaDaCena = lista
+    this.musicas.conferir()
+    await guarda.salvarCena(salva)
   }
 
-  private mensagemSons(): MensagemMestre {
-    return { t: 'sons', sons: this.sons.map(({ hash, n, repetir, volume, comecou }) => ({ imagem: hash, n, repetir, volume, ha: Math.max(0, Date.now() - comecou) })) }
+  /** A cena aberta ou a dos jogadores mudou: o que se ouve aqui também pode mudar. */
+  private conferirMusica() {
+    this.musicas.conferir()
+    this.avisarSons()
+  }
+
+  private temasLidos = new Map<string, Blob>()
+
+  private async lerTema(id: string): Promise<Blob | null> {
+    const tema = this.fichas.find((f) => f.id === id)?.tema
+    if (!tema) return null
+    let blob = this.temasLidos.get(tema)
+    if (!blob) {
+      const dados = await comInternet(() => lerArquivoDaFicha(this.db, id, tema))
+      blob = (dados && somDaFicha(dados)) || undefined
+      if (blob) this.temasLidos.set(tema, blob)
+    }
+    return blob ?? null
+  }
+
+  private sonsDe = (cena: string): SomNoAr[] => [...this.efeitos, ...this.musicas.sons(cena)]
+
+  /** Atualiza o que toca aqui e avisa cada jogador para quem alguma coisa mudou. */
+  private avisarSons() {
+    if (this.encerrada) return
+    const daqui = this.sonsDe(this.preparando ? this.cenaNoArId : this.cenaId)
+    const igual = (a: SomNoAr, b?: SomNoAr) => !!b && a.hash === b.hash && a.n === b.n && a.volume === b.volume && a.repetir === b.repetir
+    if (daqui.length !== this.sons.length || !daqui.every((s, i) => igual(s, this.sons[i]))) this.sons = daqui
+    const video = this.musicas.video(this.preparando ? this.cenaNoArId : this.cenaId)
+    if (JSON.stringify(video) !== JSON.stringify(this.video)) this.video = video
+    for (const j of this.jogadores.values()) if (j.nome) this.mandarSons(j)
+  }
+
+  private mandarSons(jogador: Jogador) {
+    const cena = this.cenaDe(jogador.nome)
+    const sons = this.sonsDe(cena)
+    const proxima = this.musicas.proxima(cena)
+    const video = this.musicas.video(cena)
+    const chave = JSON.stringify([sons, proxima, video])
+    if (jogador.sons === chave) return
+    jogador.sons = chave
+    jogador.ligacao.enviar({
+      t: 'sons',
+      sons: sons.map(({ hash, n, repetir, volume, comecou, papel }) => ({ imagem: hash, n, repetir, volume, ha: Math.max(0, Date.now() - comecou), ...(papel ? { papel } : {}) })),
+      ...(proxima ? { proxima } : {}),
+      ...(video ? { video: { video: video.video, lista: video.lista, n: video.n, indice: video.indice, segundos: video.segundos, tocando: video.tocando, volume: video.volume, ha: Math.max(0, Date.now() - video.comecou) } } : {}),
+    } satisfies MensagemMestre)
+  }
+
+  private mudarSons(sons: SomNoAr[]) {
+    this.efeitos = sons
+    this.avisarSons()
   }
 
   /** Toca um som da biblioteca para todos, do começo. */
   async tocar(hash: string, repetir: boolean, volume = 0.7) {
-    const outros = () => this.sons.filter((s) => s.hash !== hash)
+    const outros = () => this.efeitos.filter((s) => s.hash !== hash)
     if (outros().length >= LIMITE_SONS) throw new Error('Já há sons demais tocando. Pare um deles antes.')
     await this.carregarImagens([hash])
     this.mudarSons([...outros(), { hash, n: ++this.ultimoSom, repetir, volume, comecou: Date.now() }])
   }
 
   mudarSom(hash: string, muda: Partial<Pick<SomNoAr, 'repetir' | 'volume'>>) {
-    this.mudarSons(this.sons.map((s) => (s.hash === hash ? { ...s, ...muda } : s)))
+    this.mudarSons(this.efeitos.map((s) => (s.hash === hash ? { ...s, ...muda } : s)))
   }
 
-  /** Sem `hash`, para todos. */
-  pararSom(hash?: string) {
-    this.mudarSons(this.sons.filter((s) => hash && s.hash !== hash))
+  /** Para um som solto. */
+  pararSom(hash: string) {
+    this.mudarSons(this.efeitos.filter((s) => s.hash !== hash))
   }
 
   /** Leva a vista de quem está nesta cena para esta parte do mapa. */
@@ -2550,7 +2648,7 @@ export class SalaMestre extends Sala {
     const cena = await guarda.quemUsa(hash)
     if (cena) throw new Error(`Esta imagem está em uso em "${cena}". Tire de lá antes de apagar.`)
     if (this.mostrada === hash) await this.mostrarATodos(null)
-    if (this.sons.some((s) => s.hash === hash)) this.pararSom(hash)
+    this.pararSom(hash)
     if (this.pistas.includes(hash)) await this.mudarPistas(this.pistas.filter((h) => h !== hash))
     await guarda.apagarImagem(hash)
     this.leves.delete(hash)
@@ -2562,6 +2660,7 @@ export class SalaMestre extends Sala {
     this.verHistorico()
     this.esquecerImagem(hash)
     this.biblioteca = await guarda.listarBiblioteca()
+    this.musicas.tirarSom(hash)
   }
 
   /** A imagem de um mapa parado como ele aparece na cena, já girada. */
@@ -3781,6 +3880,7 @@ export class SalaMestre extends Sala {
           id,
           nome: agente.info.name || 'Agente sem nome',
           foto: imagemDaFicha(agente.info.photoUrl),
+          tema: referenciaDoTema(doc.json),
           pv: { atual: Math.max(-9999, Math.min(9999, Math.trunc(agente.resources.pv.current))), max: Math.max(1, Math.min(9999, Math.trunc(calc.pv.max))) },
           temporaria: agente.scene.tempPv.filter((v) => v.amount > 0),
           condicoes: condicoes.filter((c) => c && c.length <= 40).slice(0, 60),
@@ -3877,6 +3977,7 @@ export class SalaMestre extends Sala {
       const c = r.kind === 'skill' && confrontoDoRotulo(r.label)
       if (c) this.confronto = { chave: c.chave, nome: r.characterName, total: r.total, de: rolagem.tokens, alvos: this.alvosDe(rolagem.nome, rolagem.tokens), cena: this.cenaId }
       this.jogo.receberRolagem(r)
+      if (r.critical && !secreta && r.sheetId && ficha?.tema && this.musicas.temaNoCritico) void this.musicas.tocarTema(r.sheetId, true)
     })
     if (!secreta) this.repassar({ t: 'rolagem', rolagem })
     const pericia = r.kind === 'skill' && r.sheetId && PERICIAS.find((p) => r.label === p.nome)
@@ -3982,19 +4083,19 @@ export class SalaMestre extends Sala {
       const img = await guarda.obterImagem(item.hash)
       if (img) imagens.push(img)
     }
-    return montarCopia({ diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos, casos: this.jogo.casos, tiposDeLuz: this.mudouTipos ? this.tiposDeLuz : undefined, pastas: this.pastas, cenas: [...this.salvas.values()].map(({ id, nome, pasta, cena }) => ({ id, nome, pasta, cena })), imagens })
+    return montarCopia({ diario: this.diario, notas: this.notas, pistas: this.pistas, modelos: this.modelos, casos: this.jogo.casos, tiposDeLuz: this.mudouTipos ? this.tiposDeLuz : undefined, pastas: this.pastas, listas: this.musicas.listas, musicaCombate: this.musicas.doCombate, cenas: [...this.salvas.values()].map(({ id, nome, pasta, musica, cena }) => ({ id, nome, pasta, musica, cena })), imagens })
   }
 
   /** Acrescenta o que está na cópia; nada do que já existe é trocado. */
   async abrirCopia(arquivo: Blob): Promise<number> {
-    const { cenas, imagens, diario, notas, pistas = [], modelos = [], casos = [], tiposDeLuz, pastas } = await lerCopia(arquivo)
+    const { cenas, imagens, diario, notas, pistas = [], modelos = [], casos = [], tiposDeLuz, pastas, listas = [], musicaCombate } = await lerCopia(arquivo)
     for (const img of imagens) {
       if (!this.biblioteca.some((b) => b.hash === img.hash)) await guarda.salvarImagem(img)
       // A imagem já está aqui: da cópia, só a pasta e o tamanho que ainda não foram escolhidos.
       else if (img.pastas || img.lado) await guarda.mudarItens([img.hash], (b) => ({ pastas: { ...img.pastas, ...b.pastas }, lado: b.lado ?? img.lado }))
     }
     guarda.pedirPersistencia()
-    const novas = cenas.map(({ id, nome, pasta, cena }) => ({ antigo: id, nova: { ...this.cenaNova(nome, cena), pasta } }))
+    const novas = cenas.map(({ id, nome, pasta, musica, cena }) => ({ antigo: id, nova: { ...this.cenaNova(nome, cena), pasta, musica } }))
     for (const { nova } of novas) {
       // Os pinos levavam às cenas pelos números antigos.
       for (const p of nova.cena.pinos) p.cena = novas.find((n) => n.antigo && n.antigo === p.cena)?.nova.id ?? null
@@ -4013,6 +4114,8 @@ export class SalaMestre extends Sala {
     const todos = [...this.modelos, ...novos]
     await this.trocarModelos([...todos.filter((m) => !m.criatura).slice(0, LIMITE_MODELOS), ...todos.filter((m) => m.criatura).slice(0, LIMITE_CRIATURAS)])
     this.biblioteca = await guarda.listarBiblioteca()
+    if (listas.length) this.musicas.mudarListas(juntarListas(this.musicas.listas, listas))
+    if (musicaCombate && !this.musicas.doCombate) this.musicas.escolherDoCombate(musicaCombate)
     this.completarPastas(pastas)
     await guarda.salvarPastasDaBiblioteca(this.pastas)
     await this.salvarOpcoes()
@@ -4134,7 +4237,8 @@ export class SalaMestre extends Sala {
       if (this.diario) jogador.ligacao.enviar({ t: 'diario', texto: this.diario } satisfies MensagemMestre)
       if (this.pausada) jogador.ligacao.enviar({ t: 'pausa', ligada: true } satisfies MensagemMestre)
       if (this.mostrada) jogador.ligacao.enviar({ t: 'mostrar', imagem: this.mostrada, video: this.mostradaVideo } satisfies MensagemMestre)
-      jogador.ligacao.enviar(this.mensagemSons())
+      jogador.sons = undefined
+      this.mandarSons(jogador)
       jogador.ligacao.enviar(this.pelesDosDados())
       jogador.ligacao.enviar({ t: 'pistas', pistas: this.pistas } satisfies MensagemMestre)
       jogador.ligacao.enviar({ t: 'caso', caso: this.jogo.casoParaJogadores() } satisfies MensagemMestre)
@@ -4149,11 +4253,12 @@ export class SalaMestre extends Sala {
     } else if (m.t === 'pedir') {
       const doDado = this.pelesDosDados().peles.some((p) => arquivosDaPele(p).includes(m.imagem)) && dados3d.arquivo(m.imagem)
       if (doDado) return jogador.ligacao.enviarImagem(m.imagem, new Blob([doDado], { type: tipoDoArquivo(doDado)! }), { doDado: true })
-      const precisa = () => m.imagem === this.mostrada || this.pistas.includes(m.imagem) || this.jogo.temImagem(m.imagem) || this.sons.some((s) => s.hash === m.imagem) || jogador.recebido.imagens.has(m.imagem)
+      const precisa = () => m.imagem === this.mostrada || this.pistas.includes(m.imagem) || this.jogo.temImagem(m.imagem) || this.efeitos.some((s) => s.hash === m.imagem) || this.musicas.usa(m.imagem) || jogador.recebido.imagens.has(m.imagem)
       if (!precisa()) return
       const animado = m.arquivo !== undefined && !!jogador.nome && mapasDa(this.viva(this.cenaDe(jogador.nome))).some((x) => x.imagem === m.imagem && vaiInteiro(x))
       if (animado) return this.mandarMapaAnimado(jogador, m, precisa)
-      const img = await guarda.obterImagem(m.imagem)
+      const tema = this.musicas.arquivoDoTema(m.imagem)
+      const img = tema ? { blob: tema } : await guarda.obterImagem(m.imagem)
       // Um mapa animado leva minutos numa internet lenta: se a cena mudar no meio, o resto dele não vai.
       if (img) jogador.ligacao.enviarImagem(m.imagem, img.blob, {}, precisa)
     } else if (m.t === 'largar') {
@@ -4400,6 +4505,7 @@ export class SalaMestre extends Sala {
   async encerrar() {
     if (this.encerrada) return
     this.encerrada = true
+    this.musicas.fechar()
     this.gravar()
     this.desligar()
     this.soltarImagens()
@@ -4721,7 +4827,16 @@ export class SalaJogador extends Sala {
       this.vendoImagem = !!m.imagem
       this.buscarImagens()
     } else if (m.t === 'sons') {
+      // A que saiu ainda some aos poucos: o arquivo dela fica mais um instante.
+      this.sonsDeAntes = this.sons.map((s) => s.hash)
+      clearTimeout(this.soltarSons)
+      this.soltarSons = setTimeout(() => ((this.sonsDeAntes = []), this.buscarImagens()), (SEGUNDOS_SUAVE + 2) * 1000)
       this.sons = m.sons.map(({ imagem, ha, ...s }) => ({ ...s, hash: imagem, comecou: Date.now() - ha }))
+      this.proximaMusica = m.proxima ?? null
+      if (m.video) {
+        const { ha, ...video } = m.video
+        this.video = { ...video, comecou: Date.now() - ha }
+      } else this.video = null
       this.buscarImagens()
     } else if (m.t === 'presenca') {
       this.receberPresenca(m)
@@ -4830,13 +4945,17 @@ export class SalaJogador extends Sala {
     this.ligacao?.enviar({ t: 'desistir', id } satisfies MensagemJogador)
   }
 
+  private sonsDeAntes: string[] = []
+  private soltarSons: ReturnType<typeof setTimeout> | undefined
+  private proximaMusica: string | null = null
+
   /** Pede as imagens em uso que faltam e solta as que saíram de uso. */
   private buscarImagens() {
     const cena = this.cena.mapa?.recortado ? soInteiros(this.cena) : this.cena
     // Os mapas animados, por último: na frente, segurariam por minutos as figuras dos tokens.
     const animados = mapasDa(cena).filter(vaiInteiro).map((m) => m.imagem)
     const daCena = imagensDaCena(cena)
-    const usadas = [...daCena.filter((h) => !animados.includes(h)), ...(this.mostrada ? [this.mostrada] : []), ...this.sons.map((s) => s.hash), ...(this.viuQuadro ? (this.caso?.cartoes.flatMap((k) => k.imagem ?? []) ?? []) : []), ...(this.viuPistas ? [...this.pistas].reverse() : []), ...daCena.filter((h) => animados.includes(h))]
+    const usadas = [...daCena.filter((h) => !animados.includes(h)), ...(this.mostrada ? [this.mostrada] : []), ...this.sons.map((s) => s.hash), ...this.sonsDeAntes.filter((h) => this.imagens[h]), ...(this.proximaMusica ? [this.proximaMusica] : []), ...(this.viuQuadro ? (this.caso?.cartoes.flatMap((k) => k.imagem ?? []) ?? []) : []), ...(this.viuPistas ? [...this.pistas].reverse() : []), ...daCena.filter((h) => animados.includes(h))]
     this.soltarImagens([...usadas, ...this.meusDocumentos])
     this.soltarPrevias(animados)
     // Com as animações desligadas, o mapa animado que ainda não chegou não vem: basta a imagem parada.

@@ -12,6 +12,7 @@
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
   import Identificacao from '../ficha/Identificacao.svelte'
+  import VideoDoTema from '../ficha/VideoDoTema.svelte'
   import Atributos from '../ficha/Atributos.svelte'
   import Status from '../ficha/Status.svelte'
   import FaixaRecursos from '../ficha/FaixaRecursos.svelte'
@@ -141,6 +142,8 @@
       </div>
     </div>
   {/if}
+
+  <VideoDoTema />
 
   <SeletorTema
     aberto={temaAberto}

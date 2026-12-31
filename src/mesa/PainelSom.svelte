@@ -5,6 +5,7 @@
   import { contemTexto } from '../lib/agentes'
   import type { SalaMestre } from '../lib/mesa/sala.svelte'
   import Icone from '../componentes/Icone.svelte'
+  import ListasMusica from './ListasMusica.svelte'
   import TopoCartao from './TopoCartao.svelte'
 
   let {
@@ -18,9 +19,12 @@
   /** Daqui para cima é música ou ambiente, que recomeça sozinho; menos é efeito, que toca uma vez. */
   const SEGUNDOS_EFEITO = 30
   let busca = $state('')
+  // svelte-ignore state_referenced_locally
+  let parte = $state<'sons' | 'listas'>(mestre?.musicas.listas.length ? 'listas' : 'sons')
+  const soltos = $derived(mestre?.sons.filter((s) => !s.papel) ?? [])
   const sons = $derived(mestre?.biblioteca.filter((b) => b.tipo === 'som') ?? [])
   const naTela = $derived(sons.length > 8 && busca ? sons.filter((s) => contemTexto(s.nome, busca)) : sons)
-  const noAr = (hash: string) => mestre?.sons.find((s) => s.hash === hash)
+  const noAr = (hash: string) => mestre?.sons.find((s) => s.hash === hash && !s.papel)
 
   const tempo = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -46,6 +50,14 @@
 <section class="painel cartao-mesa som" class:a-direita={!mestre} aria-label="Som">
   <TopoCartao titulo="Som" {fechar} />
   {#if mestre}
+    <div class="partes" role="group" aria-label="Partes do som">
+      <button aria-pressed={parte === 'listas'} onclick={() => (parte = 'listas')}>Listas de músicas</button>
+      <button aria-pressed={parte === 'sons'} onclick={() => (parte = 'sons')}>Sons soltos</button>
+    </div>
+  {/if}
+  {#if mestre && parte === 'listas'}
+    <ListasMusica {mestre} {ocupado} {tentar} />
+  {:else if mestre}
     <label class="arquivo botao-primario">
       <Icone nome="subir" tamanho={16} /> Abrir músicas e sons
       <input class="sr-only" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav" multiple onchange={novos} disabled={ocupado} aria-label="Escolher os sons" />
@@ -75,7 +87,7 @@
         </li>
       {/each}
     </ul>
-    {#if mestre.sons.length > 1}<button onclick={() => mestre.pararSom()}>Parar tudo</button>{/if}
+    {#if soltos.length > 1}<button onclick={() => soltos.forEach((s) => mestre.pararSom(s.hash))}>Parar tudo</button>{/if}
   {/if}
   <label class="meu">
     Volume só para você
@@ -85,7 +97,20 @@
 
 <style>
   .som {
-    width: 280px;
+    width: 300px;
+  }
+  .partes {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .partes button {
+    flex: 1;
+    min-height: 40px;
+    padding: 0 var(--space-2);
+  }
+  .partes button[aria-pressed='true'] {
+    border-color: var(--destaque);
+    color: var(--destaque-forte);
   }
   .a-direita {
     left: auto;

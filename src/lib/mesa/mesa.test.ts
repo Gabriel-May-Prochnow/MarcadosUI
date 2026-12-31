@@ -239,7 +239,7 @@ describe('sons', () => {
     expect(ler([som])).toEqual({ t: 'sons', sons: [som] })
     expect(ler([])).toEqual({ t: 'sons', sons: [] })
     expect(ler([{ ...som, volume: 3 }])).toBeNull()
-    expect(ler(Array(7).fill(som))).toBeNull()
+    expect(ler(Array(9).fill(som))).toBeNull()
   })
 
   it('vão na cópia de segurança com a duração', async () => {

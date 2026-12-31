@@ -62,7 +62,7 @@ function opaca(imagem: HTMLCanvasElement): boolean {
   return true
 }
 
-async function resumir(blob: Blob): Promise<string> {
+export async function resumir(blob: Blob): Promise<string> {
   const resumo = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
   return [...new Uint8Array(resumo)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
