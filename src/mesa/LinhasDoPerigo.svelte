@@ -12,11 +12,17 @@
   import Icone from '../componentes/Icone.svelte'
 
   /** `children`: a escolha de quem é o alvo, antes das linhas. */
-  let { mestre, chave, linhas: roladas, titulo, fechar, aoAplicar, children }: { mestre: SalaMestre; chave: string; linhas: LinhaDoPerigo[]; titulo: string; /** `aplicou`: fecha porque o mestre aplicou. */ fechar: (aplicou?: boolean) => void; aoAplicar?: () => void; children?: Snippet } = $props()
+  let { mestre, chave, linhas: roladas, titulo, fechar, aoAplicar, afetado, aoMarcar, children }: { mestre: SalaMestre; chave: string; linhas: LinhaDoPerigo[]; titulo: string; /** `aplicou`: fecha porque o mestre aplicou. */ fechar: (aplicou?: boolean, /** Os que ficaram com o efeito de quem não passou. */ falharam?: string[]) => void; /** Quem já começa marcado; sem ele, todos. Vai com `aoMarcar`, que guarda a escolha. */ afetado?: (token: string) => boolean; aoMarcar?: (token: string, sim: boolean) => void; aoAplicar?: () => void; children?: Snippet } = $props()
 
   const p = $derived(perigoDe(chave)!)
   const oque = $derived(ehEspecial(chave) ? 'o efeito' : 'o ritual')
   const fora = new SvelteSet<string>()
+  const marcado = (id: string) => (afetado ? afetado(id) : !fora.has(id))
+  function marcar(id: string, sim: boolean) {
+    if (aoMarcar) aoMarcar(id, sim)
+    else if (sim) fora.delete(id)
+    else fora.add(id)
+  }
   const trocados = new SvelteMap<string, boolean>()
 
   let catalogo = $state.raw<AmeacaCatalogo[] | null>(null)
@@ -57,13 +63,13 @@
       return [{ linha, t, perda, sanidade, faz: faz.join('; ') || 'nada acontece', pode: mestre.podeMudarFicha(t) }]
     }),
   )
-  const valem = $derived(linhas.filter((l) => l.pode && !fora.has(l.t.id)))
+  const valem = $derived(linhas.filter((l) => l.pode && marcado(l.t.id)))
 
   function aplicar() {
     const quem = valem.map(({ linha, t, perda, sanidade }) => ({ linha, valor: t.pv ? perda.valor : 0, fisico: perda.fisico, sanidade }))
     // Fechar tira o cartão, e com ele a chave.
     const qual = chave
-    fechar(true)
+    fechar(true, linhas.filter((l) => marcado(l.t.id) && !l.linha.passou).map((l) => l.t.id))
     void mestre.aplicarPerigo(qual, quem)
     aoAplicar?.()
   }
@@ -80,7 +86,7 @@
       {#each linhas as { linha, t, faz, pode } (t.id)}
         <div class="linha">
           <label>
-            <input type="checkbox" checked={pode && !fora.has(t.id)} disabled={!pode} onchange={(e) => (e.currentTarget.checked ? fora.delete(t.id) : fora.add(t.id))} />
+            <input type="checkbox" checked={pode && marcado(t.id)} disabled={!pode} onchange={(e) => marcar(t.id, e.currentTarget.checked)} />
             <span>{t.nome || 'Token sem nome'}<small>{pode ? faz : `${faz}. A ficha não deixa o mestre editar`}</small></span>
           </label>
           {#if linha.dt !== null}

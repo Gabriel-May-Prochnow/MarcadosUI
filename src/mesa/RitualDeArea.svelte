@@ -4,7 +4,7 @@
   import { untrack } from 'svelte'
   import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
   import { rolarExpressao, rolarTeste } from '../lib/dados'
-  import { atingidosPelaArea } from '../lib/mesa/areas'
+  import { afetadoPelaArea, dentroDaArea } from '../lib/mesa/areas'
   import { gerarCodigo } from '../lib/campanhaMapeamento'
   import { comMetros } from '../lib/mesa/efeitos'
   import { linhaDoPerigo, type LinhaDoPerigo } from '../lib/mesa/perigo'
@@ -14,6 +14,7 @@
   import { areaDoRitual, chaveDasPartes, nomeDaArea } from '../lib/rituaisDeArea'
   import Icone from '../componentes/Icone.svelte'
   import LinhasDoPerigo from './LinhasDoPerigo.svelte'
+  import QuemEAfetado from './QuemEAfetado.svelte'
 
   let { mestre, selecionados }: { mestre: SalaMestre; selecionados: string[] } = $props()
 
@@ -63,7 +64,12 @@
     if (t) untrack(() => adicionar(t))
   })
 
-  const dentro = $derived(area ? atingidosPelaArea(mestre.cena, area).filter((t) => mestre.podeMudarFicha(t)) : [])
+  const dentro = $derived(area ? dentroDaArea(mestre.cena, area).filter((t) => mestre.podeMudarFicha(t)) : [])
+
+  const afetado = (id: string) => {
+    const t = area && mestre.cena.tokens.find((x) => x.id === id)
+    return !!t && afetadoPelaArea(mestre.cena, area!, t)
+  }
 
   let catalogo = $state.raw<AmeacaCatalogo[] | null>(null)
   const temAmeaca = $derived(dentro.some((t) => t.ameaca))
@@ -138,9 +144,10 @@
 
 {#if agora}
   {#key agora}
-    <LinhasDoPerigo {mestre} chave={agora} {linhas} titulo="{r.titulo}{rolado ? ` ${rolado}` : ''}" fechar={(aplicou) => (aplicou ? concluir() : desistir())}>
+    <LinhasDoPerigo {mestre} chave={agora} {linhas} titulo="{r.titulo}{rolado ? ` ${rolado}` : ''}" fechar={(aplicou) => (aplicou ? concluir() : desistir())} {...regra.escolhe ? { afetado, aoMarcar: (id: string, sim: boolean) => mestre.escolherNaArea(efeito, id, sim) } : {}}>
       {@render escolhas()}
-      {#if !dentro.length}<span>Ninguém dentro da área.</span>{#if modo.fica}<button onclick={concluir}>Deixar no mapa</button>{/if}{/if}
+      {#if !dentro.length}<span>Ninguém dentro da área.</span>{/if}
+      {#if modo.fica && !dentro.some((t) => afetado(t.id))}<button onclick={concluir}>Deixar no mapa</button>{/if}
     </LinhasDoPerigo>
   {/key}
 {:else}
@@ -150,7 +157,10 @@
     {#if regra.apaga}
       {#if deu}<span role="status">{deu}</span><button onclick={desistir}>Pronto</button>{:else}<button class="botao-primario" onclick={apagarLuzes}>Apagar as luzes em {regra.raio} m</button>{/if}
     {:else if regra.copia}<button class="botao-primario" disabled={!autor} onclick={copiar}>Adicionar a cópia</button>
-    {:else}<button class="botao-primario" onclick={concluir}>Deixar no mapa</button>{/if}
+    {:else}
+      {#if regra.escolhe && area}<QuemEAfetado {mestre} {area} />{/if}
+      <button class="botao-primario" onclick={concluir}>Deixar no mapa</button>
+    {/if}
   </div>
 {/if}
 
