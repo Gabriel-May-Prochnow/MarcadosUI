@@ -12,7 +12,7 @@
   import Icone from '../componentes/Icone.svelte'
 
   /** `children`: a escolha de quem é o alvo, antes das linhas. */
-  let { mestre, chave, linhas: roladas, titulo, fechar, aoAplicar, children }: { mestre: SalaMestre; chave: string; linhas: LinhaDoPerigo[]; titulo: string; fechar: () => void; aoAplicar?: () => void; children?: Snippet } = $props()
+  let { mestre, chave, linhas: roladas, titulo, fechar, aoAplicar, children }: { mestre: SalaMestre; chave: string; linhas: LinhaDoPerigo[]; titulo: string; /** `aplicou`: fecha porque o mestre aplicou. */ fechar: (aplicou?: boolean) => void; aoAplicar?: () => void; children?: Snippet } = $props()
 
   const p = $derived(perigoDe(chave)!)
   const oque = $derived(ehEspecial(chave) ? 'o efeito' : 'o ritual')
@@ -63,7 +63,7 @@
     const quem = valem.map(({ linha, t, perda, sanidade }) => ({ linha, valor: t.pv ? perda.valor : 0, fisico: perda.fisico, sanidade }))
     // Fechar tira o cartão, e com ele a chave.
     const qual = chave
-    fechar()
+    fechar(true)
     void mestre.aplicarPerigo(qual, quem)
     aoAplicar?.()
   }
@@ -73,7 +73,7 @@
   <div class="perigo" role="status" aria-label="{ehEspecial(chave) ? 'Habilidade' : p.grupo === 'ritual' ? 'Ritual' : 'Perigo'}: {p.nome}">
     <div class="topo">
       <strong>{titulo}</strong>
-      <button class="botao-icone" onclick={fechar} aria-label="Dispensar este perigo" title="Dispensar"><Icone nome="fechar" tamanho={14} /></button>
+      <button class="botao-icone" onclick={() => fechar()} aria-label="Dispensar este perigo" title="Dispensar"><Icone nome="fechar" tamanho={14} /></button>
     </div>
     {@render children?.()}
     <div class="lista">

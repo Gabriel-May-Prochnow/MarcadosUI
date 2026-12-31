@@ -197,6 +197,27 @@ const efeitoSchema = z.object({
   /** Até onde vai: a borda do círculo ou a ponta do cone e da linha. */
   x2: posicao,
   y2: posicao,
+  /** O ritual que a fez. */
+  nome: z.string().max(80).optional(),
+  /** O que ela faz sozinha: só o mestre tem. */
+  ritual: z
+    .object({
+      id: z.string().max(80),
+      forma: z.number().int().min(0).max(2),
+      /** Token de quem conjurou; '' = ninguém. */
+      autor: z.string().max(40),
+      titulo: z.string().max(200),
+      dtDoRitual: z.number().int().min(0).max(999),
+      /** Chave de `perigos.ts`; '' = não faz nada em quem está dentro. */
+      chave: z.string().max(700).default(''),
+      quando: z.enum(['comeco', 'autor', 'fimDoAutor']).nullable().default(null),
+      rodadas: z.number().int().min(0).max(99).nullable().default(null),
+      segue: z.boolean().default(false),
+      poupa: z.boolean().default(false),
+      dt: z.number().int().default(0),
+      lembrete: z.string().max(400).default(''),
+    })
+    .optional(),
 })
 
 /** Segura a visão. Porta aberta deixa passar. */
@@ -650,7 +671,7 @@ export function cenaParaJogador(cena: Cena, mostrarPv: boolean, mostrarMachucado
   }))
   const visivel = (id: string) => tokens.some((t) => t.id === id)
   const iniciativa = cena.iniciativa && iniciativaVista(cena.iniciativa, visivel)
-  return { ...cena, tokens, iniciativa, luzes: [], pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, texto: semTestes(p.texto), cena: null, segredo: '', avisar: null })) }
+  return { ...cena, tokens, iniciativa, luzes: [], efeitos: cena.efeitos.map((e) => ({ ...e, ritual: undefined })), pinos: cena.pinos.filter((p) => p.visivel).map((p) => ({ ...p, texto: semTestes(p.texto), cena: null, segredo: '', avisar: null })) }
 }
 
 export type Eixo = 'horizontal' | 'vertical'

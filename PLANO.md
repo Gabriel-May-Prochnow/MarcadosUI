@@ -780,3 +780,11 @@ O usuário escolheu "Todas, nesta ordem" para as levas 15 a 23; a 24 (homebrew) 
 - [x] Leva 17, ações da vez (teste `alvo.mjs`).
   - A barra "Sua vez" conta uma ação padrão e uma de movimento. Atacar, conjurar, manobrar e o primeiro passo descontam; tocar usa ou devolve. Nada é impedido.
   - Nove poderes dão ação a mais por "+ Ação". O que é uma vez por cena ou por rodada fica marcado e, repetido, só avisa. A marca da cena sai com "Fim da cena".
+- [x] Leva 18, habilidades das 172 ameaças (teste `especiais.mjs`).
+  - Na vez do inimigo e no cartão do token, cada habilidade tem o que usar: teste, dano, condição, cura e quantas vezes por cena. Só o mestre vê e confirma.
+  - Policial e zumbi de sangue não têm habilidade com regra além dos ataques.
+- [x] Leva 19, rituais de área (teste `area-ritual.mjs`). São 19.
+  - Ao conjurar, o mestre recebe o círculo pronto no mapa, já com o tamanho certo, arrasta para o lugar e a mesa rola por quem está dentro.
+  - A área que continua fica no mapa e volta sozinha na vez certa (de quem está dentro ou de quem conjurou). Parar de sustentar tira a área.
+  - Os jogadores veem só o desenho; nome, DT e lembretes ficam com o mestre.
+  - Capturar Momento explode por um botão no painel Área; Apagar as Luzes apaga as luzes dos tokens e do mapa que estão dentro.

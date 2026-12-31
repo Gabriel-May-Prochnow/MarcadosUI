@@ -91,6 +91,7 @@ const TABELA: Record<string, (f: number) => NoAlvo | null> = {
       { chave: 'inexistir', nome: 'Inexistir', falha: { some: '1d4+1', texto: 'some da cena, só uma vez por cena' }, passa: { some: '1', texto: 'some da cena, só uma vez por cena' } },
     ] },
   }),
+  'sopro-do-caos': () => ({ pericia: 'fortitude', fica: { quando: NO_TURNO, quem: 'todos', seguidos: 1, depois: { falha: c('vulneravel') } }, lembrete: 'Ascender: flutua, vulnerável, até 6 m por rodada para cima ou para baixo. Sopro e Vento não têm alvo aqui: feche este cartão.' }),
   'vinculo-de-sangue': () => ({ pericia: 'fortitude', fica: { quando: 'Quando quem conjurou sofrer dano', quem: 'todos', vinculo: true, depois: { falha: { doRitual: true, texto: 'quem conjurou recupera o mesmo tanto' } } }, lembrete: 'Quem falha sofre a metade do dano no lugar de quem conjurou.' }),
   'zerar-entropia': () => ({ pericia: 'vontade', falha: c('paralisado'), passa: c('lento'), fica: { quando: NO_TURNO, seguidos: 1, depois: { falha: c('paralisado') } } }),
 }
@@ -128,7 +129,7 @@ export function dadosSoDepois(ritual: Ritual, forma: number): boolean {
 export const chaveNoAlvo = (r: Pick<RitualNoAlvo, 'id' | 'forma'>, dt: number, { opcao = '', autor = '' }: { opcao?: string; autor?: string } = {}) => ['ritual', r.id, r.forma, opcao, dt, autor].join(':')
 /** Token de quem conjurou. */
 export const autorDaChave = (chave: string) => (chave.startsWith('ritual:') ? (chave.split(':')[5] ?? '') : '')
-export const ritualDaChave = (chave: string) => (chave.startsWith('ritual:') ? chave.split(':')[1] : '')
+export const ritualDaChave = (chave: string) => (chave.startsWith('ritual:') ? chave.split(':')[1] : chave.startsWith('esp:') ? (chave.split('|')[3] ?? '') : '')
 /** O mesmo ritual, de quem quer que seja: um novo toma o lugar do que já estava no alvo. */
 export const mesmoRitual = (a: string, b: string) => a === b || (!!ritualDaChave(a) && ritualDaChave(a) === ritualDaChave(b))
 

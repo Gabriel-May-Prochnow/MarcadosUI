@@ -27,6 +27,7 @@
   import DanoCura from './DanoCura.svelte'
   import BarraDaVez from './BarraDaVez.svelte'
   import PedidoIniciativa from './PedidoIniciativa.svelte'
+  import RitualDeArea from './RitualDeArea.svelte'
   import EspecialNoAlvo from './EspecialNoAlvo.svelte'
   import VezDoInimigo from './VezDoInimigo.svelte'
   import PedirPresenca from './PedirPresenca.svelte'
@@ -640,6 +641,7 @@
   {ferramenta}
   camera={jogador?.camera}
   comeco={jogador?.personagens[0]}
+  areaSolta={!!mestre?.ritualLancado?.ritual.area}
   {tipoEfeito}
   escolheVarios={!!mestre}
   mostrarParedes={painel === 'parede'}
@@ -875,7 +877,7 @@
   {#if mestre?.massivos.length}<DanoMassivo {mestre} />{/if}
   {#if mestre?.confronto}{#key mestre.confronto}<Confronto {mestre} {selecionados} />{/key}{/if}
   {#if mestre?.danoRolado}{#key mestre.danoRolado}<DanoRolado {mestre} {selecionados} />{/key}{/if}
-  {#if mestre?.ritualLancado}{#key mestre.ritualLancado}<RitualNoAlvo {mestre} {selecionados} />{/key}{/if}
+  {#if mestre?.ritualLancado}{#key mestre.ritualLancado}{#if mestre.ritualLancado.ritual.area}<RitualDeArea {mestre} {selecionados} />{:else}<RitualNoAlvo {mestre} {selecionados} />{/if}{/key}{/if}
   {#if mestre?.especialUsado}{#key mestre.especialUsado}<EspecialNoAlvo {mestre} {selecionados} />{/key}{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
   {#if pedido && (pedido === pedidoFechado || !nadaPorCima)}

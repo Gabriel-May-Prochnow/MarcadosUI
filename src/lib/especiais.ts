@@ -8,7 +8,8 @@
 //   cena, rodada                                          uma vez por cena ou por rodada
 //   inicio                                                no começo da vez dela
 //   6d6+2 Mental                                          dano, igual para todos
-//   ref 20 anula, fort 15 metade, von 25                  teste; sem palavra, o dano vale também para quem passa
+//   mental 5d8                                            dano mental além do outro, no mesmo teste
+//   ref 20 anula, fort 15 metade, von 25                  teste (também luta, contra o total de quem agarra); sem palavra, o dano vale também para quem passa
 //   fica caido, cego 1d4 / passa abalado 1                condições de quem falha e de quem passa, com as rodadas
 //   turno, fim                                            novo teste no começo ou no fim da vez do alvo; pode ter dano próprio
 //   certo, sotestes, seguidos                             o dano que volta não tem teste; só os próximos testes contam; dois seguidos acabam
@@ -42,15 +43,16 @@ export interface Especial {
 }
 
 const ALCANCES: readonly string[] = ['toque', 'curto', 'medio', 'longo']
-const PERICIAS = { fort: 'fortitude', ref: 'reflexos', von: 'vontade' } as const
+const PERICIAS = { fort: 'fortitude', ref: 'reflexos', von: 'vontade', luta: 'luta' } as const
 const conhecidas = new Set<string>(CONDICOES.map((c) => c.chave))
-const DANO = /^([\dd+-]+) (\p{L}+)$/u
+const DANO = /^([\dd+-]+) (\p{L}+(?:\+\p{L}+)?)$/u
 
 function lerDano(texto: string): Pick<Golpe, 'dano' | 'tipo'> | null {
   const [, dano, tipo] = DANO.exec(texto) ?? []
   // Veneno e sangue frio sem tipo: perda de Vida, que resistência não segura.
   if (/^\d+d\d+([+-]\d+)?$/.test(texto) && expressaoValida(texto)) return { dano: texto }
-  return dano && expressaoValida(dano) && (TIPOS_DANO as readonly string[]).includes(tipo) ? { dano, tipo } : null
+  const tipos = tipo?.split('+') ?? []
+  return dano && expressaoValida(dano) && tipos.every((t) => (TIPOS_DANO as readonly string[]).includes(t)) ? { dano, tipo: tipos.join(' + ') } : null
 }
 
 function lerCondicoes(texto: string): Golpe | null {
@@ -68,7 +70,8 @@ interface Partes extends Omit<Especial, 'nome' | 'quando' | 'lembrete' | 'chave'
 /** Null = tem algo que não se entende. */
 function lerPartes(texto: string): Partes | null {
   const p: Partes = { todos: false, inicio: false }
-  let dano: Pick<Golpe, 'dano' | 'tipo'> | undefined
+  let dano: Pick<Golpe, 'dano' | 'tipo' | 'mental'> | undefined
+  let mental: string | undefined
   let teste: { pericia: Perigo['pericia']; dt: number; passa?: string } | undefined
   let fica: Golpe | undefined
   let passa: Golpe | undefined
@@ -84,9 +87,12 @@ function lerPartes(texto: string): Partes | null {
     else if (parte === 'derruba') derruba = true
     else if (['certo', 'sotestes', 'seguidos'].includes(parte)) marcas.add(parte)
     else if (palavra in PERICIAS) {
-      const m = /^(\d{1,2})(?: (metade|anula))?$/.exec(sobra)
+      const m = /^(\d{1,3})(?: (metade|anula))?$/.exec(sobra)
       if (!m) return null
       teste = { pericia: PERICIAS[palavra as keyof typeof PERICIAS], dt: Number(m[1]), passa: m[2] }
+    } else if (palavra === 'mental') {
+      if (!expressaoValida(sobra)) return null
+      mental = sobra
     } else if (palavra === 'fica' || palavra === 'passa') {
       const golpe = lerCondicoes(sobra)
       if (!golpe) return null
@@ -108,6 +114,8 @@ function lerPartes(texto: string): Partes | null {
       dano = lido
     }
   }
+  if (mental && !dano) return null
+  if (dano && mental) dano.mental = mental
   if ((marcas.size && !volta) || (passa && !teste) || (teste?.passa === 'metade' && !dano)) return null
   Object.assign(p, dano)
   if (!dano && !fica && !teste) return p
@@ -141,6 +149,9 @@ export function lerEspecial(linha: string): Especial | null {
   return { nome, quando: quando as Especial['quando'], lembrete, ...resto, chave: perigo && `esp:${nome}|${partes}|${lembrete}` }
 }
 
+/** A chave do que a área de um ritual faz; o id do ritual vai junto, porque o elemento muda o teste. */
+export const chaveDaArea = (nome: string, partes: string, lembrete: string, ritual: string) => `esp:${nome}|${partes}|${lembrete}|${ritual}`
+
 const guardados = new Map<string, Perigo | null>()
 
 /** O perigo por trás da chave; null = não é de uma habilidade. */
@@ -148,7 +159,7 @@ export function perigoDoEspecial(chave: string): Perigo | null {
   if (!chave.startsWith('esp:') || chave.length > 700) return null
   const pronto = guardados.get(chave)
   if (pronto !== undefined) return pronto
-  const [nome, partes = '', lembrete = '', ...sobra] = chave.slice(4).split('|')
+  const [nome, partes = '', lembrete = '', , ...sobra] = chave.slice(4).split('|')
   const perigo = nome && !sobra.length ? lerPartes(partes)?.perigo : undefined
   const vale: Perigo | null = perigo ? { nome, grupo: 'ritual', como: '', ...perigo, lembrete: lembrete || undefined } : null
   if (guardados.size > 500) guardados.clear()

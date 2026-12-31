@@ -10,6 +10,8 @@ export interface CasoDoPerigo {
   d: DepoisDoTeste
   /** Dano rolado, antes de metade e resistências. */
   dano: number
+  /** Dano mental além do outro. */
+  mental?: number
   /** Quantas rodadas a condição dura; null = até sair do perigo ou o mestre tirar. */
   rodadas: number | null
   /** Vida máxima perdida. */
@@ -31,12 +33,13 @@ export interface LinhaDoPerigo {
 export function linhaDoPerigo(token: string, chave: string, antes: PerigoNaFicha | undefined, total: number | null, rolar: (dados: string) => number, dadosDoDano?: string): LinhaDoPerigo {
   const guardados = new Map<string, number>()
   const uma = (dados: string) => guardados.get(dados) ?? (guardados.set(dados, rolar(dados)), guardados.get(dados)!)
+  let mental: number | undefined
   const dt = dtDoPerigo(chave, antes)
   const ritual = perigoDe(chave)?.grupo === 'ritual'
   const caso = (passou: boolean): CasoDoPerigo => {
     const d = enfrentar(chave, antes, passou, uma, dt !== null && total !== null ? total - dt : 0)
     const dano = d.golpe && (ritual && !d.golpe.doRitual ? d.golpe.dano : (dadosDoDano ?? d.golpe.dano))
-    return { d, dano: dano ? uma(dano) : 0, rodadas: d.golpe?.dura || d.golpe?.some ? uma(d.golpe.dura ?? d.golpe.some!) : null, perdeu: d.tiraDoMaximo && d.fica ? uma(d.tiraDoMaximo) : 0 }
+    return { d, dano: dano ? uma(dano) : 0, ...(d.golpe?.mental ? { mental: (mental ??= rolar(d.golpe.mental)) } : {}), rodadas: d.golpe?.dura || d.golpe?.some ? uma(d.golpe.dura ?? d.golpe.some!) : null, perdeu: d.tiraDoMaximo && d.fica ? uma(d.tiraDoMaximo) : 0 }
   }
   return { token, dt, total: dt === null ? null : total, passou: dt !== null && total !== null && total >= dt, antes, seFalhar: caso(false), sePassar: caso(true) }
 }
@@ -58,9 +61,10 @@ export function perdaDoPerigo({ d, dano }: CasoDoPerigo, atual: number, defesas:
 }
 
 /** Quanto sai da Sanidade: o dano mental, menos a resistência, ou tudo. */
-export function sanidadeDoPerigo({ d, dano }: CasoDoPerigo, atual: number, mental: number): number {
+export function sanidadeDoPerigo({ d, dano: outro, mental: junto }: CasoDoPerigo, atual: number, mental: number): number {
   if (d.golpe?.zeraSanidade) return Math.max(0, atual)
-  return d.golpe?.tipo === 'Mental' ? Math.min(Math.max(0, atual), Math.max(0, (d.metade ? Math.floor(dano / 2) : dano) - mental)) : 0
+  const dano = junto ?? (d.golpe?.tipo === 'Mental' ? outro : 0)
+  return dano ? Math.min(Math.max(0, atual), Math.max(0, (d.metade ? Math.floor(dano / 2) : dano) - mental)) : 0
 }
 
 /** Os que voltam sozinhos no começo da vez. */

@@ -52,6 +52,7 @@ import {
   mesmoNome,
   type Acao,
   type Cena,
+  type Efeito,
   type Modelo,
   type Pino,
   type TesteMesa,
@@ -80,6 +81,8 @@ import { fazerMiniatura, fazerPrevia, girarImagem, LADO_DOCUMENTO, LADO_IMAGEM, 
 import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
 import type { Especial } from '../especiais'
+import { areaDoRitual, chaveDasPartes } from '../rituaisDeArea'
+import { areasQueAgem, dtDasAreas, gastarAreas, levarAreas } from './areas'
 import { acrescentar } from './diario'
 import { cenaDoNome, chegada, chegar, ehPersonagem, mesmoPersonagem, mudarLugares, mudarTurma, quemVai, tirarTokens, type Lugar } from './divisao'
 import {
@@ -1620,6 +1623,7 @@ export class SalaMestre extends Sala {
   alterar(mudar: (cena: Cena) => void, chave?: string) {
     this.registrar(chave)
     mudar(this.cena)
+    levarAreas(this.cena)
     segurarEfeitos(this.cena)
     this.publicar()
   }
@@ -2148,6 +2152,7 @@ export class SalaMestre extends Sala {
     const catalogo = [...tokens, ...noFim].some((t) => t.ameaca) ? await import('../catalogo/ameacas').then((m) => m.AMEACAS, () => null) : null
     for (const t of noFim) for (const p of this.perigosDe(t).filter(voltaNoFim)) this.rolarPerigo(p.key, [t.id], { cena, catalogo })
     await this.ecoar(cena, agora, catalogo)
+    this.agirAreas(cena, tokens, acabou, agora, catalogo)
     for (const e of new Set(tokens.flatMap((t) => this.perigosDe(t).filter(voltaNaVez).map((p) => p.key)))) this.rolarPerigo(e, tokens.filter((t) => this.perigosDe(t).some((p) => p.key === e)).map((t) => t.id), { cena, catalogo })
     for (const t of tokens) {
       const efeitos = rolarComeco(t.condicoes, this.fichaDo(t)?.vigor ?? numerosDoToken(t, catalogo)?.atributos.VIG ?? 1)
@@ -2158,6 +2163,54 @@ export class SalaMestre extends Sala {
         this.repassar({ t: 'rolagem', rolagem: { nome: `${t.nome || 'Token'}: ${nomeCondicao(e.condicao).toLowerCase()}`, titulo, resultado: e.dano ? `−${e.dano} PV` : 'Passou', critico: false, tokens: [t.id] } }, { cena })
       }
     }
+  }
+
+  /** As áreas de ritual agem em quem está dentro; as que têm prazo perdem uma rodada na vez de quem as conjurou. */
+  private agirAreas(cena: string, tokens: Token[], acabou: string[], agora: string[], catalogo: AmeacaCatalogo[] | null) {
+    const c = this.viva(cena)
+    const agem = [...areasQueAgem(c, 'fimDoAutor', acabou), ...areasQueAgem(c, 'autor', agora), ...areasQueAgem(c, 'comeco', tokens.map((t) => t.id))]
+    for (const { area, quem } of agem) this.agirArea(area, quem, catalogo, cena)
+    if (c.efeitos.some((e) => e.ritual?.rodadas && agora.includes(e.ritual.autor))) this.mudarEm(cena, (x) => gastarAreas(x, agora))
+  }
+
+  /** `partes`: outra coisa que ela faz, no lugar da de sempre. */
+  agirArea(area: Efeito, quem: Token[], catalogo: AmeacaCatalogo[] | null, cena = this.cenaId, partes?: { partes: string; lembrete?: string }) {
+    const r = area.ritual!
+    const regra = areaDoRitual(r.id, r.forma)
+    const grupos: [string, Token[]][] = []
+    if (partes) grupos.push([chaveDasPartes(r.id, partes.partes, r.dtDoRitual, partes.lembrete), quem])
+    else if (regra?.noAgarrado) {
+      // Uma rolagem só de quem conjurou, contra todos.
+      const total = this.ocultismoDe(r.autor, cena)
+      const [presos, soltos] = [quem.filter((t) => t.condicoes.includes('agarrado')), quem.filter((t) => !t.condicoes.includes('agarrado'))]
+      grupos.push([chaveDasPartes(r.id, regra.noAgarrado, r.dtDoRitual, r.lembrete, total), presos], [chaveDasPartes(r.id, regra.partes!, r.dtDoRitual, r.lembrete, total), soltos])
+    } else grupos.push([r.chave, quem])
+    for (const [chave, deles] of grupos) if (deles.length) this.rolarPerigo(chave, deles.map((t) => t.id), { cena, catalogo, igual: true })
+  }
+
+  /** Teste de Ocultismo de quem conjurou, no lugar de Luta. */
+  ocultismoDe(token: string, cena = this.cenaId): number {
+    const t = this.viva(cena).tokens.find((x) => x.id === token)
+    const teste = t && this.fichaDo(t)?.pericias.ocultismo
+    return Math.max(1, rolarTeste(teste?.dados ?? 1, teste?.bonus ?? 0).total)
+  }
+
+  apagarArea(id: string) {
+    if (this.cena.efeitos.some((e) => e.id === id)) this.alterar((c) => (c.efeitos = c.efeitos.filter((e) => e.id !== id)))
+  }
+
+  /** Apaga as luzes em volta de um ponto, em metros; diz quantas eram. */
+  apagarLuzes(em: { x: number; y: number }, metros: number): number {
+    const { grade } = this.cena
+    const perto = (p: { x: number; y: number }) => (noChao(grade, p.x - em.x, p.y - em.y) / grade.tamanho) * grade.metros <= metros
+    const tokens = this.cena.tokens.filter((t) => t.luz !== null && perto(t)).map((t) => t.id)
+    const paradas = this.cena.luzes.filter(perto).map((l) => l.id)
+    if (tokens.length + paradas.length)
+      this.alterar((c) => {
+        for (const t of c.tokens) if (tokens.includes(t.id)) acender(t, false)
+        c.luzes = c.luzes.filter((l) => !paradas.includes(l.id))
+      })
+    return tokens.length + paradas.length
   }
 
   /** Vários ataques rolados de uma vez, à espera de o mestre confirmar. */
@@ -2222,15 +2275,17 @@ export class SalaMestre extends Sala {
    * Rola o teste de cada um contra um veneno, uma doença ou um lugar. `dano`: os dados da queda. Quem já está com
    * ele continua de onde parou. Os jogadores só veem os testes dos personagens.
    */
-  rolarPerigo(chave: string, ids: string[], { cena = this.cenaId, dano, catalogo = null }: { cena?: string; dano?: string; catalogo?: AmeacaCatalogo[] | null } = {}) {
+  rolarPerigo(chave: string, ids: string[], { cena = this.cenaId, dano, catalogo = null, igual = false }: { cena?: string; dano?: string; catalogo?: AmeacaCatalogo[] | null; /** Uma rolagem de dano para todos. */ igual?: boolean } = {}) {
     const p = perigoDe(chave)
     if (!p) return
+    const doDano = igual && p.falha[0].dano
+    const rolado = doDano ? rolarExpressao(doDano).total : 0
     const secreta = !this.cenasNoAr.includes(cena)
     const linhas = this.viva(cena).tokens.filter((t) => ids.includes(t.id) && !t.objeto).map((t) => {
       const antes = $state.snapshot(this.perigosDe(t).find((e) => e.key === chave)) as PerigoNaFicha | undefined
       const pericia = periciaDoPerigo(p, antes)
       const teste = pericia && this.testeDoPerigo(t, pericia, chave, catalogo)
-      const linha = linhaDoPerigo(t.id, chave, antes, teste ? rolarTeste(teste.dados, teste.bonus).total : null, (dados) => rolarExpressao(dados).total, dano)
+      const linha = linhaDoPerigo(t.id, chave, antes, teste ? rolarTeste(teste.dados, teste.bonus).total : null, (dados) => (dados === doDano ? rolado : rolarExpressao(dados).total), dano)
       if (linha.dt !== null && deJogador(t) && !t.oculto && !secreta) {
         const rolagem: RolagemMesa = { nome: t.nome || 'Token', titulo: `${p.nome}: ${nomePericia(pericia!)} DT ${linha.dt}, ${linha.passou ? 'passou' : 'falhou'}`, resultado: String(linha.total), critico: false, tokens: [t.id] }
         this.repassar({ t: 'rolagem', rolagem }, { cena })
@@ -2244,7 +2299,7 @@ export class SalaMestre extends Sala {
   testeDoPerigo(token: Token, pericia: string, chave: string, catalogo: AmeacaCatalogo[] | null): TesteMesa {
     const ficha = this.fichaDo(token)
     const numeros = numerosDoToken(token, catalogo)
-    const teste = pericia !== 'atletismo' ? this.testeDeResistencia(token, pericia as ChaveResistencia, catalogo) : ficha ? ficha.pericias.atletismo : { dados: numeros?.atributos.FOR ?? 1, bonus: 0 }
+    const teste = pericia === 'luta' ? this.testeDoConfronto(token, 'luta', catalogo) : pericia !== 'atletismo' ? this.testeDeResistencia(token, pericia as ChaveResistencia, catalogo) : ficha ? ficha.pericias.atletismo : { dados: numeros?.atributos.FOR ?? 1, bonus: 0 }
     const elemento = ritualNoCatalogo({ catalogId: ritualDaChave(chave), name: '' })?.elemento
     return elemento ? { dados: teste.dados + this.dadosContra(token, elemento, catalogo), bonus: teste.bonus } : teste
   }
@@ -2309,7 +2364,7 @@ export class SalaMestre extends Sala {
 
   private lancarRitual(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & SoDoMestre, valor: number) {
     this.danoRolado = null
-    this.ritualLancado = { id: ++this.proximoComeco, titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance, ritual: r.ritual!, valor }
+    this.ritualLancado = { id: ++this.proximoComeco, titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance, ritual: { ...r.ritual!, dt: r.ritual!.dt + dtDasAreas(this.cena, r.tokens) }, valor }
   }
 
   /** Quem conjurou parou de sustentar: o ritual sai dos alvos e dos aliados. */
@@ -2325,6 +2380,8 @@ export class SalaMestre extends Sala {
     for (const id of new Set([...this.cenasNoAr, this.cenaId])) {
       const { tokens } = this.viva(id)
       const autores = tokens.filter((t) => t.fichaId === ficha.id).map((t) => t.id)
+      const acaba = (e: Efeito) => !!e.ritual && rituais.includes(e.ritual.id) && autores.includes(e.ritual.autor)
+      if (this.viva(id).efeitos.some(acaba)) this.mudarEm(id, (c) => (c.efeitos = c.efeitos.filter((e) => !acaba(e))))
       for (const t of tokens) for (const e of [...this.perigosDe(t)]) if (rituais.includes(ritualDaChave(e.key)) && autores.includes(autorDaChave(e.key))) await this.sairDoPerigo(t, e.key)
     }
   }
@@ -2502,7 +2559,7 @@ export class SalaMestre extends Sala {
 
   separarDano(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & SoDoMestre, valor?: number) {
     if (r.ataques) return void (this.ataquesRolados = r.ataques)
-    if (r.ritual?.noAlvo) return this.lancarRitual(r, valor ?? 0)
+    if (r.ritual?.noAlvo || r.ritual?.area) return this.lancarRitual(r, valor ?? 0)
     const dano = this.danoDe(r, valor)
     if (dano) this.danoRolado = { ...dano, escolhido: true }
   }
@@ -2510,7 +2567,7 @@ export class SalaMestre extends Sala {
   /** O dano como está a mesa agora: com os dados ainda rolando, a cena aberta ou quem mira pode mudar. */
   private danoDe(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & SoDoMestre, valor?: number): NonNullable<typeof this.danoRolado> | null {
     if (!valor || valor <= 0) return null
-    return { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance, golpe: r.golpe, ritual: r.ritual, veneno: r.veneno }
+    return { valor: Math.min(9999, valor), titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance, golpe: r.golpe, ritual: r.ritual && { ...r.ritual, dt: r.ritual.dt + dtDasAreas(this.cena, r.tokens) }, veneno: r.veneno }
   }
 
   /** Mostra uma imagem da biblioteca a todos, por cima do mapa; null para de mostrar. */
@@ -3838,7 +3895,7 @@ export class SalaMestre extends Sala {
       for (let i = 0; i < quantas; i++) passarVez(c.iniciativa!, sentido, caido)
       if (sentido === 1) morrendo = contarTurnoMorrendo(c, (t) => !!t.fichaId && this.caindo.has(t.fichaId))
       const { vez } = c.iniciativa!
-      if (sentido === 1 && vez) comecos = comecam(c, this.inimigosJuntos ? [vez, ...grupoDaVez(c, vez).map((t) => t.id)] : [vez], (t) => this.perigosDe(t).some(voltaNaVez))
+      if (sentido === 1 && vez) comecos = comecam(c, this.inimigosJuntos ? [vez, ...grupoDaVez(c, vez).map((t) => t.id)] : [vez], (t) => this.perigosDe(t).some(voltaNaVez) || areasQueAgem(c, 'comeco', [t.id]).length > 0)
       vencidos = prazosVencidos(c)
       saem = vencidos.flatMap(({ id, chave }) => {
         const token = c.tokens.find((t) => t.id === id)!
@@ -4131,7 +4188,7 @@ export class SalaMestre extends Sala {
     const veneno = r.kind === 'attack' ? lerVeneno(r.detail) : undefined
     const separado = r.damage !== null ? this.danoDe({ ...rolagem, alcance, golpe, ritual, veneno }, r.damage) : null
     this.mostrarRolagem({ ...rolagem, dano: r.damage ?? undefined, alcance, golpe, ritual, veneno, ...(secreta ? { nome: `${rolagem.nome} (só você vê)`.slice(0, 200) } : {}) }, () => {
-      if (ritual?.noAlvo && this.fichas.some((f) => f.id === r.sheetId)) this.lancarRitual({ ...rolagem, alcance, ritual }, r.damage ?? 0)
+      if ((ritual?.noAlvo || ritual?.area) && this.fichas.some((f) => f.id === r.sheetId)) this.lancarRitual({ ...rolagem, alcance, ritual }, r.damage ?? 0)
       else if (separado) this.danoRolado = separado
       const c = r.kind === 'skill' && confrontoDoRotulo(r.label)
       if (c) this.confronto = { chave: c.chave, nome: r.characterName, total: r.total, de: rolagem.tokens, alvos: this.alvosDe(rolagem.nome, rolagem.tokens), cena: this.cenaId }
@@ -4584,6 +4641,8 @@ export class SalaMestre extends Sala {
       }
       this.conferirPinos(onde, [token.id, ...levados])
       this.repassar({ t: 'mover', id: token.id, x: token.x, y: token.y }, { menos: jogador, cena: onde })
+      // A área que anda com quem conjurou vai junto.
+      if (levarAreas(cena)) for (const j of this.jogadores.values()) if (this.cenaDe(j.nome) === onde) this.enviarCenaPara(j)
       if (aberta) this.agendarGravacao()
       else this.gravarOutraDepois(onde)
     }

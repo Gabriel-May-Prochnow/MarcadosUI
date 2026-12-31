@@ -24,6 +24,8 @@ export interface Golpe {
   /** Dados de quantas rodadas a condição dura: vira lembrete. */
   dura?: string
   texto?: string
+  /** Dano mental além do outro, no mesmo teste. */
+  mental?: string
   /** O dano é o que foi rolado para o ritual. */
   doRitual?: boolean
   /** Metade do dano de quem falha. */
@@ -43,7 +45,7 @@ export interface Perigo {
   /** Como pega, ou o que é. */
   como: string
   /** Sem ela, não há teste: o golpe da falha é certo. */
-  pericia?: 'fortitude' | 'reflexos' | 'vontade'
+  pericia?: 'fortitude' | 'reflexos' | 'vontade' | 'luta'
   dt?: number
   /** Quanto a DT sobe a cada teste já feito. */
   sobe?: number
@@ -252,7 +254,7 @@ export function enfrentar(chave: string, antes: PerigoNaFicha | undefined, passo
 function enfrentarRitual(p: Perigo, e: PerigoNaFicha, primeiro: boolean, passou: boolean, rolar: (dados: string) => number, margem: number): DepoisDoTeste {
   const depois = (fica: PerigoNaFicha | null, golpe: Golpe | null | undefined, saem: string[] = []): DepoisDoTeste => ({ fica, golpe: golpe ?? null, metade: !!golpe?.metade, saem, curou: false })
   // Metade é do dano de quem falha.
-  const comDano = (golpe: Golpe | undefined, falha: Golpe): Golpe | undefined => (golpe?.metade ? { ...golpe, dano: falha.dano, tipo: falha.tipo, doRitual: falha.doRitual } : golpe)
+  const comDano = (golpe: Golpe | undefined, falha: Golpe): Golpe | undefined => (golpe?.metade ? { ...golpe, dano: falha.dano, tipo: falha.tipo, mental: falha.mental, doRitual: falha.doRitual } : golpe)
   if (primeiro) {
     const fica = p.repete && !(passou && p.soQuemFalhou && !p.semTesteAntes) ? e : null
     if (fica && p.repete!.rodadas) e.left = rolar(p.repete!.rodadas)
@@ -311,6 +313,7 @@ function resumoDoGolpe(g: Golpe): string {
     g.metade ? 'metade do dano' : g.doRitual ? 'o dano do ritual' : '',
     g.some ? `fora da cena por ${g.some} ${g.some === '1' ? 'rodada' : 'rodadas'}` : '',
     g.dano ? `${g.dano} de ${g.tipo ? g.tipo.toLowerCase() : 'Vida'}` : '',
+    g.mental ? `${g.mental} de mental` : '',
     (g.condicoes ?? []).map((c) => nomeCondicao(c).toLowerCase()).join(', ') + (g.dura ? ` por ${g.dura} ${g.dura === '1' ? 'rodada' : 'rodadas'}` : ''),
     g.texto,
   ].filter(Boolean).join('; ')

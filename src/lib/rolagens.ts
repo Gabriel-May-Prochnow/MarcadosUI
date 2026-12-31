@@ -27,6 +27,8 @@ import { PERIGOS, dadosDaQueda, dtDoPerigo, enfrentar, periciaDoPerigo, perigoDe
 import { semAcento } from './texto'
 import { efeitoDaCena, efeitosEmUso } from './efeitosDeCena'
 import { chaveDoRitual, chaveSustentada, comRitual, comSustento, limiteSustentados, ritualQueFica, semNada, semRitual, type EscolhasDoRitual } from './efeitosDeRitual'
+import { lerResistencia } from './mesa/rituais'
+import { areaDoRitual } from './rituaisDeArea'
 import { dadosSoDepois, ritualNoAlvo } from './rituaisNoAlvo'
 import { ritualNoCatalogo } from './ritualNoCatalogo'
 import { SEM_BATERIA, curaDoRitual, EXPLOSIVOS, type UsoDoItem } from './usosDeItem'
@@ -592,26 +594,28 @@ export async function rolarAtaqueCom(ataque: Ataque, uso: Uso, daMesa = false): 
 
 const comTeste = (rotulo: string) => (ficha.modoTeste ? `${rotulo} · teste` : rotulo)
 
-/** Rola os dados do ritual, se houver. */
 /** O que o ritual com este rótulo faz em quem é atingido. */
 function alvoDoRitual(rotulo: string) {
   for (const r of ficha.agente?.rituals.list ?? []) {
     for (const [i, forma] of FORMAS_RITUAL.entries()) {
       if (nomeDaForma(r, forma) !== rotulo) continue
-      const alvo = ritualNoAlvo(ritualNoCatalogo(r)?.id ?? '', i)
-      return alvo && { ...alvo, soDepois: dadosSoDepois(r, i) }
+      const id = ritualNoCatalogo(r)?.id ?? ''
+      const area = areaDoRitual(id, i)
+      if (area) return { pericia: lerResistencia(r.resistance)?.chave ?? null, soDepois: !!area.depois || (!area.partes && !area.opcoes) }
+      const alvo = ritualNoAlvo(id, i)
+      return alvo && { pericia: alvo.pericia, soDepois: dadosSoDepois(r, i) }
     }
   }
   return null
 }
 
 /** Ritual sem dano ao conjurar: a mesa recebe a DT, e o mestre rola por quem foi atingido. */
-function anunciarRitual(rotulo: string, pericia: string, maisDt: number, dados: string, mais: number) {
+function anunciarRitual(rotulo: string, pericia: string | null, maisDt: number, dados: string, mais: number) {
   const dt = ficha.calc!.dtRituais + maisDt
   registrarRolagem(
-    { kind: 'ritual', label: comTeste(rotulo), detail: `${nomePericia(pericia)} para resistir${escreverDt(maisDt)}`, dice: [], modifier: 0, total: dt, attack: null, damage: null, critical: false },
+    { kind: 'ritual', label: comTeste(rotulo), detail: `${pericia ? `${nomePericia(pericia)} para resistir` : 'DT do ritual'}${escreverDt(maisDt)}`, dice: [], modifier: 0, total: dt, attack: null, damage: null, critical: false },
     () => ({
-      texto: `DT ${dt} para resistir.`,
+      texto: pericia ? `DT ${dt} para resistir.` : `DT ${dt}.`,
       ...(dados.trim() && { outra: { nome: `Rolar ${dados}`, fazer: () => {
         const r = rolarExpressao(dados, { bonus: mais })
         registrarRolagem({ kind: 'free', label: rotulo.replace(/\s*\([^)]*\)$/, ''), detail: r.detalhe, dice: converter(r.dados), modifier: r.modificador, total: r.total, attack: null, damage: null, critical: false })

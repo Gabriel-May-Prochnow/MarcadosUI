@@ -49,6 +49,7 @@
   import AlcanceToken from './AlcanceToken.svelte'
   import CamposAcao from './CamposAcao.svelte'
   import AbasToken from './AbasToken.svelte'
+  import AreaDeRitual from './AreaDeRitual.svelte'
   import Especiais from './Especiais.svelte'
   import AmeacaDoToken from './AmeacaDoToken.svelte'
   import { CORES } from './cores'
@@ -1541,7 +1542,7 @@
     {#each sala.cena.efeitos as e (e.id)}
       <div class="item">
         <span class="amostra" style:background={e.cor}></span>
-        <span class="nome">{NOMES_EFEITOS[e.tipo]}</span>
+        <span class="nome">{e.nome || NOMES_EFEITOS[e.tipo]}{#if e.ritual?.rodadas}<small>mais {e.ritual.rodadas} {e.ritual.rodadas === 1 ? 'rodada' : 'rodadas'}</small>{/if}</span>
         <button class="dano-area" onclick={() => (areaDoDano = e.id)} aria-label="Dano: {NOMES_EFEITOS[e.tipo]}">Dano</button>
         <input
           type="number"
@@ -1555,6 +1556,7 @@
           <Icone nome="lixeira" tamanho={14} />
         </button>
       </div>
+      {#if e.ritual}<AreaDeRitual mestre={sala} area={e} />{/if}
     {/each}
     {#if sala.cena.efeitos.length > 1}
       <button onclick={() => sala.alterar((c) => (c.efeitos = []))}>Apagar todas</button>

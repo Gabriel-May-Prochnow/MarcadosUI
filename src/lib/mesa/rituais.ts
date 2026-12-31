@@ -7,6 +7,7 @@ import { FORMAS_RITUAL, formasDoRitual, nomeDaForma } from '../gasto'
 import { efeitosNoRitual } from '../habilidadesAutomaticas'
 import { ELEMENTO_OPRESSOR, TIPOS_DANO } from '../regras'
 import { dadosContraElemento, ritualNoAlvo, type RitualNoAlvo } from '../rituaisNoAlvo'
+import { areaDoRitual } from '../rituaisDeArea'
 import { ritualNoCatalogo } from '../ritualNoCatalogo'
 import { dtDoExplosivo, EXPLOSIVOS } from '../usosDeItem'
 import { lerAlcance, type ChaveAlcance } from './alcance'
@@ -25,6 +26,8 @@ export interface RitualNaMesa {
   elemento?: string
   /** O que ele faz em quem é atingido, além do dano. */
   noAlvo?: RitualNoAlvo
+  /** Ritual de área, pelo id do catálogo. */
+  area?: { id: string; forma: number }
 }
 
 /** d20 a mais ou a menos de quem resiste a um ritual deste elemento. */
@@ -48,16 +51,18 @@ export function rituaisDaFicha(agente: Agente, dtDaFicha: number): Map<string, R
     const c = ritualNoCatalogo(r)
     const noAlvo = (forma: number) => (c ? ritualNoAlvo(c.id, forma) : null)
     const lida = lerResistencia(r.resistance)
-    if (!lida && ![0, 1, 2].some(noAlvo)) continue
+    const area = (forma: number) => (c && areaDoRitual(c.id, forma) ? { id: c.id, forma } : null)
+    if (!lida && ![0, 1, 2].some((f) => noAlvo(f) || area(f))) continue
     // Especialista em Elemento e outros que mudam a DT só de alguns rituais.
     const dt = dtDaFicha + efeitosNoRitual(agente, r).dt
     const alcance = r.target.trim() && !r.area.trim() ? lerAlcance(r.range) : null
     for (const forma of formasDoRitual(r)) {
       const alvo = noAlvo(FORMAS_RITUAL.indexOf(forma))
-      if (!alvo && (!lida || c?.semTeste?.includes(forma))) continue
+      const noMapa = area(FORMAS_RITUAL.indexOf(forma))
+      if (!alvo && !noMapa && (!lida || c?.semTeste?.includes(forma))) continue
       const doLivro = typeof c?.tipoDano === 'object' ? c.tipoDano[FORMAS_RITUAL.indexOf(forma)] : c?.tipoDano
       const elemento = c && TIPOS_DANO.includes(r.element) ? r.element : ''
-      lista.set(nomeDaForma(r, forma), { chave: lida?.chave ?? alvo!.pericia, dt, passa: c?.testeEspecial || !lida ? 'confira' : lida.passa, tipos: (doLivro ?? elemento).split(' + '), alcance, elemento: r.element, ...(alvo ? { noAlvo: alvo } : {}) })
+      lista.set(nomeDaForma(r, forma), { chave: lida?.chave ?? alvo?.pericia ?? 'fortitude', dt, passa: c?.testeEspecial || !lida ? 'confira' : lida.passa, tipos: (doLivro ?? elemento).split(' + '), alcance, elemento: r.element, ...(alvo ? { noAlvo: alvo } : {}), ...(noMapa ? { area: noMapa } : {}) })
     }
   }
   // Os explosivos também pedem teste. Entram todos: o que explodiu já saiu do inventário.
