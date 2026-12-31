@@ -754,3 +754,12 @@ O usuário escolheu "Todas, nesta ordem" para as levas 15 a 23; a 24 (homebrew) 
   - Ódio Incontrolável verdadeiro: metade do dano físico, sem a resistência 5 junto.
   - Contato Paranormal dura um dia e não acaba com a cena. O dado entra no próximo teste, quando a pessoa pede.
   - Ficam só como lembrete: a modificação de Amaldiçoar Tecnologia, os −1d20 dos inimigos (Fortalecimento Sensorial), a imunidade a condições (Medo Tangível) e a perda do personagem (Martírio de Sangue).
+- [x] Leva 16, rituais no alvo (23), sustentados, concentração e poderes (testes `alvo.mjs` e `sustentar.mjs`).
+  - O ritual que faz algo além do dano abre um cartão só do mestre: ele confere em quem, a mesa rola a resistência e um toque aplica. O que dura volta sozinho no começo (ou no fim) da vez do alvo.
+  - Um ritual sustentado por vez; conjurar outro acaba com o anterior (dois com Fluxo de Poder). "Manter" custa 1 PE no começo do turno; parar tira o efeito do alvo.
+  - Criatura do mesmo elemento do ritual resiste com +2 dados; do elemento oprimido, −2.
+  - Concentração: em Vontade, "Manter a concentração", com o custo do ritual ou o dano sofrido somado à DT.
+  - Só lembretes: Reter Ritual de Combate (a regra opcional de reter não está no site), a imunidade a medo de Forças para Enfrentar e a Hesitação Forçada verdadeira.
+- [x] Leva 17, ações da vez (teste `alvo.mjs`).
+  - A barra "Sua vez" conta uma ação padrão e uma de movimento. Atacar, conjurar, manobrar e o primeiro passo descontam; tocar usa ou devolve. Nada é impedido.
+  - Nove poderes dão ação a mais por "+ Ação". O que é uma vez por cena ou por rodada fica marcado e, repetido, só avisa. A marca da cena sai com "Fim da cena".

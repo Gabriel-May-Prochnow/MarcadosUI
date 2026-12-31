@@ -19,8 +19,8 @@ describe('rituais com teste de resistência', () => {
 
   it('acha pelo nome da rolagem, com a DT da ficha, o tipo do dano e o alcance', () => {
     const lista = rituaisDaFicha(ficha(doLivro('eletrocussao'), doLivro('descarnar'), doLivro('miasma-entropico')), 17)
-    expect(lista.get('Eletrocussão (Normal)')).toEqual({ chave: 'fortitude', dt: 17, passa: 'metade', tipos: ['Eletricidade'], alcance: 'curto' })
-    expect(lista.get('Eletrocussão (Discente)')?.tipos).toEqual(['Energia'])
+    expect(lista.get('Eletrocussão (Normal)')).toMatchObject({ chave: 'fortitude', dt: 17, passa: 'metade', tipos: ['Eletricidade'], alcance: 'curto' })
+    expect(lista.get('Eletrocussão (Discente)')?.tipos).toMatchObject(['Energia'])
     expect(lista.get('Descarnar (Normal)')).toMatchObject({ tipos: ['Corte', 'Sangue'], alcance: 'toque' })
     expect(lista.get('Miasma Entrópico (Normal)')).toMatchObject({ tipos: ['Químico'], alcance: null })
   })

@@ -122,12 +122,13 @@ await parte('Ritual com os poderes somados', async () => {
   await barra.getByRole('button', { name: 'Rituais' }).click()
   await barra.getByRole('button', { name: /^Eletrocussão/ }).click()
   await barra.getByRole('button', { name: /^Usar Eletrocussão, forma Normal: 2 PE/ }).click()
-  await dano.getByText('Fortitude contra DT 22').waitFor()
+  const cartao = P.locator('.perigo')
+  await cartao.getByText('Fortitude contra DT 22').waitFor()
   conferir(true, 'custa 1 PE a menos e chega ao mestre com +2 na DT')
   // Antes de a pausa acabar, o mestre tira Vida.
   await mestreTira(7)
   conferir(await chegou(33, 10), 'a Vida que o mestre tirou e o PE que ela gastou ficam os dois')
-  await dano.getByRole('button', { name: 'Dispensar' }).click()
+  await cartao.getByRole('button', { name: 'Dispensar este perigo' }).click()
 })
 
 await parte('A página fecha logo depois de gastar', async () => {

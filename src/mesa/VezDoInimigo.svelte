@@ -100,7 +100,7 @@
 
   /** Flanco, tiro em quem está no corpo a corpo e condições, menos o que o mestre desligou. */
   let desligados = $state<string[]>([])
-  const ajustesDe = (a: { token: Token; alvo: Token; acao: Acao }) => (a.acao.teste ? ajustesDoAtaque(mestre.cena, a.token, a.alvo, !a.acao.alcance || a.acao.alcance === 'toque') : [])
+  const ajustesDe = (a: { token: Token; alvo: Token; acao: Acao }) => (a.acao.teste ? ajustesDoAtaque(mestre.cena, a.token, a.alvo, !a.acao.alcance || a.acao.alcance === 'toque', mestre.perigosDe(a.token), mestre.fichaDo(a.alvo)?.alerta) : [])
   const ajustes = $derived(token.acoes.filter(rola).flatMap(prontos).flatMap(ajustesDe))
   const comAjustes = (a: { token: Token; alvo: Token; acao: Acao }): Acao => (a.acao.teste ? { ...a.acao, teste: { ...a.acao.teste, dados: a.acao.teste.dados + somaDosAjustes(ajustesDe(a), desligados) } } : a.acao)
   /** No grupo, cada um tem os seus: o botão só diz quando são todos iguais. */
@@ -128,7 +128,7 @@
     if (esperando || !alvo) return
     esperando = true
     setTimeout(() => (esperando = false), PAUSA)
-    mestre.manobrar(token, chave, alvo, somaDosAjustes(ajustesDoAtaque(mestre.cena, token, alvo, true), desligados))
+    mestre.manobrar(token, chave, alvo, somaDosAjustes(ajustesDoAtaque(mestre.cena, token, alvo, true, mestre.perigosDe(token), alvo && mestre.fichaDo(alvo)?.alerta), desligados))
   }
 
   function mudarJuntos(v: boolean) {

@@ -24,6 +24,7 @@
   let marcados = $state<number[]>([])
   let semKit = $state(false)
   let bonus = $state(0)
+  let soma = $state(0)
   /** `mim`, `outro` ou o token do aliado. */
   let quem = $state('')
 
@@ -33,17 +34,18 @@
   const alvo = $derived(alvos.find((a) => a.id === quem) ?? alvos[0])
   const contagem = $derived(`${agente.id}:${aberto}:${alvo?.id ?? ''}`)
   const vezes = $derived(feitos[contagem] ?? 0)
-  const conta = $derived(uso ? contaDoUsoDePericia(uso, { marcados, semKit, vezes }) : null)
+  const conta = $derived(uso ? contaDoUsoDePericia(uso, { marcados, semKit, vezes, soma }) : null)
 
   function abrir(u: UsoDePericia) {
     aberto = aberto === u.chave ? '' : u.chave
     marcados = []
     semKit = false
     bonus = 0
+    soma = 0
     quem = ''
   }
 
-  const resumo = (u: UsoDePericia) => (u.contra === ANDAR ? 'sem DT' : !u.dts ? `contra ${u.contra}` : `DT ${u.dts.map((d) => d.dt).join(', ')}${u.vezes ? ' ou mais' : ''}`)
+  const resumo = (u: UsoDePericia) => (u.contra === ANDAR ? 'sem DT' : !u.dts ? `contra ${u.contra}` : `DT ${u.dts.map((d) => d.dt || 'pelo dano').join(', ')}${u.vezes || u.soma ? ' ou mais' : ''}`)
 
   function rolar(u: UsoDePericia, d: Dificuldade | null) {
     const { aliado, vezes: conta } = u
@@ -52,7 +54,7 @@
     const emOutro = !!id && id !== 'mim'
     // O bônus à mão entra como mais um ajuste.
     const com = { ...u, ajustes: [...(u.ajustes ?? []), { rotulo: 'Outro', bonus: bonus || 0 }] }
-    void usarPericia(pericia, com, d, { marcados: [...marcados, com.ajustes.length - 1], semKit, vezes }, {
+    void usarPericia(pericia, com, d, { marcados: [...marcados, com.ajustes.length - 1], semKit, vezes, soma }, {
       emOutro,
       aoPassar: () => {
         if (conta) feitos[qual] = (feitos[qual] ?? 0) + 1
@@ -86,6 +88,7 @@
               </div>
             {/if}
             {#if u.vezes}<label class="numero">{u.vezes} <CampoNumero bind:valor={() => vezes, (n) => (feitos[contagem] = n ?? 0)} min={0} max={20} aria-label={u.vezes} /></label>{/if}
+            {#if u.soma}<label class="numero">{u.soma} <CampoNumero bind:valor={soma} min={0} max={200} aria-label={u.soma} /></label>{/if}
             <label class="numero">Outro bônus <CampoNumero bind:valor={bonus} min={-50} max={50} aria-label="Outro bônus" /></label>
             <div class="botoes">
               {#each u.dts ?? [] as d (d.rotulo)}

@@ -2,6 +2,7 @@
 // metade ou valer até o fim da cena (puro, testado). Quem mexe na ficha é `rolagens.ts`.
 // Livro de Regras, p. 24 a 35 e 114 a 116; Homebrews 1.1.
 
+import { NOMES_DA_ACAO, type AcaoDaVez, type Limite } from './acoesDaVez'
 import { achar, nomeDaHabilidade, vezes } from './efeitoRolagem'
 import type { Agente, Habilidade } from './esquema'
 import { semAcento } from './texto'
@@ -10,9 +11,9 @@ import { custoDaHabilidade } from './gasto'
 import type { Atributo } from './regras'
 import { dadosDoFurtivo } from './opcoesDeRolagem'
 
-export type BotaoDaHabilidade = { rotulo: string; custo: number; /** Pontos de possessão que custa; menos que zero = recupera. */ pp?: number } & (
+export type BotaoDaHabilidade = { rotulo: string; custo: number; /** Pontos de possessão que custa; menos que zero = recupera. */ pp?: number; /** Ação a mais na vez (`acoesDaVez.ts`). */ ganha?: AcaoDaVez; /** Quantas vezes o livro deixa usar: passar disso só avisa. */ limite?: Limite } & (
   | { faz: 'cura'; dados: string; recurso: 'pv' | 'san' | 'pe'; quem: 'alguem' | 'outra' | 'mim'; /** Não passa da metade do máximo. */ ateMetade?: boolean }
-  | { faz: 'temporarios'; dados: string; /** O máximo que a habilidade dá por cena. */ limite?: number; /** Não acabam com a cena. */ ficam?: boolean; /** Dá também o mesmo de Vida temporária. */ comVida?: boolean }
+  | { faz: 'temporarios'; dados: string; /** O máximo que a habilidade dá por cena. */ maximo?: number; /** Não acabam com a cena. */ ficam?: boolean; /** Dá também o mesmo de Vida temporária. */ comVida?: boolean }
   /** `forca`: quantas vezes o efeito conta. */
   | { faz: 'cena'; forca: number; /** De `EFEITOS_DE_CENA`, e soma com o que já houver; sem ela, a própria habilidade. */ chave?: string }
   /** Tira 1 do máximo para sempre. */
@@ -50,7 +51,8 @@ export interface AcaoDaHabilidade {
 
 const nivel = (agente: Agente) => (agente.nex >= 99 ? 20 : Math.max(1, Math.floor(agente.nex / 5)))
 const limitePe = (agente: Agente) => agente.peLimitOverride ?? nivel(agente)
-const temporarios = (dados: string | number, limite?: number): BotaoDaHabilidade => ({ rotulo: `+${dados} PE`, custo: 0, faz: 'temporarios', dados: String(dados), limite })
+const maisUma = (ganha: AcaoDaVez, custo: number, limite?: Limite): BotaoDaHabilidade => ({ rotulo: `Mais uma ${NOMES_DA_ACAO[ganha]}`, custo, ganha, limite, faz: 'avisa', texto: `Você tem mais uma ${NOMES_DA_ACAO[ganha]} neste turno.` })
+const temporarios = (dados: string | number, limite?: number): BotaoDaHabilidade => ({ rotulo: `+${dados} PE`, custo: 0, faz: 'temporarios', dados: String(dados), maximo: limite })
 const metade = (dica: string) => (_: Agente, h: Habilidade): AcaoDaHabilidade => ({ dica, botoes: [{ rotulo: 'Metade', custo: custoDaHabilidade(h) || 2, faz: 'metade' }] })
 function planejar(agente: Agente, melhor: boolean): AcaoDaHabilidade {
   const { tactics, tacticsDie } = agente.restBonuses
@@ -216,12 +218,40 @@ export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabi
     ],
   }),
   esoterico: (_, h) => ({ dica: 'Ação padrão, em alcance curto.', botoes: [{ rotulo: 'Sentir o paranormal', custo: custoDaHabilidade(h) || 1, faz: 'avisa', texto: 'O mestre diz o que você sente por perto.' }] }),
+  // Ações a mais: na mesa, entram na conta da vez (`acoesDaVez.ts`).
+  'posicao de combate': (_, h) => ({ dica: 'Só no primeiro turno de cada cena de ação.', botoes: [maisUma('movimento', custoDaHabilidade(h) || 2, 'cena')] }),
+  'surto de adrenalina': (_, h) => ({ dica: 'Uma vez por rodada.', botoes: [maisUma('padrao', custoDaHabilidade(h) || 5), maisUma('movimento', custoDaHabilidade(h) || 5)] }),
+  'sempre alerta': () => ({ dica: 'No começo de cada cena de combate.', botoes: [maisUma('padrao', 0, 'cena')] }),
+  'surto temporal': (agente, h) => ({ dica: vezes(agente, 'surto temporal') > 1 ? 'Com Afinidade, uma vez por turno.' : 'No seu turno, uma vez por cena.', botoes: [maisUma('padrao', custoDaHabilidade(h) || 3, vezes(agente, 'surto temporal') > 1 ? 'rodada' : 'cena')] }),
+  'acao extra': (_, h) => ({ dica: 'Uma vez por rodada.', botoes: [maisUma('padrao', custoDaHabilidade(h) || 3)] }),
+  'surto mortal': (_, h) => ({ dica: 'Uma vez por rodada.', botoes: [maisUma('completa', custoDaHabilidade(h) || 6)] }),
+  peao: (_, h) => ({ dica: 'Uma vez por cena.', botoes: [maisUma('movimento', custoDaHabilidade(h) || 2)] }),
+  'presenca brutal': () => ({ dica: 'Uma vez por cena: dois rituais diferentes com a mesma ação padrão.', botoes: [{ rotulo: 'Segundo ritual', custo: 0, ganha: 'padrao', faz: 'avisa', texto: 'Conjure o segundo ritual, diferente do primeiro. A ação a mais só serve para isso.' }] }),
+  standoff: () => ({ dica: 'Na primeira rodada, um ritual de 1º círculo é ação livre. O +5 em Iniciativa já soma.', botoes: [{ rotulo: 'Ritual de 1º círculo livre', custo: 0, ganha: 'padrao', limite: 'cena', faz: 'avisa', texto: 'Conjure o ritual de 1º círculo. A ação a mais só serve para isso.' }] }),
+  'movimento tatico': (_, h) => ({ dica: 'Até o fim do turno.', botoes: [{ rotulo: 'Ignorar terreno difícil', custo: custoDaHabilidade(h) || 1, faz: 'avisa', texto: 'Terreno difícil e escalar não custam deslocamento a mais neste turno.' }] }),
+  'saque rapido': () => ({ dica: 'Sacar ou guardar um item é ação livre. Recarregar também, uma vez por rodada, só armas de disparo.', botoes: [{ rotulo: 'Recarregar', custo: 0, faz: 'avisa', texto: 'Recarregou como ação livre.' }] }),
+  // Rituais.
+  'en passant': (_, h) => ({ dica: 'Uma vez por rodada, quando um aliado ao seu lado é atacado. Com Xeque, em alcance curto.', botoes: [{ rotulo: 'Ritual como reação', custo: custoDaHabilidade(h) || 4, faz: 'avisa', texto: 'Conjure um ritual em um inimigo, como reação, e reposicione-se para flanquear.' }] }),
+  'reter ritual de combate': (agente) => ({ dica: 'Regra opcional. Reação, quando algo faria você deixar de reter: 1 PE por ritual.', botoes: Array.from({ length: Math.min(4, limitePe(agente)) }, (_, i) => ({ rotulo: `${i + 1} ${i ? 'rituais' : 'ritual'}`, custo: i + 1, faz: 'avisa' as const, texto: `${i ? 'Os rituais passam' : 'O ritual passa'} a durar a cena.` })) }),
+  'traco de inconsistencia': (agente) => ({
+    dica: 'O item escolhido já não ocupa espaço. Com Afinidade, vale em três e nenhuma câmera capta você.',
+    botoes: [
+      { rotulo: 'Empunhar o item', custo: 0, faz: 'rola', dados: '1d100', diz: (n) => (n <= 25 ? 'Até 25: o item sai voando e para em alcance curto, onde o mestre escolher.' : 'O item fica na sua mão.') },
+      ...(vezes(agente, 'traco de inconsistencia') > 1 ? [] : [{ rotulo: 'Sumir da câmera', custo: 2, faz: 'avisa' as const, texto: 'Sua identidade não aparece na foto ou no vídeo.' }]),
+    ],
+  }),
+  'forcas para enfrentar': cena('Quando a cena lembra o seu trauma e deixa você abalado: imune a medo até ela acabar. Tire o Abalado.', 2),
   'luta ou fuga': () => ({ dica: 'Quando surge uma referência à sua premonição.', botoes: [temporarios(2)] }),
 }
 
+/** "Uma vez por cena" ou "por rodada", escrito na própria dica. */
+const limiteDaDica = (dica: string): Limite | undefined => (/uma vez por cena/i.test(dica) ? 'cena' : /uma vez por rodada/i.test(dica) ? 'rodada' : undefined)
+
 /** null = a habilidade só gasta PE, ou nada. */
 export function acaoDaHabilidade(agente: Agente, h: Habilidade): AcaoDaHabilidade | null {
-  const acao = ACOES[nomeDaHabilidade(h)]?.(agente, h) ?? null
+  const bruta = ACOES[nomeDaHabilidade(h)]?.(agente, h) ?? null
+  const limite = bruta && limiteDaDica(bruta.dica)
+  const acao = bruta && limite ? { ...bruta, botoes: bruta.botoes.map((b) => ({ ...b, limite: b.limite ?? limite })) } : bruta
   if (!acao || !agente.optionalRules.determination) return acao
   // Sem PE na ficha: tudo o que fala deles vale para os PD.
   const comPD = (t: string) => t.replace(/\bPE\b/g, 'PD')

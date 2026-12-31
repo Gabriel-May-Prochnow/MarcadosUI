@@ -24,6 +24,8 @@ export interface UsoDePericia {
   ajustes?: { rotulo: string; dados?: number; bonus?: number; dt?: number }[]
   /** Cada vez que já foi feito aumenta a DT em 5; o texto pergunta quantas. */
   vezes?: string
+  /** Um número que soma à DT; o texto pergunta qual. */
+  soma?: string
   custo?: number
   passa?: string | ((total: number, dt: number) => string)
   falha?: string
@@ -118,6 +120,7 @@ export const USOS_DE_PERICIA: Record<string, UsoDePericia[]> = {
     { chave: 'ritual', nome: 'Identificar ritual', explica: 'Reação, quando alguém conjura.', dts: dts(['1º círculo', 15], ['2º', 20], ['3º', 25], ['4º', 30]), passa: 'Você sabe qual é', falha: 'Não reconhece' },
     { chave: 'item', nome: 'Identificar item', explica: 'Item amaldiçoado, com uma ação de interlúdio; às pressas, ação completa.', dts: dts(['Identificar', 20]), ajustes: [pressa(2)], passa: 'Você conhece os poderes do item', falha: 'Não descobre' },
     { chave: 'saber', nome: 'Responder', explica: 'O simples não pede teste.', dts: dts(['Complexo', 20], ['Mistério', 30]), passa: 'Você sabe', falha: 'Não sabe' },
+    { chave: 'concentrar', nome: 'Manter a concentração', explica: 'Ao conjurar numa situação difícil ou sofrer dano durante a execução. Ruim: caído, em tempestade, com proteção leve. Terrível: agarrado, com proteção pesada.', dts: dts(['Sofreu dano', 0], ['Situação ruim', 15], ['Situação terrível', 20]), soma: 'Custo do ritual, ou o dano sofrido', passa: 'O ritual continua', falha: 'O ritual não funciona, e o custo é perdido' },
     { chave: 'blindar', nome: 'Blindar a mente', treino: 10, custo: 1, explica: 'Ação completa. Num aliado ao lado, a DT é 25 e ele testa Vontade DT 20 para não perder 1d4 de Sanidade.', dts: dts(['Em você', 20]), passa: '+5 no seu próximo teste de Vontade: tire em "Nesta cena" depois dele', falha: 'Sem efeito', efeito: { passa: 'uso:blindar' } },
   ],
   percepcao: [
@@ -161,6 +164,7 @@ export interface Escolhas {
   semKit: boolean
   /** Quantas vezes já foi feito. */
   vezes: number
+  soma?: number
 }
 
 export interface ContaDoUsoDePericia {
@@ -170,10 +174,10 @@ export interface ContaDoUsoDePericia {
   dt: number
 }
 
-export function contaDoUsoDePericia(u: UsoDePericia, { marcados, semKit, vezes }: Escolhas): ContaDoUsoDePericia {
+export function contaDoUsoDePericia(u: UsoDePericia, { marcados, semKit, vezes, soma: mais = 0 }: Escolhas): ContaDoUsoDePericia {
   const lista = marcados.flatMap((i) => u.ajustes?.[i] ?? [])
   const soma = (campo: 'dados' | 'bonus' | 'dt') => lista.reduce((t, a) => t + (a[campo] ?? 0), 0)
-  return { dados: soma('dados'), bonus: soma('bonus') - (u.kit && semKit ? 5 : 0), dt: soma('dt') + (u.vezes ? 5 * vezes : 0) }
+  return { dados: soma('dados'), bonus: soma('bonus') - (u.kit && semKit ? 5 : 0), dt: soma('dt') + (u.vezes ? 5 * vezes : 0) + (u.soma ? mais : 0) }
 }
 
 /** O que aconteceu, em palavras. */

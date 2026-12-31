@@ -5,7 +5,8 @@ import type { ParteDano } from '../dados'
 import type { Agente } from '../esquema'
 import { FORMAS_RITUAL, formasDoRitual, nomeDaForma } from '../gasto'
 import { efeitosNoRitual } from '../habilidadesAutomaticas'
-import { TIPOS_DANO } from '../regras'
+import { ELEMENTO_OPRESSOR, TIPOS_DANO } from '../regras'
+import { dadosContraElemento, ritualNoAlvo, type RitualNoAlvo } from '../rituaisNoAlvo'
 import { ritualNoCatalogo } from '../ritualNoCatalogo'
 import { dtDoExplosivo, EXPLOSIVOS } from '../usosDeItem'
 import { lerAlcance, type ChaveAlcance } from './alcance'
@@ -20,7 +21,14 @@ export interface RitualNaMesa {
   tipos: string[]
   /** Até onde vai; null nos rituais de área, em que o alvo não é um token. */
   alcance: ChaveAlcance | null
+  /** '' = não se sabe. */
+  elemento?: string
+  /** O que ele faz em quem é atingido, além do dano. */
+  noAlvo?: RitualNoAlvo
 }
+
+/** d20 a mais ou a menos de quem resiste a um ritual deste elemento. */
+export const dadosContraRitual = (elemento: string, proprios: string[]) => dadosContraElemento(elemento, proprios, ELEMENTO_OPRESSOR)
 
 const CHAVES: ChaveResistencia[] = ['fortitude', 'reflexos', 'vontade']
 
@@ -37,17 +45,19 @@ export function lerResistencia(texto: string): Pick<RitualNaMesa, 'chave' | 'pas
 export function rituaisDaFicha(agente: Agente, dtDaFicha: number): Map<string, RitualNaMesa> {
   const lista = new Map<string, RitualNaMesa>()
   for (const r of agente.rituals.list) {
-    const lida = lerResistencia(r.resistance)
-    if (!lida) continue
     const c = ritualNoCatalogo(r)
+    const noAlvo = (forma: number) => (c ? ritualNoAlvo(c.id, forma) : null)
+    const lida = lerResistencia(r.resistance)
+    if (!lida && ![0, 1, 2].some(noAlvo)) continue
     // Especialista em Elemento e outros que mudam a DT só de alguns rituais.
     const dt = dtDaFicha + efeitosNoRitual(agente, r).dt
     const alcance = r.target.trim() && !r.area.trim() ? lerAlcance(r.range) : null
     for (const forma of formasDoRitual(r)) {
-      if (c?.semTeste?.includes(forma)) continue
+      const alvo = noAlvo(FORMAS_RITUAL.indexOf(forma))
+      if (!alvo && (!lida || c?.semTeste?.includes(forma))) continue
       const doLivro = typeof c?.tipoDano === 'object' ? c.tipoDano[FORMAS_RITUAL.indexOf(forma)] : c?.tipoDano
       const elemento = c && TIPOS_DANO.includes(r.element) ? r.element : ''
-      lista.set(nomeDaForma(r, forma), { chave: lida.chave, dt, passa: c?.testeEspecial ? 'confira' : lida.passa, tipos: (doLivro ?? elemento).split(' + '), alcance })
+      lista.set(nomeDaForma(r, forma), { chave: lida?.chave ?? alvo!.pericia, dt, passa: c?.testeEspecial || !lida ? 'confira' : lida.passa, tipos: (doLivro ?? elemento).split(' + '), alcance, elemento: r.element, ...(alvo ? { noAlvo: alvo } : {}) })
     }
   }
   // Os explosivos também pedem teste. Entram todos: o que explodiu já saiu do inventário.

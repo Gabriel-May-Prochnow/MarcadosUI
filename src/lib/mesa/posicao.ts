@@ -3,6 +3,7 @@
 
 import { nomeCondicao } from '../condicoes'
 import { descontosDasCondicoes } from '../condicoesNoTeste'
+import { perigoDe, type PerigoNaFicha } from '../perigos'
 import { noAlcance } from './alcance'
 import { achatamento } from './chao'
 import type { Cena, Token } from './cena'
@@ -31,15 +32,19 @@ function opostos(cena: Cena, alvo: Token, a: Token, b: Token): boolean {
   return Math.min(abre, 2 * Math.PI - abre) >= LADOS_OPOSTOS
 }
 
-/** `perto` = ataque corpo a corpo. Sem alvo, só contam as condições de quem ataca. */
-export function ajustesDoAtaque(cena: Cena, atacante: Token, alvo: Token | undefined, perto: boolean): Ajuste[] {
+/** `semFlanco`: o alvo não pode ser flanqueado. `perto` = ataque corpo a corpo. Sem alvo, só contam as condições de quem ataca. */
+export function ajustesDoAtaque(cena: Cena, atacante: Token, alvo: Token | undefined, perto: boolean, perigos: PerigoNaFicha[] = [], semFlanco = false): Ajuste[] {
   // Do token não se sabe o atributo: ataques são de Força ou Agilidade.
   const ajustes = descontosDasCondicoes(atacante.condicoes, { atributo: 'AGI', pericia: perto ? 'luta' : 'pontaria', ataque: perto ? 'perto' : 'longe' }).map((d): Ajuste => ({ motivo: nomeCondicao(d.chave), dados: d.dados }))
+  for (const e of perigos) {
+    const p = perigoDe(e.key)
+    if (p?.ataque) ajustes.push({ motivo: p.nome, dados: p.ataque })
+  }
   if (!alvo || deJogador(alvo) === deJogador(atacante)) return ajustes
   // Quem luta corpo a corpo com o alvo; o atacante também conta, se estiver encostado nele.
   const encostados = noAlcance(cena, alvo, 'toque').filter((t) => luta(t) && doLado(t, deJogador(atacante)))
   if (perto) {
-    if (encostados.some((t) => t.id !== atacante.id && opostos(cena, alvo, atacante, t))) ajustes.push({ motivo: 'Flanqueando', dados: 1 })
+    if (!semFlanco && encostados.some((t) => t.id !== atacante.id && opostos(cena, alvo, atacante, t))) ajustes.push({ motivo: 'Flanqueando', dados: 1 })
   } else if (encostados.length) ajustes.push({ motivo: 'Alvo no corpo a corpo', dados: -1 })
   return ajustes
 }

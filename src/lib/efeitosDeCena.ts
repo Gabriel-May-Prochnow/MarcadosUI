@@ -24,7 +24,9 @@ export interface EfeitoDeCena {
   naArma?: { escolhida: string; soPerto: boolean; com: (ataque: string) => string }
   /** Botão que tira só uma das vezes. */
   conta?: string
+  /** Custa 1 PE no começo de cada turno. `preco`: dano a mais, que resistência não segura. */
   sustentada?: boolean
+  preco?: { dados: string; tipo: string }
   /** Continua depois da cena. */
   dia?: boolean
   /** O que acontece quando a cena acaba. */

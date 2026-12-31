@@ -8,6 +8,8 @@
   import { acabarCena, passarVeneno, tirarPontosTemporarios, tirarUmaVez, tirarVidaTemporaria, trocarArmaDoRitual } from '../lib/rolagens'
   import { PERIGOS } from '../lib/perigos'
   import { efeitosEmUso } from '../lib/efeitosDeCena'
+  import { ehMarcaDeUso } from '../lib/acoesDaVez'
+  import Sustentados from './Sustentados.svelte'
   import Icone from '../componentes/Icone.svelte'
 
   /** No computador, o painel de Status já mostra. */
@@ -17,11 +19,13 @@
   const efeitos = $derived(efeitosEmUso(agente))
   const venenos = $derived(agente.scene.poisons.filter((v) => PERIGOS[v.key]))
   const PONTOS = [{ chave: 'tempPe', ate: 'até o fim da cena' }, { chave: 'lastingPe', ate: 'até gastar' }] as const
+  /** Habilidades de uma vez por cena já usadas. */
+  const usadas = $derived(agente.scene.effects.filter(ehMarcaDeUso).length)
   /** Há algo que acaba com a cena. */
-  const daCena = $derived(emUso.length > 0 || efeitos.length > 0 || agente.scene.tempPe > 0 || venenos.length > 0 || agente.scene.tempPv.length > 0)
+  const daCena = $derived(usadas > 0 || emUso.length > 0 || efeitos.length > 0 || agente.scene.tempPe > 0 || venenos.length > 0 || agente.scene.tempPv.length > 0)
 </script>
 
-{#if emUso.length || efeitos.length || totalDePontos(agente.scene) || agente.scene.tempPv.length || venenos.length}
+{#if usadas || emUso.length || efeitos.length || totalDePontos(agente.scene) || agente.scene.tempPv.length || venenos.length}
   <div class="cena" class:soNoCelular role="group" aria-label="Nesta cena">
     <strong>{daCena ? 'Nesta cena' : 'Guardado'}</strong>
     {#each PONTOS as { chave, ate } (chave)}
@@ -54,7 +58,9 @@
         {/if}
       </span>
     {/each}
-    {#each efeitos as x (x.chave)}
+    <Sustentados />
+    {#if usadas}<span class="item"><span><small>{usadas === 1 ? 'Uma habilidade de uma vez por cena já usada' : `${usadas} habilidades de uma vez por cena já usadas`}</small></span></span>{/if}
+    {#each efeitos.filter((x) => ficha.somenteLeitura || !x.efeito.sustentada) as x (x.chave)}
       <span class="item">
         <span>{x.efeito.nome}{x.forca > 1 ? ` ×${x.forca}` : ''} <small>{x.efeito.resumo}</small>
           {#if x.efeito.naArma && !ficha.somenteLeitura}

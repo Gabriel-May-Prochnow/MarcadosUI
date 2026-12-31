@@ -3,7 +3,7 @@
 // parte protegida ou o id do ataque da arma ('' = ainda não escolheu: vale em todas as que servem).
 // Livro de Regras, p. 124 a 142; Sobrevivendo ao Horror, p. 49 a 56.
 
-import type { ArmaDoAtaque, Efeito } from './efeitoRolagem'
+import { achar, type ArmaDoAtaque, type Efeito } from './efeitoRolagem'
 import type { EfeitoDeCena } from './efeitosDeCena'
 import type { Agente, Ataque, Ritual } from './esquema'
 import { FORMAS_RITUAL, type FormaRitual } from './gasto'
@@ -59,6 +59,7 @@ export const RITUAIS_QUE_FICAM: Record<string, Regra> = {
     ataque: (f, _, elemento) => ({ danoExtra: { dados: ['1d6', '2d6', '4d6'][f], tipo: elemento || undefined } }),
   },
   'amaldicoar-tecnologia': { nome: 'Amaldiçoar Tecnologia', resumo: ['Um acessório ou arma de fogo ganha uma modificação: escreva no item', 'Um acessório ou arma de fogo ganha duas modificações: escreva no item', 'Um acessório ou arma de fogo ganha três modificações: escreva no item'], quem: ['um', 'um', 'um'] },
+  descarnar: { nome: 'Descarnar', resumo: ['', '', '+4d8 de dano de Sangue corpo a corpo, e quem é atingido fica com hemorragia'], ataque: (_, { perto }) => (perto ? { danoExtra: { dados: '4d8', tipo: 'Sangue' } } : null), sustentada: [false, false, true] },
   'aprimorar-fisico': {
     nome: 'Aprimorar Físico',
     resumo: ['+1 em Agilidade ou Força', '+2 em Agilidade ou Força', '+3 em Agilidade ou Força'],
@@ -222,10 +223,56 @@ export const semNada = (r: RitualQueFica, e: Partial<EscolhasDoRitual>) => !!r.a
 export const chaveDoRitual = (r: RitualQueFica, elemento: string, e: Partial<EscolhasDoRitual> = {}): string =>
   ['ritual', r.id, r.forma, r.arma ? (e.arma ?? '') : r.opcoes ? e.opcao || r.opcoes.lista[0][0] : '', RITUAIS_QUE_FICAM[r.id].elemento ? (PARANORMAIS.includes(elemento) ? elemento : (e.elemento ?? '')) : ''].join(':')
 
+// ---------- Sustentados ----------
+
+/** Os que não são sustentados em todas as formas; os outros vão pela duração do catálogo. */
+const SUSTENTA: Record<string, [boolean, boolean, boolean]> = {
+  'dissonancia-acustica': [true, true, false],
+  'aurora-da-verdade': [true, true, false],
+  descarnar: [false, false, true],
+  'esconder-dos-olhos': [false, true, true],
+  'tecer-ilusao': [false, true, false],
+}
+/** O que mais custa manter, além do PE: dano que resistência não segura. */
+const PRECO: Record<string, { dados: string; tipo: string }> = { 'fedor-putrido': { dados: '1d4', tipo: 'Morte' }, tremeluzir: { dados: '1d4', tipo: 'Energia' } }
+
+const sustenta = (id: string, f: number) => RITUAIS_QUE_FICAM[id]?.sustentada?.[f] ?? SUSTENTA[id]?.[f] ?? /sustentada/i.test(ritualNoCatalogo({ catalogId: id, name: '' })?.duracao ?? '')
+
+/** A chave de quem mantém o ritual; '' = não é sustentado nesta forma. */
+export function chaveSustentada(r: Pick<Ritual, 'catalogId' | 'name'>, forma: FormaRitual): string {
+  const id = ritualNoCatalogo(r)?.id ?? ''
+  const f = FORMAS_RITUAL.indexOf(forma)
+  return id && sustenta(id, f) ? `sustenta:${id}:${f}` : ''
+}
+
+function efeitoSustentado(chave: string): EfeitoDeCena | null {
+  const [, id, f, ...sobra] = chave.split(':')
+  const nome = ritualNoCatalogo({ catalogId: id, name: '' })?.nome
+  return nome && ['0', '1', '2'].includes(f) && !sobra.length && sustenta(id, Number(f)) ? { nome, resumo: 'Você está sustentando este ritual', sustentada: true, ...(PRECO[id] && { preco: PRECO[id] }) } : null
+}
+
+/** Os que esta pessoa sustenta, do mais antigo ao mais novo: o efeito em si pode estar nela, num aliado ou num alvo. */
+export const sustentadosEm = (efeitos: string[]): string[] => [...new Set(efeitos)].filter((x) => x.startsWith('sustenta:') && !!efeitoDoRitual(x))
+const mesmoRitual = (a: string, b: string) => [a, b].every((x) => /^(ritual|sustenta):/.test(x)) && idDaChave(a) === idDaChave(b)
+/** Parar de sustentar tira também o efeito que estava em quem sustenta, e o contrário. */
+export const semRitual = (efeitos: string[], chave: string): string[] => efeitos.filter((x) => x !== chave && !(mesmoRitual(x, chave) && (chave.startsWith('sustenta:') || (x.startsWith('sustenta:') && !efeitos.some((y) => y !== chave && y.startsWith('ritual:') && mesmoRitual(y, chave))))))
+/** Começa a sustentar; os mais antigos que passam do limite acabam. */
+export function comSustento(efeitos: string[], chave: string, limite: number): { efeitos: string[]; acabaram: string[] } {
+  const outros = efeitos.filter((x) => !(x.startsWith('sustenta:') && mesmoRitual(x, chave)))
+  const antigos = sustentadosEm(outros)
+  const acabaram = antigos.slice(0, Math.max(0, antigos.length + 1 - limite))
+  return { efeitos: [...acabaram.reduce(semRitual, outros), chave], acabaram }
+}
+/** Pelo id do catálogo. */
+export const sustentadosPor = (agente: Pick<Agente, 'scene'>): string[] => sustentadosEm(agente.scene.effects).map(idDaChave)
+/** Fluxo de Poder deixa manter dois. */
+export const limiteSustentados = (agente: Pick<Agente, 'abilities'>): number => (achar(agente as Agente, 'fluxo de poder') ? 2 : 1)
+
 const guardados = new Map<string, EfeitoDeCena | null>()
 
 /** O efeito por trás da chave; null = não é de um ritual conhecido. */
 export function efeitoDoRitual(chave: string): EfeitoDeCena | null {
+  if (chave.startsWith('sustenta:')) return efeitoSustentado(chave)
   if (!chave.startsWith('ritual:')) return null
   const pronto = guardados.get(chave)
   if (pronto !== undefined) return pronto
@@ -247,7 +294,6 @@ export function efeitoDoRitual(chave: string): EfeitoDeCena | null {
     ...(arma ? { naArma: { escolhida: escolha, soPerto: arma === 'perto', com: (ataque: string) => ['ritual', id, f, ataque, elemento].join(':') } } : {}),
     ...(regra.conta ? { conta: regra.conta.rotulo } : {}),
     ...(regra.umDado ? { umDado: { dados: regra.umDado[forma][0], tiraSanidade: regra.umDado[forma][1] } } : {}),
-    ...(regra.sustentada?.[forma] ? { sustentada: true } : {}),
     ...(regra.dia ? { dia: true } : {}),
   }
   // As chaves vêm também de outras pessoas: a lista não cresce sem fim.

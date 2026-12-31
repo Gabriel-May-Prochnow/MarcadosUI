@@ -35,6 +35,7 @@
   import ComecoDaVez from './ComecoDaVez.svelte'
   import AtaquesJuntos from './AtaquesJuntos.svelte'
   import Confronto from './Confronto.svelte'
+  import RitualNoAlvo from './RitualNoAlvo.svelte'
   import PerigoRolado from './PerigoRolado.svelte'
   import DanoMassivo from './DanoMassivo.svelte'
   import DanoRolado from './DanoRolado.svelte'
@@ -873,6 +874,7 @@
   {#if mestre?.massivos.length}<DanoMassivo {mestre} />{/if}
   {#if mestre?.confronto}{#key mestre.confronto}<Confronto {mestre} {selecionados} />{/key}{/if}
   {#if mestre?.danoRolado}{#key mestre.danoRolado}<DanoRolado {mestre} {selecionados} />{/key}{/if}
+  {#if mestre?.ritualLancado}{#key mestre.ritualLancado}<RitualNoAlvo {mestre} {selecionados} />{/key}{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
   {#if pedido && (pedido === pedidoFechado || !nadaPorCima)}
     <button class="preparo sua-vez" onclick={() => ((pedidoFechado = ''), sairDoPainel(), (fichaAberta = null))}>Rolar iniciativa</button>
