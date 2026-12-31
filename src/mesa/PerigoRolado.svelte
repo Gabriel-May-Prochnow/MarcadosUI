@@ -12,6 +12,14 @@
 
 {#if atual}
   {#key atual.id}
-    <LinhasDoPerigo {mestre} chave={atual.chave} linhas={atual.linhas} titulo={perigoDe(atual.chave)!.nome} fechar={() => (mestre.perigosRolados = mestre.perigosRolados.filter((x) => x !== atual))} />
+    <LinhasDoPerigo {mestre} chave={atual.chave} linhas={atual.linhas} titulo="{perigoDe(atual.chave)!.nome}{atual.saida ? ': tentou sair' : ''}" fechar={(_, falharam) => mestre.fecharPerigo(atual, falharam)}>
+      {#if atual.saida}<span>{perigoDe(atual.chave)!.lembrete}</span>{/if}
+    </LinhasDoPerigo>
   {/key}
 {/if}
+
+<style>
+  span {
+    color: var(--texto-suave);
+  }
+</style>

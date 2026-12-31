@@ -84,7 +84,7 @@ import { lerCopia, montarCopia, precisaDeCopia } from './copia'
 import type { Especial } from '../especiais'
 import { areaDoRitual, chaveDasPartes } from '../rituaisDeArea'
 import { naArea } from './efeitos'
-import { areasQueAgem, dtDasAreas, gastarAreas, levarAreas } from './areas'
+import { areasQueAgem, dtDasAreas, gastarAreas, levarAreas, saidasDeArea, vulneravelPelaArea } from './areas'
 import { acrescentar } from './diario'
 import { cenaDoNome, chegada, chegar, ehPersonagem, mesmoPersonagem, mudarLugares, mudarTurma, quemVai, tirarTokens, type Lugar } from './divisao'
 import {
@@ -317,6 +317,9 @@ export abstract class Sala {
     return token && this.podeMover(token) ? token : undefined
   }
 
+  /** Onde cada um estava quando o arrasto começou. */
+  private antesDoArrasto = new Map<string, { x: number; y: number }>()
+
   private arrastados = () => this.cena.tokens.filter((t) => this.arrastando.includes(t.id))
 
   /** Leva o grupo junto, sem desfazer a formação quando um deles chega na beirada. */
@@ -342,6 +345,7 @@ export abstract class Sala {
       this.antesDeMover()
       const juntos = [id, ...grupo.filter((g) => g !== id && this.achar(g))]
       this.arrastando = [...juntos, ...acompanhantes(this.cena, juntos)]
+      this.antesDoArrasto = lugaresDe(this.arrastados())
     }
     const de = this.arrasto?.de ?? { x: token.x, y: token.y }
     const p = dentroDoMapa(this.cena, x, y)
@@ -377,13 +381,14 @@ export abstract class Sala {
     this.envioPendente = undefined
     const token = tokens.find((t) => t.id === id)
     if (!token) return
-    this.levarAte(tokens, token, posicaoFinal(this.cena, token, token.x, token.y, encaixar), de)
+    this.levarAte(tokens, token, posicaoFinal(this.cena, token, token.x, token.y, encaixar), de, this.antesDoArrasto)
   }
 
   /** `de` = de onde o guia saiu. */
-  private levarAte(tokens: Token[], guia: Token, p: { x: number; y: number }, de = { x: guia.x, y: guia.y }) {
+  private levarAte(tokens: Token[], guia: Token, p: { x: number; y: number }, de = { x: guia.x, y: guia.y }, antes = lugaresDe(tokens)) {
     if (!this.barrado(tokens, p.x - guia.x, p.y - guia.y)) this.deslocar(tokens, p.x - guia.x, p.y - guia.y)
     tokens.forEach((t) => this.avisarMovimento(t, tokens))
+    this.aoPararDeMover(antes)
     // A lanterna aponta para onde se anda.
     const [dx, dy] = [guia.x - de.x, guia.y - de.y]
     if (Math.hypot(dx, dy) < 1) return
@@ -510,6 +515,9 @@ export abstract class Sala {
 
   /** `grupo`: todos os que andam juntos nesta vez. */
   protected abstract avisarMovimento(token: Token, grupo: Token[]): void
+
+  /** Os tokens movidos aqui pararam; `antes` = onde estavam. */
+  protected aoPararDeMover(_antes: Map<string, { x: number; y: number }>) {}
 
   protected mostrarImagem(hash: string, blob: Blob) {
     if (this.imagens[hash]) return
@@ -657,8 +665,12 @@ export interface LinhaDoComeco extends EfeitoDoComeco {
   token: string
 }
 
+const lugaresDe = (tokens: Token[]) => new Map(tokens.map((t) => [t.id, { x: t.x, y: t.y }]))
+
 export interface PerigoRolado {
   id: number
+  /** Tentou sair de uma área que segura: para onde cada um ia, se passar. */
+  saida?: Map<string, { x: number; y: number }>
   chave: string
   cena: string
   linhas: LinhaDoPerigo[]
@@ -1779,7 +1791,10 @@ export class SalaMestre extends Sala {
     if (!saiu && de && ids.some((id) => Math.hypot(this.parados.get(id)!.x - de.x, this.parados.get(id)!.y - de.y) < 1)) return
     if (!ids.length) return
     jogador.movendo.clear()
+    const onde = this.cenaDe(jogador.nome)
+    const antes = new Map(this.viva(onde).tokens.flatMap((t) => { const p = this.parados.get(this.chaveParado(onde, t.id)); return p && ids.includes(this.chaveParado(onde, t.id)) ? [[t.id, { ...p }] as const] : [] }))
     for (const id of ids) this.parados.delete(id)
+    this.segurarNaArea(onde, antes)
     this.conferirVistas(this.cenaDe(jogador.nome))
   }
 
@@ -2223,7 +2238,9 @@ export class SalaMestre extends Sala {
 
   /** O que este token desconta do dano: o da ficha, do catálogo ou da criatura do mestre. */
   descontosDe(token: Token, catalogo: AmeacaCatalogo[] | null): DefesasDano | undefined {
-    return this.fichaDo(token)?.defesasDano ?? numerosDoToken(token, catalogo)
+    const dele = this.fichaDo(token)?.defesasDano ?? numerosDoToken(token, catalogo)
+    const daArea = vulneravelPelaArea(this.cena, token.id)
+    return daArea.length ? { resistencias: dele?.resistencias ?? [], imunidades: dele?.imunidades ?? [], vulnerabilidades: [...(dele?.vulnerabilidades ?? []), ...daArea] } : dele
   }
 
   /**
@@ -2280,7 +2297,7 @@ export class SalaMestre extends Sala {
    * Rola o teste de cada um contra um veneno, uma doença ou um lugar. `dano`: os dados da queda. Quem já está com
    * ele continua de onde parou. Os jogadores só veem os testes dos personagens.
    */
-  rolarPerigo(chave: string, ids: string[], { cena = this.cenaId, dano, catalogo = null, igual = false }: { cena?: string; dano?: string; catalogo?: AmeacaCatalogo[] | null; /** Uma rolagem de dano para todos. */ igual?: boolean } = {}) {
+  rolarPerigo(chave: string, ids: string[], { cena = this.cenaId, dano, catalogo = null, igual = false, saida }: { saida?: PerigoRolado['saida']; cena?: string; dano?: string; catalogo?: AmeacaCatalogo[] | null; /** Uma rolagem de dano para todos. */ igual?: boolean } = {}) {
     const p = perigoDe(chave)
     if (!p) return
     const doDano = igual && p.falha[0].dano
@@ -2297,7 +2314,60 @@ export class SalaMestre extends Sala {
       }
       return linha
     })
-    if (linhas.length) this.perigosRolados = [...this.perigosRolados, { id: ++this.proximoComeco, chave, cena, linhas }]
+    if (linhas.length) this.perigosRolados = [...this.perigosRolados, { id: ++this.proximoComeco, chave, cena, linhas, saida }]
+  }
+
+  /** Quem está seguro na beirada de uma área até o mestre confirmar o teste, por cena e token. */
+  private saindo = new Set<string>()
+
+  protected override aoPararDeMover(antes: Map<string, { x: number; y: number }>) {
+    this.segurarNaArea(this.cenaId, antes)
+  }
+
+  /** Quem tentou sair de uma área que segura volta para onde estava, e a mesa rola o teste. */
+  private segurarNaArea(cenaId: string, antes: Map<string, { x: number; y: number }>) {
+    const cena = this.viva(cenaId)
+    for (const id of antes.keys()) if (this.saindo.has(`${cenaId} ${id}`)) antes.delete(id)
+    for (const { area, quem } of saidasDeArea(cena, antes)) {
+      const juntos = [...quem, ...acompanhantes(cena, quem)].filter((id) => antes.has(id))
+      const saida = lugaresDe(cena.tokens.filter((t) => juntos.includes(t.id)))
+      this.mudarSemDesfazer(cenaId, (c) => {
+        for (const t of c.tokens) if (saida.has(t.id)) Object.assign(t, antes.get(t.id))
+      })
+      for (const id of quem) this.saindo.add(`${cenaId} ${id}`)
+      void this.testarSaida(cenaId, $state.snapshot(area) as Efeito, quem, saida)
+    }
+  }
+
+  private async testarSaida(cena: string, area: Efeito, quem: string[], saida: Map<string, { x: number; y: number }>) {
+    const catalogo = this.viva(cena).tokens.some((t) => quem.includes(t.id) && t.ameaca) ? await import('../catalogo/ameacas').then((m) => m.AMEACAS, () => null) : null
+    const r = area.ritual!
+    const { partes, lembrete } = areaDoRitual(r.id, r.forma)!.aoSair!
+    this.rolarPerigo(chaveDasPartes(r.id, partes, r.dtDoRitual, lembrete), quem, { cena, catalogo, saida })
+  }
+
+  /** O cartão do perigo saiu da tela. Quem tentava sair de uma área sai, menos os que falharam. */
+  fecharPerigo(p: PerigoRolado, falharam: string[] = []) {
+    this.perigosRolados = this.perigosRolados.filter((x) => x !== p)
+    if (!p.saida) return
+    for (const l of p.linhas) this.saindo.delete(`${p.cena} ${l.token}`)
+    if (!this.salvas.has(p.cena)) return
+    const presos = [...falharam, ...acompanhantes(this.viva(p.cena), falharam)]
+    const saem = [...p.saida].filter(([id]) => !presos.includes(id))
+    if (saem.length) this.mudarEm(p.cena, (c) => {
+      for (const [id, lugar] of saem) {
+        const t = c.tokens.find((x) => x.id === id)
+        if (t) Object.assign(t, lugar)
+      }
+    })
+  }
+
+  /** Quem conjurou quis, ou não, que este token fosse afetado pela área. */
+  escolherNaArea(id: string, token: string, afetado: boolean) {
+    this.alterar((c) => {
+      const r = c.efeitos.find((e) => e.id === id)?.ritual
+      if (r) r.escolhas = { ...r.escolhas, [token]: afetado }
+    }, `area-${id}`)
   }
 
   /** O teste contra um perigo: contra rituais, conta o elemento de quem resiste. */
@@ -4761,7 +4831,7 @@ export class SalaMestre extends Sala {
       jogador.movido = m.n
       const token = cena.tokens.find((t) => t.id === m.id)
       if (!token || token.oculto) return
-      if (!this.jogadorMove(jogador, token) || naMao(token.id)) {
+      if (!this.jogadorMove(jogador, token) || naMao(token.id) || this.saindo.has(`${onde} ${token.id}`)) {
         jogador.ligacao.enviar({ t: 'mover', id: token.id, x: token.x, y: token.y } satisfies MensagemMestre)
         return
       }

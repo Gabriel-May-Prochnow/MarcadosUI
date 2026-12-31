@@ -214,6 +214,8 @@ const efeitoSchema = z.object({
       rodadas: z.number().int().min(0).max(99).nullable().default(null),
       segue: z.boolean().default(false),
       poupa: z.boolean().default(false),
+      /** Pelo token: quem conjurou quis (ou não) que ele fosse afetado. */
+      escolhas: z.record(z.string().max(40), z.boolean()).optional(),
       dt: z.number().int().default(0),
       lembrete: z.string().max(400).default(''),
     })

@@ -53,7 +53,7 @@
   function leva({ token, passou }: { token: Token; passou: boolean }) {
     const { dano, tipo, metade } = resultado!
     if (passou && !metade) return { valor: 0, motivos: [], fisico: 0 }
-    return danoQuePassa(dano, [{ valor: dano, tipo }], ameaca(token) ?? SEM_RESISTENCIA, passou)
+    return danoQuePassa(dano, [{ valor: dano, tipo }], sala.descontosDe(token, catalogo) ?? SEM_RESISTENCIA, passou)
   }
 
   function tirar() {

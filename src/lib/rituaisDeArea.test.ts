@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cenaVazia, cenaParaJogador, tokenSchema, type Cena } from './mesa/cena'
-import { areasQueAgem, atingidosPelaArea, dtDasAreas, gastarAreas, levarAreas } from './mesa/areas'
+import { areasQueAgem, atingidosPelaArea, dentroDaArea, dtDasAreas, gastarAreas, levarAreas, saidasDeArea, vulneravelPelaArea } from './mesa/areas'
 import { linhaDoPerigo, sanidadeDoPerigo } from './mesa/perigo'
 import { perigoDe } from './perigos'
 import { ritualDaChave } from './rituaisNoAlvo'
@@ -21,7 +21,7 @@ describe('rituais de área', () => {
       expect(ritualNoCatalogo({ catalogId: id, name: '' }), id).toBeTruthy()
       for (const f of [0, 1, 2]) {
         const a = areaDoRitual(id, f)!
-        for (const partes of [a.partes, a.noAgarrado, a.botao?.partes, ...(a.opcoes ?? []).map((o) => o.partes)]) if (partes) {
+        for (const partes of [a.partes, a.noAgarrado, a.botao?.partes, a.aoSair?.partes, ...(a.opcoes ?? []).map((o) => o.partes)]) if (partes) {
           const chave = chaveDasPartes(id, partes, 20, 'x', 15)
           expect(perigoDe(chave), chave).toBeTruthy()
           expect(ritualDaChave(chave)).toBe(id)
@@ -38,6 +38,32 @@ describe('rituais de área', () => {
     const doAutor = cena({ quando: 'autor', poupa: true })
     expect(areasQueAgem(doAutor, 'autor', ['mago'])[0].quem.map((t) => t.id)).toEqual(['perto'])
     expect(atingidosPelaArea(c, c.efeitos[0]).map((t) => t.id)).toEqual(['mago', 'perto'])
+  })
+  it('onde o livro fala em alvo, quem conjurou e o lado dele ficam de fora até ele querer', () => {
+    const c = cena({ id: 'purgatorio', chave: '' })
+    c.tokens[0].dono = 'Bia'
+    c.tokens.push(token('amigo', 200, { dono: 'Ana' }))
+    const quem = () => atingidosPelaArea(c, c.efeitos[0]).map((t) => t.id)
+    expect(dentroDaArea(c, c.efeitos[0]).map((t) => t.id)).toEqual(['mago', 'perto', 'amigo'])
+    expect(quem()).toEqual(['perto'])
+    c.efeitos[0].ritual!.escolhas = { perto: false, amigo: true, mago: true }
+    expect(quem()).toEqual(['mago', 'amigo'])
+    // "Seres na área" pega todos.
+    c.efeitos[0].ritual!.id = 'poeira-da-podridao'
+    expect(quem()).toEqual(['mago', 'perto', 'amigo'])
+    expect(['tentaculos-de-lodo', 'presenca-do-medo', 'as02-capturar-momento', 'purgatorio'].every((id) => areaDoRitual(id, 0)!.escolhe)).toBe(true)
+    expect(['fim-inevitavel', 'deflagracao-de-energia'].map((id) => [areaDoRitual(id, 0)!.escolhe, areaDoRitual(id, 2)!.escolhe])).toEqual([[false, true], [false, true]])
+  })
+  it('Purgatório: afetados vulneráveis, e quem sai é segurado', () => {
+    const c = cena({ id: 'purgatorio', chave: '' })
+    c.tokens[0].dono = 'Bia'
+    expect(vulneravelPelaArea(c, 'perto')).toEqual(['Balístico', 'Corte', 'Impacto', 'Perfuração'])
+    expect(vulneravelPelaArea(c, 'mago')).toEqual([])
+    expect(vulneravelPelaArea(c, 'longe')).toEqual([])
+    const antes = new Map(c.tokens.map((t) => [t.id, { x: t.x, y: t.y }]))
+    for (const t of c.tokens) t.x += 900
+    expect(saidasDeArea(c, antes).map((s) => s.quem)).toEqual([['perto']])
+    expect(saidasDeArea(c, new Map([['perto', { x: 1000, y: 100 }]]))).toEqual([])
   })
   it('só condição, em quem já está com ela, não age de novo', () => {
     const c = cena({ chave: chaveDasPartes('dissonancia-acustica', 'fica surdo', 20) })

@@ -1,14 +1,50 @@
 // Áreas de ritual no mapa: em quem agem e quando (`rituaisDeArea.ts` diz o que fazem). Puro, testado no Vitest.
 
 import { perigoDe } from '../perigos'
-import type { QuandoDaArea } from '../rituaisDeArea'
+import { areaDoRitual, type QuandoDaArea } from '../rituaisDeArea'
 import type { Cena, Efeito, Token } from './cena'
 import { naArea } from './efeitos'
+import { deJogador } from './iniciativa'
+
+const regraDa = (e: Efeito) => (e.ritual ? areaDoRitual(e.ritual.id, e.ritual.forma) : null)
+
+/** Quem conjurou escolhe quem é afetado? */
+export const escolheNaArea = (e: Efeito): boolean => !!regraDa(e)?.escolhe
+
+/** Quem está dentro e pode sofrer o que ela faz; onde se escolhe, também os que ficaram de fora. */
+export function dentroDaArea(cena: Cena, e: Efeito): Token[] {
+  const poupado = e.ritual?.poupa && !escolheNaArea(e) ? e.ritual.autor : null
+  return naArea(cena, e).filter((t) => !t.objeto && t.id !== poupado)
+}
+
+/** Onde se escolhe, sem escolha feita, só o outro lado é afetado. */
+export function afetadoPelaArea(cena: Cena, e: Efeito, t: Token): boolean {
+  if (!escolheNaArea(e)) return true
+  const { autor, escolhas } = e.ritual!
+  const escolhido = escolhas && Object.hasOwn(escolhas, t.id) ? escolhas[t.id] : undefined
+  if (escolhido !== undefined) return escolhido
+  const quem = cena.tokens.find((x) => x.id === autor)
+  return t.id !== autor && (!quem || deJogador(quem) !== deJogador(t))
+}
 
 /** Quem está dentro e sofre o que ela faz. */
-export function atingidosPelaArea(cena: Cena, e: Efeito): Token[] {
-  const { autor, poupa } = e.ritual ?? {}
-  return naArea(cena, e).filter((t) => !t.objeto && !(poupa && t.id === autor))
+export const atingidosPelaArea = (cena: Cena, e: Efeito): Token[] => dentroDaArea(cena, e).filter((t) => afetadoPelaArea(cena, e, t))
+
+/** Tipos de dano que valem em dobro neste token, pelas áreas em que ele está. */
+export const vulneravelPelaArea = (cena: Cena, token: string): string[] =>
+  [...new Set(cena.efeitos.flatMap((e) => { const tipos = regraDa(e)?.vulneravel; return tipos && atingidosPelaArea(cena, e).some((t) => t.id === token) ? tipos : [] }))]
+
+/** As áreas que seguram quem estava dentro (em `antes`) e agora está fora. */
+export function saidasDeArea(cena: Cena, antes: Map<string, { x: number; y: number }>): { area: Efeito; quem: string[] }[] {
+  const jaSaem = new Set<string>()
+  return cena.efeitos.flatMap((area) => {
+    if (!regraDa(area)?.aoSair) return []
+    const agora = new Set(naArea(cena, area).map((t) => t.id))
+    const de = { ...cena, tokens: cena.tokens.map((t) => ({ ...t, ...antes.get(t.id) })) }
+    const quem = atingidosPelaArea(de, area).map((t) => t.id).filter((id) => antes.has(id) && !agora.has(id) && !jaSaem.has(id))
+    for (const id of quem) jaSaem.add(id)
+    return quem.length ? [{ area, quem }] : []
+  })
 }
 
 /** Só condições, sem teste nem dano, e a pessoa já está com todas: não há nada a fazer. */

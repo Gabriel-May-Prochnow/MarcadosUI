@@ -788,6 +788,8 @@ O usuário escolheu "Todas, nesta ordem" para as levas 15 a 23; a 24 (homebrew) 
   - A área que continua fica no mapa e volta sozinha na vez certa (de quem está dentro ou de quem conjurou). Parar de sustentar tira a área.
   - Os jogadores veem só o desenho; nome, DT e lembretes ficam com o mestre.
   - Capturar Momento explode por um botão no painel Área; Apagar as Luzes apaga as luzes dos tokens e do mapa que estão dentro.
+  - Correção do Gabriel (31/12/2026): onde o livro fala em alvo ou inimigos, quem conjurou escolhe quem é afetado. Ele e o lado dele começam de fora em Tentáculos de Lodo, Purgatório, Presença do Medo, Capturar Momento e, na forma verdadeira, Fim Inevitável e Deflagração de Energia. Onde o livro diz "seres na área", a área pega todos.
+  - Purgatório completo: o dano físico vale em dobro nos afetados, e quem tenta sair é segurado até o teste (teste `purgatorio.mjs`).
 - [x] Leva 20, itens, selos e itens criados na hora (testes `itens-novos.mjs` e `itens-mesa.mjs`).
   - Granadas, armadilhas, taser, spray e outros 29 itens abrem na mesa a área ou o teste de quem foi atingido, só para o mestre.
   - Selos: criados no interlúdio (aba "Outros"), guardam o ritual. Quem conhece paga só o que a forma tem a mais; quem não conhece usa a normal, com teste. O selo se gasta mesmo na falha.
