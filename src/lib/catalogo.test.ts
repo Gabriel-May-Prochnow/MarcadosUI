@@ -190,7 +190,7 @@ describe('homebrew (não oficial)', () => {
   it('fica separado dos livros oficiais', () => {
     const hb = LIVROS.find((l) => l.chave === 'homebrew')!
     expect(hb.oficial).toBe(false)
-    expect(LIVROS.filter((l) => l.oficial).map((l) => l.chave)).toEqual(['base', 'sah', 'as01', 'as02', 'as04', 'as05', 'as06', 'as07', 'as09', 'as11'])
+    expect(LIVROS.filter((l) => l.oficial).map((l) => l.chave)).toEqual(['base', 'sah', 'as01', 'as02', 'as03', 'as04', 'as05', 'as06', 'as07', 'as09', 'as11'])
     const doHomebrew = PODERES.filter((p) => p.fonte[0] === 'homebrew')
     expect(doHomebrew.length).toBeGreaterThan(50)
     for (const p of doHomebrew) expect(p.id.startsWith('hb-')).toBe(true)
@@ -358,7 +358,7 @@ describe('armas amaldiçoadas do catálogo', () => {
     expect(item.kind).toBe('amaldicoado')
     expect(item.weapon).toMatchObject({ damage: '1d4', critMargin: 19, critMult: 3, damageType: 'Perfuração', range: 'Curto' })
     expect(item.weapon!.additionalDamage).toEqual([{ id: 'arma-as02-faca-predadora', value: '2d10', damageType: 'Sangue', multipliesOnCrit: false }])
-    expect(ITENS.filter((i) => i.tipo === 'amaldicoado' && i.arma).length).toBe(14)
+    expect(ITENS.filter((i) => i.tipo === 'amaldicoado' && i.arma).length).toBe(16)
     const machado = itemDoCatalogo(ITENS.find((i) => i.id === 'as02-machado-do-mutilador')!)
     expect(machado.weapon!.additionalDamage[0].multipliesOnCrit).toBe(true)
     const arcabuz = itemDoCatalogo(ITENS.find((i) => i.id === 'arcabuz-dos-moretti')!)

@@ -864,4 +864,103 @@ export const ESPECIAIS: Record<string, string[]> = {
   ],
   'as02-arara-vermelha': ['E do nada | passiva | | Na primeira rodada, quem age depois dela está desprevenido contra ela'],
   'sah-leao': ['Agarrão | livre | agarra +2 | Depois de acertar a mordida, em Médio ou menor', 'Bote | completa | | Investida com a mordida e as duas garras no mesmo alvo: +1 dado nos três ataques'],
+  // ---------- Arquivos Secretos #3 ----------
+  'as03-ale': [
+    'Desfazer sinapses | padrao | medio; 3d10+10 Conhecimento; fica confuso 1; von 20 metade',
+    'Hora do show | padrao | | Põe a máscara: +5 no ataque, Defesa 26, +20 PV (65), DT +5 e +2 dados de dano. Tirar a máscara (desarmar) ou quebrar (RD 10, 5 PV) acaba. Teste dela 1d20+10',
+    'Música do Diabo | livre | | Só com a máscara. +1d4 no dano da banda; com 2 tocando, 1d6; 3, 1d8; 4, 1d10; todos, 1d12',
+    'Ritual: Cicatrização Discente | padrao | cura 5d8+5 | Em um ser ao lado dela, ou nela',
+    'Ritual: Proteção Sigilosa | padrao | cena | Raio de 3 m: ela e os aliados têm +5 na Defesa, em resistência e em Furtividade',
+  ],
+  'as03-caio': [
+    'Berrão | padrao | toque; 4d8 Impacto; fica surdo 1 | Quem larga o que segura para tapar os ouvidos leva metade e não fica surdo',
+    'Corte na jugular | padrao | toque; 2d8+10 Corte; fica sangrando; ref 20 metade',
+    'Hora do show | padrao | | Põe a máscara: +5 no ataque, Defesa 27, +20 PV (80), DT +5 e +2 dados de dano. Tirar a máscara (desarmar) ou quebrar (RD 10, 5 PV) acaba. Teste dela 2d20+10',
+    'Música do Diabo | livre | | Só com a máscara. +1d4 no dano da banda; com 2 tocando, 1d6; 3, 1d8; 4, 1d10; todos, 1d12',
+  ],
+  'as03-eloy': [
+    'Moeller Method | padrao | toque; 4d4+10 Impacto; fort 20 metade | Quem falha fica atordoado e testa de novo, até passar ou falhar três vezes. Quem passa leva 2d4+5',
+    'Hora do show | padrao | | Põe a máscara: +5 no ataque, Defesa 26, +20 PV (90), DT +5 e +2 dados de dano. Tirar a máscara (desarmar) ou quebrar (RD 10, 5 PV) acaba. Teste dela 3d20+10',
+    'Música do Diabo | livre | | Só com a máscara. +1d4 no dano da banda; com 2 tocando, 1d6; 3, 1d8; 4, 1d10; todos, 1d12',
+  ],
+  'as03-franco': [
+    'Imolar | padrao | curto; 8d6+10 Fogo; fica em-chamas; ref 20 metade | Role 1d20 antes: com 9 ou menos, é ele quem leva 4d6 de fogo e fica em chamas',
+    'Imolar: o dado | livre | rola 1d20 | 10 ou mais atinge o alvo; 9 ou menos volta nele',
+    'Incinerar | padrao | curto; 6d6+5 Fogo; fica em-chamas; ref 20 metade',
+    'Hora do show | padrao | | Põe a máscara: +5 no ataque, Defesa 26, +20 PV (75), DT +5 e +2 dados de dano. Tirar a máscara (desarmar) ou quebrar (RD 10, 5 PV) acaba. Teste dela 2d20+5',
+    'Música do Diabo | livre | | Só com a máscara. +1d4 no dano da banda; com 2 tocando, 1d6; 3, 1d8; 4, 1d10; todos, 1d12',
+  ],
+  'as03-cindy': [
+    'Silenciar | padrao | medio; 2d6 Mental; fica tremulo 3; passa tremulo 1; von 20 metade',
+    'Hora do show | padrao | | Põe a máscara: +5 no ataque, Defesa 27, +20 PV (70), DT +5 e +2 dados de dano. Tirar a máscara (desarmar) ou quebrar (RD 10, 5 PV) acaba. Teste dela 1d20+10',
+    'Música do Diabo | livre | | Só com a máscara. +1d4 no dano da banda; com 2 tocando, 1d6; 3, 1d8; 4, 1d10; todos, 1d12',
+  ],
+  'as03-caito': [
+    'Ódio suprimido: chute | completa | curto todos; 1d4+6 Impacto; fica caido; fort 20 anula | Junto com o disparo. Depois, ele cai e fica exausto até o fim da cena',
+    'Ódio suprimido: disparo | completa | curto todos; 1d12+5 Balístico; ref 20 anula | Na mesma ação do chute',
+  ],
+  'as03-ana': [
+    'Paixão servil | passiva | | Perto de Escarlata (curto): +1d6 em testes e rolagens; +1d10 se atacaram Escarlata desde a última rodada',
+    'Fúria apaixonada | padrao | cena | Se Escarlata morrer: três ataques em quem a matou, dois com a maça e um com a espada, com +1d10 de dano cada',
+    'Ritual: Hemofagia | padrao | toque; 6d6 Sangue; fort 20 metade | Ela recupera metade do dano causado',
+  ],
+  'as03-argano': [
+    'Guardião | reacao | rodada | Perto de Escarlata (curto): leva no lugar dela um dano que ela levaria',
+    'Erguer maça | padrao | | Prepara o golpe arrasador',
+    'Golpe arrasador | padrao | toque; 4d12+20 Perfuração; fort 21 metade | Só depois de erguer a maça',
+    'Esmagar ossos | completa | curto; 4d10+20 Perfuração; fica fraco; ref 21 metade | Só em quem está caído ou atordoado. Fraco por um dia',
+  ],
+  'as03-chispa': [
+    'Acelerar | reacao | rodada | +5 na Defesa e em resistência contra um ataque ou efeito',
+    'Granada flamejante | padrao | curto; 6d6 Fogo; fica em-chamas; ref 21 metade | Todos a até 3 m da explosão',
+    'Investida com a lança | completa | medio; 6d8+20 Perfuração; ref 21 anula | O alvo pode saltar (este teste) ou resistir: age antes e leva o dano, salvo se passar no teste da ação, DT 21',
+    'Motor frágil | passiva | | Atrás do triciclo: Defesa 26, RD 5, 20 PV, ataques com −1 dado. Quebrado, Chispa para, fica desprevenida e perde acelerar e a investida',
+    'Motor explode | livre | curto; 4d6 Perfuração+Fogo | Quando o motor é destruído',
+  ],
+  'as03-torvo': [
+    'Fonte de rituais | passiva | 2d6 | Perto de Escarlata (curto): quando ela causa dano com um ritual, pode somar +2d6, e Torvo perde esse tanto de PV',
+  ],
+  'as03-escarlata': [
+    'Sedução | padrao | | Quem ficou um pouco a fim ganha 1d8 PE temporários; muito a fim, 2d8. Nos dois casos, vale a dominação',
+    'Dominação | padrao | von 23 anula | Só em quem está seduzido, com −1d8 no teste (−2d8 se muito a fim). Falhou, cumpre a ordem; se durar, novo teste por rodada, +1 a cada um',
+    'Dar o fora | passiva | 1d6 Mental; von 23 anula | Quando a pessoa tenta terminar, com a mesma penalidade. Passou: perde os PE temporários e fica livre',
+    'Ritual: Descarnar Discente | padrao | toque; 10d8 Corte+Sangue; fica sangrando; fort 23 metade; turno 4d8 Sangue; seguidos',
+    'Ritual: Flagelo de Sangue Discente | padrao | toque; cena | Marca com uma ordem. Cada rodada sem obedecer: a dor da marca',
+    'Flagelo: a dor da marca | livre | 10d6 Sangue; fica enjoado 1; fort 23 metade | Dois sucessos seguidos apagam a marca',
+    'Ritual: Hemofagia Discente | padrao | 6d6 Sangue | Junto de um ataque com as garras, se acertar. Ela recupera metade do dano total',
+  ],
+  'as03-miasma': [
+    'Despertar obsessão: encarou | padrao | curto; von 25 anula | Falhou: por 1 rodada, vai até Escarlata e a adora, ou faz um ataque contra si',
+    'Despertar obsessão: desviou o olhar | padrao | curto; 2d8+5 Impacto | Corrente, mesmo à distância',
+  ],
+  'as03-coruja': [
+    'Dardos sedativos | livre | fica inconsciente cena; fort 20 anula | Em quem a zarabatana acertou. Acaba se acordarem a pessoa',
+    'Validação de hipótese | passiva | | Depois de um acerto crítico: +1 dado contra o mesmo alvo',
+    'Ritual: Aprimorar Físico | padrao | cena | +1 em Agilidade ou Força em quem tocar',
+    'Ritual: Aprimorar Mente | padrao | cena | +1 em Intelecto ou Presença em quem tocar',
+  ],
+  'as03-corvo': [
+    'Silêncio fúnebre | passiva | | Ao morrer, o corpo tem 30 PV: até acabarem, −2 dados nos testes contra os aliados dele a até 30 m',
+    'Ritual: Esconder dos Olhos | livre | | Invisível por 1 rodada, +15 em Furtividade. Atacar acaba',
+    'Ritual: Cicatrização Discente | padrao | cura 5d8+5 | Em um ser ao lado, ou nele',
+    'Ritual: Definhar Discente | padrao | curto; fica exausto cena; passa fatigado cena; fort 15',
+    'Ritual: Tecer Ilusão Discente | padrao | cena | Imagem, som ou cheiro simples em médio, até 8 cubos de 1,5 m',
+  ],
+  'as03-papagaio': [
+    'Cachimbo do capeta | padrao | toque; fica asfixiado; fort 20 anula | Acaba com uma ação padrão para recuperar o fôlego',
+    'Desarmar | livre | | Depois de acertar a garrafada: manobra com 2d20+15',
+  ],
+  'as03-pomba': [
+    'Ensinamentos do ninho | passiva | | Viu um aliado morrer: até o fim da cena, usa uma vez uma habilidade dele',
+    'Voe para longe | passiva | | Na primeira rodada, anda o dobro com uma ação de movimento',
+  ],
+  'as03-harpia': [
+    'Agarrar | livre | agarra +5 | Depois de acertar a garra',
+    'Assobio: cegar | livre | longo; 3d6 Perfuração; fica cego 1; ref 20 metade; rodada | Um só assobio por rodada',
+    'Assobio: distrair | livre | longo; fica pasmo 1; von 20 anula; rodada | Uma vez por cena em cada alvo',
+    'Assobio: sangrar | livre | longo; 5d6 Perfuração; fica sangrando; fort 20 metade; rodada',
+  ],
+  'as03-suellen': [
+    'Estimular hedonismo | padrao | curto; fica indefeso 1; von 20 anula',
+  ],
 }

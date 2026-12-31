@@ -9,6 +9,7 @@ export const LIVROS = [
   { chave: 'sah', nome: 'Sobrevivendo ao Horror', curto: 'Sobrevivendo ao Horror', sigla: 'SaH', oficial: true },
   { chave: 'as01', nome: 'Arquivos Secretos #1', curto: 'Arquivos Secretos #1', sigla: 'AS1', oficial: true },
   { chave: 'as02', nome: 'Arquivos Secretos #2', curto: 'Arquivos Secretos #2', sigla: 'AS2', oficial: true },
+  { chave: 'as03', nome: 'Arquivos Secretos #3', curto: 'Arquivos Secretos #3', sigla: 'AS3', oficial: true },
   { chave: 'as04', nome: 'Arquivos Secretos #4', curto: 'Arquivos Secretos #4', sigla: 'AS4', oficial: true },
   { chave: 'as05', nome: 'Arquivos Secretos #5', curto: 'Arquivos Secretos #5', sigla: 'AS5', oficial: true },
   { chave: 'as06', nome: 'Arquivos Secretos #6', curto: 'Arquivos Secretos #6', sigla: 'AS6', oficial: true },
