@@ -20,7 +20,9 @@ describe('rituais de área', () => {
     for (const id of RITUAIS_DE_AREA) {
       expect(ritualNoCatalogo({ catalogId: id, name: '' }), id).toBeTruthy()
       for (const f of [0, 1, 2]) {
-        const a = areaDoRitual(id, f)!
+        const a = areaDoRitual(id, f)
+        // O Backup só tem área na forma verdadeira.
+        if (!a) continue
         for (const partes of [a.partes, a.noAgarrado, a.botao?.partes, a.aoSair?.partes, ...(a.opcoes ?? []).map((o) => o.partes)]) if (partes) {
           const chave = chaveDasPartes(id, partes, 20, 'x', 15)
           expect(perigoDe(chave), chave).toBeTruthy()

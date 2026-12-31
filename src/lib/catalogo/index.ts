@@ -19,7 +19,8 @@ import { PODERES_OFICIAIS } from './poderes'
 import { PODERES_HOMEBREW } from './poderes-homebrew'
 
 export { RITUAIS } from './rituais'
-export { ITENS } from './itens'
+import { ITENS } from './itens'
+export { ITENS }
 export { MODIFICACOES }
 export { PODERES_OFICIAIS, PODERES_HOMEBREW }
 /** Poderes dos livros oficiais e do homebrew (fonte 'homebrew'). */
@@ -93,8 +94,8 @@ export function itemDoCatalogo(i: ItemCatalogo): Item {
           proficiency: a.proficiencia,
           weaponType: a.tipoArma,
           grip: a.empunhadura,
-          skill: a.tipoArma === 'Corpo a Corpo' ? 'luta' : 'pontaria',
-          damageAttr: a.tipoArma === 'Corpo a Corpo' || a.tipoArma === 'Arremesso' ? 'FOR' : null,
+          skill: a.pericia ?? (a.tipoArma === 'Corpo a Corpo' ? 'luta' : 'pontaria'),
+          damageAttr: a.atributoDano ?? (a.tipoArma === 'Corpo a Corpo' || a.tipoArma === 'Arremesso' ? 'FOR' : null),
           ammunition: a.municao ?? '',
           additionalDamage: a.danoAdicional
             ? [
@@ -179,6 +180,8 @@ export function aplicarModificacao(item: Item, m: ModificacaoCatalogo, sinal: 1 
   }
 }
 
+const ITEM_POR_ID = new Map(ITENS.map((i) => [i.id, i]))
+export const itemPorId = (id: string) => ITEM_POR_ID.get(id)
 const MODIFICACAO_POR_ID = new Map(MODIFICACOES.map((m) => [m.id, m]))
 export const modificacaoPorId = (id: string) => MODIFICACAO_POR_ID.get(id)
 

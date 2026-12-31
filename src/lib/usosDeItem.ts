@@ -5,7 +5,11 @@
 import { semAcento } from './agentes'
 import { calcular } from './calculos'
 import { usosDoDrone } from './drones'
+import { itemPorId } from './catalogo'
+import { explicacaoDe } from './colinha'
+import { condicoesDaFicha, nomeCondicao } from './condicoes'
 import { achar, vezes } from './efeitoRolagem'
+import { SEMANAS_DA_ARMADURA } from './itensAutomaticos'
 import { ITENS_DE_AREA, ITENS_NO_ALVO } from './itensNaMesa'
 import { AS_PRESSAS } from './itemNaHora'
 import type { Agente, Item } from './esquema'
@@ -19,8 +23,11 @@ export interface UsoDoItem {
   /** PE que custa. */
   custo?: number
   dados?: string
-  /** Para onde vai o que os dados dão. `vida` = Vida temporária, `pe` = PE recuperados, `leitura` = o bônus de ler no interlúdio. */
-  da?: 'pv' | 'vida' | 'pe' | 'tempPe' | 'san' | 'leitura'
+  /** Para onde vai o que os dados dão. `vida` = Vida temporária, `pe` = PE recuperados, `leitura` = o bônus de ler no interlúdio.
+   * `pvSobra` = Vida, e o que passar do máximo vira temporária; `mental` = dano mental em quem usa. */
+  da?: 'pv' | 'pvSobra' | 'vida' | 'pe' | 'tempPe' | 'san' | 'mental' | 'leitura'
+  /** O mesmo número, também para estes. */
+  tambem?: ('pe' | 'san')[]
   /** Serve também a outra pessoa: o aviso oferece "Em mim". */
   outra?: boolean
   /** Atinge outros: o nome que a mesa procura e como se resiste. */
@@ -41,7 +48,11 @@ export interface UsoDoItem {
   teste?: { pericia: string; bonus?: number; dt?: number; acaba?: boolean; /** Rola na hora, sem outro toque. */ direto?: boolean; /** O que vai antes do nome da perícia, no lugar do item. */ nome?: string; /** Na falha, explode na mesa com este nome. */ explode?: string }
   /** Gasta uma unidade. */
   gasta?: boolean
-  /** Outro item gasto junto. */
+  /** O segundo efeito, num botão depois do primeiro. */
+  segue?: UsoDoItem
+  /** Vale mesmo depois de o item acabar. */
+  solto?: boolean
+  /** Outro item gasto junto, ou no lugar dele. */
   junto?: string
   /** Conta no dia: o teste fica mais difícil a cada uso. */
   conta?: boolean
@@ -98,6 +109,8 @@ const TESTES: Record<string, [rotulo: string, pericia: string, bonus: number, dt
   'teclado-de-conexao-neural': [['Invadir o sistema', 'tecnologia', 10]],
   'veiculo-energizado': [['Atravessar', 'pilotagem', 0, 25]],
   'mina-antipessoal': [['Instalar', 'tatica', 0, 15]],
+  'as09-ariete-portatil': [['Arrombar', 'atletismo', 10]],
+  'as09-boroscopio-articulado': [['Olhar pela fresta', 'percepcao', 0], ['Achar pistas', 'investigacao', 0]],
 }
 
 /** Remédios que só ajudam no próximo teste. */
@@ -121,6 +134,11 @@ function usosDaArea(agente: Agente, item: Item): UsoDoItem[] {
   const naMesa = { nome: x.nome, resiste: comoResiste(area.partes ?? area.botao?.partes ?? '', dt), dt, ...(x.dt === null && { semTeste: true }) }
   const dica = `${area.cone ? 'Cone' : area.linha ? 'Linha' : 'Raio'} de ${String(area.raio + (area.partes && EXPLOSIVOS.includes(id) && achar(agente, 'fogo amigo') ? 6 : 0)).replace('.', ',')} m`
   if (id === 'bateria-reversa') return []
+  if (id === 'as07-sal-dourado') return [
+    { id: 'linha', rotulo: 'Linha numa porta', dica: 'Só criaturas de Energia com VD 80 ou menos', naMesa, vezes: 3 },
+    { id: 'circulo', rotulo: 'Círculo: gasta tudo', dica: 'Só criaturas de Energia com VD 80 ou menos', naMesa, gasta: true },
+  ]
+  if (id === 'as03-gaiola-do-corvo') return [{ id: 'area', rotulo: 'Abrir a gaiola', dica, naMesa }]
   if (!EXPLOSIVOS.includes(id)) {
     const [rotulo, custo] = { 'estrepes-saco': ['Espalhar', 0], 'faixa-de-pregos': ['Estender', 0], 'amarras-de-elemento': ['Armadilha', achar(agente, 'ferramentas paranormais') ? 0 : 2] }[id] as [string, number] | undefined ?? ['Arremessar', 0]
     return [{ id: 'area', rotulo, custo, dica, naMesa, gasta: id === 'estrepes-saco' || id === 'amarras-de-elemento' }]
@@ -128,7 +146,7 @@ function usosDaArea(agente: Agente, item: Item): UsoDoItem[] {
   const dados = dadosDasPartes(area.partes)
   const porPe = dados && achar(agente, 'agite antes de usar') ? Math.max(0, agente.attributes.INT) : 0
   const risco = item.name.endsWith(AS_PRESSAS) ? { dados: '1d100', ate: 25, texto: 'Explodiu na sua mão! Leve a área até você' } : undefined
-  const base = { dica, naMesa, porPe, risco, gasta: true }
+  const base = { dica: temMod(item, 'as04-programada') ? `${dica}. Diga em quantos turnos explode` : dica, naMesa, porPe, risco, gasta: true }
   const usos: UsoDoItem[] = [{ ...base, id: 'explodir', rotulo: dados ? `Explodir ${dados}` : 'Arremessar', dados }]
   if (!achar(agente, 'memoria muscular')) return usos
   // Memória Muscular: o que a própria pessoa fez causa o dobro dos dados.
@@ -149,6 +167,10 @@ const NO_ALVO: Record<string, Partial<UsoDoItem>> = {
   'camera-obscura': { rotulo: 'Fotografar', custo: 1 },
   'camera-de-aura-paranormal': { rotulo: 'Fotografar alguém', custo: 1 },
   'as01-arpao-do-pescador': { rotulo: 'Ficou no alvo' },
+  'as02-machado-do-mutilador': { rotulo: 'Acertou: sangrar', custo: 1 },
+  'as02-punhal-x': { rotulo: 'Acertou: cegar' },
+  'as03-cranio-dominador': { rotulo: 'Invocar correntes', custo: 2, conta: true },
+  'as06-lanca-nitrogenio': { rotulo: 'Acertou: congelar' },
   'as01-marreta-transtornada': { rotulo: 'Crítico: quebrar osso' },
 }
 const LENTE = 'item-lente-de-revelacao'
@@ -159,6 +181,7 @@ function usosNoAlvo(agente: Agente, item: Item): UsoDoItem[] {
   if (temBateria(item) && item.charge >= SEM_BATERIA) return []
   // Sem carga, o botão que sobra é o de recarregar.
   if ((id === 'taser' || id === 'pistola-de-dardos') && item.charge >= 2) return [{ id: 'recarregar', rotulo: id === 'taser' ? 'Sem bateria: recarregar' : 'Sem dardos: recarregar', dica: '', carga: 'recarrega' }]
+  if (id === 'as03-cranio-dominador' && item.usesToday) return []
   const x = ITENS_NO_ALVO[id]
   const dt = dtDoItemNaMesa(agente, id, x)
   // A bateria potente aumenta o dado do taser.
@@ -166,6 +189,34 @@ function usosNoAlvo(agente: Agente, item: Item): UsoDoItem[] {
   const { custo = 0, ...mais } = NO_ALVO[id]
   const doGrupo = id.startsWith('amarras') || id === 'camera-de-aura-paranormal'
   return [{ id: 'alvo', rotulo: `Rolar ${dados}`, dica: x.lembrete?.replace(/\.$/, '') ?? '', dados, naMesa: { nome: x.nome, resiste: comoResiste(x.partes, dt), dt, ...(x.dt === null && { semTeste: true }) }, custo: doGrupo && achar(agente, 'ferramentas paranormais') ? 0 : custo, ...mais }]
+}
+
+/** Granadas que um lançador dispara: as do inventário, menos as minas e o que se planta. */
+const doLancador = (id: string) => /granada/.test(id)
+/** Quantas o lançador comporta. */
+const LANCADORES: Record<string, number> = { 'as04-lancador-de-granadas': 6, 'as09-lancador-de-granadas-portatil': 1 }
+export const ehGranada = (item: Item) => !Object.hasOwn(LANCADORES, item.catalogId) && EXPLOSIVOS.includes(item.catalogId) && doLancador(item.catalogId)
+
+/** O segundo efeito da granada dupla ou do remédio com emulsificante. */
+export const pedeSegundo = (item: Item): 'granada' | 'medicamento' | null => (temMod(item, 'as04-dupla') ? 'granada' : temMod(item, 'as06-emulsificante-quimico') ? 'medicamento' : null)
+const MEDICAMENTOS = ['cicatrizante', 'anti-inflamatorio', 'antitermico', 'as06-aplicador-de-adrenalina', ...Object.keys(AJUDAM)]
+/** O que cabe como segundo efeito: diferente do primeiro, sem item amaldiçoado e, nos remédios, de categoria igual ou menor. */
+export function segundosDoItem(item: Item): { id: string; nome: string }[] {
+  const tipo = pedeSegundo(item)
+  const ids = tipo === 'granada' ? EXPLOSIVOS.filter(doLancador) : tipo ? MEDICAMENTOS : []
+  return ids.flatMap((id) => {
+    const c = itemPorId(id)
+    return c && id !== item.catalogId && c.tipo !== 'amaldicoado' && (tipo === 'granada' || c.categoria <= item.category) ? [{ id, nome: c.nome }] : []
+  })
+}
+
+function comSegundo(agente: Agente, item: Item, lista: UsoDoItem[]): UsoDoItem[] {
+  const segundo = segundosDoItem(item).find((s) => s.id === item.second)
+  if (!segundo) return lista
+  const [primeiro] = usosDoItem(agente, { ...item, name: segundo.nome, catalogId: segundo.id, mods: [], second: '' })
+  if (!primeiro) return lista
+  const segue: UsoDoItem = { ...primeiro, id: 'segundo', rotulo: `${segundo.nome}: ${primeiro.rotulo.toLowerCase()}`, gasta: false, solto: true }
+  return lista.map((u) => (u.gasta && !u.teste?.direto ? { ...u, segue } : u))
 }
 
 export function usosDoItem(agente: Agente, item: Item): UsoDoItem[] {
@@ -186,7 +237,62 @@ export function usosDoItem(agente: Agente, item: Item): UsoDoItem[] {
     const bonus = forte ? 10 : 5
     lista.push({ id: 'usar', rotulo: `Usar: +${bonus} num teste`, dica: `+${bonus} no teste contra ${ajuda.contra}`, tira: ajuda.tira, teste: { pericia: ajuda.pericia, bonus }, outra: true, gasta: true })
   }
+  if (Object.hasOwn(LANCADORES, id)) {
+    const recarga = LANCADORES[id] > 1 ? 'Cabem 6: recarregar cada uma gasta uma ação de movimento' : 'Cabe uma: recarregar gasta uma ação de movimento'
+    for (const g of agente.inventory.items.filter(ehGranada)) {
+      const [u] = usosDaArea(agente, g)
+      lista.push({ ...u, id: `lancar-${g.id}`, rotulo: `Disparar ${g.name.toLowerCase()}`, dica: `${u.dica}, em alcance longo. Quem for atingido direto, com Pontaria contra a Defesa, não tem teste. ${recarga}`, gasta: false, junto: g.id, porPe: 0, risco: undefined })
+    }
+  }
+  if (ehGranada(item) && temMod(item, 'as04-adesiva')) lista.push({ id: 'grudar', rotulo: 'Grudar: Pontaria', dica: 'Contra a Defesa. Se acertar, o alvo falha no teste; se errar, ela gruda no chão ali', teste: { pericia: 'pontaria', direto: true, nome: 'Grudar a granada' } })
   switch (id) {
+    case 'as02-faca-predadora':
+      lista.push({ id: 'usar', rotulo: 'Acertou: 2d10 de Vida', custo: 2, dica: 'O que passar do máximo vira Vida temporária', dados: '2d10', da: 'pvSobra' })
+      break
+    case 'as03-garra-do-harpia':
+      lista.push({ id: 'usar', rotulo: 'Causou dano: agarrar', custo: 2, dica: 'Ação livre, no mesmo alvo', teste: { pericia: 'luta', direto: true, nome: 'Agarrar' } })
+      break
+    case 'as03-bloody-mary-batizada': {
+      const tem = condicoesDaFicha(agente.conditions).filter((c) => ['mental', 'medo'].includes(explicacaoDe(c)?.tipo ?? ''))
+      const base = { dica: 'Causa 2d4 de dano mental', dados: '2d4', da: 'mental' as const, gasta: true }
+      for (const c of tem) lista.push({ ...base, id: `tirar-${c}`, rotulo: `Beber: sair de ${nomeCondicao(c).toLowerCase()}`, tira: [c] })
+      if (!tem.length) lista.push({ ...base, id: 'usar', rotulo: 'Beber', dica: 'Livra de uma condição mental ou de medo, mas causa 2d4 de dano mental' })
+      break
+    }
+    case 'as03-pacoca':
+      if (!agente.inventory.items.some((i) => i.catalogId === id && i.usesToday)) lista.push({ id: 'usar', rotulo: 'Comer: 1d8+1 em tudo', dica: 'Uma vez por dia, se o mestre deixar', dados: '1d8+1', da: 'pv', tambem: ['pe', 'san'], conta: true, gasta: true })
+      break
+    case 'as03-gaiola-do-corvo':
+      lista.push({ id: 'fechar', rotulo: 'Fechar', dica: 'Ação padrão. O mestre tira a área do mapa' })
+      break
+    case 'as03-camiseta-psikolera':
+      lista.push({ id: 'usar', rotulo: 'Outro dano: +2d8', dica: 'De Sangue, enquanto estiver machucado. Nos ataques já entra sozinho', dados: '2d8' })
+      break
+    case 'as03-dupla-obsessiva-maca':
+      lista.push({ id: 'proteger', rotulo: 'Proteger um aliado', custo: 2, dica: 'Reação: você vira o alvo do ataque contra alguém em alcance curto' })
+      lista.push({ id: 'revidar', rotulo: 'Revidar com a maça', custo: 2, dica: 'Depois de proteger, se quem atacou está ao lado. Role o ataque da maça' })
+      break
+    case 'as03-armadura-de-guevara':
+      if (item.charge < SEMANAS_DA_ARMADURA) lista.push({ id: 'semana', rotulo: `Mais uma semana: +${item.charge + 1} na Defesa`, dica: 'Até +10. Os testes dela se repetem', carga: 'mais' })
+      if (item.charge) lista.push({ id: 'zerar', rotulo: 'Tirou: volta a +0', dica: '', carga: 'recarrega' })
+      lista.push({ id: 'tocar', rotulo: 'Ao tocar: 6d6 de DT', dica: '', dados: '6d6', diz: (n) => ({ texto: `Vontade DT ${n}: na falha, você precisa vestir a armadura` }) })
+      lista.push({ id: 'vestir', rotulo: 'Vestida: 6d6 de DT', dica: '', dados: '6d6', diz: (n) => ({ texto: `Fortitude DT ${n}: na falha, o Sangue pode controlar você` }) })
+      break
+    case 'as05-skate-caotico':
+      lista.push({ id: 'escudo', rotulo: 'Usar como escudo', dica: 'Trocar o jeito de usar gasta uma ação de movimento. Nos pés, dá 3 m de deslocamento', cena: 'item:skate' })
+      break
+    case 'as06-anel-invertido':
+      lista.push({ id: 'usar', rotulo: 'Segurar 4d10', custo: 2, dica: 'Reação, contra o dano que você acabou de sofrer', dados: '4d10', diz: (n) => ({ texto: `Resistência ${n}, só contra este dano` }) })
+      break
+    case 'as07-carranca-cacadora':
+      lista.push({ id: 'usar', rotulo: 'Dar um material', dica: 'Por 10 minutos, os olhos apontam para a criatura, pelo caminho mais perigoso. Uma vez por criatura' })
+      break
+    case 'as09-capacete-tatico':
+      lista.push({ id: 'usar', rotulo: 'Crítico ou furtivo: 1d4', dica: '', dados: '1d4', diz: (n) => ({ texto: n === 1 ? 'Você ignora o dano a mais deste acerto' : 'O dano a mais passa' }) })
+      break
+    case 'as09-machado-tatico':
+      lista.push({ id: 'bloquear', rotulo: 'Bloquear: +20 de resistência', custo: 2, dica: 'Some 20 à resistência deste bloqueio. O machado se perde', gasta: true })
+      break
     case 'cicatrizante':
       lista.push({ id: 'usar', rotulo: `Curar ${cura('2d8+2')}`, dica: 'Em você ou em alguém ao lado', dados: cura('2d8+2'), da: 'pv', outra: true, gasta: true })
       break
@@ -315,10 +421,11 @@ export function usosDoItem(agente: Agente, item: Item): UsoDoItem[] {
     if (item.charge) lista.push({ id: 'recarrega', rotulo: item.charge >= SEM_BATERIA ? 'Sem bateria: recarregar' : 'Recarregar', dica: 'Bateria cheia: volta a 1d12', carga: 'recarrega' })
   }
   // Maldição de medicamento: PE junto do remédio, com teste.
+  if (temMod(item, 'as06-aceleracao-espiral')) lista.push({ id: 'aceleracao', rotulo: 'Aceleração Espiral', custo: 3, dica: 'Junto do medicamento: uma ação padrão a mais, que não conjura rituais, até o fim da cena. Na falha, perca 2d8 de Vida', teste: { pericia: 'fortitude', dt: 20 } })
   if (temMod(item, 'as06-esforco-espiral')) lista.push({ id: 'espiral', rotulo: 'Esforço Espiral: 1d8+1 PE', dica: 'Junto do medicamento. Na falha, frustrado', dados: '1d8+1', da: 'pe', teste: { pericia: 'fortitude', dt: 20 } })
-  if (!agente.optionalRules.determination) return lista
+  if (!agente.optionalRules.determination) return comSegundo(agente, item, lista)
   const comPD = (t: string) => t.replace(/\bPE\b/g, 'PD')
-  return lista.map((u) => ({ ...u, rotulo: comPD(u.rotulo), dica: comPD(u.dica) }))
+  return comSegundo(agente, item, lista).map((u) => ({ ...u, rotulo: comPD(u.rotulo), dica: comPD(u.dica) }))
 }
 
 /** Quanto do dano o ritual devolve em Vida: Cicatrização cura tudo, Hemofagia, a metade. */

@@ -9,12 +9,13 @@ import type { Emprestimo } from './emprestados'
 import { semAcento } from './texto'
 import { DA_MENTE } from './emprestados'
 import { AS_PRESSAS, type ItemNaHora } from './itemNaHora'
+import { dtDoPoder, PODERES_NO_ALVO } from './poderesNoAlvo'
 import { ACOES_DO_MONSTRO } from './monstruoso'
 import { custoDaHabilidade } from './gasto'
 import type { Atributo } from './regras'
 import { dadosDoFurtivo } from './opcoesDeRolagem'
 
-export type BotaoDaHabilidade = { rotulo: string; custo: number; /** Sanidade máxima perdida para sempre. */ sanMax?: number; /** Pontos de possessão que custa; menos que zero = recupera. */ pp?: number; /** Ação a mais na vez (`acoesDaVez.ts`). */ ganha?: AcaoDaVez; /** Quantas vezes o livro deixa usar: passar disso só avisa. */ limite?: Limite } & (
+export type BotaoDaHabilidade = { rotulo: string; custo: number; /** Sanidade máxima perdida para sempre. */ sanMax?: number; /** Sanidade perdida, em dados. */ san1?: string; /** Pontos de possessão que custa; menos que zero = recupera. */ pp?: number; /** Ação a mais na vez (`acoesDaVez.ts`). */ ganha?: AcaoDaVez; /** Quantas vezes o livro deixa usar: passar disso só avisa. */ limite?: Limite } & (
   | { faz: 'cura'; dados: string; recurso: 'pv' | 'san' | 'pe'; quem: 'alguem' | 'outra' | 'mim'; /** Não passa da metade do máximo. */ ateMetade?: boolean }
   | { faz: 'temporarios'; dados: string; /** O máximo que a habilidade dá por cena. */ maximo?: number; /** Não acabam com a cena. */ ficam?: boolean; /** Dá também o mesmo de Vida temporária. */ comVida?: boolean }
   /** `forca`: quantas vezes o efeito conta. */
@@ -41,6 +42,10 @@ export type BotaoDaHabilidade = { rotulo: string; custo: number; /** Sanidade m�
   | { faz: 'empresta'; empresta: Emprestimo; san?: number }
   /** Tira da própria ficha todas estas condições. */
   | { faz: 'limpa'; condicoes: string[] }
+  /** Atinge alguém: o mestre rola a resistência na mesa (`itensNaMesa.ts`, `PODERES_NO_ALVO`). */
+  | { faz: 'alvo'; nome: string; dt: number | null }
+  /** Põe estas condições na própria ficha. */
+  | { faz: 'entra'; condicoes: string[] }
   /** Teste de atributo com DT. */
   | { faz: 'atributo'; atributo: Atributo; dt: number }
   /** Um teste com DT. `tatica`: ao passar, guarda dados de tática com tantos lados. */
@@ -80,6 +85,12 @@ const porCategoria = (dica: string, passa: Consequencia, falha: Consequencia) =>
 })
 const naHora = (rotulo: string, custo: number, item: ItemNaHora): BotaoDaHabilidade => ({ rotulo, custo, faz: 'item', item })
 const cena = (dica: string, custoPadrao: number) => (_: Agente, h: Habilidade): AcaoDaHabilidade => ({ dica, botoes: [{ rotulo: 'Usar', custo: custoDaHabilidade(h) || custoPadrao, faz: 'cena', forca: 1 }] })
+
+/** Botões que atingem alguém: rótulo, nome em `PODERES_NO_ALVO` e, se for outro, o custo. */
+const noAlvo = (dica: string, ...botoes: [rotulo: string, nome: string, custo?: number][]) => (agente: Agente, h: Habilidade): AcaoDaHabilidade => ({
+  dica,
+  botoes: botoes.map(([rotulo, nome, custo]) => ({ rotulo, custo: custo ?? (custoDaHabilidade(h) || 3), faz: 'alvo', nome, dt: PODERES_NO_ALVO[nome].dt === null ? null : dtDoPoder(agente) })),
+})
 
 export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabilidade> = {
   paramedico(agente, h) {
@@ -295,6 +306,31 @@ export const ACOES: Record<string, (agente: Agente, h: Habilidade) => AcaoDaHabi
   'traco de inconsistencia': (agente) => (vezes(agente, 'traco de inconsistencia') > 1
     ? { dica: 'Com Afinidade, nenhuma câmera capta você, e a sua voz sai distorcida.', botoes: [] }
     : { dica: 'Reação, quando alguém fotografa ou filma você.', botoes: [{ rotulo: 'Sumir da câmera', custo: 2, faz: 'avisa', texto: 'Sua identidade não aparece na foto ou no vídeo.' }] }),
+  // Arquivos Secretos 3 e 4
+  'ritmo contagiante': (agente, h) => {
+    const forca = agente.scene.effects.filter((x) => x === nomeDaHabilidade(h)).length
+    return { dica: 'No começo do combate, você e os aliados em alcance médio. A cada acerto crítico seu, mais 1.', botoes: [{ rotulo: forca ? `Crítico: +${5 + forca} na Defesa` : 'Começar: +5 na Defesa', custo: 0, faz: 'cena', forca: forca + 1 }] }
+  },
+  'mosh pit': () => ({ dica: 'O seu bônus aparece ao atacar. Aqui, avise quem também flanqueia ou está ao lado do alvo.', botoes: [1, 2, 3, 4, 5].map((n) => ({ rotulo: `Avisar: +${n}d6`, custo: 0, faz: 'ajuda' as const, forca: n })) }),
+  'frase de efeito': (_, h) => ({ dica: 'O seu aparece ao atacar. Aqui, para o acerto crítico de um aliado em alcance curto.', botoes: [{ rotulo: 'Crítico de um aliado', custo: custoDaHabilidade(h) || 2, faz: 'ajuda', forca: _.attributes.PRE }] }),
+  'entrada triunfal': () => ({ dica: 'Uma vez por sessão. O seu bônus aparece ao rolar. Aqui, como reação, ele vai para um aliado em alcance longo.', botoes: [{ rotulo: 'Passar para um aliado', custo: 0, faz: 'ajuda', forca: 1 }] }),
+  'guardiao da tropa': (agente, h) => ({
+    dica: vezes(agente, 'guardiao da tropa') > 1 ? 'Reação, quando um aliado em alcance curto é o único alvo.' : 'Reação, quando um aliado ao seu lado é o único alvo.',
+    botoes: [
+      { rotulo: 'Sofrer por ele', custo: custoDaHabilidade(h) || 2, faz: 'avisa', texto: 'O ataque ou efeito vem para você. Se errar ou se você passar no teste, recupere 1 de Sanidade.' },
+      { rotulo: 'Não me afetou: +1 de Sanidade', custo: 0, faz: 'cura', dados: '1', recurso: 'san', quem: 'mim' },
+    ],
+  }),
+  'recuperacao flagelante': (agente) => ({ dica: `Até ${Math.min(3, vezes(agente, 'recuperacao flagelante'))} por interlúdio: a Vida paga com Poder do Flagelo volta também com cura.`, botoes: [{ rotulo: 'Usar com uma cura', custo: 0, faz: 'avisa', texto: 'Esta cura também recupera a Vida que você pagou com Poder do Flagelo.' }] }),
+  'causar culpa': noAlvo('Ação padrão, um alvo em alcance curto.', ['Causar Culpa', 'Causar culpa']),
+  'arrogancia diabolica': noAlvo('Ação padrão, um alvo em alcance médio. Quem passa no teste ainda sofre 2d6 de dano mental, que nada reduz.', ['Causar', 'Arrogância diabólica'], ['Passou: 2d6 mental', 'Arrogância: resistiu', 0]),
+  'despertar obsessao': noAlvo('Ação padrão, em alcance curto. A pessoa escolhe: encarar ou desviar o olhar.', ['Encarou', 'Obsessão: encarou'], ['Desviou o olhar', 'Obsessão: desviou']),
+  'odio suprimido': (agente, h) => {
+    const { botoes } = noAlvo('', ['Explodir: Fortitude', 'Ódio suprimido: golpe'], ['Junto: Reflexos', 'Ódio suprimido: disparo', 0])(agente, h)
+    return { dica: 'Ação completa, todos em alcance curto fazem os dois testes. Depois, você cai e fica exausto.', botoes: [...botoes, { rotulo: 'Depois: caído e exausto', custo: 0, faz: 'entra', condicoes: ['caido', 'exausto'] }] }
+  },
+  'estimular hedonismo': noAlvo('Ação padrão, um alvo em alcance curto.', ['Estimular', 'Estimular hedonismo']),
+  'sinestesia paranormal': () => ({ dica: 'Ao entrar numa cena com a Membrana danificada ou pior. Escolha dois pares de perícias que trocam de atributo entre si.', botoes: [{ rotulo: 'Aceitar: 1d6 de Sanidade', custo: 0, san1: '1d6', faz: 'cena', chave: 'poder:sinestesia', forca: 1 }] }),
   'forcas para enfrentar': cena('Quando a cena lembra o seu trauma e deixa você abalado: imune a medo até ela acabar. Tire o Abalado.', 2),
   'luta ou fuga': () => ({ dica: 'Quando surge uma referência à sua premonição.', botoes: [temporarios(2)] }),
 }

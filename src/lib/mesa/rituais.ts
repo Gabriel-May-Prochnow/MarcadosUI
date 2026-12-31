@@ -13,6 +13,7 @@ import { achar } from '../efeitoRolagem'
 import { rituaisComSelos } from '../selos'
 import { chaveDaArea } from '../especiais'
 import { ITENS_DE_AREA, ITENS_NO_ALVO } from '../itensNaMesa'
+import { dtDoPoder, PODERES_NO_ALVO } from '../poderesNoAlvo'
 import { dtDoItemNaMesa } from '../usosDeItem'
 import { lerAlcance, type ChaveAlcance } from './alcance'
 import type { ChaveResistencia } from './sala.svelte'
@@ -78,6 +79,10 @@ export function rituaisDaFicha(agente: Agente, dtDaFicha: number): Map<string, R
   for (const [id, x] of Object.entries(ITENS_NO_ALVO)) {
     const dt = dtDoItemNaMesa(agente, id, x)
     lista.set(x.nome, { ...deItem, dt, alcance: x.alcance ?? null, especial: chaveDaArea(x.nome, x.partes.replace('DT', String(dt)), x.lembrete ?? '', '') })
+  }
+  for (const [nome, x] of Object.entries(PODERES_NO_ALVO)) {
+    const dt = x.dt === null ? 0 : dtDoPoder(agente)
+    lista.set(nome, { ...deItem, dt, alcance: x.alcance ?? null, especial: chaveDaArea(nome, x.partes.replace('DT', String(dt)), x.lembrete ?? '', '') })
   }
   return lista
 }

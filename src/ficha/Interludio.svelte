@@ -17,6 +17,7 @@
     itensQueAtrapalham,
     limiteDoBonus,
     novoInterludio,
+    margemDoEnsaio,
     recuperar,
   } from '../lib/interludio'
   import type { ChaveRecurso } from '../lib/esquema'
@@ -182,6 +183,14 @@
       {/each}
     </ul>
     <button class="estudar" onclick={() => (catalogo = true)}><Icone nome="livro" tamanho={14} /> {i.aprender.length ? 'Estudar mais um' : 'Escolher o ritual'}</button>
+    {#if !tem('ensaio')}
+      <label class="ensaio">Ensaiar com alguém da trilha Performático
+        <select value={i.ensaio} onchange={(e) => (i.ensaio = Number(e.currentTarget.value))} aria-label="Ensaiar com alguém da trilha Performático">
+          <option value={0}>Não</option>
+          {#each [[1, 10], [2, 40], [3, 65], [4, 99]] as [m, nex] (m)}<option value={m}>+{m} na margem (NEX {nex}% de quem ensaia)</option>{/each}
+        </select>
+      </label>
+    {/if}
     <span class="rotulo">Fabricar um item</span>
     <p class="fraco">Teste de Profissão: DT 15, mais 5 por categoria. Uma ação para munição, explosivo e consumível; duas para o resto.</p>
     <ul class="acoes">
@@ -267,6 +276,14 @@
         <label class="cabeca">
           <input type="checkbox" bind:checked={i.meditar} />
           <span><strong>Meditar</strong><small>Recupera {semSanidade ? 'Determinação' : 'Esforço'}: o dobro do limite por turno</small></span>
+        </label>
+      </li>
+    {/if}
+    {#if tem('ensaio')}
+      <li class:feita={i.ensaio > 0}>
+        <label class="cabeca">
+          <input type="checkbox" checked={i.ensaio > 0} onchange={(e) => (i.ensaio = e.currentTarget.checked ? margemDoEnsaio(agente.nex) : 0)} />
+          <span><strong>Ensaiar combate</strong><small>+{margemDoEnsaio(agente.nex)} na margem dos seus ataques, até o próximo interlúdio. Quem ensaia junto ganha o mesmo</small></span>
         </label>
       </li>
     {/if}
@@ -414,6 +431,11 @@
     color: var(--texto-suave);
   }
   .tirar,
+  .ensaio {
+    display: grid;
+    gap: 4px;
+    margin: var(--space-2) 0;
+  }
   .estudar {
     min-height: 44px;
   }

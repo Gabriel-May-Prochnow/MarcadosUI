@@ -16,7 +16,7 @@ export interface Ajuda {
   um?: boolean
   /** `efeito`: soma na ficha dele até o fim da cena. `denovo`: rola de novo o último teste dele. `dado`: guarda um dado de tática na ficha dele. `socorro`: tira de Morrendo, com 1 de Vida. `calma`: tira de Enlouquecendo, com 1 de Sanidade. `iniciativa`: +5 na ordem. `limpa`: tira condições. `cura`: Vida. `treino`, `poder` e `empresta`: perícia, habilidade ou ritual por um tempo (`emprestados.ts`). `aviso`: só conta o que ele ganhou. */
 
-  faz: 'efeito' | 'denovo' | 'aviso' | 'dado' | 'socorro' | 'calma' | 'iniciativa' | 'limpa' | 'cura' | 'treino' | 'poder' | 'empresta'
+  faz: 'efeito' | 'denovo' | 'aviso' | 'dado' | 'socorro' | 'calma' | 'iniciativa' | 'limpa' | 'cura' | 'treino' | 'poder' | 'empresta' | 'vasos'
   /** Vem de um uso de perícia (`usosDePericia.ts`), e não de uma habilidade: o treino que pede. */
   pericia?: { chaves: string[]; treino: number }
   /** De `EFEITOS_DE_CENA`; em `ritual`, vem no pedido. */
@@ -34,6 +34,10 @@ export interface Ajuda {
 
 export const AJUDAS = {
   'discurso motivador': { nome: 'Discurso Motivador', alcance: 'curto', faz: 'efeito', efeito: 'ajuda:discurso' },
+  'ritmo contagiante': { nome: 'Ritmo Contagiante', alcance: 'medio', faz: 'efeito', efeito: 'ajuda:ritmo' },
+  'mosh pit': { nome: 'Mosh Pit', alcance: 'curto', faz: 'aviso', texto: (n) => `+${n}d6 de dano contra o alvo cercado` },
+  'frase de efeito': { nome: 'Frase de Efeito', alcance: 'curto', um: true, faz: 'aviso', texto: (n) => `o multiplicador do seu crítico passa a ser ${n}, ou aumenta em 1 se já era igual ou maior` },
+  'entrada triunfal': { nome: 'Entrada Triunfal', alcance: 'longo', um: true, faz: 'aviso', texto: () => '+1d20 no seu primeiro teste neste ambiente' },
   resgate: { nome: 'Resgate', alcance: 'curto', um: true, faz: 'efeito', efeito: 'ajuda:resgate' },
   'parede de carne': { nome: 'Parede de Carne', alcance: 'toque', faz: 'efeito', efeito: 'ajuda:cobertura' },
   'aura de confianca': { nome: 'Aura de Confiança', alcance: 'medio', faz: 'efeito', efeito: 'ajuda:confianca' },
@@ -52,6 +56,7 @@ export const AJUDAS = {
   'passo:canalizar': { nome: 'Canalizar o Medo', alcance: 'toque', um: true, faz: 'empresta', passo: 'canalizar' },
   'passo:milagre': { nome: 'Milagre Ionizante', alcance: 'toque', um: true, faz: 'limpa', tira: DO_MILAGRE, umaSo: true, passo: 'milagre' },
   ritual: { nome: 'Ritual', alcance: 'curto', faz: 'efeito' },
+  'passo:vampirismo': { nome: 'Vampirismo', alcance: 'curto', um: true, faz: 'vasos', passo: 'vampirismo', texto: (n) => `${n} de Vida` },
   'pericia:socorros': { nome: 'Primeiros socorros', alcance: 'toque', um: true, faz: 'socorro', pericia: { chaves: ['medicina'], treino: 0 }, texto: () => 'saiu de Morrendo, com 1 de Vida' },
   'pericia:acalmar': { nome: 'Acalmar', alcance: 'toque', um: true, faz: 'calma', pericia: { chaves: ['diplomacia', 'religiao'], treino: 5 }, texto: () => 'deixou de enlouquecer, com 1 de Sanidade' },
   'pericia:espirito': { nome: 'Resguardar espírito', alcance: 'toque', um: true, faz: 'efeito', efeito: 'regra:espirito', pericia: { chaves: ['religiao'], treino: 5 } },

@@ -65,7 +65,8 @@ export interface AreaDoRitual extends Omit<ModoDaArea, 'chave' | 'nome'> {
 }
 
 /** Por forma: 0 normal, 1 discente, 2 verdadeiro. */
-const TABELA: Record<string, (f: number) => AreaDoRitual> = {
+const TABELA: Record<string, (f: number) => AreaDoRitual | null> = {
+  'as04-backup': (f) => (f === 2 ? { raio: 9, fica: true, depois: true, cor: '#a463f2', lembrete: 'A cópia fica aqui. Ao trocar de lugar e dissipar, vale onde o corpo estava e onde aparece: marque quem está perto dos dois.', botao: { nome: 'Trocou e dissipou', partes: '6d6 Energia; ref DT metade', acaba: true } } : null),
   'apagar-as-luzes': (f) => ({ raio: f ? 36 : 9, noAutor: true, apaga: true, lembrete: `Quem conjurou${f === 2 ? ' e até outros cinco enxergam' : ' enxerga'} no escuro até o fim da cena.` }),
   'as02-capturar-momento': (f) => ({ raio: 18, fica: true, escolhe: true, lembrete: 'Quem conjurou vê e ouve o que acontece aqui, com ação padrão. Até três símbolos. Notar: Intuição ou Ocultismo contra a DT.', ...(f && { botao: { nome: 'Explodir', partes: `${f === 2 ? '8d8' : '4d8'} Morte; fort DT metade`, acaba: true } }) }),
   'aurora-da-verdade': (f) => ({ raio: f ? 9 : 3, fica: true, poupa: !!f, partes: 'von DT anula', lembrete: 'Quem falha só fala a verdade. Aqui dentro, ninguém se esconde, se camufla nem fica invisível.' }),

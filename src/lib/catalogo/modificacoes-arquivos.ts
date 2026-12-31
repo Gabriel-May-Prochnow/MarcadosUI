@@ -26,6 +26,6 @@ export const MODIFICACOES_ARQUIVOS: ModificacaoCatalogo[] = [
   // ---------- Arquivos Secretos #6: modificações e maldições para medicamentos (p. 74-75) ----------
   mod({ id: 'as06-emulsificante-quimico', nome: 'Emulsificante Químico', alvo: 'acessorio', restricao: 'Medicamentos', resumo: 'Soma o efeito de outro medicamento', fonte: ['as06', 74] }),
   mod({ id: 'as06-potencializador-quimico', nome: 'Potencializador Químico', alvo: 'acessorio', restricao: 'Medicamentos', resumo: 'Melhora o efeito (+5, +2d8 PV ou 2x/cena)', fonte: ['as06', 74] }),
-  maldicao({ id: 'as06-aceleracao-espiral', nome: 'Aceleração Espiral', alvo: 'acessorio', restricao: 'Medicamentos', elemento: 'Morte', efeitos: { custoPE: 3 }, resumo: '3 PE: uma ação padrão adicional', fonte: ['as06', 74] }),
+  maldicao({ id: 'as06-aceleracao-espiral', nome: 'Aceleração Espiral', alvo: 'acessorio', restricao: 'Medicamentos', elemento: 'Morte', resumo: '3 PE: uma ação padrão adicional', fonte: ['as06', 74] }),
   maldicao({ id: 'as06-esforco-espiral', nome: 'Esforço Espiral', alvo: 'acessorio', restricao: 'Medicamentos', elemento: 'Morte', resumo: 'Recupera 1d8+1 PE ao usar', fonte: ['as06', 74] }),
 ]

@@ -21,6 +21,10 @@ const deTiro = (c: Contexto) => !!c.ataque && (c.arma!.tipo === 'Arma de Fogo' |
 const lodo = (c: Contexto): Parcial[] =>
   c.ataque && c.arma!.tipo === 'Arma de Fogo' ? [{ id: 'lodo', rotulo: 'Dano de Morte', dica: 'A arma se desfaz no fim da cena, se não for amaldiçoada.', efeito: { tipo: 'Morte' }, exclusivo: 'municao' }] : []
 
+/** O ataque é feito com este item. */
+const comEle = (c: Contexto) => !!c.ataque && (c.ataque.itemId === c.item.id || (!c.ataque.itemId && c.ataque.name === c.item.name))
+const mirando = (c: Contexto): Parcial[] => (comEle(c) && c.agente.skills.pontaria.training >= 10 ? [{ id: `mira-${c.item.id}`, rotulo: 'Mirando: +5 na margem', dica: 'Depois de gastar a ação para mirar.', efeito: { margem: 5 } }] : [])
+
 const ITENS: Record<string, (c: Contexto) => Parcial[]> = {
   'municao-jurada': (c) =>
     deTiro(c)
@@ -36,6 +40,11 @@ const ITENS: Record<string, (c: Contexto) => Parcial[]> = {
   'punhos-enraivecidos': (c) => (c.arma?.semArma ? [{ id: 'punhos', rotulo: '1d8 de Sangue', dica: 'Golpes sem arma com eles vestidos. Os golpes a mais ficam no Inventário.', efeito: { dadoMinimo: '1d8', tipo: 'Sangue' } }] : []),
   'instantaneo-mortal': (c) => (c.pericia === 'investigacao' ? [{ id: 'instantaneo', rotulo: '+1d20', dica: 'Para achar pistas com a foto do lugar.', efeito: { dados: 1 }, custo: 1 }] : []),
   'espelho-refletor': (c) => (c.pericia === 'percepcao' ? [{ id: 'espelho', rotulo: '+1d20', dica: 'Olhando pelo espelho.', efeito: { dados: 1 } }] : []),
+  'as02-sniper-fantasma': mirando,
+  'as09-rifle-de-atirador-designado': (c) => [...mirando(c), ...(comEle(c) ? [{ id: 'dmr-longe', rotulo: 'Dobro do alcance: −5', dica: 'No lugar de um dado a menos.', efeito: { teste: -5 } }] : [])],
+  'as09-espingarda-serrada': (c) => (comEle(c) ? [{ id: 'serrada-longe', rotulo: 'Alcance médio: metade do dano', dica: 'Em alcance médio ou maior.', efeito: { metade: true } }] : []),
+  'as09-machado-tatico': (c) => (comEle(c) ? [{ id: 'machado-contra', rotulo: 'Contra-ataque: +2', dica: 'Só ao contra-atacar.', efeito: { teste: 2 } }] : []),
+  'as02-punhal-x': (c) => (comEle(c) ? [{ id: 'punhal-x', rotulo: 'Alvo desprevenido: +5', dica: 'Se acertar, cega por uma rodada: o botão está no Inventário.', efeito: { teste: 5 }, custo: 2 }] : []),
   'tablet-do-saber-custoso': (c) => {
     const san = Math.max(0, c.agente.attributes[c.atributo])
     return c.ataque || c.agente.skills[c.pericia].training ? [] : [{ id: 'tablet', rotulo: `Como treinado: +5${san ? `, −${san} de Sanidade` : ''}`, dica: 'Um teste só, numa perícia em que você não é treinado.', efeito: { teste: 5 }, san }]

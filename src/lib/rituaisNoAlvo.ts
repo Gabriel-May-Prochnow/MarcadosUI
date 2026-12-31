@@ -36,6 +36,16 @@ const dois = (falha: Golpe, passa?: Golpe) => ({ quando: NO_TURNO, seguidos: 2, 
 
 /** Por forma: 0 normal, 1 discente, 2 verdadeiro. Null = nesta forma não faz nada num alvo. */
 const TABELA: Record<string, (f: number) => NoAlvo | null> = {
+  'as01-passagem-de-conhecimento': (f) => ({
+    pericia: 'vontade',
+    opcoes: { rotulo: 'O que quem conjurou quer', lista: [
+      { chave: 'sobrepor', nome: 'Controlar o corpo do alvo', falha: { texto: 'quem conjurou controla este corpo' } },
+      { chave: 'trocar', nome: 'Trocar de corpo', falha: { texto: 'as consciências trocaram de corpo' } },
+    ] },
+    ...(f < 2 && { fica: { quando: f ? 'Uma vez por cena' : NO_TURNO, seguidos: 1, depois: { falha: { texto: 'continua sem o controle do corpo' }, passa: { texto: 'recuperou o corpo' } } } }),
+    lembrete: 'O corpo de quem conjurou fica inconsciente. Quem conjurou escreve na ficha os atributos físicos do outro corpo. Na troca, não há novo teste.',
+  }),
+  'as02-mapa-sanguineo': (f) => ({ pericia: 'vontade', falha: { texto: f ? 'aparece no mapa, com a saúde' : 'aparece no mapa' }, lembrete: `Todos os seres em 1 km, em tempo real, até o fim da cena.${f ? ' Saúde: ileso, ferido, machucado (metade ou menos) ou morrendo.' : ''}` }),
   'ancora-temporal': () => ({ pericia: 'vontade', fica: { ...dois(c('imovel')), quem: 'todos' } }),
   'capturar-o-coracao': () => ({ pericia: 'vontade', fica: { ...dois({ texto: 'neste turno, ajuda quem conjurou' }), quem: 'todos' } }),
   'conhecendo-o-medo': () => ({ pericia: 'vontade', falha: { zeraSanidade: true, condicoes: ['enlouquecendo'] }, passa: { dano: '10d6', tipo: 'Mental', ...por('1', 'apavorado') }, lembrete: 'Quem fica insano por este ritual vira uma criatura, como o mestre decidir.' }),

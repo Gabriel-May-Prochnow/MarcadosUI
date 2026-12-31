@@ -175,6 +175,8 @@ export interface ContaDoUso {
   efeitos: Efeito[]
   /** Quanto do custo só é pago se o ataque acertar, e de que habilidade. */
   aoAcertar: { custo: number; nome: string } | null
+  /** Volta sozinho se não for acerto crítico. */
+  noCritico: { custo: number; nome: string } | null
   /** O que foi usado, para o aviso e o log. */
   textos: string[]
 }
@@ -184,7 +186,7 @@ const sinal = (n: number) => `+${n}`
 /** Confere o que foi escolhido com o que a ficha tem agora e soma tudo. `ataque`: a rolagem é de um ataque. */
 export function contaDoUso(agente: Agente, pericia: string, uso: Uso, ataque: DeAtaque = false): ContaDoUso {
   const custos: { custo: number; minimo: number }[] = []
-  const r: ContaDoUso = { custo: 0, pv: 0, san: 0, pagas: 0, noMinimo: true, bonusTeste: 0, bonusDano: 0, dado: '', atributo: null, pericia: null, efeitos: [], aoAcertar: null, textos: [] }
+  const r: ContaDoUso = { custo: 0, pv: 0, san: 0, pagas: 0, noMinimo: true, bonusTeste: 0, bonusDano: 0, dado: '', atributo: null, pericia: null, efeitos: [], aoAcertar: null, noCritico: null, textos: [] }
 
   const especial = ataque ? ataqueEspecial(agente, pericia) : null
   if (especial) {
@@ -227,6 +229,7 @@ export function contaDoUso(agente: Agente, pericia: string, uso: Uso, ataque: De
     r.atributo ??= o.efeito.atributo ?? null
     r.pericia ??= o.efeito.pericia ?? null
     if (o.aoAcertar && o.custo) r.aoAcertar = { custo: o.custo, nome: o.grupo }
+    if (o.soNoCritico && o.custo) r.noCritico = { custo: o.custo, nome: o.grupo }
     r.textos.push(o.texto ? `${o.grupo}: ${o.texto}` : o.grupo)
   }
 

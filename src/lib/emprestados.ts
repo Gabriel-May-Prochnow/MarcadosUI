@@ -47,10 +47,40 @@ export const chaveDaCanalizacao = (pe: number) => `canaliza:${pe}`
 const sinal = (n: number) => (n < 0 ? `−${-n}` : `+${n}`)
 const NOME_TREINO: Record<string, string> = { 5: 'treinado', 10: 'veterano', 15: 'expert' }
 
+export const chaveDoCorpo = (FOR: number, AGI: number, VIG: number) => `corpo:${FOR}:${AGI}:${VIG}`
+
+/** Vampirismo: o que cada forma dá, por vaso sanguíneo. */
+export const VASOS = {
+  paladar: ['3d8+3', '6d8+6', '9d8+9'],
+  olfato: [5, 10, 0],
+  tato: [{ grau: 5, senao: 2 }, { grau: 10, senao: 4 }, { grau: 10, senao: 6 }],
+  visao: [2, 5, 10],
+} as const
+/** "vamp:visao::1", "vamp:tato:luta:0": o vaso, a perícia e a forma. */
+export const chaveDoVaso = (vaso: 'olfato' | 'tato' | 'visao', forma: number, pericia = '') => `vamp:${vaso}:${pericia}:${forma}`
+function efeitoDosVasos(vaso: string, pericia: string, f: number): EfeitoDeCena | null {
+  if (![0, 1, 2].includes(f)) return null
+  if (vaso === 'visao') return { nome: 'Vasos da Visão', resumo: `+${VASOS.visao[f]} em testes de ataque, por um dia`, ataque: () => ({ teste: VASOS.visao[f] }), dia: true }
+  if (vaso === 'olfato') return f === 2 ? { nome: 'Vasos do Olfato', resumo: 'Rastreia o ser sem teste, por um dia', dia: true } : { nome: 'Vasos do Olfato', resumo: `+${VASOS.olfato[f]} em Sobrevivência, só para rastrear esse ser, por um dia`, numeros: () => ({ pericias: { sobrevivencia: VASOS.olfato[f] } }), dia: true }
+  if (vaso !== 'tato' || !PERICIAS.some((p) => p.chave === pericia)) return null
+  const { grau, senao } = VASOS.tato[f]
+  return { nome: 'Vasos do Tato', resumo: `${nomePericia(pericia)} como ${NOME_TREINO[grau]} ou, se você já era, +${senao}, por um dia`, numeros: (_, agente) => {
+    const tem = agente.skills[pericia]?.training ?? 0
+    return { pericias: { [pericia]: tem >= grau ? senao : grau - tem } }
+  }, dia: true }
+}
+
 /** O efeito escrito na chave; null = não é daqui, ou a chave não faz sentido. */
 export function efeitoEmprestado(chave: string): EfeitoDeCena | null {
   const [tipo, a = '', b = '', c = ''] = chave.split(':')
   if (tipo === 'canaliza' && /^\d{1,2}$/.test(a)) return { nome: 'Canalizar o Medo', resumo: `−${a} no máximo de PE ou PD, até usarem o ritual que você deu: tire daqui`, numeros: () => ({ pe: -Number(a) }), dia: true }
+  if (tipo === 'corpo') {
+    const corpo = [a, b, c]
+    if (!corpo.every((x) => /^\d$/.test(x))) return null
+    const [FOR, AGI, VIG] = corpo.map(Number)
+    return { nome: 'Outro corpo', resumo: `Força ${FOR}, Agilidade ${AGI} e Vigor ${VIG}, até voltar: tire daqui`, numeros: (_, { attributes: seus }) => ({ atributosMais: { FOR: FOR - seus.FOR, AGI: AGI - seus.AGI, VIG: VIG - seus.VIG } }), dia: true }
+  }
+  if (tipo === 'vamp') return efeitoDosVasos(a, b, Number(c))
   if (!PERICIAS.some((p) => p.chave === a)) return null
   if (tipo === 'treino' && NOME_TREINO[b]) return { nome: 'Dead Man Switch', resumo: `${nomePericia(a)} como ${NOME_TREINO[b]}, até quem deu se recuperar`, numeros: (_, agente) => ({ pericias: { [a]: Math.max(0, Number(b) - (agente.skills[a]?.training ?? 0)) } }) }
   if (tipo === 'valores' && /^-?\d{1,2}$/.test(b) && /^-?\d{1,3}$/.test(c)) return { nome: 'Transmissão de Perícia', resumo: `${nomePericia(a)} de outra pessoa: ${[Number(b) && `${sinal(Number(b))}d20`, Number(c) && sinal(Number(c))].filter(Boolean).join(' e ') || 'igual à sua'}`, numeros: () => ({ dadosDe: { [a]: Number(b) }, pericias: { [a]: Number(c) } }) }
@@ -66,8 +96,8 @@ export const DO_MILAGRE = ['abalado', 'apavorado', 'alquebrado', 'atordoado', 'c
 
 // ---------- Depois de conjurar ----------
 
-export type Passo = 'transfusao' | 'dissipar' | 'canalizar' | 'teletransporte' | 'milagre'
-const PASSOS: Record<string, Passo> = { 'transfusao-vital': 'transfusao', 'dissipar-ritual': 'dissipar', 'canalizar-o-medo': 'canalizar', teletransporte: 'teletransporte', 'milagre-ionizante': 'milagre' }
+export type Passo = 'transfusao' | 'dissipar' | 'canalizar' | 'teletransporte' | 'milagre' | 'vampirismo' | 'corpo' | 'backup'
+const PASSOS: Record<string, Passo> = { 'transfusao-vital': 'transfusao', 'dissipar-ritual': 'dissipar', 'canalizar-o-medo': 'canalizar', teletransporte: 'teletransporte', 'milagre-ionizante': 'milagre', 'as07-vampirismo': 'vampirismo', 'as01-passagem-de-conhecimento': 'corpo', 'as04-backup': 'backup' }
 export const passoDoRitual = (r: Pick<Ritual, 'name' | 'catalogId'>): Passo | null => PASSOS[ritualNoCatalogo(r)?.id ?? ''] ?? null
 
 /** Vida que cada forma da Transfusão Vital passa: normal, discente e verdadeira. */

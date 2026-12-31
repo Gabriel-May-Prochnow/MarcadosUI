@@ -1,7 +1,7 @@
 // Tipos do catálogo de regras. Só dados: nomes, números e a página do livro.
 // Nenhum texto descritivo dos livros entra no catálogo (o repositório é público).
 
-import type { AlvoAutomacao, TipoItem } from '../regras'
+import type { AlvoAutomacao, Atributo, TipoItem } from '../regras'
 
 /** Livros cobertos pelo catálogo. Material não oficial (homebrew) fica marcado e desligado por padrão. */
 export const LIVROS = [
@@ -58,6 +58,9 @@ export interface ArmaCatalogo {
   proficiencia: string
   tipoArma: string
   empunhadura: string
+  /** Perícia do ataque e atributo do dano, quando não são os de sempre (Instrumento elétrico: Artes e Presença). */
+  pericia?: string
+  atributoDano?: Atributo
   municao?: string
   /** Dano paranormal que soma ao da arma (armas amaldiçoadas: "mais 1d12 de Sangue"). */
   danoAdicional?: { dano: string; tipoDano: string; multiplicaNoCritico?: boolean }

@@ -4,8 +4,11 @@
 // Livro de Regras, p. 62 a 64 e 146 a 151; Sobrevivendo ao Horror, p. 39 a 45; Arquivos Secretos 2, 5 e 9.
 
 import { modificacaoPorId } from './catalogo'
-import type { Agente, Item } from './esquema'
-import type { Numeros } from './habilidadesAutomaticas'
+import type { Agente, Item, Ritual } from './esquema'
+import type { Efeito } from './efeitoRolagem'
+import type { NoRitual, Numeros } from './habilidadesAutomaticas'
+import { calcular } from './calculos'
+import { semAcento } from './texto'
 import { PERICIAS, nomePericia } from './regras'
 
 const FISICOS = ['Balístico', 'Corte', 'Impacto', 'Perfuração']
@@ -42,6 +45,31 @@ const PASSIVOS: Record<string, Passivo> = {
   'as05-joias-da-mente': pericias({ diplomacia: 2 }, '+2 em Diplomacia e resistência mental 10', { mental: 10 }),
   'as05-tenis-lepidos': pericias({ atletismo: 12 }, '+12 em Atletismo; some os 3 m de deslocamento à mão'),
   'as09-escudo-balistico-led': { resumo: 'Resistência a dano balístico 10', numeros: resiste(['Balístico'], 10) },
+  'as01-agrupador-ritualistico': { resumo: 'Segura até quatro componentes ou catalisadores com uma mão só', numeros: {} },
+  'as01-amuleto-sinalizador': { resumo: 'Dá sinal quando uma criatura do elemento dele chega a alcance longo', numeros: {} },
+  'as02-elmo-do-colosso': { resumo: 'Resistência a dano 10', numeros: resiste(['Dano'], 10) },
+  'as02-a-antena': { resumo: '+3 na DT dos rituais', numeros: { dtRituais: 3 } },
+  'as03-camiseta-psikolera': { resumo: '+2d8 de Sangue nos ataques enquanto estiver machucado', numeros: {} },
+  'as03-armadura-de-guevara': { resumo: 'Resistência a Sangue 10 e a balístico, impacto e perfuração 5; vulnerável a Morte', numeros: resiste(['Balístico', 'Impacto', 'Perfuração'], 5) },
+}
+PASSIVOS['as03-armadura-de-guevara'].numeros.resiste!.Sangue = 10
+/** Defesa a mais da Armadura de Guevara: 1 por semana com ela, até 10. */
+export const SEMANAS_DA_ARMADURA = 10
+const emUso = (agente: Agente, id: string) => agente.inventory.items.find((i) => i.equipped && i.catalogId === id)
+const ehDeSangue = (r: Ritual) => semAcento(r.element).trim() === 'sangue'
+
+/** O que os itens em uso somam nos ataques. */
+export function doItemNoAtaque(agente: Agente): { nome: string; efeito: Efeito }[] {
+  const camiseta = emUso(agente, 'as03-camiseta-psikolera')
+  if (!camiseta || agente.resources.pv.current > calcular(agente).pv.max / 2) return []
+  return [{ nome: camiseta.name || 'Camiseta', efeito: { danoExtra: { dados: '2d8', tipo: 'Sangue' } } }]
+}
+
+/** E o que somam nos rituais: o Cajado só serve a ocultista que conhece um ritual de Sangue. */
+export function doItemNoRitual(agente: Agente, ritual: Ritual): { nome: string; e: NoRitual }[] {
+  const cajado = ehDeSangue(ritual) && emUso(agente, 'as07-cajado-da-cruz-de-sangue')
+  if (!cajado || !semAcento(agente.info.class).includes('ocultista') || !agente.rituals.list.some(ehDeSangue)) return []
+  return [{ nome: cajado.name || 'Cajado', e: { custo: -1, dt: 1, maisDados: 1 } }]
 }
 
 const temMod = (item: Item, id: string) => item.mods.some((m) => m.catalogId === id)
@@ -72,6 +100,7 @@ const juntar = (a: Record<string, number> = {}, b: Record<string, number> = {}, 
 export function numerosDoItem(item: Item): Numeros | null {
   const n: Numeros = { ...PASSIVOS[item.catalogId]?.numeros }
   const doItem = n.pericias
+  if (item.catalogId === 'as03-armadura-de-guevara' && item.charge) n.defesa = Math.min(SEMANAS_DA_ARMADURA, item.charge)
   // Aprimorado: um dos bônus de +2 vira +5. Vai para a primeira perícia do item.
   if (doItem && temMod(item, 'acessorio-aprimorado')) {
     const [primeira] = Object.keys(doItem)
@@ -100,7 +129,7 @@ export function numerosDoItem(item: Item): Numeros | null {
 }
 
 /** O item ganha o botão "Em uso": tem o que somar, ou pede uma perícia. As armas têm o "Equipar" delas. */
-export const podeUsarSempre = (item: Item) => !item.weapon && (item.kind === 'protecao' || periciasPorEscolher(item) > 0 || numerosDoItem(item) !== null)
+export const podeUsarSempre = (item: Item) => !item.weapon && (item.kind === 'protecao' || periciasPorEscolher(item) > 0 || Object.hasOwn(PASSIVOS, item.catalogId) || numerosDoItem(item) !== null)
 
 /** Em poucas palavras, o que o item soma. */
 export function resumoDoItem(item: Item): string {
@@ -112,7 +141,7 @@ export function resumoDoItem(item: Item): string {
   return [PASSIVOS[item.catalogId]?.resumo, ...daEscolha, ...dosMods].filter(Boolean).join('; ')
 }
 
-const VESTIMENTAS = new Set(['vestimenta', 'medidor-de-condicao-vertebral', 'as05-faixas-da-videncia', 'as05-joias-da-mente', 'as05-tenis-lepidos', 'casaco-de-lodo', 'jaqueta-de-verissimo', 'traje-de-mergulho', 'traje-espacial', 'as07-pe-de-coelho', 'as07-terco-maculado'])
+const VESTIMENTAS = new Set(['vestimenta', 'as01-amuleto-sinalizador', 'as02-elmo-do-colosso', 'as03-camiseta-psikolera', 'medidor-de-condicao-vertebral', 'as05-faixas-da-videncia', 'as05-joias-da-mente', 'as05-tenis-lepidos', 'casaco-de-lodo', 'jaqueta-de-verissimo', 'traje-de-mergulho', 'traje-espacial', 'as07-pe-de-coelho', 'as07-terco-maculado'])
 /** Quem veste mais de duas vestimentas não recebe os bônus das outras (Livro de Regras, p. 64). */
 export const vestimentasEmUso = (agente: Agente) => agente.inventory.items.filter((i) => i.equipped && VESTIMENTAS.has(i.catalogId)).length
 
@@ -121,7 +150,7 @@ const nivel = (agente: Agente) => (agente.nex >= 99 ? 20 : Math.max(1, Math.floo
 /** Itens em uso, cada um com o que soma. Dois itens na mesma perícia não acumulam: só o maior aparece. */
 export function efeitosDosItens(agente: Agente): { nome: string; numeros: Numeros }[] {
   const lista = agente.inventory.items.flatMap((i) => {
-    const numeros = i.equipped && !i.weapon ? numerosDoItem(i) : null
+    const numeros = i.equipped && (!i.weapon || Object.hasOwn(PASSIVOS, i.catalogId)) ? numerosDoItem(i) : null
     if (!numeros) return []
     const { VIG = 0, FOR = 0, PRE = 0 } = numeros.atributosMais ?? {}
     // Só Carisma diz que não dá PE: Vigor aumenta os PV, Força a carga, e Presença a DT dos rituais.

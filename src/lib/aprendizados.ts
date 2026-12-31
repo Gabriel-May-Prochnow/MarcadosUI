@@ -30,6 +30,7 @@ export const ENSINAM: Record<string, (a: Agente) => Ensino> = {
   // Rituais certos
   'canalizar o medo': ritual('canalizar-o-medo'),
   'medo tangivel': ritual('medo-tangivel'),
+  'paralinguistica ampliada': ritual('compreensao-paranormal'),
   'conhecendo o medo': ritual('conhecendo-o-medo'),
   'presenca do medo': ritual('presenca-do-medo'),
   'lamina do medo': ritual('lamina-do-medo'),

@@ -22,7 +22,7 @@ export interface Fabricacao {
 const CONSUMIVEIS = new Set(['cicatrizante', 'as02-bandagem', 'as02-dose-de-alcool', 'as02-incenso', 'spray-de-pimenta', 'alimento-energetico', 'estrepes-saco'])
 export const ehConsumivel = (i: Pick<ItemCatalogo, 'id' | 'tipo' | 'grupo'>) => i.tipo === 'municao' || i.grupo === 'Explosivos' || i.grupo === 'Medicamentos' || CONSUMIVEIS.has(i.id)
 /** Em campo não se fabrica nada paranormal, nem animais ou drones. */
-export const daParaFabricar = (i: Pick<ItemCatalogo, 'id' | 'tipo' | 'grupo'>) => i.tipo !== 'amaldicoado' && i.grupo !== 'Itens paranormais' && i.id !== 'cao-adestrado'
+export const daParaFabricar = (i: Pick<ItemCatalogo, 'id' | 'tipo' | 'grupo' | 'elemento'>) => i.tipo !== 'amaldicoado' && !i.elemento && i.grupo !== 'Itens paranormais' && i.id !== 'cao-adestrado'
 export const ehRemedio = (i: Pick<ItemCatalogo, 'id' | 'grupo'>) => i.id === 'cicatrizante' || i.grupo === 'Medicamentos'
 
 const temKit = (agente: Agente) => agente.inventory.items.some((i) => i.catalogId === 'kit-de-pericia' || /^kit de /i.test(i.name))
