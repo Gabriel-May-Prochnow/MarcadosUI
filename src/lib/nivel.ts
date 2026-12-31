@@ -6,6 +6,7 @@
 import { anotarTreinos } from './habilidadesAutomaticas'
 import { z } from 'zod'
 import { semAcento } from './agentes'
+import { aplicarEscolhas, aprenderFixos, escolhasAbertas, faltamEscolher } from './aprendizados'
 import { calcular, cargaMaxima, nivelDoNex } from './calculos'
 import { PODERES, ritualDoCatalogo, type PoderCatalogo } from './catalogo'
 import { CRIACAO_CLASSES, NEX_ATRIBUTO, NEX_PODER, NEX_TRILHA, NEX_VERSATILIDADE } from './catalogo/criacao'
@@ -64,6 +65,8 @@ export const subidaSchema = z.object({
   /** Habilidades que a classe ou a trilha dá e a pessoa não quer adicionar. */
   recusados: z.array(z.string()).catch(() => []),
   rituais: z.array(z.string()).catch(() => []),
+  /** O que as habilidades ensinam: chave de `escolhasAbertas` → um id por vaga ('' = falta). */
+  aprendidos: z.record(z.string(), z.array(z.string())).catch(() => ({})),
   afinidade: z.enum(VALORES_AFINIDADE).catch(''),
 })
 export type Subida = z.output<typeof subidaSchema>
@@ -382,11 +385,11 @@ export function arrumarSubida(agente: Agente, escolhas: Subida): Subida {
 }
 
 /** Passos que têm algo para fazer nesta subida. */
-export function passosDaSubida(x: Situacao): PassoNivel[] {
+export function passosDaSubida(x: Situacao, /** Alguma habilidade deixa aprender algo. */ ensinam = false): PassoNivel[] {
   const r: PassoNivel[] = ['nivel']
   if (x.aumentos.total) r.push('atributos')
   if (x.treino.total || x.grau35.total || x.grau70.total) r.push('pericias')
-  if (x.vagas.length || x.recebidos.length || x.rituais.total || x.escolherTrilha || x.escolherAfinidade) r.push('poderes')
+  if (x.vagas.length || x.recebidos.length || x.rituais.total || x.escolherTrilha || x.escolherAfinidade || ensinam) r.push('poderes')
   return [...r, 'revisao']
 }
 
@@ -418,9 +421,16 @@ export function pendenciasDaSubida(agente: Agente, s: Subida): PendenciaNivel[] 
     else if (requisitoDaVaga(agente, s, p, v) === 'falta') r.push({ passo: 'poderes', texto: `${p.nome} pede ${p.requisitos}` })
   }
   quantos('poderes', s.rituais.length, x.rituais.total, 'ritual', 'rituais')
+  for (const e of escolhasDaSubida(agente, s)) {
+    const n = faltamEscolher(e, s.aprendidos)
+    if (n) r.push({ passo: 'poderes', texto: `Escolher o que ${e.nome} ensina${n > 1 ? `: faltam ${n}` : ''}` })
+  }
   for (const c of circulosPassados(s, x)) r.push({ passo: 'poderes', texto: `Há rituais de ${c}º círculo ou maior a mais para o NEX` })
   return r
 }
+
+/** O que as habilidades deixam aprender com o nível novo. */
+export const escolhasDaSubida = (agente: Agente, s: Subida) => escolhasAbertas(passarDeNivel(agente, { ...s, aprendidos: {} }), agente)
 
 /** O que o site não faz sozinho e a pessoa precisa lembrar. */
 export function lembretesDaSubida(s: Subida): string[] {
@@ -471,6 +481,11 @@ export function passarDeNivel(agente: Agente, escolhas: Subida, descricao: (id: 
     novo.abilities.push(h)
   }
   for (const id of s.rituais) novo.rituals.list.push({ ...ritualDoCatalogo(ritualPorId(id)!), description: descricao(id) })
+  const novas = novo.abilities.filter((h) => !agente.abilities.some((x) => x.id === h.id))
+  // O ritual de Aprender Ritual já está na conta dos rituais deste passo a passo.
+  for (const h of novas) if (h.catalogId === 'aprender-ritual') h.learned = ['']
+  aprenderFixos(novo, novas, descricao)
+  aplicarEscolhas(novo, escolhasAbertas(novo, agente), s.aprendidos, descricao)
 
   anotarTreinos(novo)
   ajustarNumeros(agente, novo)

@@ -2,7 +2,7 @@
 // guardadas no aparelho a cada mudança. A ficha só muda no fim, em `PassarNivel.svelte`.
 
 import type { Agente } from '../lib/esquema'
-import { arrumarSubida, novaSubida, passarDeNivel, situacaoDe, subidaSchema, type Subida } from '../lib/nivel'
+import { arrumarSubida, escolhasDaSubida, novaSubida, passarDeNivel, situacaoDe, subidaSchema, type Subida } from '../lib/nivel'
 
 const chave = (id: string) => `ficha-op:nivel:${id}`
 
@@ -14,6 +14,9 @@ class EstadoSubida {
   x = $derived(this.agente && this.s ? situacaoDe(this.agente, this.s) : null)
   /** A ficha como vai ficar, sem as descrições. */
   novo = $derived(this.agente && this.s ? passarDeNivel(this.agente, this.s) : null)
+
+  /** O que as habilidades deixam aprender com este nível. */
+  ensinadas = $derived(this.agente && this.s ? escolhasDaSubida(this.agente, this.s) : [])
 
   /** Abre a ficha, com o rascunho guardado se ele ainda servir para o NEX dela. */
   abrir(agente: Agente) {

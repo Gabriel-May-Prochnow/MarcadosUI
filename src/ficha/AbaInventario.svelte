@@ -31,6 +31,8 @@
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import CampoImagem from '../componentes/CampoImagem.svelte'
   import Catalogo, { type AbaCatalogo } from '../componentes/Catalogo.svelte'
+  import { achar } from '../lib/efeitoRolagem'
+  import SeloDoItem from './SeloDoItem.svelte'
   import AcoesItem from './AcoesItem.svelte'
   import PericiasDoItem from './PericiasDoItem.svelte'
   import { podeUsarSempre } from '../lib/itensAutomaticos'
@@ -299,10 +301,11 @@
       <div class="uso-item">
         {#if ehMunicao(item)}<GastarMunicao {item} />{/if}
         {#if sempre}<PericiasDoItem {item} />{/if}
+        {#if item.seal}<SeloDoItem {item} />{/if}
         {#if acoesDele.length || usos.length}<AcoesItem {item} acoes={acoesDele} />{/if}
       </div>
     {/snippet}
-    <Card uso={ehMunicao(item) || sempre || acoesDele.length || usos.length ? usoDoItem : undefined} dica={[ehMunicao(item) ? 'Gastar munição' : '', ...usos.map((u) => u.rotulo), ...acoesDele.map((a) => a.nome)].filter(Boolean).join(', ')} titulo={item.qty > 1 ? `${item.name} (x${item.qty})` : item.name}>
+    <Card uso={item.seal || ehMunicao(item) || sempre || acoesDele.length || usos.length ? usoDoItem : undefined} dica={[item.seal ? 'Usar o selo' : '', ehMunicao(item) ? 'Gastar munição' : '', ...usos.map((u) => u.rotulo), ...acoesDele.map((a) => a.nome)].filter(Boolean).join(', ')} titulo={item.qty > 1 ? `${item.name} (x${item.qty})` : item.name}>
       {#snippet cabecalho()}
         {#if item.weapon}
           <span class="resumo">{item.weapon.damage} · x{item.weapon.critMult}</span>
@@ -319,6 +322,7 @@
           <button class="equipar" class:equipado={item.equipped} disabled={ficha.somenteLeitura} aria-pressed={item.equipped} onclick={() => alternarEquipar(item)} title={item.equipped ? 'Tirar: deixa de somar na ficha' : 'Usar: soma na ficha o que o item dá'}>{item.equipped ? 'Em uso' : 'Usar'}</button>
         {/if}
         {#if item.mods.length}<span class="resumo" title="Modificações e maldições">+{item.mods.length} mod.</span>{/if}
+        {#if item.temporary}<span class="resumo">Só nesta cena</span>{/if}
         <span class="resumo">Cat. <strong>{CATEGORIAS[item.category]}</strong></span>
         <span class="resumo">Esp. <strong>{item.spaces}</strong></span>
       {/snippet}
@@ -430,6 +434,9 @@
         </label>
       {/if}
       <label><span class="rotulo">Referência</span><input bind:value={rascunho.reference} placeholder="Ex.: Livro básico, p. 56" /></label>
+      {#if rascunho.offLimit || achar(agente, 'o crime compensa')}
+        <label class="largo marcar"><input type="checkbox" bind:checked={rascunho.offLimit} /> Não conta no limite da patente (O Crime Compensa)</label>
+      {/if}
 
       {#if rascunho.weapon}
         {@const w = rascunho.weapon}

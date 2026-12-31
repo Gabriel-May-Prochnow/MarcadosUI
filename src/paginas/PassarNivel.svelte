@@ -63,7 +63,7 @@
   $effect(() => tema.usarDaCampanha(subida.agente?.theme ?? ''))
 
   const enderecoFicha = $derived(enderecoDa({ pagina: 'ficha', id }))
-  const visiveis = $derived(subida.x ? passosDaSubida(subida.x) : [])
+  const visiveis = $derived(subida.x ? passosDaSubida(subida.x, subida.ensinadas.length > 0) : [])
   /** Um passo que deixou de ter o que fazer (ou veio num link antigo) volta para o começo. */
   const aberto = $derived(visiveis.includes(passo) ? passo : 'nivel')
   const faltam = $derived(new Set(subida.agente && subida.s ? pendenciasDaSubida(subida.agente, subida.s).map((p) => p.passo) : []))

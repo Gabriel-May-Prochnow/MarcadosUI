@@ -52,7 +52,7 @@
         {:else}
           <div class="linha">
             <code>{r.detail.split(' = ')[0]}</code>
-            <span class="total">{r.total}</span>
+            {#if r.total || r.dice.length}<span class="total">{r.total}</span>{/if}
           </div>
         {/if}
       </div>

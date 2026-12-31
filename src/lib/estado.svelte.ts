@@ -83,6 +83,8 @@ class EstadoFicha {
   testeExigido = $state(false)
   /** Bônus do interlúdio escolhido para o próximo teste em que ele vale. */
   bonusArmado = $state<ChaveBonus | null>(null)
+  /** Efeito da cena com dado para somar (Contato Paranormal) escolhido para o próximo teste. Nunca é gravado. */
+  dadoArmado = $state('')
   /** O bônus escolhido entra no próximo dano, e não no teste. */
   bonusNoDano = $state(false)
   /** Dados a mais já pagos no bônus escolhido (Leitor Contumaz); `devolver`: se a pessoa desistir. */

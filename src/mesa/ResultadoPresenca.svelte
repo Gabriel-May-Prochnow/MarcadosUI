@@ -29,7 +29,8 @@
           <button onclick={() => mestre.testarPresenca(pedido.id, l.token)} aria-label="Rolar por {l.nome}">Rolar por ele</button>
         {:else}
           <span class={l.passou ? 'passou' : 'falhou'}>{l.total}, {l.passou ? 'passou' : 'falhou'}</span>
-          <strong>−{l.perda} {SIGLA_PERDA[l.chave]}</strong>
+          <strong>−{l.perda} {l.emVida ? 'PV' : SIGLA_PERDA[l.chave]}</strong>
+          {#if mestre.podeTrocarPorVida(l)}<button onclick={() => mestre.trocarPorVida(pedido.id, l.token)} title="Estigmado" aria-label="{l.nome}: perder Vida no lugar">Perder Vida</button>{/if}
           {#if l.tirado}<button onclick={() => mestre.devolverPresenca(l)} aria-label="Devolver a {l.nome}">Devolver</button>{/if}
         {/if}
       </div>

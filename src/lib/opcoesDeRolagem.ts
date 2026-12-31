@@ -5,6 +5,7 @@
 import { achar, armaDoAtaque, dadoDaArma, ehFavorita, vezes, type ArmaDoAtaque, type Efeito } from './efeitoRolagem'
 import type { Agente, Ataque, Habilidade } from './esquema'
 import { custoDaHabilidade } from './gasto'
+import { opcoesDosItens } from './itensNaRolagem'
 import { OPCOES_DO_MONSTRO } from './monstruoso'
 import { NOMES_ATRIBUTOS, nomePericia, type Atributo } from './regras'
 
@@ -342,6 +343,14 @@ export const OPCOES: Record<string, Definicao> = {
         { id: 'estalos-pessoa', rotulo: 'Pessoa ou animal: +5', texto: 'com Ocultismo e +5', efeito: { pericia: 'ocultismo', teste: 5 }, exclusivo: 'pericia' },
       ),
   },
+  'estudar fraquezas': {
+    dica: 'Só contra o ser que você estudou, até o fim da missão.',
+    opcoes: (c) => {
+      const pistas = c.agente.scene.effects.filter((x) => x === 'estudo:fraqueza').length
+      return se(pistas > 0 && !resistencia(c), { id: 'fraquezas', rotulo: `+${pistas}`, texto: `+${pistas} contra o ser estudado`, efeito: { teste: pistas } })
+    },
+  },
+  'caligrafia eficiente': { dica: 'Testes para identificar rituais.', opcoes: (c) => se(em(c, 'ocultismo'), { id: 'caligrafia', rotulo: '+5', texto: '+5 para identificar um ritual', efeito: { teste: 5 } }) },
   terapia: comPericia('terapia', 'profissao', 'Se a sua Profissão é psicólogo.', (c) => em(c, 'diplomacia'), 0),
   informado: comPericia('informado', 'atualidades', 'Testes sobre informações, se o mestre permitir.', teste, 0),
   'pesquisador cientifico': comPericia('pesquisador', 'ciencias', 'Identificar criaturas ou animais.', (c) => em(c, 'ocultismo', 'sobrevivencia'), 0),
@@ -367,6 +376,7 @@ export function opcoesDeRolagem(agente: Agente, pericia: string, ataque: Ataque 
     const custo = SEM_CUSTO.has(titulo) ? 0 : (h.cost ?? (custoDaHabilidade(h) || CUSTOS[titulo] || 0))
     return d.opcoes({ ...base, h, custo }).map((o) => ({ grupo: nome(h), custo, dica: d.dica, efeito: {}, texto: o.rotulo, ...o }))
   })
+  lista.push(...opcoesDosItens({ agente, pericia, atributo, ataque, arma }))
   if (!ataque && ['fortitude', 'reflexos', 'vontade'].includes(pericia) && agente.affinity && agente.affinity !== 'nenhuma') {
     const comum = { grupo: 'Afinidade', custo: 0, dica: 'Contra um efeito do seu elemento, ou do elemento que o oprime.', exclusivo: 'afinidade' }
     lista.push(

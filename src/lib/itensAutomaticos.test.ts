@@ -7,7 +7,8 @@ import { EFEITOS_DE_CENA } from './efeitosDeCena'
 import { condicoesDaFicha } from './condicoes'
 import { rolarExpressao } from './dados'
 import { efeitosDosItens, podeUsarSempre, vestimentasEmUso } from './itensAutomaticos'
-import { curaDoRitual, dtDoExplosivo, EXPLOSIVOS, usosDoItem } from './usosDeItem'
+import { curaDoRitual, dtDoItemNaMesa, usosDoItem } from './usosDeItem'
+import { ITENS_DE_AREA, ITENS_NO_ALVO } from './itensNaMesa'
 import { rituaisDaFicha } from './mesa/rituais'
 
 const item = (catalogId: string, outros: object = {}) => ({ catalogId, name: catalogId, equipped: true, ...outros })
@@ -52,7 +53,7 @@ describe('itens em uso', () => {
   it('conta as vestimentas', () => expect(vestimentasEmUso(com([item('vestimenta'), item('as05-joias-da-mente'), item('utensilio')]))).toBe(2))
   it('todo item citado existe no catálogo', () => {
     const ids = new Set(ITENS.map((i) => i.id))
-    expect(Object.keys(EXPLOSIVOS).filter((i) => !ids.has(i) && !i.startsWith('as'))).toEqual([])
+    expect([...Object.keys(ITENS_DE_AREA), ...Object.keys(ITENS_NO_ALVO)].filter((i) => !ids.has(i))).toEqual([])
     expect(MODIFICACOES.some((m) => m.id === 'acessorio-protecao-elemental')).toBe(true)
   })
 })
@@ -68,11 +69,11 @@ describe('usar itens', () => {
   })
   it('a DT do explosivo usa o limite de PE e o atributo; Perito soma Intelecto', () => {
     const a = com([])
-    expect(dtDoExplosivo(a, EXPLOSIVOS['granada-de-fragmentacao'])).toBe(22)
-    expect(dtDoExplosivo(a, EXPLOSIVOS['galao-vermelho'])).toBe(25)
+    expect(dtDoItemNaMesa(a, 'granada-de-fragmentacao', { dt: 'AGI' })).toBe(22)
+    expect(dtDoItemNaMesa(a, 'galao-vermelho', { dt: 25 })).toBe(25)
     a.abilities.push(...com([], { abilities: [{ title: 'Perito em Explosivos' }] }).abilities)
-    expect(dtDoExplosivo(a, EXPLOSIVOS['mina-antipessoal'])).toBe(26)
-    expect(rituaisDaFicha(a, 20).get('Dinamite')).toMatchObject({ chave: 'reflexos', dt: 25, tipos: ['Impacto', 'Fogo'], passa: 'metade' })
+    expect(dtDoItemNaMesa(a, 'mina-antipessoal', { dt: 'INT' })).toBe(26)
+    expect(rituaisDaFicha(a, 20).get('Dinamite')).toMatchObject({ dt: 25, area: { id: 'dinamite' } })
   })
   it('o teste fica mais difícil a cada uso no dia', () => {
     expect(usos('coracao-pulsante')[0].teste).toMatchObject({ dt: 15, acaba: true })

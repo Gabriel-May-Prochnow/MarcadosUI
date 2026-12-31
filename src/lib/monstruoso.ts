@@ -106,7 +106,7 @@ export const automaticasDoMonstro = (treina: (pericia: string, mais?: (a: Agente
   },
   'ser rasgado': {
     resumo: '+2 na DT dos rituais do seu elemento marcados na pele; Morte: Cicatrização custa 1 PE a menos, se você já a conhecia',
-    ritual: (a, _, r) => (doElemento(a, r.element) ? { dt: 2, ...(semAcento(r.name).trim() === 'cicatrizacao' ? { custo: -1 } : {}) } : null),
+    ritual: (a, h, r) => (doElemento(a, r.element) ? { dt: 2, ...(semAcento(r.name).trim() === 'cicatrizacao' && !h.learned.includes('cicatrizacao') ? { custo: -1 } : {}) } : null),
   },
   // Possuído
   'as sombras dentro de mim': { resumo: '+1 dado em Acrobacia, Atletismo e Furtividade', cena: true, numeros: () => ({ dadosDe: em(['acrobacia', 'atletismo', 'furtividade'], 1) }) },

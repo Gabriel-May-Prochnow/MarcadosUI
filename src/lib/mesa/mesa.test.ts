@@ -326,6 +326,7 @@ describe('grade alinhada, régua e o que o jogador recebe', () => {
 
   it('resume a rolagem', () => {
     expect(resultadoCurto({ total: 18, attack: 18, damage: 12 })).toBe('18 · dano 12')
+    expect(resultadoCurto({ total: 0, attack: null, damage: null, dice: [] })).toBe('usou')
     expect(resultadoCurto({ total: 7, attack: null, damage: null })).toBe('7')
   })
 })

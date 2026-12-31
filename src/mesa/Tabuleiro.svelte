@@ -43,6 +43,8 @@
     camera?: Camera | null
     /** Personagem de quem joga. */
     comeco?: Token
+    /** A área do ritual que o mestre está pondo no mapa: a última, que ele pode arrastar sem ferramenta. */
+    areaSolta?: boolean
     /** Largura do pincel da névoa, em pixels do mapa. */
     larguraPincel?: number
     /** Área da névoa: polígono ou, com `largura`, pincel. */
@@ -103,6 +105,7 @@
     ponta = 'redonda',
     camera = null,
     comeco,
+    areaSolta = false,
     alcance = null,
     aoNevoa,
     mostrarParedes = false,
@@ -1038,8 +1041,8 @@
         {/if}
       </button>
     {/each}
-    {#if ferramenta === 'efeito' && aoMudarEfeito}
-      {#each sala.cena.efeitos as e (e.id)}
+    {#if aoMudarEfeito}
+      {#each ferramenta === 'efeito' ? sala.cena.efeitos : areaSolta ? sala.cena.efeitos.slice(-1).filter((e) => e.ritual) : [] as e (e.id)}
         {#each [false, true] as ponta (ponta)}
           <span
             class="alca de-efeito"

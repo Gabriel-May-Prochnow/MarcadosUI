@@ -27,6 +27,8 @@
   import DanoCura from './DanoCura.svelte'
   import BarraDaVez from './BarraDaVez.svelte'
   import PedidoIniciativa from './PedidoIniciativa.svelte'
+  import RitualDeArea from './RitualDeArea.svelte'
+  import EspecialNoAlvo from './EspecialNoAlvo.svelte'
   import VezDoInimigo from './VezDoInimigo.svelte'
   import PedirPresenca from './PedirPresenca.svelte'
   import ResultadoPresenca from './ResultadoPresenca.svelte'
@@ -35,6 +37,8 @@
   import ComecoDaVez from './ComecoDaVez.svelte'
   import AtaquesJuntos from './AtaquesJuntos.svelte'
   import Confronto from './Confronto.svelte'
+  import Dissipar from './Dissipar.svelte'
+  import RitualNoAlvo from './RitualNoAlvo.svelte'
   import PerigoRolado from './PerigoRolado.svelte'
   import DanoMassivo from './DanoMassivo.svelte'
   import DanoRolado from './DanoRolado.svelte'
@@ -217,10 +221,10 @@
     return perto.filter((t) => t.fichaId && t.fichaId !== fichaAberta && !t.oculto && tabuleiro?.mostra(t) && !fichas.has(t.fichaId) && fichas.add(t.fichaId)).map((t) => ({ id: t.id, nome: t.nome || 'Personagem sem nome' }))
   }
 
-  function ajudarDaFicha(ajuda: ChaveAjuda, forca: number, alvos: string[]) {
+  function ajudarDaFicha(ajuda: ChaveAjuda, forca: number, alvos: string[], efeito?: string) {
     if (!fichaAberta) return
-    if (mestre) void mestre.ajudar(fichaAberta, ajuda, forca, alvos)
-    else jogador?.ajudar(fichaAberta, ajuda, forca, alvos)
+    if (mestre) void mestre.ajudar(fichaAberta, ajuda, forca, alvos, undefined, efeito)
+    else jogador?.ajudar(fichaAberta, ajuda, forca, alvos, efeito)
   }
 
   /** Mirar mostra a todos quem vai ser atacado; o dano rolado já vem com ele escolhido para o mestre. */
@@ -638,6 +642,7 @@
   {ferramenta}
   camera={jogador?.camera}
   comeco={jogador?.personagens[0]}
+  areaSolta={!!mestre?.ritualLancado?.ritual.area}
   {tipoEfeito}
   escolheVarios={!!mestre}
   mostrarParedes={painel === 'parede'}
@@ -872,7 +877,10 @@
   {#if mestre?.perigosRolados.length}<PerigoRolado {mestre} />{/if}
   {#if mestre?.massivos.length}<DanoMassivo {mestre} />{/if}
   {#if mestre?.confronto}{#key mestre.confronto}<Confronto {mestre} {selecionados} />{/key}{/if}
+  {#if mestre?.dissipando}{#key mestre.dissipando}<Dissipar {mestre} {selecionados} />{/key}{/if}
   {#if mestre?.danoRolado}{#key mestre.danoRolado}<DanoRolado {mestre} {selecionados} />{/key}{/if}
+  {#if mestre?.ritualLancado}{#key mestre.ritualLancado}{#if mestre.ritualLancado.ritual.area}<RitualDeArea {mestre} {selecionados} />{:else}<RitualNoAlvo {mestre} {selecionados} />{/if}{/key}{/if}
+  {#if mestre?.especialUsado}{#key mestre.especialUsado}<EspecialNoAlvo {mestre} {selecionados} />{/key}{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
   {#if pedido && (pedido === pedidoFechado || !nadaPorCima)}
     <button class="preparo sua-vez" onclick={() => ((pedidoFechado = ''), sairDoPainel(), (fichaAberta = null))}>Rolar iniciativa</button>

@@ -12,6 +12,7 @@
   import { nomePericia, PERICIAS } from '../../lib/regras'
   import CampoNumero from '../../componentes/CampoNumero.svelte'
   import FeitosDaCena from './FeitosDaCena.svelte'
+  import PoderesDaCena from './PoderesDaCena.svelte'
   import FormCorrida from './FormCorrida.svelte'
   import FormFurtivo from './FormFurtivo.svelte'
   import Placar from './Placar.svelte'
@@ -72,7 +73,7 @@
       {#if eu && !eu.fim}
         <button class="escolha" aria-expanded={porEle === q.ficha} disabled={cena.rolando} onclick={() => (porEle = porEle === q.ficha ? '' : q.ficha)} aria-label="Escolher por {q.nome}">{eu.escolha ? `${nomeDaCorrida(eu.escolha.acao)}${eu.escolha.pericia !== t.pericia ? `, ${nomePericia(eu.escolha.pericia)}` : ''}` : 'Escolher por ele'}</button>
         {#if porEle === q.ficha}
-          <div class="form"><FormCorrida ficha={eu} acoes={acoesDaCorrida(t, eu.ficha)} pericias={PERICIAS.map((x) => x.chave).filter((c) => periciaServe(t, c, eu.ficha))} principal={t.pericia} alvos={correndo(t).filter((x) => x !== eu && x.sucessos === eu.sucessos)} evento={t.evento} da={periciasDe(eu.ficha)} enviar={(e) => (cena.correr(eu.ficha, e), (porEle = ''))} /></div>
+          <div class="form"><FormCorrida ficha={eu} acoes={acoesDaCorrida(t, eu.ficha)} pericias={PERICIAS.map((x) => x.chave).filter((c) => periciaServe(t, c, eu.ficha))} principal={t.pericia} alvos={correndo(t).filter((x) => x !== eu && x.sucessos === eu.sucessos)} evento={t.evento} da={periciasDe(eu.ficha)} poderes={cena.poderesDe([eu.ficha])} enviar={(e) => (cena.correr(eu.ficha, e), (porEle = ''))} /><PoderesDaCena poderes={cena.poderesDe([eu.ficha])} usar={(p) => cena.usarPoder(eu.ficha, p.chave)} /></div>
         {/if}
       {/if}
     {/snippet}
@@ -101,7 +102,7 @@
         {#if podeAgirFurtivo(t, q.ficha)}<button class="escolha" aria-expanded={porEle === q.ficha} onclick={() => (porEle = porEle === q.ficha ? '' : q.ficha)} aria-label="Escolher por {q.nome}">Agir</button>
         {:else if !eu.visto}<button class="escolha" onclick={() => cena.maisUmaAcao(q.ficha)} aria-label="Mais uma ação para {q.nome}">Mais uma</button>{/if}
         {#if porEle === q.ficha && podeAgirFurtivo(t, q.ficha)}
-          <div class="form"><FormFurtivo ficha={eu} grupo={t.quem.filter((x) => !x.visto)} distraiu={t.distraiu} parado={cena.rolando} enviar={(acao, alvo) => (void cena.agir(q.ficha, acao, alvo), (porEle = ''))} /></div>
+          <div class="form"><FormFurtivo ficha={eu} grupo={t.quem.filter((x) => !x.visto)} distraiu={t.distraiu} parado={cena.rolando} poderes={cena.poderesDe([q.ficha])} enviar={(acao, alvo, poder) => (void cena.agir(q.ficha, acao, alvo, poder), (porEle = ''))} /><PoderesDaCena poderes={cena.poderesDe([q.ficha])} usar={(p) => cena.usarPoder(q.ficha, p.chave)} /></div>
         {/if}
       {/if}
     {/snippet}

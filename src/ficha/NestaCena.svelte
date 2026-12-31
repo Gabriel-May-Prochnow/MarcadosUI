@@ -4,9 +4,13 @@
   import { ficha } from '../lib/estado.svelte'
   import { recursoDoGasto } from '../lib/gasto'
   import { emUsoNaCena, nomeBonito } from '../lib/habilidadesAutomaticas'
-  import { acabarCena, passarVeneno, tirarPontosTemporarios, tirarVidaTemporaria } from '../lib/rolagens'
+  import { armasDoRitual } from '../lib/efeitosDeRitual'
+  import { acabarCena, passarVeneno, tirarPontosTemporarios, tirarUmaVez, tirarVidaTemporaria, trocarArmaDoRitual } from '../lib/rolagens'
   import { PERIGOS } from '../lib/perigos'
   import { efeitosEmUso } from '../lib/efeitosDeCena'
+  import { ehMarcaDeUso } from '../lib/acoesDaVez'
+  import { emprestadosDaCena } from '../lib/emprestados'
+  import Sustentados from './Sustentados.svelte'
   import Icone from '../componentes/Icone.svelte'
 
   /** No computador, o painel de Status já mostra. */
@@ -16,11 +20,17 @@
   const efeitos = $derived(efeitosEmUso(agente))
   const venenos = $derived(agente.scene.poisons.filter((v) => PERIGOS[v.key]))
   const PONTOS = [{ chave: 'tempPe', ate: 'até o fim da cena' }, { chave: 'lastingPe', ate: 'até gastar' }] as const
+  /** Habilidades de uma vez por cena já usadas. */
+  const usadas = $derived(agente.scene.effects.filter(ehMarcaDeUso).length)
+  /** Itens improvisados. */
+  const naHora = $derived(agente.inventory.items.filter((i) => i.temporary).length)
+  /** Habilidades e rituais de outra pessoa. */
+  const emprestados = $derived(emprestadosDaCena(agente))
   /** Há algo que acaba com a cena. */
-  const daCena = $derived(emUso.length > 0 || efeitos.length > 0 || agente.scene.tempPe > 0 || venenos.length > 0 || agente.scene.tempPv.length > 0)
+  const daCena = $derived(usadas > 0 || emUso.length > 0 || efeitos.length > 0 || agente.scene.tempPe > 0 || venenos.length > 0 || agente.scene.tempPv.length > 0 || naHora > 0 || emprestados > 0)
 </script>
 
-{#if emUso.length || efeitos.length || totalDePontos(agente.scene) || agente.scene.tempPv.length || venenos.length}
+{#if emprestados || naHora || usadas || emUso.length || efeitos.length || totalDePontos(agente.scene) || agente.scene.tempPv.length || venenos.length}
   <div class="cena" class:soNoCelular role="group" aria-label="Nesta cena">
     <strong>{daCena ? 'Nesta cena' : 'Guardado'}</strong>
     {#each PONTOS as { chave, ate } (chave)}
@@ -53,9 +63,26 @@
         {/if}
       </span>
     {/each}
-    {#each efeitos as x (x.chave)}
+    <Sustentados />
+    {#if naHora}<span class="item"><span><small>{naHora === 1 ? 'Um item que some do inventário' : `${naHora} itens que somem do inventário`}</small></span></span>{/if}
+    {#if emprestados}<span class="item"><span><small>{emprestados === 1 ? 'Uma habilidade ou ritual que sai da ficha' : `${emprestados} habilidades e rituais que saem da ficha`}</small></span></span>{/if}
+    {#if usadas}<span class="item"><span><small>{usadas === 1 ? 'Uma habilidade de uma vez por cena já usada' : `${usadas} habilidades de uma vez por cena já usadas`}</small></span></span>{/if}
+    {#each efeitos.filter((x) => ficha.somenteLeitura || !x.efeito.sustentada) as x (x.chave)}
       <span class="item">
-        <span>{x.efeito.nome}{x.forca > 1 ? ` ×${x.forca}` : ''} <small>{x.efeito.resumo}</small></span>
+        <span>{x.efeito.nome}{x.forca > 1 ? ` ×${x.forca}` : ''} <small>{x.efeito.resumo}</small>
+          {#if x.efeito.naArma && !ficha.somenteLeitura}
+            {@const { naArma } = x.efeito}
+            <select value={naArma.escolhida} onchange={(e) => trocarArmaDoRitual(x.chave, e.currentTarget.value)} aria-label="Arma de {x.efeito.nome}">
+              {#if !naArma.escolhida}<option value="">Todas: escolha a arma</option>{/if}
+              {#each armasDoRitual(agente, naArma.soPerto) as a (a.id)}<option value={a.id}>{a.name || 'Ataque sem nome'}</option>{/each}
+            </select>
+          {/if}
+          {#if x.efeito.umDado && !ficha.somenteLeitura}
+            <button class="menor" aria-pressed={ficha.dadoArmado === x.chave} onclick={() => (ficha.dadoArmado = ficha.dadoArmado === x.chave ? '' : x.chave)}>{ficha.dadoArmado === x.chave ? 'Entra no próximo teste' : `Somar ${x.efeito.umDado.dados} no próximo teste`}</button>
+          {:else if x.efeito.conta && !ficha.somenteLeitura}
+            <button class="menor" onclick={() => tirarUmaVez(x.chave)}>{x.efeito.conta}</button>
+          {/if}
+        </span>
         {#if !ficha.somenteLeitura}
           <button class="botao-icone" onclick={() => acabarCena(x.chave)} aria-label="Tirar {x.efeito.nome}"><Icone nome="fechar" tamanho={14} /></button>
         {/if}
@@ -81,6 +108,17 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
+  }
+  .item > span {
+    min-width: 0;
+  }
+  select {
+    max-width: 100%;
+    min-height: 44px;
+  }
+  .menor[aria-pressed='true'] {
+    border-color: var(--destaque);
+    background: color-mix(in srgb, var(--destaque) 18%, transparent);
   }
   .item button {
     flex: none;

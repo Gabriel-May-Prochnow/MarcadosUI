@@ -104,7 +104,7 @@ describe('acaoDaHabilidade', () => {
   it('Discurso Motivador dobra a partir do NEX 65%; Gladiador para no limite de PE', () => {
     expect(acao('Discurso Motivador', 40)!.botoes).toHaveLength(1)
     expect(acao('Discurso Motivador', 65)!.botoes[1]).toMatchObject({ custo: 8, forca: 2 })
-    expect(acao('Gladiador Paranormal', 40)!.botoes[0]).toMatchObject({ dados: '2', limite: 8 })
+    expect(acao('Gladiador Paranormal', 40)!.botoes[0]).toMatchObject({ dados: '2', maximo: 8 })
     expect(acao('Ataque Furtivo', 40)).toBeNull()
   })
 })

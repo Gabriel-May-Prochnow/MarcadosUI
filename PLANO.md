@@ -758,3 +758,56 @@ Pedido do usuário: música tema em cada ficha e músicas do mestre na mesa, do 
 - Falta conferir com o YouTube de verdade (os testes usam um de mentira) e num iPhone.
 - As regras do Firestore não mudaram; a CSP ganhou o endereço do quadro do YouTube.
 - [ ] Publicar (só hosting).
+
+## Etapa 56: terminar as automações, levas 15 a 24 (30/12/2026, pedido do usuário)
+
+O usuário escolheu "Todas, nesta ordem" para as levas 15 a 23; a 24 (homebrew) espera as respostas dele. Publicar só com o ok dele.
+
+- [x] Leva 15, rituais que deixam algo somado, em você ou num aliado (testes `rituais.mjs` e `ajudar.mjs`). São 29.
+  - Ao conjurar, a pessoa diz quem recebe, o atributo, a arma ou o elemento. Ao lado do mapa, os aliados no alcance aparecem na lista e o mestre grava na ficha deles, se ela deixar.
+  - Conjurar de novo troca o efeito; em outra arma, valem os dois. A arma de um aliado é ele quem escolhe, em "Nesta cena"; até lá, vale em todas.
+  - Amaldiçoar Arma não rola mais os dados ao conjurar: eles entram em cada ataque com a arma.
+  - Armadura de Sangue só soma o que passar da proteção vestida. Aprimorar Mente em Presença sobe também a DT dos rituais; os PE não mudam.
+  - Ódio Incontrolável verdadeiro: metade do dano físico, sem a resistência 5 junto.
+  - Contato Paranormal dura um dia e não acaba com a cena. O dado entra no próximo teste, quando a pessoa pede.
+  - Ficam só como lembrete: a modificação de Amaldiçoar Tecnologia, os −1d20 dos inimigos (Fortalecimento Sensorial), a imunidade a condições (Medo Tangível) e a perda do personagem (Martírio de Sangue).
+- [x] Leva 16, rituais no alvo (23), sustentados, concentração e poderes (testes `alvo.mjs` e `sustentar.mjs`).
+  - O ritual que faz algo além do dano abre um cartão só do mestre: ele confere em quem, a mesa rola a resistência e um toque aplica. O que dura volta sozinho no começo (ou no fim) da vez do alvo.
+  - Um ritual sustentado por vez; conjurar outro acaba com o anterior (dois com Fluxo de Poder). "Manter" custa 1 PE no começo do turno; parar tira o efeito do alvo.
+  - Criatura do mesmo elemento do ritual resiste com +2 dados; do elemento oprimido, −2.
+  - Concentração: em Vontade, "Manter a concentração", com o custo do ritual ou o dano sofrido somado à DT.
+  - Só lembretes: Reter Ritual de Combate (a regra opcional de reter não está no site), a imunidade a medo de Forças para Enfrentar e a Hesitação Forçada verdadeira.
+- [x] Leva 17, ações da vez (teste `alvo.mjs`).
+  - A barra "Sua vez" conta uma ação padrão e uma de movimento. Atacar, conjurar, manobrar e o primeiro passo descontam; tocar usa ou devolve. Nada é impedido.
+  - Nove poderes dão ação a mais por "+ Ação". O que é uma vez por cena ou por rodada fica marcado e, repetido, só avisa. A marca da cena sai com "Fim da cena".
+- [x] Leva 18, habilidades das 172 ameaças (teste `especiais.mjs`).
+  - Na vez do inimigo e no cartão do token, cada habilidade tem o que usar: teste, dano, condição, cura e quantas vezes por cena. Só o mestre vê e confirma.
+  - Policial e zumbi de sangue não têm habilidade com regra além dos ataques.
+- [x] Leva 19, rituais de área (teste `area-ritual.mjs`). São 19.
+  - Ao conjurar, o mestre recebe o círculo pronto no mapa, já com o tamanho certo, arrasta para o lugar e a mesa rola por quem está dentro.
+  - A área que continua fica no mapa e volta sozinha na vez certa (de quem está dentro ou de quem conjurou). Parar de sustentar tira a área.
+  - Os jogadores veem só o desenho; nome, DT e lembretes ficam com o mestre.
+  - Capturar Momento explode por um botão no painel Área; Apagar as Luzes apaga as luzes dos tokens e do mapa que estão dentro.
+- [x] Leva 20, itens, selos e itens criados na hora (testes `itens-novos.mjs` e `itens-mesa.mjs`).
+  - Granadas, armadilhas, taser, spray e outros 29 itens abrem na mesa a área ou o teste de quem foi atingido, só para o mestre.
+  - Selos: criados no interlúdio (aba "Outros"), guardam o ritual. Quem conhece paga só o que a forma tem a mais; quem não conhece usa a normal, com teste. O selo se gasta mesmo na falha.
+  - Improvisar, Preparado para Tudo, Achado Conveniente, Profissão Perigo e O Calor do Momento abrem o catálogo só com o que o livro deixa. O improvisado some com "Fim da cena".
+  - Munição Jurada, Projétil de Lodo, Combustível de Sangue, Punhos Enraivecidos, Espelho Refletor e outros aparecem entre as opções ao rolar.
+  - O item escolhido por Foco Gravitacional não ocupa espaço (antes estava em Traço de Inconsistência, por engano).
+  - Só lembretes: as "uma vez por missão", o preço das maldições (Acostumado à Maldição) e o que a Dose d'A Praga dá.
+- [x] Leva 21, investigação, medo e perseguição (teste `cenas.mjs`). São 13 habilidades.
+  - Investigação ganhou, se o mestre marcar, as três ações e os eventos do Sobrevivendo ao Horror (2d6 por rodada). O mestre sorteia, e o que dá para rolar rola por todos.
+  - Cada pessoa vê as habilidades dela dentro de "Habilidades", ou junto da ação em que valem. O mestre cobra os PE da ficha na hora.
+  - Causalidade Fortuita e Esconderijo Desesperado contam sozinhas. Quem usa Sentido Premonitório vê o evento antes dos outros e paga 1 PE por rodada.
+  - Estigmado: depois do teste de medo, a pessoa pode trocar a perda de Sanidade por Vida. Apego Angustiado não desmaia a 0 de Vida e perde 2 de Sanidade no fim de cada vez, na mesa.
+  - Acolher o Terror só lembra que são duas vezes por sessão. O −1d20 da ação discreta também é lembrete.
+- [x] Leva 22, aliados e reações (testes `emprestar.mjs` e `aliados.mjs`). São 17 habilidades e 5 rituais.
+  - Habilidades, rituais e perícias de outra pessoa ficam na ficha só por um tempo, e saem no fim da cena ou no interlúdio.
+  - Transfusão Vital, Dissipar Ritual, Canalizar o Medo, Teletransporte e Milagre Ionizante têm um passo depois de conjurados, no próprio cartão.
+  - Dissipar mostra ao mestre os rituais ativos. Os que deixam bônus na ficha não guardam a DT: o mestre confere.
+  - Só lembretes: Ruído de Comunicação, Sincronia Conectiva, Conexão Comunicativa, Vontade Sobre-humana e Xeque-Mate. Manipular Entropia rola o dado, e a pessoa troca à mão.
+- [x] Leva 23, escolhas na criação e no nível (teste `aprender.mjs`): 30 habilidades que ensinam rituais, poderes ou proficiências.
+  - Nas fichas que já existem, o cartão mostra o que falta e tem "Já está na ficha", porque o site não sabe o que foi escolhido antes.
+  - Grimório: se o Intelecto subir, abre mais uma vaga (o livro não diz). O ritual lembra a ação completa, mas não a cobra.
+  - Pré-requisito que falta é avisado e não impede.
+  - Os rituais do homebrew que não estão no catálogo (Punho, Marca, Assembleia e Abismo do Medo, Fúria Mortal) ficam para a leva 24, com as respostas do Gabriel.

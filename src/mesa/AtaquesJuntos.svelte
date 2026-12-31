@@ -41,7 +41,7 @@
     const protecao = mestre.protecaoDe(alvo, [l.de])
     const camuflado = !!l.golpe && naoViu(protecao, d10.get(l.id)!)
     const normal = mestre.defesaDe(alvo)
-    const defesa = normal === null ? null : comCobertura(comEsquiva(defesaCom(normal, mestre.condicoesDe(alvo), l.corpoACorpo), especial?.como === 'esquiva' ? especial.valor : 0), protecao)
+    const defesa = normal === null ? null : comCobertura(comEsquiva(defesaCom(normal, mestre.condicoesNaDefesa(alvo), l.corpoACorpo), especial?.como === 'esquiva' ? especial.valor : 0), protecao)
     const resiste = mestre.descontosDe(alvo, catalogo) ?? SEM_RESISTENCIA
     const partes = l.golpe?.partes ?? []
     const passa = comBloqueio(danoQuePassa(l.dano, partes, resiste), especial?.como === 'bloqueio' ? especial.valor : 0)

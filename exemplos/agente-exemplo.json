@@ -94,7 +94,17 @@
             }
           },
           { "name": "Lanterna", "kind": "geral", "category": 0, "spaces": 1 },
-          { "name": "Balas curtas", "kind": "municao", "category": 0, "spaces": 1, "qty": 2 }
+          { "name": "Balas curtas", "kind": "municao", "category": 0, "spaces": 1, "qty": 2 },
+          {
+            "name": "Selo: Decadência",
+            "kind": "amaldicoado",
+            "catalogId": "selos-paranormais",
+            "reference": "Livro básico, p. 151",
+            "category": 2,
+            "spaces": 1,
+            "group": "Itens amaldiçoados",
+            "seal": { "easy": false, "supreme": false, "ritual": { "name": "Decadência", "catalogId": "decadencia", "element": "Morte", "circle": 1, "range": "Toque", "target": "1 ser", "duration": "Instantânea", "resistance": "Fortitude reduz à metade", "forms": { "normal": "2d8+2", "discente": "3d8+3" }, "extraCost": { "discente": 2 } } }
+          }
         ]
       },
       "description": {

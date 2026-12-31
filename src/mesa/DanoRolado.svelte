@@ -52,13 +52,13 @@
   let testes = $state<Record<string, { total: number; passou: boolean }>>({})
   $effect(() => {
     if (!ritual || lendo) return
-    const { chave, dt } = ritual
+    const { chave, dt, elemento = '' } = ritual
     const quem = alvos
     untrack(() => {
       for (const t of quem) {
         if (testes[t.id]) continue
         const { dados, bonus } = mestre.testeDeResistencia(t, chave, catalogo)
-        const { total } = rolarTeste(dados, bonus)
+        const { total } = rolarTeste(dados + mestre.dadosContra(t, elemento, catalogo), bonus)
         testes[t.id] = { total, passou: total >= dt }
       }
     })
@@ -79,7 +79,7 @@
   function defesa(t: Token) {
     const normal = mestre.defesaDe(t)
     if (normal === null) return null
-    const d = defesaCom(normal, mestre.condicoesDe(t), dano.alcance ? dano.alcance.chave === 'toque' : null)
+    const d = defesaCom(normal, mestre.condicoesNaDefesa(t), dano.alcance ? dano.alcance.chave === 'toque' : null)
     return comCobertura(comEsquiva(d, especial(t)?.como === 'esquiva' ? especial(t)!.valor : 0), protecao(t))
   }
 

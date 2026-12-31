@@ -24,6 +24,8 @@ export interface Efeito {
   dadoMinimo?: string
   /** Dano à parte, do mesmo tipo da arma quando `tipo` falta. */
   danoExtra?: { dados: string; tipo?: string; multiplica?: boolean }
+  /** Troca o tipo do dano da arma. */
+  tipo?: string
   /** Quanto cai o número que o d20 precisa tirar no crítico. */
   margem?: number
   multiplicador?: number
@@ -101,6 +103,7 @@ export function comEfeitos(ataque: Ataque, efeitos: Efeito[]): Ataque {
       attackBonus: a.attackBonus + (e.teste ?? 0),
       attackDice: a.attackDice + (e.dados ?? 0),
       damage: mudarDano(a.damage, e),
+      damageType: e.tipo ?? a.damageType,
       damageTable: a.damageTable.map((d) => mudarDano(d, e)),
       critMargin: Math.max(2, a.critMargin - (e.margem ?? 0)),
       critMult: a.critMult + (e.multiplicador ?? 0),

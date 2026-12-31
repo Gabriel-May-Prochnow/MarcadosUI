@@ -48,6 +48,8 @@ export interface Numeros {
   leves?: boolean
   /** Resistência a dano: 'Dano' = qualquer um, ou o tipo. */
   resiste?: Record<string, number>
+  /** Tipos de dano de que só passa a metade. */
+  metade?: string[]
 }
 
 export type TipoDeEscolha = 'elemento' | 'ritual' | 'pericia' | 'arma' | 'atributo' | 'item'
@@ -179,7 +181,7 @@ export const AUTOMATICAS: Record<string, Automatica> = {
   'ritual potente': { resumo: 'Soma Intelecto no dano e na cura dos rituais', ritual: (a) => ({ dano: a.attributes.INT }) },
   'tatuagem ritualistica': { resumo: 'Rituais de alcance pessoal em você custam 1 PE a menos', ritual: (_, __, r) => (/pessoal/i.test(r.range) && (!r.target.trim() || /voc[eê]/i.test(r.target)) ? { custo: -1 } : null) },
   'presenca poderosa': { resumo: 'Soma Presença ao limite de PE por turno, só para rituais', ritual: (a) => ({ limite: a.attributes.PRE }) },
-  'lamina maldita': { resumo: 'Amaldiçoar Arma custa 1 PE a menos, se você já conhecia o ritual', ritual: (_, __, r) => (/^amaldicoar arma\b/.test(semAcento(r.name).trim()) ? { custo: -1 } : null) },
+  'lamina maldita': { resumo: 'Amaldiçoar Arma custa 1 PE a menos, se você já conhecia o ritual', ritual: (_, h, r) => (/^amaldicoar arma\b/.test(semAcento(r.name).trim()) && !h.learned.includes('amaldicoar-arma') ? { custo: -1 } : null) },
   'olhar sinistro': { resumo: 'Ocultismo usa Presença, se for maior que o Intelecto', numeros: () => ({ atributos: { ocultismo: 'PRE' } }) },
   'tracado conjuratorio': { resumo: '+2 em Ocultismo, nas resistências e na DT dos rituais, dentro do símbolo', cena: true, numeros: () => ({ dtRituais: 2, pericias: { ocultismo: 2, ...resistencias(2) } }) },
   inabalavel: { resumo: 'Resistência 10 a dano mental', numeros: () => ({ mental: 10 }) },
@@ -302,6 +304,9 @@ export const AUTOMATICAS: Record<string, Automatica> = {
   },
   'ritual intenso': { resumo: 'Soma Presença no dano e na cura dos rituais', ritual: (a) => ({ dano: a.attributes.PRE }) },
   'ferramenta favorita': { resumo: 'O item escolhido conta uma categoria abaixo', escolha: 'item', categoria: (_, i, h) => +mesmoNome(escolhaDe(h), i.name) },
+  'foco gravitacional': { resumo: 'O item escolhido não ocupa espaço', escolha: 'item', espacosDoItem: (i, h) => (mesmoNome(escolhaDe(h), i.name) ? i.spaces : 0) },
+  'forcas para enfrentar': { resumo: 'Imune a medo', cena: true },
+  'instintos sanguinarios': { resumo: 'Com Afinidade: não é flanqueado nem fica desprevenido, e tem +5 nas resistências contra armadilhas' },
   'mochila de utilidades': { resumo: 'O item escolhido conta uma categoria abaixo e ocupa 1 espaço a menos', escolha: 'item', categoria: (_, i, h) => +mesmoNome(escolhaDe(h), i.name), espacosDoItem: (i, h) => +mesmoNome(escolhaDe(h), i.name) },
   'ferramenta de trabalho': { resumo: '+1 no ataque, no dano e na margem com a arma escolhida', escolha: 'arma', ataque: (c) => (mesmoNome(escolhaDe(c.h), c.ataque.name) ? { teste: 1, dano: 1, margem: 1 } : null) },
   'resistir a': { resumo: 'Resistência 10 ao elemento escolhido (20 com Afinidade)', escolha: 'elemento', numeros: (a, h) => (escolhaDe(h) ? { resiste: { [escolhaDe(h)]: a.abilities.filter((x) => nomeDaHabilidade(x) === 'resistir a' && mesmoNome(escolhaDe(x), escolhaDe(h))).length > 1 ? 20 : 10 } } : {}) },
@@ -443,7 +448,7 @@ export function efeitosNoAtaque(agente: Agente, ataque: Ataque): { nome: string;
       return efeito ? [{ nome: nomeBonito(h), efeito }] : []
     }),
     ...daCena.flatMap(({ efeito: x, forca }) => {
-      const efeito = x.ataque!(arma.tipo === 'Corpo a Corpo', forca, agente)
+      const efeito = x.ataque!(arma.tipo === 'Corpo a Corpo', forca, agente, { ataque, arma })
       return efeito ? [{ nome: x.nome, efeito }] : []
     }),
   ]
@@ -460,7 +465,7 @@ export interface SomaDosNumeros extends Required<Omit<Numeros, 'pericias' | 'atr
 }
 
 export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNumeros {
-  const r: SomaDosNumeros = { pericias: {}, origens: {}, defesa: 0, bloqueio: 0, carga: 0, pe: 0, limitePe: 0, dtRituais: 0, mental: 0, dados: 0, dadosDe: {}, atributos: {}, atributosMais: { AGI: 0, FOR: 0, INT: 0, PRE: 0, VIG: 0 }, pv: 0, espacos: 0, leves: false, resiste: {} }
+  const r: SomaDosNumeros = { pericias: {}, origens: {}, defesa: 0, bloqueio: 0, carga: 0, pe: 0, limitePe: 0, dtRituais: 0, mental: 0, dados: 0, dadosDe: {}, atributos: {}, atributosMais: { AGI: 0, FOR: 0, INT: 0, PRE: 0, VIG: 0 }, pv: 0, espacos: 0, leves: false, resiste: {}, metade: [] }
   const fontes = [
     ...ligadas(agente).map(({ h, a, forca }) => {
       const numeros = { ...a.numeros?.(agente, h, { forca, machucado }) }
@@ -476,7 +481,7 @@ export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNu
     ...efeitosEmUso(agente).map(({ efeito, forca }) => ({ nome: efeito.nome, numeros: efeito.numeros?.(forca, agente) ?? {} })),
   ]
   for (const { nome, numeros } of fontes) {
-    const { pericias = {}, mental = 0, atributos, dadosDe = {}, atributosMais = {}, leves = false, resiste = {}, ...n } = numeros
+    const { pericias = {}, mental = 0, atributos, dadosDe = {}, atributosMais = {}, leves = false, resiste = {}, metade = [], ...n } = numeros
     for (const [chave, valor] of Object.entries(pericias)) {
       if (!valor) continue
       r.pericias[chave] = (r.pericias[chave] ?? 0) + valor
@@ -488,6 +493,7 @@ export function numerosAutomaticos(agente: Agente, machucado = false): SomaDosNu
     }
     for (const [chave, valor] of Object.entries(atributosMais)) r.atributosMais[chave as Atributo] += valor
     r.leves ||= leves
+    r.metade.push(...metade.filter((t) => !r.metade.includes(t)))
     for (const [tipo, valor] of Object.entries(resiste)) r.resiste[tipo] = Math.max(r.resiste[tipo] ?? 0, valor)
     for (const [chave, valor] of Object.entries(n)) r[chave as 'defesa'] += valor
     Object.assign(r.atributos, atributos)

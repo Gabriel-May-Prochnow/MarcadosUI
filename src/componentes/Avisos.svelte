@@ -23,7 +23,7 @@
         {:else if aviso.rolagem}
           <div class="detalhe">
             <code>{aviso.rolagem.detail.split(' = ')[0]}</code>
-            <span class="total">{aviso.rolagem.total}</span>
+            {#if aviso.rolagem.total || aviso.rolagem.dice.length}<span class="total">{aviso.rolagem.total}</span>{/if}
           </div>
         {/if}
         {#if aviso.texto}<p>{aviso.texto}</p>{/if}
@@ -169,6 +169,10 @@
     :global(body:has(.vez)) .avisos {
       top: calc(72px + var(--altura-faixa, 0px) + env(safe-area-inset-top));
       bottom: auto;
+    }
+    /* Só os dois últimos: mais que isso cobriria a barra da vez. */
+    :global(body:has(.vez)) .avisos > :global(:nth-last-child(n + 3)) {
+      display: none;
     }
   }
   @keyframes entrar {

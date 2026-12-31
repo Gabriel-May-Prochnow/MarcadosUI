@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { getContext } from 'svelte'
+  import { Destinos, paraConjurar } from '../lib/destinoDoRitual.svelte'
+  import { naoCabe, ritualQueFica } from '../lib/efeitosDeRitual'
+  import { MESA_DA_FICHA, type MesaDaFicha } from '../lib/mesa/alcance'
+  import ParaQuem from './ParaQuem.svelte'
   // Conjuração complexa: símbolo, componentes e invocação, uma etapa por rodada. Também os rituais desconhecidos,
   // que falhando causam um desastre.
   import { conjuracao, acabarConjuracao, guardarConjuracao, lerConjuracao } from '../lib/conjuracao.svelte'
@@ -45,6 +50,10 @@
   const guardavel = $derived(c && !c.desconhecido ? podeGuardar(agente, c.ritual) : null)
   const dados = $derived(c && conta && complexa ? comMaisDados(c.ritual.forms[c.forma].trim(), conta.maisDados + complexa.maisDados) + (c.ritual.forms[c.forma].trim() && conta.dano ? `+${conta.dano}` : '') : '')
 
+  const mesa = getContext<MesaDaFicha | undefined>(MESA_DA_FICHA)
+  const destinos = new Destinos()
+  const falta = $derived(c ? naoCabe(ritualQueFica(c.ritual, c.forma), destinos.de(c.ritual.id)) : '')
+
   const fechar = () => {
     conjuracao.aberta = false
     conjuracao.desastre = null
@@ -63,6 +72,7 @@
       teste: $state.snapshot(teste),
       complexa: $state.snapshot(complexa),
       guardar: c.guardar ? guardavel : null,
+      ...paraConjurar(ritual, c.forma, destinos.de(ritual.id), mesa),
       aoFim: (passou) => {
         if (passou || !desconhecido) return
         rolarDesastre(ritual, (d) => {
@@ -155,6 +165,7 @@
             {@render escolha(c.forma === f, NOMES_FORMAS[f], c.ritual.forms[f], () => (c.forma = f), `${contaDoRitual(agente, c.ritual, f, c.opcoes).custo} ${sigla}`)}
           {/each}
         </div>
+        {#if !c.guardar || !guardavel}<ParaQuem {agente} r={c.ritual} destino={destinos.de(c.ritual.id)} />{/if}
         <p class="fraco">Aqui você usa as formas como se tivesse um círculo a mais.</p>
         {#each outras as o (o.id)}
           {@render escolha(c.opcoes.includes(o.id), o.id === 'acelerar' ? 'Uma rodada a menos' : `${o.nome}: ${o.rotulo.toLowerCase()}`, o.id === 'acelerar' ? 'Acelerar Ritual: as etapas 2 e 3 na mesma rodada.' : o.dica, () => (c.opcoes = alternarOpcaoDoRitual(c.opcoes, o.id, agente)), o.custo ? `+${o.custo} ${sigla}` : '')}
@@ -172,6 +183,7 @@
           {#if conta.pv}<div><dt>Vida</dt><dd>−{conta.pv}</dd></div>{/if}
         </dl>
         {#each complexa.motivos as m (m)}<small>{m}</small>{/each}
+        {#if falta}<p class="aviso">{falta}.</p>{/if}
         {#if custo > maximo}<p class="aviso">Custa {custo} {sigla}, e o seu limite nesta conjuração é {maximo}.</p>{/if}
         <p class="fraco">Se falhar, o ritual não funciona e o custo é pago do mesmo jeito.</p>
       {/if}
@@ -185,7 +197,7 @@
       {#if c.etapa < 3}
         <button class="botao-primario" onclick={() => c.etapa++}>Próxima etapa</button>
       {:else}
-        <button class="botao-primario" onclick={invocar} disabled={ocupado || ficha.somenteLeitura}>Invocar <b>{custo} {sigla}</b></button>
+        <button class="botao-primario" onclick={invocar} disabled={ocupado || !!falta || ficha.somenteLeitura}>Invocar <b>{custo} {sigla}</b></button>
       {/if}
     {/snippet}
   </Modal>

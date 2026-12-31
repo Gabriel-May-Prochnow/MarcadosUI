@@ -12,6 +12,7 @@
     circuloMaximo = 4,
     titulo = 'Adicionar ritual do catálogo',
     verbo,
+    so = () => true,
   }: {
     aberto: boolean
     onfechar: () => void
@@ -22,9 +23,11 @@
     titulo?: string
     /** O que o botão de cada ritual faz, no lugar de adicionar. */
     verbo?: string
+    /** Quais aparecem. */
+    so?: (r: RitualCatalogo) => boolean
   } = $props()
 
-  const entradas = $derived(RITUAIS.filter((r) => r.circulo <= circuloMaximo))
+  const entradas = $derived(RITUAIS.filter((r) => r.circulo <= circuloMaximo && so(r)))
   const CIRCULOS = [1, 2, 3, 4].map((c) => ({ nome: `${c}º círculo`, filtro: (r: RitualCatalogo) => r.circulo === c }))
   // "Varia" (ex.: Amaldiçoar Arma) aparece em todos os elementos exceto Medo.
   const doElemento = (el: string) => (r: RitualCatalogo) =>

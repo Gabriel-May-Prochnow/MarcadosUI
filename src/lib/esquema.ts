@@ -121,12 +121,16 @@ export const habilidadeSchema = z.object({
   choice: texto(),
   /** Nas que treinam uma perícia "ou +2 se já for treinado": true = ela treinou, false = já era. null = pelo treino de agora. */
   trained: z.boolean().nullable().default(null),
+  /** Ids do que ela já ensinou (`aprendizados.ts`). '' = a pessoa disse que já estava na ficha. */
+  learned: z.array(z.string()).default([]),
   /** PE gastos ao usar. null = lido do catálogo ou da descrição (ver `gasto.ts`); 0 = não gasta. */
   cost: z.number().int().min(0).nullable().default(null),
   /** Entrada do catálogo que originou este registro ('' = criado à mão). */
   catalogId: texto(),
   /** Referência ao livro, ex.: "Livro básico, p. 124". */
   reference: texto(),
+  /** Só por um tempo (`emprestados.ts`): até o fim da cena, o próximo interlúdio ou ser usado uma vez. '' = é da pessoa. */
+  temporary: z.enum(['', 'scene', 'rest', 'once']).default(''),
 })
 
 export const ritualSchema = z.object({
@@ -152,6 +156,9 @@ export const ritualSchema = z.object({
   catalogId: texto(),
   /** Referência ao livro, ex.: "Livro básico, p. 124". */
   reference: texto(),
+  temporary: z.enum(['', 'scene', 'rest', 'once']).default(''),
+  /** Está no grimório, e não na memória: antes de conjurar, uma ação completa. */
+  grimoire: z.boolean().default(false),
 })
 
 /** O catálogo dizia que os +3 PE de Desacelerar Impacto eram da forma verdadeira; no livro são da discente. */
@@ -243,6 +250,12 @@ export const itemSchema = z.object({
   usesToday: z.number().int().min(0).default(0),
   /** O que o item guarda: cargas, PV ou PE. */
   charge: z.number().int().min(0).default(0),
+  /** Feito na hora: some no fim da cena. */
+  temporary: z.boolean().default(false),
+  /** Não conta no limite de itens da patente (O Crime Compensa). */
+  offLimit: z.boolean().default(false),
+  /** Selo paranormal: o ritual que ele guarda e o que quem fez sabia (ver `selos.ts`). */
+  seal: z.object({ ritual: ritualSchema, easy: z.boolean().default(false), supreme: z.boolean().default(false) }).nullable().default(null),
   /** Entrada do catálogo que originou este registro ('' = criado à mão). */
   catalogId: texto(),
   /** Referência ao livro, ex.: "Livro básico, p. 124". */

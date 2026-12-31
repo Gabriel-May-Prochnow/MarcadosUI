@@ -63,7 +63,7 @@ export interface MesaDaFicha {
   /** Personagens de outras fichas à vista: os que estão no alcance ou, com o dono desta fora do mapa, todos. */
   aliados: (chave: ChaveAlcance) => { id: string; nome: string }[]
   /** Conta ao mestre a habilidade usada nestes aliados. */
-  ajudar: (ajuda: ChaveAjuda, forca: number, alvos: string[]) => void
+  ajudar: (ajuda: ChaveAjuda, forca: number, alvos: string[], efeito?: string) => void
 }
 
 /** Só encostar na borda não conta: senão, o alcance de 6 quadrados pegaria também o sétimo. */

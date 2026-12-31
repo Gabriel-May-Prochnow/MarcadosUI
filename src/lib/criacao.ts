@@ -2,6 +2,7 @@
 // Funções puras (testadas em criacao.test.ts); a tela é `src/paginas/Criar.svelte`.
 // Regras do livro básico; quantidades por classe em `catalogo/criacao.ts`.
 
+import { aplicarEscolhas, aprenderFixos, escolhasAbertas, faltamEscolher, sabe, sabeUsar } from './aprendizados'
 import { anotarTreinos } from './habilidadesAutomaticas'
 import { circuloDoNex } from './interludio'
 import { z } from 'zod'
@@ -86,6 +87,8 @@ export const escolhasSchema = z.object({
   /** Poder de cada vaga: chave da vaga → id do catálogo. */
   poderes: z.record(z.string(), z.string()).catch(() => ({})),
   rituais: lista(),
+  /** O que as habilidades ensinam: chave de `escolhasAbertas` → um id por vaga ('' = falta). */
+  aprendidos: z.record(z.string(), z.array(z.string())).catch(() => ({})),
   patente: z.enum(PATENTES).catch('Recruta'),
   itens: z
     .array(z.object({ id: z.string(), qtd: z.number().int().min(1).max(99), equipado: z.boolean() }))
@@ -414,11 +417,12 @@ export interface ResumoEquipamento {
 }
 
 export function semProficiencia(e: Escolhas, i: ItemCatalogo): boolean {
-  const sabe = criacaoDaClasse(e)?.proficiencias.toLowerCase()
-  if (!sabe) return false
-  if (i.arma) return !sabe.includes(`armas ${i.arma.proficiencia.toLowerCase()}`)
+  const daClasse = criacaoDaClasse(e)?.proficiencias
+  if (!daClasse) return false
+  const texto = montarAgente(e).proficiencies
+  if (i.arma) return !sabeUsar(texto, i.arma)
   if (i.tipo !== 'protecao') return false
-  return i.id !== 'protecao-leve' || !sabe.includes('proteções leves')
+  return !sabe(texto, i.id === 'protecao-leve' ? 'Proteções leves' : 'Proteções pesadas')
 }
 
 export function resumoEquipamento(e: Escolhas): ResumoEquipamento {
@@ -535,6 +539,11 @@ export function pendencias(e: Escolhas): Pendencia[] {
     for (const circulo of circulosDemais(e)) falta('poderes', `Há rituais de ${circulo}º círculo ou maior a mais para o NEX`)
   }
 
+  for (const x of escolhasEnsinadas(e)) {
+    const n = faltamEscolher(x, e.aprendidos)
+    if (n) falta('poderes', `Escolher o que ${x.nome} ensina${n > 1 ? `: faltam ${n}` : ''}`)
+  }
+
   const eq = resumoEquipamento(e)
   if (eq.limites)
     eq.porCategoria.forEach((n, i) => {
@@ -550,12 +559,10 @@ export function lembretes(e: Escolhas): string[] {
   const ids = poderesDaFicha(e).map((x) => x.poder.id)
   if (ids.includes('dedicacao'))
     r.push('Dedicação: o PE já entrou para o NEX atual e sobe junto quando você usar “Passar de nível” na ficha. O +1 no limite de PE por turno é ajustado na ficha.')
-  if (ids.includes('aprender-ritual')) r.push('Aprender Ritual: adicione o ritual pela aba Rituais da ficha.')
   if (ids.some(ehTreinamento) && e.nex >= 35)
     r.push('Treinamento em Perícia: aqui ele dá duas perícias novas. Para subir o grau de uma que já tem, mude na ficha.')
   if (ids.includes('hb-holista-estudo-individual')) r.push('Estudo Individual: escolha os atributos na parte Perícias da ficha.')
   if (ids.includes('hb-cartomante-poker-face')) r.push('Poker Face: treine Enganação na ficha, se ainda não tiver.')
-  if (ids.includes('hb-atirador-paranormal-pente-amaldicoado')) r.push('Pente Amaldiçoado: adicione o ritual Amaldiçoar Arma pela aba Rituais da ficha.')
   return r
 }
 
@@ -586,6 +593,9 @@ export function habilidadeEscolhida(classe: ClasseCalculo | '', nex: number, p: 
     description: [nota, descricao].filter(Boolean).join('\n\n'),
   }
 }
+
+/** O que as habilidades escolhidas deixam aprender. */
+export const escolhasEnsinadas = (e: Escolhas) => escolhasAbertas(montarAgente({ ...e, aprendidos: {} }))
 
 /** Monta a ficha com as escolhas feitas até agora. `descricao`: texto do catálogo guardado na conta. */
 export function montarAgente(escolhas: Escolhas, descricao: (id: string) => string = () => ''): Agente {
@@ -624,6 +634,8 @@ export function montarAgente(escolhas: Escolhas, descricao: (id: string) => stri
     },
     description: { appearance: e.aparencia, personality: e.personalidade, history: e.historico, goal: e.objetivo },
   })
+  aprenderFixos(agente, [...agente.abilities], descricao)
+  aplicarEscolhas(agente, escolhasAbertas(agente), e.aprendidos, descricao)
   anotarTreinos(agente)
   return agente
 }

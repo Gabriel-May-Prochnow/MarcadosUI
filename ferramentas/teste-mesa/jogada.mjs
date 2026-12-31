@@ -32,7 +32,7 @@ const agente = {
   id: ficha,
   info: { ...base.info, name: 'Roberto', class: 'Combatente' },
   resources: { ...base.resources, pe: { current: 12 } },
-  rituals: { dt: 20, list: [ritual('Eletrocussão', 'Energia', 'Curto', 'Fortitude parcial', '20'), ritual('Sem dano', 'Conhecimento', 'Curto', 'Vontade anula', ''), ritual('Escudo mental', 'Conhecimento', 'Toque', 'Vontade anula', '10', 5)] },
+  rituals: { dt: 20, list: [ritual('Relâmpago', 'Energia', 'Curto', 'Fortitude parcial', '20'), ritual('Sem dano', 'Conhecimento', 'Curto', 'Vontade anula', ''), ritual('Escudo mental', 'Conhecimento', 'Toque', 'Vontade anula', '10', 5)] },
   attacks: [ataque('fz', 'Fuzil', 'Longo', 'pontaria', '21', 60, 'Balístico'), ataque('ps', 'Pistola', 'Médio', 'pontaria', '10', -60, 'Balístico'), ataque('fc', 'Faca', '-', 'luta', '1d4+2', 0, 'Corte')],
 }
 await gravar(`campanhas/${m.campanha}`, { name: 'Teste', gmUid: m.uid, gmName: 'Mestre', members: [uid], createdAt: new Date().toISOString() })
@@ -137,12 +137,12 @@ await parte('Ataque Especial', async () => {
 
 await parte('Ritual com resistência', async () => {
   await barra().getByRole('button', { name: 'Rituais' }).click()
-  conferir((await barra().locator('.rituais .nome strong').allTextContents()).join() === 'Eletrocussão,Escudo mental,Sem dano', 'os rituais da ficha')
+  conferir((await barra().locator('.rituais .nome strong').allTextContents()).join() === 'Escudo mental,Relâmpago,Sem dano', 'os rituais da ficha')
   conferir((await barra().getByText('Alvo fora do alcance').count()) === 1, 'avisa o que não chega no alvo')
   await foto(B, 'jogada-5-rituais')
   conferir((await barra().getByRole('button', { name: /, forma / }).count()) === 0, 'as formas só abrem ao tocar no ritual')
-  await barra().getByRole('button', { name: /^Eletrocussão/ }).click()
-  await barra().getByRole('button', { name: /^Usar Eletrocussão/ }).click()
+  await barra().getByRole('button', { name: /^Relâmpago/ }).click()
+  await barra().getByRole('button', { name: /^Usar Relâmpago/ }).click()
   await dano.getByText('Fortitude contra DT 20').waitFor()
   conferir(await gastou(11), 'gastou 1 PE')
   const teste = dano.getByRole('button', { name: /passou|falhou/ })
@@ -185,7 +185,7 @@ await parte('Conjuração complexa pela barra', async () => {
   await B.waitForTimeout(1500)
   const rituais = barra().getByRole('button', { name: 'Rituais' })
   if (!(await barra().locator('.rituais').count())) await rituais.click()
-  await barra().getByRole('button', { name: /^Eletrocussão/ }).click()
+  await barra().getByRole('button', { name: /^Relâmpago/ }).click()
   await barra().getByRole('button', { name: /^Começar a conjurar/ }).click()
   const janela = B.locator('dialog[open]')
   await janela.getByRole('button', { name: 'Próxima etapa' }).click()

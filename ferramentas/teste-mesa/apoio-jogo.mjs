@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { abrirMestre, entrarNaConta, esperar, gravar, mapaDeTeste, playwright, SITE, vigiar } from './apoio.mjs'
 
-export async function prepararJogo({ pericias = [] } = {}) {
+export async function prepararJogo({ pericias = [], /** Muda a ficha antes de gravar. */ mudar = () => {} } = {}) {
   const pasta = process.argv[2]
   const pw = playwright()
   const navegador = await pw.chromium.launch()
@@ -30,6 +30,7 @@ export async function prepararJogo({ pericias = [] } = {}) {
     agente.info.name = personagem
     // O bônus deixa o resultado certo (menos no 20 natural).
     for (const c of ['percepcao', 'investigacao', 'intuicao', ...pericias]) agente.skills[c] = { ...agente.skills[c], other: bonus }
+    mudar(agente, nome)
     await gravar(`agentes/${id}`, { json: JSON.stringify(agente), name: personagem, ownerName: nome, updatedAt: agora(), version: 1, ownerId: uid, campaignId: m.campanha, private: false, gmCanEdit: true, anyoneCanEdit: false })
     p.setDefaultTimeout(8000)
     return { p, uid, id, nome }

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Na vez do jogador: em quem ele mira, os ataques da ficha num toque e "Terminar a minha vez". Sem a conta
   // aberta ou sem ficha na campanha, só o alvo e o botão de terminar.
+  import { setContext } from 'svelte'
   import { totalDePontos } from '../lib/pontosTemporarios'
   import { ficha as aberto } from '../lib/estado.svelte'
   import type { Ataque, Ritual } from '../lib/esquema'
@@ -8,7 +9,8 @@
   import { comEfeitos } from '../lib/efeitoRolagem'
   import { efeitosNoAtaque } from '../lib/habilidadesAutomaticas'
   import { nomesDoUso } from '../lib/habilidadesClasse'
-  import { alcanceDoAtaque, noAlcance, type ChaveAlcance } from '../lib/mesa/alcance'
+  import { alcanceDoAtaque, MESA_DA_FICHA, noAlcance, type ChaveAlcance, type MesaDaFicha } from '../lib/mesa/alcance'
+  import type { paraConjurar } from '../lib/destinoDoRitual.svelte'
   import type { Token } from '../lib/mesa/cena'
   import { TURNOS_PARA_MORRER, type ModoEspera } from '../lib/mesa/iniciativa'
   import { nomeDosDados, somaDosAjustes } from '../lib/mesa/posicao'
@@ -18,12 +20,16 @@
   import Manobras from '../ficha/Manobras.svelte'
   import UsarNaRolagem from '../ficha/UsarNaRolagem.svelte'
   import Icone from '../componentes/Icone.svelte'
+  import { acaoDoRitual } from '../lib/acoesDaVez'
+  import { gastarAcao } from '../lib/acoesDaVez.svelte'
+  import AcoesDaVez from './AcoesDaVez.svelte'
   import Ajustes from './Ajustes.svelte'
   import BotaoAtaque from './BotaoAtaque.svelte'
   import CartaoDaVez from './CartaoDaVez.svelte'
   import EscolherDefesa from './EscolherDefesa.svelte'
   import Esperar from './Esperar.svelte'
   import RituaisDaVez from './RituaisDaVez.svelte'
+  import Sustentados from '../ficha/Sustentados.svelte'
   import ConjuracaoComplexa from '../ficha/ConjuracaoComplexa.svelte'
 
   let {
@@ -84,14 +90,29 @@
   function atacar(ataque: Ataque) {
     if (esperando) return
     pausa()
+    gastarAcao('padrao')
     rolarAtaqueDaFicha(comAjustes(ataque), { daMesa: true })
   }
 
-  function conjurar(ritual: Ritual, forma: FormaRitual) {
+  // Os rituais em aliados usam o mesmo caminho da ficha ao lado do mapa.
+  setContext<MesaDaFicha>(MESA_DA_FICHA, {
+    noMapa: true,
+    vendo: undefined,
+    verAlcance: () => {},
+    aliados: (chave) => {
+      const vistas = new Set<string>()
+      return noAlcance(jogador.cena, token, chave).filter((t) => t.fichaId && t.fichaId !== ficha && !t.oculto && !vistas.has(t.fichaId) && vistas.add(t.fichaId)).map((t) => ({ id: t.id, nome: t.nome || 'Personagem sem nome' }))
+    },
+    ajudar: (ajuda, forca, alvos, efeito) => ficha && jogador.ajudar(ficha, ajuda, forca, alvos, efeito),
+  })
+
+  function conjurar(ritual: Ritual, forma: FormaRitual, para: ReturnType<typeof paraConjurar>) {
     if (esperando) return
     pausa()
     tela = 'ataques'
-    void usarRitual(ritual, forma)
+    void usarRitual(ritual, forma, [], para)
+    const acao = acaoDoRitual(ritual.execution)
+    if (acao) gastarAcao(acao)
   }
 
   function esperar(como: ModoEspera) {
@@ -114,17 +135,18 @@
     <div class="atalhos"><button onclick={() => (mostrarAtaques = true)}>Mostrar os ataques</button></div>
   {:else}
   <p class:sem={!alvo} role="status">{#if alvo}Alvo: <strong>{alvo.nome || 'Token sem nome'}</strong>{:else}Toque no mapa em quem você vai atacar.{/if}</p>
-  {#if agente}<ConjuracaoComplexa />{/if}
+  {#if agente}<AcoesDaVez {token} {agente} rodada={jogador.cena.iniciativa?.rodada ?? 0} />{/if}
+  {#if agente}<Sustentados rodada={jogador.cena.iniciativa?.rodada ?? 0} /><ConjuracaoComplexa />{/if}
   {#if agente && tela !== 'rituais'}<Ajustes ajustes={[...jogador.ajustes.perto, ...(tela === 'manobras' ? [] : jogador.ajustes.longe)]} bind:desligados />{/if}
   {#if agente && especial}
     <div class="titulo"><strong>{especial.name || 'Ataque'}</strong><button onclick={() => (especial = null)}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
-    <UsarNaRolagem pericia={especial.skill} ataque={comAjustes(especial)} daMesa aoRolar={() => ((especial = null), pausa())} />
+    <UsarNaRolagem pericia={especial.skill} ataque={comAjustes(especial)} daMesa aoRolar={() => ((especial = null), gastarAcao('padrao'), pausa())} />
   {:else if agente && tela === 'rituais'}
     <div class="titulo"><span><strong>Rituais</strong> <small class="sem">Você tem {Math.max(0, agente.resources[recursoDoGasto(agente).chave].current) + totalDePontos(agente.scene)} {recursoDoGasto(agente).sigla}</small></span><button onclick={() => (tela = 'ataques')}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
     <RituaisDaVez {agente} chega={alcanca} desligado={esperando} usar={conjurar} />
   {:else if agente && tela === 'manobras'}
     <div class="titulo"><strong>Manobras</strong><button onclick={() => (tela = 'ataques')}><Icone nome="voltar" tamanho={16} /> Voltar</button></div>
-    <Manobras daMesa dados={somaDosAjustes(jogador.ajustes.perto, desligados)} desligado={esperando} aoRolar={() => ((tela = 'ataques'), pausa())} />
+    <Manobras daMesa dados={somaDosAjustes(jogador.ajustes.perto, desligados)} desligado={esperando} aoRolar={() => ((tela = 'ataques'), gastarAcao('padrao'), pausa())} />
   {:else if agente}
     {#if ataques.length}
       <ul>
