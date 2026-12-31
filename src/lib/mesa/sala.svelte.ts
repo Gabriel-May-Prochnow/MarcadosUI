@@ -2,6 +2,7 @@
 // jogadores, confere e repassa a todos. O do jogador mostra o que o mestre manda.
 
 import { JEITOS } from './perseguicao'
+import { CAUSALIDADE_SEMPRE } from './poderesDeCena'
 import { achar, vezes } from '../efeitoRolagem'
 import type { Firestore, Unsubscribe } from 'firebase/firestore'
 import type { ArmazenamentoAgentes, Rolagem } from '../armazenamento'
@@ -709,7 +710,7 @@ export interface FichaMesa {
   iniciativa: { valorAtributo: number; bonus: number }
   resistencias: Record<ChaveResistencia, TesteMesa>
   vigor: number
-  forca: number
+  atributos: Record<string, number>
   pericias: Record<string, PericiaDaFicha>
   /** Habilidades que mudam a perseguição e a furtividade. */
   jeitos: string[]
@@ -3377,7 +3378,7 @@ export class SalaMestre extends Sala {
   /** O mesmo na ficha, de onde quer que a mudança tenha vindo: da mesa, do Escudo ou do próprio jogador. */
   private async marcarCaido(id: string, antes: number) {
     const ficha = this.fichas.find((f) => f.id === id)
-    const condicoes = ficha?.editavel && condicoesAoMudarPv(ficha.condicoes, antes, ficha.pv.atual)
+    const condicoes = ficha?.editavel && condicoesAoMudarPv(ficha.condicoes, antes, ficha.pv.atual, ficha.jeitos.includes('apego angustiado'))
     if (!ficha || !condicoes) return
     const mudadas = [...new Set([...ficha.condicoes, ...condicoes])].filter((c) => ficha.condicoes.includes(c) !== condicoes.includes(c))
     const gravou = await this.mudarFicha(ficha, { condicoes }, (bruto) => {
@@ -3484,9 +3485,10 @@ export class SalaMestre extends Sala {
   }
 
   /** Tira Vida ou o que faz as vezes da Sanidade. Devolve false se a ficha não deixa o mestre mudar. */
-  async perder(id: string, oque: 'pv' | 'mental', n: number): Promise<boolean> {
+  async perder(id: string, oque: 'pv' | 'mental' | 'pe', n: number): Promise<boolean> {
     const ficha = this.fichas.find((f) => f.id === id)
     if (!ficha?.editavel) return false
+    if (oque === 'pe') return this.somarNaFicha(ficha, usaPD(ficha) ? 'pd' : 'pe', -n)
     if (oque === 'mental') return this.somarNaFicha(ficha, usaPD(ficha) ? 'pd' : 'san', -n)
     const novo = gastarVida(ficha.temporaria, ficha.pv.atual, n)
     return this.mudarFicha(ficha, { pv: { ...ficha.pv, atual: novo.atual }, temporaria: novo.lista }, (bruto) => {
@@ -3495,6 +3497,11 @@ export class SalaMestre extends Sala {
       bruto.resources.pv.current = novo.atual
       if (novo.lista) (bruto.scene ??= {}).tempPv = novo.lista.map((v) => ({ ...v }))
     })
+  }
+
+  pontos(id: string): number {
+    const r = this.fichas.find((f) => f.id === id)?.recursos.find((r) => r.chave === 'pd' || r.chave === 'pe')
+    return r ? r.atual + (r.temporarios ?? 0) : 0
   }
 
   private mandarJogo(jogador: Jogador) {
@@ -3782,7 +3789,7 @@ export class SalaMestre extends Sala {
     Object.assign(linha, { total: r.total, passou, perda, resistiu, falta: ficha.editavel ? perda : 0, ...(pd && { abalo: abaloDaPerda(pd.atual, perda, pd.max) }) })
     if (jogador) {
       const pele = jogador.pele ?? peleDoTema('sangue')
-      jogador.ligacao.enviar({ t: 'presenca', pedido: pedidoId, id: tokenId, nome: linha.nome, dt: pedido.dt, total: r.total, passou, perda, resistiu, sigla: SIGLA_PERDA[linha.chave], aMao: !ficha.editavel, dados: dadosDaMesa(dados), pele } satisfies MensagemMestre)
+      jogador.ligacao.enviar({ t: 'presenca', pedido: pedidoId, id: tokenId, nome: linha.nome, dt: pedido.dt, total: r.total, passou, perda, resistiu, sigla: SIGLA_PERDA[linha.chave], aMao: !ficha.editavel, vida: ficha.editavel && perda > 0 && ficha.jeitos.includes('estigmado'), dados: dadosDaMesa(dados), pele } satisfies MensagemMestre)
     } else dados3d.jogar(dadosDaMesa(dados), $state.snapshot(dados3d.pele), false, () => {})
     setTimeout(() => void this.descontarPresenca(linha), ESPERA_DOS_DADOS)
     this.agendarEnvio(pedido.cena)
@@ -3804,6 +3811,21 @@ export class SalaMestre extends Sala {
     if (tirado && !(await this.somarNaFicha(ficha, linha.chave, -tirado))) linha.tirado = 0
     this.guardarPresencas()
   }
+
+  /** Estigmado: a perda de Sanidade vira perda de Vida. A pedido do dono ou do mestre. */
+  async trocarPorVida(pedidoId: string, tokenId: string, jogador?: Jogador) {
+    const linha = this.presencas.find((p) => p.id === pedidoId)?.linhas.find((l) => l.token === tokenId)
+    const ficha = this.fichas.find((f) => f.id === linha?.ficha)
+    if (!linha || !ficha || !this.podeTrocarPorVida(linha) || (jogador && !this.jogaCom(jogador, ficha.id))) return
+    const n = linha.perda
+    linha.emVida = true
+    linha.falta = 0
+    // O que a mente perdeu volta antes; se ainda não saiu, não sai mais.
+    await this.devolverPresenca(linha)
+    await this.perder(ficha.id, 'pv', n)
+    this.guardarPresencas()
+  }
+  podeTrocarPorVida = (l: LinhaPresenca) => l.total !== null && !!l.perda && !l.emVida && (l.falta > 0 || l.tirado > 0) && !!this.fichas.find((f) => f.id === l.ficha)?.jeitos.includes('estigmado')
 
   /** O mestre volta atrás: a ficha recebe de novo o que perdeu neste teste. */
   async devolverPresenca(linha: LinhaPresenca) {
@@ -3879,6 +3901,16 @@ export class SalaMestre extends Sala {
 
   /** Começou a vez de um personagem morrendo; no terceiro turno ele morre. */
   aoComecarMorrendo: (nome: string, turnos: number) => void = () => {}
+  /** Apego Angustiado: acabou a rodada morrendo e acordado. */
+  aoSofrerAcordado: (nome: string, sigla: string, saiu: boolean) => void = () => {}
+
+  private async sofrerAcordados(cenaId: string, ids: string[]) {
+    for (const t of this.viva(cenaId).tokens.filter((t) => ids.includes(t.id))) {
+      const ficha = this.fichaDo(t)
+      if (!ficha?.jeitos.includes('apego angustiado') || !ficha.condicoes.includes('morrendo') || ficha.condicoes.includes('inconsciente')) continue
+      this.aoSofrerAcordado(ficha.nome, usaPD(ficha) ? 'PD' : 'Sanidade', await this.perder(ficha.id, 'mental', 2))
+    }
+  }
 
   /** Acaba o combate: quem não está mais morrendo começa o próximo sem marcas. */
   encerrarCombate() {
@@ -3924,6 +3956,7 @@ export class SalaMestre extends Sala {
       }
     })()
     if (comecos.length || acabou.length) void this.rolarComecos(cenaId, comecos, sentido === 1 ? acabou : [], sentido === 1 ? daVez(this.viva(cenaId).iniciativa?.vez) : [])
+    void this.sofrerAcordados(cenaId, acabou)
     const quem = morrendo as Token | null
     if (quem) {
       const ficha = this.fichaDo(quem)
@@ -4103,10 +4136,10 @@ export class SalaMestre extends Sala {
           iniciativa: { valorAtributo: dadosEm('iniciativa'), bonus: calc.pericias.iniciativa.bonus },
           resistencias: { fortitude: resistencia('fortitude'), reflexos: resistencia('reflexos'), vontade: resistencia('vontade') },
           vigor: agente.attributes.VIG,
-          forca: agente.attributes.FOR,
+          atributos: { ...agente.attributes },
           alerta: vezes(agente, 'instintos sanguinarios') > 1,
-          jeitos: [...JEITOS.filter((n) => achar(agente, n)), ...jeitosDosRituais(agente.scene.effects)],
-          pericias: Object.fromEntries(Object.entries(calc.pericias).map(([c, p]) => [c, { dados: dadosEm(c), bonus: p.bonus, treinada: (agente.skills[c]?.training ?? 0) > 0 }])),
+          jeitos: [...JEITOS.filter((n) => achar(agente, n)), ...(vezes(agente, 'causalidade fortuita') > 1 ? [CAUSALIDADE_SEMPRE] : []), ...jeitosDosRituais(agente.scene.effects)],
+          pericias: Object.fromEntries(Object.entries(calc.pericias).map(([c, p]) => [c, { dados: dadosEm(c), bonus: p.bonus, atributo: p.atributo, treinada: (agente.skills[c]?.training ?? 0) > 0 }])),
           nex: agente.nex,
           mental: Math.max(resistenciaMental(agente), calc.mental),
           contraMedo: dadosContraMedo(agente),
@@ -4512,7 +4545,9 @@ export class SalaMestre extends Sala {
       const { t: _, ficha, ...escolha } = m
       if (this.jogaCom(jogador, ficha)) this.jogo.tensao.correr(ficha, escolha)
     } else if (m.t === 'furtivo') {
-      if (this.jogaCom(jogador, m.ficha)) void this.jogo.tensao.agir(m.ficha, m.acao, m.alvo)
+      if (this.jogaCom(jogador, m.ficha)) void this.jogo.tensao.agir(m.ficha, m.acao, m.alvo, m.poder)
+    } else if (m.t === 'poder') {
+      if (this.jogaCom(jogador, m.ficha)) (m.cena === 'tensao' ? this.jogo.tensao : this.jogo).usarPoder(m.ficha, m.chave)
     } else if (m.t === 'desistir') {
       if (this.jogo.investigacao?.pedidos.some((p) => p.id === m.id && this.jogaCom(jogador, p.ficha))) this.jogo.devolverAcao(m.id)
     } else if (m.t === 'quadro') {
@@ -4549,7 +4584,8 @@ export class SalaMestre extends Sala {
     } else if (m.t === 'iniciativa') {
       this.rolarIniciativaDe(jogador, m.id)
     } else if (m.t === 'presenca') {
-      this.testarPresenca(m.pedido, m.id, jogador)
+      if (m.vida) void this.trocarPorVida(m.pedido, m.id, jogador)
+      else this.testarPresenca(m.pedido, m.id, jogador)
     } else if (m.t === 'passar') {
       const onde = this.cenaDe(jogador.nome)
       const { iniciativa } = this.viva(onde)
@@ -4790,7 +4826,7 @@ export class SalaJogador extends Sala {
   /** Muda a cada falha: mostra a animação. */
   falhaPresenca = $state.raw<(ResultadoPresenca & { vez: number }) | null>(null)
   /** Testes pedidos, investigação e contadores, na parte deste jogador. */
-  jogo = $state.raw<JogoDoJogador>({ testes: [], investigacao: null, tensao: null, fichas: [], contadores: [], quadroLivre: false })
+  jogo = $state.raw<JogoDoJogador>({ testes: [], investigacao: null, tensao: null, fichas: [], poderes: [], contadores: [], quadroLivre: false })
   /** O quadro do caso. */
   caso = $state.raw<Caso | null>(null)
   private viuQuadro = false
@@ -5156,7 +5192,11 @@ export class SalaJogador extends Sala {
     this.ligacao?.enviar({ t: 'teste', id, ficha, pericia } satisfies MensagemJogador)
   }
 
-  investigar(acao: { ficha: string; tipo: TipoAcao; pericia: string; como: string; alvo: string | null }) {
+  usarPoder(ficha: string, cena: 'investigacao' | 'tensao', chave: string) {
+    this.ligacao?.enviar({ t: 'poder', ficha, cena, chave } satisfies MensagemJogador)
+  }
+
+  investigar(acao: { ficha: string; tipo: TipoAcao; pericia: string; como: string; alvo: string | null; poder?: boolean }) {
     this.ligacao?.enviar({ t: 'investigar', ...acao } satisfies MensagemJogador)
   }
 
@@ -5164,8 +5204,8 @@ export class SalaJogador extends Sala {
     this.ligacao?.enviar({ t: 'correr', ficha, ...escolha } satisfies MensagemJogador)
   }
 
-  agirFurtivo(ficha: string, acao: AcaoFurtiva, alvo: string | null) {
-    this.ligacao?.enviar({ t: 'furtivo', ficha, acao, alvo } satisfies MensagemJogador)
+  agirFurtivo(ficha: string, acao: AcaoFurtiva, alvo: string | null, poder = false) {
+    this.ligacao?.enviar({ t: 'furtivo', ficha, acao, alvo, poder } satisfies MensagemJogador)
   }
 
   desistirDaAcao(id: string) {
@@ -5343,6 +5383,12 @@ export class SalaJogador extends Sala {
 
   testarPresenca({ pedido, id }: PresencaPedida) {
     this.ligacao?.enviar({ t: 'presenca', pedido, id } satisfies MensagemJogador)
+  }
+
+  /** Estigmado: perde Vida no lugar da Sanidade. */
+  sofrerNoCorpo(r: ResultadoPresenca) {
+    this.resultadosPresenca = this.resultadosPresenca.map((x) => (x.pedido === r.pedido && x.id === r.id ? { ...x, vida: false, emVida: true } : x))
+    this.ligacao?.enviar({ t: 'presenca', pedido: r.pedido, id: r.id, vida: true } satisfies MensagemJogador)
   }
 
   /** Os dados do próprio teste, só nesta tela; o resultado aparece quando eles param. */

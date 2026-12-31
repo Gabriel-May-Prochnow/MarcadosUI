@@ -117,6 +117,8 @@ export interface LinhaPresenca {
   chave: 'san' | 'pd'
   /** À espera de os dados pararem para sair da ficha. */
   falta: number
+  /** Estigmado: a perda foi para a Vida. */
+  emVida?: boolean
   /** O que já saiu da ficha: é o que volta ao devolver. */
   tirado: number
   /** Quantos desses eram temporários. */

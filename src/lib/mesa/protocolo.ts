@@ -58,7 +58,7 @@ const doJogador = z.discriminatedUnion('t', [
   /** Rola a iniciativa que o mestre pediu para este token. */
   z.object({ t: z.literal('iniciativa'), id }),
   /** Rola o teste de Presença Perturbadora que o mestre pediu para este token. */
-  z.object({ t: z.literal('presenca'), pedido: id, id }),
+  z.object({ t: z.literal('presenca'), pedido: id, id, /** Estigmado: troca a perda já rolada por Vida. */ vida: z.boolean().optional() }),
   /** Na vez deste token, deixa para agir depois; e a hora de agir. */
   z.object({ t: z.literal('esperar'), id, como: z.enum(['atrasar', 'preparar']) }),
   z.object({ t: z.literal('agir'), id }),
@@ -101,11 +101,13 @@ const doJogador = z.discriminatedUnion('t', [
   /** Rola o teste que o mestre pediu para esta ficha. */
   z.object({ t: z.literal('teste'), id, ficha: z.string().min(1).max(128), pericia: z.string().max(40) }),
   /** O que este personagem faz na rodada de investigação. */
-  z.object({ t: z.literal('investigar'), ficha: z.string().min(1).max(128), tipo: z.enum(TIPOS_ACAO), pericia: z.string().max(40), como: z.string().max(LETRAS_COMO), alvo: z.string().max(128).nullable() }),
+  z.object({ t: z.literal('investigar'), ficha: z.string().min(1).max(128), tipo: z.enum(TIPOS_ACAO), pericia: z.string().max(40), como: z.string().max(LETRAS_COMO), alvo: z.string().max(128).nullable(), poder: z.boolean().optional() }),
+  /** Usa uma habilidade na investigação, na perseguição ou na furtividade; quem cobra os PE é o mestre. */
+  z.object({ t: z.literal('poder'), ficha: z.string().min(1).max(128), cena: z.enum(['investigacao', 'tensao']), chave: z.string().max(60) }),
   /** O que este personagem faz nesta rodada da perseguição. */
-  z.object({ t: z.literal('correr'), ficha: z.string().min(1).max(128), acao: z.enum(TIPOS_CORRIDA), pericia: z.string().max(40), alvo: z.string().max(128).nullable(), atalho: z.boolean() }),
+  z.object({ t: z.literal('correr'), ficha: z.string().min(1).max(128), acao: z.enum(TIPOS_CORRIDA), pericia: z.string().max(40), alvo: z.string().max(128).nullable(), atalho: z.boolean(), poder: z.boolean().optional() }),
   /** O que este personagem faz nesta rodada da cena de furtividade. */
-  z.object({ t: z.literal('furtivo'), ficha: z.string().min(1).max(128), acao: z.enum(TIPOS_FURTIVAS), alvo: z.string().max(128).nullable() }),
+  z.object({ t: z.literal('furtivo'), ficha: z.string().min(1).max(128), acao: z.enum(TIPOS_FURTIVAS), alvo: z.string().max(128).nullable(), poder: z.boolean().optional() }),
   /** Mudou de ideia antes de o mestre resolver. */
   z.object({ t: z.literal('desistir'), id }),
   /** Usou uma habilidade que ajuda os aliados; já pagou na própria ficha. */
@@ -132,6 +134,8 @@ const tensaoSchema = z.discriminatedUnion('tipo', [
     tipo: z.literal('perseguicao'),
     ...daTensao,
     presa: z.boolean(),
+    /** O próximo acaso, só para quem pressente. */
+    pressagio: z.string().max(300).default(''),
     meta: z.number(),
     limite: z.number(),
     pericia: z.string(),
@@ -145,6 +149,7 @@ const tensaoSchema = z.discriminatedUnion('tipo', [
     tipo: z.literal('furtividade'),
     ...daTensao,
     evento: z.string(),
+    pressagio: z.string().max(300).default(''),
     grupo: z.boolean(),
     distraiu: z.boolean(),
     quem: z.array(z.object({ ficha: z.string(), nome: z.string(), visibilidade: z.number(), agiu: z.boolean(), visto: z.boolean() })).max(50),
@@ -175,6 +180,9 @@ const doMestre = z.discriminatedUnion('t', [
     sigla: z.enum(['SAN', 'PD']),
     /** O dono da ficha não deixa o mestre mudar: a pessoa desconta à mão. */
     aMao: z.boolean(),
+    /** Pode perder Vida no lugar (Estigmado), e já escolheu isso. */
+    vida: z.boolean().default(false),
+    emVida: z.boolean().optional(),
     dados: dadosJogados.optional(),
     pele: peleSchema.optional(),
   }),
@@ -207,8 +215,14 @@ const doMestre = z.discriminatedUnion('t', [
       agir: z.array(z.string()).max(50),
       minhas: z.array(z.string()).max(50),
       pedidos: z.array(z.object({ id, ficha: z.string(), tipo: z.enum(TIPOS_ACAO), pericia: z.string() })).max(100),
-      feitos: z.array(z.object({ id, nome: z.string(), tipo: z.enum(TIPOS_ACAO), pericia: z.string(), como: z.string(), rodada: z.number(), total: z.number().nullable(), passou: z.boolean().nullable() })).max(60),
+      feitos: z.array(z.object({ id, nome: z.string(), tipo: z.enum(TIPOS_ACAO), pericia: z.string(), como: z.string(), rodada: z.number(), total: z.number().nullable(), passou: z.boolean().nullable(), nota: z.string().max(200).optional() })).max(60),
+      /** O que dá para fazer agora. */
+      acoes: z.array(z.enum(TIPOS_ACAO)).default([]),
+      imprevistos: z.array(z.object({ d: z.number(), nome: z.string(), texto: z.string(), feito: z.boolean(), resultado: z.string().max(4000).optional() })).max(20).default([]),
+      pressagio: z.string().max(400).default(''),
     }).nullable(),
+    /** Habilidades de quem recebe que valem agora numa destas cenas. */
+    poderes: z.array(z.object({ ficha: z.string(), cena: z.enum(['investigacao', 'tensao']), chave: z.string(), nome: z.string(), custo: z.number(), dica: z.string(), acao: z.string(), pode: z.boolean() })).max(100).default([]),
     tensao: tensaoSchema.nullable().default(null),
     /** Perícias das fichas de quem recebe. */
     fichas: z.array(z.object({ id: z.string(), nome: z.string(), pericias: z.array(z.object({ chave: z.string(), dados: z.number(), bonus: z.number(), treinada: z.boolean() })).max(60) })).max(50),

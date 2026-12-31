@@ -86,6 +86,7 @@
     // Quem espera já aparece em `Esperando.svelte`: outro aviso só cobriria o mapa.
     sala.aoTerminarVez = (nome, acabaram, espera) => (!espera || acabaram.length) && avisar({ tipo: 'info', titulo: espera ? 'Condição acabou' : `${nome} terminou a vez`, ...(acabaram.length ? { texto: `Acabou: ${acabaram.map((a) => `${nomeCondicao(a.chave)} (${a.nome})`).join('; ')}` } : {}) })
     // O primeiro e o segundo turno aparecem na ordem de iniciativa, sem aviso por cima do cartão.
+    sala.aoSofrerAcordado = (nome, sigla, saiu) => avisar({ tipo: 'info', titulo: `${nome}: −2 de ${sigla}`, texto: `Apego Angustiado: acabou a rodada morrendo e acordado.${saiu ? '' : ' A ficha não deixa você mudar: anote à mão.'}` })
     sala.aoComecarMorrendo = (nome, turnos) => turnos >= TURNOS_PARA_MORRER && avisar({ tipo: 'erro', titulo: `${nome} começou o terceiro turno morrendo`, texto: 'Pela regra, morre agora. A decisão é sua.' }, 12_000)
     sala.aoAgir = (nome, como) => como === 'preparar' && avisar({ tipo: 'info', titulo: `${nome} usa a ação preparada` }, 10_000)
     sala.aoAjudar = (titulo, texto, desfazer) => avisar({ tipo: 'info', titulo, texto, ...(desfazer && { acao: { nome: 'Desfazer', fazer: desfazer } }) }, 10_000)

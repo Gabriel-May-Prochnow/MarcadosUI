@@ -795,3 +795,9 @@ O usuário escolheu "Todas, nesta ordem" para as levas 15 a 23; a 24 (homebrew) 
   - Munição Jurada, Projétil de Lodo, Combustível de Sangue, Punhos Enraivecidos, Espelho Refletor e outros aparecem entre as opções ao rolar.
   - O item escolhido por Foco Gravitacional não ocupa espaço (antes estava em Traço de Inconsistência, por engano).
   - Só lembretes: as "uma vez por missão", o preço das maldições (Acostumado à Maldição) e o que a Dose d'A Praga dá.
+- [x] Leva 21, investigação, medo e perseguição (teste `cenas.mjs`). São 13 habilidades.
+  - Investigação ganhou, se o mestre marcar, as três ações e os eventos do Sobrevivendo ao Horror (2d6 por rodada). O mestre sorteia, e o que dá para rolar rola por todos.
+  - Cada pessoa vê as habilidades dela dentro de "Habilidades", ou junto da ação em que valem. O mestre cobra os PE da ficha na hora.
+  - Causalidade Fortuita e Esconderijo Desesperado contam sozinhas. Quem usa Sentido Premonitório vê o evento antes dos outros e paga 1 PE por rodada.
+  - Estigmado: depois do teste de medo, a pessoa pode trocar a perda de Sanidade por Vida. Apego Angustiado não desmaia a 0 de Vida e perde 2 de Sanidade no fim de cada vez, na mesa.
+  - Acolher o Terror só lembra que são duas vezes por sessão. O −1d20 da ação discreta também é lembrete.

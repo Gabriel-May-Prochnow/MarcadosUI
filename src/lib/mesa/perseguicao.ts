@@ -1,6 +1,8 @@
 // Perseguição (Sobrevivendo ao Horror, p. 90 e 91): um teste estendido por personagem, com ações que mudam os
 // dados e eventos no caminho. Todos escolhem, e a rodada se resolve de uma vez. Puro, testado no Vitest.
 
+import { PODERES_DE_CENA, type UsosDaCena } from './poderesDeCena'
+
 export const DTS_PERSEGUICAO = [
   { nome: 'Pessoas comuns', dt: 15 },
   { nome: 'Pessoas velozes, animais e criaturas comuns', dt: 20 },
@@ -63,10 +65,12 @@ export interface EscolhaCorrida {
   alvo: string | null
   /** Tenta o atalho da rodada. */
   atalho: boolean
+  /** Junta a habilidade que vale nesta ação (`poderJunto`). */
+  poder?: boolean
 }
 
 /** Habilidades que mudam a perseguição ou a furtividade: o mestre recebe da ficha as que a pessoa tem. */
-export const JEITOS = ['fuga obstinada', 'espreitar da besta', 'muito sorrateiro', 'atacar das sombras']
+export const JEITOS = ['fuga obstinada', 'espreitar da besta', 'muito sorrateiro', 'atacar das sombras', ...PODERES_DE_CENA]
 
 export interface Corredor {
   ficha: string
@@ -96,7 +100,7 @@ export interface FeitoCorrida {
   nota: string
 }
 
-export interface Perseguicao {
+export interface Perseguicao extends UsosDaCena {
   tipo: 'perseguicao'
   id: string
   nome: string
@@ -139,7 +143,7 @@ export function escolherCorrida(p: Perseguicao, ficha: string, e: EscolhaCorrida
   const pericia = e.acao === 'despistar' ? 'furtividade' : e.acao === 'sacrificio' ? p.pericia : e.pericia
   if (e.acao !== 'despistar' && !periciaServe(p, pericia, ficha)) return false
   if (e.acao === 'atrapalhar' && !correndo(p).some((q) => q.ficha === e.alvo && q.ficha !== ficha && q.sucessos === eu.sucessos)) return false
-  eu.escolha = { acao: e.acao, pericia, alvo: e.acao === 'atrapalhar' ? e.alvo : null, atalho: e.atalho && !!p.evento?.atalho }
+  eu.escolha = { acao: e.acao, pericia, alvo: e.acao === 'atrapalhar' ? e.alvo : null, atalho: e.atalho && !!p.evento?.atalho, ...(e.poder && { poder: true }) }
   return true
 }
 
@@ -160,7 +164,7 @@ export function dadosDaCorrida(p: Perseguicao, ficha: string, antes: AntesDaCorr
   const eu = p.quem.find((q) => q.ficha === ficha)!
   const passou = antes.evento[ficha]
   const doEvento = passou === undefined ? 0 : passou ? (p.evento?.atalho ? 2 : 0) : -2
-  const sacrificios = correndo(p).filter((q) => q.ficha !== ficha && q.escolha?.acao === 'sacrificio').length
+  const sacrificios = correndo(p).filter((q) => q.ficha !== ficha && q.escolha?.acao === 'sacrificio').reduce((s, q) => s + (q.escolha!.poder ? 2 : 1), 0)
   const contra = antes.atrapalhadas.filter((f) => f === ficha).length * -2
   return (DADOS_DA_ACAO[escolhaDe(p, eu).acao] ?? 0) + doEvento + sacrificios + contra
 }

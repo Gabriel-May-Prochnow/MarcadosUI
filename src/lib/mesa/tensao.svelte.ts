@@ -5,7 +5,9 @@ import { gerarCodigo } from '../campanhaMapeamento'
 import { rolarExpressao } from '../dados'
 import { PERICIAS } from '../regras'
 import { agirFurtivo, dtDaFurtiva, eventoFurtivo, fecharFurtiva, novaFurtividade, periciaDaFurtiva, podeAgirFurtivo, somarVisibilidade, visibilidadeInicial, type AcaoFurtiva, type Furtividade } from './furtividade'
-import type { FichaDoJogo, SalaDoJogo } from './jogo.svelte'
+import type { FichaDoJogo, PoderNaCena, SalaDoJogo } from './jogo.svelte'
+import { manterSentidos, pressentir, sorteioDaVez } from './sentido'
+import { anotarUso, poderDoSentido, poderesJuntos, poderJunto, sente, type AcaoDaCena } from './poderesDeCena'
 import { acoesDaCorrida, correndo, dadosDaCorrida, dadosDoEsforco, dtDaRodada, escolherCorrida, eventoDoD20, fecharCorrida, nomeDaCorrida, novaPerseguicao, periciaServe, type AntesDaCorrida, type EscolhaCorrida, type EventoCorrida, type Perseguicao } from './perseguicao'
 import { nomeDaFurtiva } from './furtividade'
 import { passou } from './testes'
@@ -31,9 +33,53 @@ export class CenaTensa {
 
   private rolar(ficha: string, teste: string, ajuste: number, rotulo: string, mais = 0): Promise<{ total: number; natural: number } | null> {
     const f = this.ficha(ficha)
-    const p = teste === 'FOR' ? { dados: f?.forca ?? 0, bonus: 0 } : f?.pericias[teste]
+    const p = f && (teste in f.atributos ? { dados: f.atributos[teste], bonus: 0 } : f.pericias[teste])
     if (!f || !p) return Promise.resolve(null)
     return new Promise((pronto) => this.sala.rolarFicha({ ficha, pericia: teste, dados: p.dados + ajuste, bonus: p.bonus + mais, rotulo, secreta: false }, (total, natural) => pronto({ total, natural })))
+  }
+
+  // ---------- Habilidades ----------
+
+  private jeitos = (id: string) => this.ficha(id)?.jeitos ?? []
+
+  poderesDe(fichas: string[]): PoderNaCena[] {
+    const t = this.atual
+    if (!t) return []
+    const daqui = t.tipo === 'furtividade' ? 'furtivo:' : 'correr:'
+    return fichas.flatMap((ficha) => {
+      const pontos = this.sala.pontos(ficha)
+      const lista = [...poderDoSentido(t, ficha, this.jeitos(ficha)).map((p) => ({ ...p, acao: '' })), ...poderesJuntos(t, ficha, this.jeitos(ficha)).filter((p) => p.acao.startsWith(daqui))]
+      return lista.map((p) => ({ ...p, ficha, cena: 'tensao' as const, pode: pontos >= p.custo }))
+    })
+  }
+
+  usarPoder(ficha: string, chave: string) {
+    const p = this.poderesDe([ficha]).find((x) => x.chave === chave && !x.acao)
+    if (!this.atual || !p?.pode) return
+    if (pressentir(this.atual, this.sala, ficha, p, '1d20')) this.sala.mudou(false)
+  }
+
+  /** Paga a habilidade que entra junto desta ação. Falso = não tem, já usou ou faltam PE. */
+  private pagarJunto(t: Tensao, ficha: string, acao: AcaoDaCena): boolean {
+    const p = poderJunto(t, ficha, this.jeitos(ficha), acao)
+    if (!p || this.sala.pontos(ficha) < p.custo) return false
+    anotarUso(t, ficha, p.chave)
+    void this.sala.perder(ficha, 'pe', p.custo)
+    return true
+  }
+
+  /** O que o acaso traz, para quem pressente. */
+  private pressagio(ficha: string): string {
+    const t = this.atual
+    if (!t?.previsto || !sente(t, ficha)) return ''
+    const quando = t.evento ? 'Na próxima rodada' : 'Nesta rodada'
+    if (t.tipo === 'perseguicao') {
+      const e = eventoDoD20(t.previsto.d)
+      return `${quando}: ${e ? `${e.atalho ? 'atalho' : 'obstáculo'}, ${e.nome.toLowerCase()} (DT ${e.dt})` : 'nada surge no caminho'}.`
+    }
+    const copia = $state.snapshot(t) as Furtividade
+    eventoFurtivo(copia, t.previsto.d, t.previsto.quem)
+    return `${quando}: ${copia.evento}`
   }
 
   encerrar() {
@@ -55,14 +101,16 @@ export class CenaTensa {
   surgeEvento(evento?: EventoCorrida | null) {
     const p = this.atual
     if (p?.tipo !== 'perseguicao' || this.rolando) return
-    p.evento = evento === undefined ? eventoDoD20(rolarExpressao('1d20').total) : evento
+    p.evento = evento === undefined ? eventoDoD20(sorteioDaVez(p, '1d20').d) : evento
     for (const q of p.quem) if (q.escolha) q.escolha.atalho = false
     this.sala.mudou(false)
   }
 
   correr(ficha: string, escolha: EscolhaCorrida) {
     const p = this.atual
-    if (p?.tipo === 'perseguicao' && !this.rolando && escolherCorrida(p, ficha, escolha)) this.sala.mudou(false)
+    if (p?.tipo !== 'perseguicao' || this.rolando) return
+    const junto = !!escolha.poder && !!poderJunto(p, ficha, this.jeitos(ficha), `correr:${escolha.acao}`)
+    if (escolherCorrida(p, ficha, { ...escolha, poder: junto })) this.sala.mudou(false)
   }
 
   /** Resolve a rodada: primeiro eventos, obstáculo e empurrões; depois, o teste de todos. Quem não escolheu só corre. */
@@ -75,6 +123,13 @@ export class CenaTensa {
       const antes: AntesDaCorrida = { evento: {}, obstaculo: false, atrapalhadas: [] }
       const notas: Record<string, string[]> = Object.fromEntries(aqui.map((q) => [q.ficha, []]))
       const e = p.evento
+      // As habilidades se pagam agora: até aqui, dava para mudar de ideia.
+      for (const q of aqui) {
+        if (!q.escolha?.poder) continue
+        const nome = poderJunto(p, q.ficha, this.jeitos(q.ficha), `correr:${q.escolha.acao}`)?.nome
+        q.escolha.poder = this.pagarJunto(p, q.ficha, `correr:${q.escolha.acao}`)
+        notas[q.ficha].push(q.escolha.poder ? nome! : 'sem PE para a habilidade')
+      }
       await Promise.all(
         aqui.map(async (q) => {
           if (e && q.escolha?.acao !== 'sacrificio' && (!e.atalho || q.escolha?.atalho)) {
@@ -83,8 +138,10 @@ export class CenaTensa {
             notas[q.ficha].push(`${e.atalho ? 'atalho' : 'obstáculo'}: ${r?.total ?? '?'}, ${antes.evento[q.ficha] ? 'passou' : 'falhou'}`)
           }
           if (q.escolha?.acao === 'obstaculo') {
-            const r = await this.rolar(q.ficha, 'FOR', 0, 'Criar obstáculo (Força)')
-            antes.obstaculo = !!r && !!passou(r.total, r.natural, 15)
+            const f = this.ficha(q.ficha)
+            const comInt = !!f?.jeitos.includes('plano de fuga') && f.atributos.INT > f.atributos.FOR
+            const r = q.escolha.poder ? null : await this.rolar(q.ficha, comInt ? 'INT' : 'FOR', 0, `Criar obstáculo (${comInt ? 'Intelecto' : 'Força'})`)
+            antes.obstaculo = !!q.escolha.poder || (!!r && !!passou(r.total, r.natural, 15))
             notas[q.ficha].push(antes.obstaculo ? 'criou o obstáculo' : 'não conseguiu criar o obstáculo')
           }
           const vitima = q.escolha?.acao === 'atrapalhar' && this.ficha(q.escolha.alvo ?? '')
@@ -103,18 +160,20 @@ export class CenaTensa {
       await Promise.all(
         aqui.map(async (q) => {
           const { acao, pericia } = q.escolha ?? { acao: 'correr' as const, pericia: p.pericia }
-          const r = acao === 'sacrificio' ? null : await this.rolar(q.ficha, pericia, dadosDaCorrida(p, q.ficha, antes) + (acao === 'cortar' && this.com(q.ficha, 'tremeluzir') ? 2 : 0), `Perseguição: ${nomeDaCorrida(acao).toLowerCase()}`, pericia === 'atletismo' && this.com(q.ficha, 'odor-da-cacada') ? 5 : 0)
+          const semRolar = acao === 'esforco' && !!q.escolha?.poder
+          const r = acao === 'sacrificio' || semRolar ? null : await this.rolar(q.ficha, pericia, dadosDaCorrida(p, q.ficha, antes) + (acao === 'cortar' && this.com(q.ficha, 'tremeluzir') ? 2 : 0), `Perseguição: ${nomeDaCorrida(acao).toLowerCase()}`, pericia === 'atletismo' && this.com(q.ficha, 'odor-da-cacada') ? 5 : 0)
           if (acao === 'esforco' && this.com(q.ficha, 'odor-da-cacada')) notas[q.ficha].push('Odor da Caçada: sem perder Vida')
           else if (acao === 'esforco') {
             const perda = rolarExpressao(`${dadosDoEsforco(q)}d4`).total
             const saiu = await this.sala.perder(q.ficha, 'pv', perda)
             notas[q.ficha].push(`−${perda} de Vida${saiu ? '' : ', para anotar à mão'}`)
           }
-          resultados[q.ficha] = { id: gerarCodigo(12), total: r?.total ?? null, passou: !!r && !!passou(r.total, r.natural, dt), nota: notas[q.ficha].join('; ') }
+          resultados[q.ficha] = { id: gerarCodigo(12), total: r?.total ?? null, passou: semRolar || (!!r && !!passou(r.total, r.natural, dt)), nota: notas[q.ficha].join('; ') }
         }),
       )
       if (!this.vale(p)) return
       fecharCorrida(p, resultados)
+      manterSentidos(p, this.sala)
     } finally {
       this.rolando = false
       this.sala.mudou(false)
@@ -130,16 +189,17 @@ export class CenaTensa {
     this.sala.mudou(false)
   }
 
-  async agir(ficha: string, acao: AcaoFurtiva, alvo: string | null) {
+  async agir(ficha: string, acao: AcaoFurtiva, alvo: string | null, poder = false) {
     const f = this.atual
     if (f?.tipo !== 'furtividade' || this.rolando || !podeAgirFurtivo(f, ficha, acao, alvo)) return
+    const todos = poder && this.pagarJunto(f, ficha, `furtivo:${acao}`)
     const pericia = periciaDaFurtiva(acao)
     const dt = dtDaFurtiva(f, acao)
     if (pericia) this.rolando = true
     try {
       const r = pericia ? await this.rolar(ficha, pericia, 0, nomeDaFurtiva(acao)) : null
       const antes = f.quem.find((q) => q.ficha === ficha)?.visibilidade ?? 0
-      if (this.vale(f)) agirFurtivo(f, ficha, acao, alvo, { id: gerarCodigo(12), total: r?.total ?? null, passou: r ? !!passou(r.total, r.natural, dt) : null })
+      if (this.vale(f)) agirFurtivo(f, ficha, acao, alvo, { todos, esconde: this.jeitos(ficha).includes('esconderijo desesperado') ? 2 : 1, id: gerarCodigo(12), total: r?.total ?? null, passou: r ? !!passou(r.total, r.natural, dt) : null })
       if (this.vale(f) && this.com(ficha, 'mutar') && (f.quem.find((q) => q.ficha === ficha)?.visibilidade ?? 0) > antes) somarVisibilidade(f, ficha, -1)
     } finally {
       this.rolando = false
@@ -158,9 +218,13 @@ export class CenaTensa {
     if (q && soma < 0) q.visto = false
   })
   maisUmaAcao = (ficha: string) => this.naFurtividade((f) => f.quem.forEach((q) => q.ficha === ficha && (q.agiu = false)))
-  surgeAlgoz = () => this.naFurtividade((f) => eventoFurtivo(f, rolarExpressao('1d20').total, Math.random()))
+  surgeAlgoz = () => this.naFurtividade((f) => {
+    const s = sorteioDaVez(f, '1d20')
+    eventoFurtivo(f, s.d, s.quem)
+  })
   proximaRodada = () => this.naFurtividade((f) => {
     const vistos = fecharFurtiva(f)
+    manterSentidos(f, this.sala)
     if (vistos.length) f.feitos.push({ id: gerarCodigo(12), rodada: f.rodada - 1, nome: vistos.map((q) => q.nome).join(', '), texto: vistos.length > 1 ? 'foram vistos' : 'foi visto', total: null, passou: false })
   })
 
@@ -183,8 +247,9 @@ export class CenaTensa {
     const t = this.atual
     if (!t) return null
     const eu = minhas(t.quem)
+    const pressagio = eu.map((f) => this.pressagio(f)).find(Boolean) ?? ''
     if (t.tipo === 'furtividade') {
-      return { tipo: t.tipo, id: t.id, nome: t.nome, rodada: t.rodada, rolando: this.rolando, minhas: eu, agir: eu.filter((f) => podeAgirFurtivo(t, f)), evento: t.evento, grupo: t.grupo, distraiu: t.distraiu, quem: t.quem.map((q) => ({ ...q })), feitos: t.feitos.slice(-FEITOS_ENVIADOS).map((f) => ({ ...f })) }
+      return { tipo: t.tipo, id: t.id, nome: t.nome, rodada: t.rodada, rolando: this.rolando, minhas: eu, agir: eu.filter((f) => podeAgirFurtivo(t, f)), evento: t.evento, pressagio, grupo: t.grupo, distraiu: t.distraiu, quem: t.quem.map((q) => ({ ...q })), feitos: t.feitos.slice(-FEITOS_ENVIADOS).map((f) => ({ ...f })) }
     }
     return {
       tipo: t.tipo,
@@ -200,6 +265,7 @@ export class CenaTensa {
       pericia: t.pericia,
       // A DT do atalho ajuda a decidir; a da perseguição fica com o mestre.
       evento: t.evento && { ...t.evento },
+      pressagio,
       quem: t.quem.map(({ escolha, ...q }) => ({ ...q, escolheu: escolha?.acao ?? null })),
       feitos: t.feitos.slice(-FEITOS_ENVIADOS).map((f) => ({ ...f })),
       opcoes: eu.map((f) => ({ ficha: f, acoes: acoesDaCorrida(t, f), pericias: PERICIAS.map((x) => x.chave).filter((c) => periciaServe(t, c, f)) })),

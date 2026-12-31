@@ -1,6 +1,8 @@
 // Cena de furtividade (Sobrevivendo ao Horror, p. 92 e 93): cada personagem tem uma visibilidade, que as ações
 // e o acaso mudam; no fim da rodada, quem está à mostra é visto. Puro, testado no Vitest.
 
+import type { UsosDaCena } from './poderesDeCena'
+
 /** No fim da rodada, quem chega nisto é visto. */
 export const VISTO = 3
 /** Com a visibilidade do grupo, a soma que entrega todos os que já têm alguma. */
@@ -38,7 +40,7 @@ export interface FeitoFurtivo {
   passou: boolean | null
 }
 
-export interface Furtividade {
+export interface Furtividade extends UsosDaCena {
   tipo: 'furtividade'
   id: string
   nome: string
@@ -81,14 +83,14 @@ export function podeAgirFurtivo(f: Furtividade, ficha: string, acao?: AcaoFurtiv
 }
 
 /** A ação aconteceu; `passou` só conta nas que têm teste. */
-export function agirFurtivo(f: Furtividade, ficha: string, acao: AcaoFurtiva, alvo: string | null, r: { id: string; total: number | null; passou: boolean | null }) {
+export function agirFurtivo(f: Furtividade, ficha: string, acao: AcaoFurtiva, alvo: string | null, { esconde = 1, todos = false, ...r }: { id: string; total: number | null; passou: boolean | null; /** Quanto esconder-se tira. */ esconde?: number; /** Chamar atenção tira 2 de todos os outros. */ todos?: boolean }) {
   const eu = f.quem.find((q) => q.ficha === ficha)
   if (!eu) return
   eu.agiu = true
   const outro = f.quem.find((q) => q.ficha === alvo)
   if (acao === 'comum') somarVisibilidade(f, ficha, 1)
   else if (acao === 'chamativa') somarVisibilidade(f, ficha, 2)
-  else if (acao === 'esconder') r.passou && somarVisibilidade(f, ficha, -1)
+  else if (acao === 'esconder') r.passou && somarVisibilidade(f, ficha, -esconde)
   else if (acao === 'distrair') {
     f.distracoes++
     f.distraiu = true
@@ -96,9 +98,10 @@ export function agirFurtivo(f: Furtividade, ficha: string, acao: AcaoFurtiva, al
     else somarVisibilidade(f, ficha, 1)
   } else if (acao === 'chamar') {
     somarVisibilidade(f, ficha, 2)
-    if (outro) somarVisibilidade(f, outro.ficha, -1)
+    if (todos) for (const q of f.quem) q !== eu && !q.visto && somarVisibilidade(f, q.ficha, -2)
+    else if (outro) somarVisibilidade(f, outro.ficha, -1)
   }
-  f.feitos.push({ ...r, rodada: f.rodada, nome: eu.nome, texto: `${nomeDaFurtiva(acao).toLowerCase()}${outro && outro !== eu ? ` (${outro.nome})` : ''}` })
+  f.feitos.push({ ...r, rodada: f.rodada, nome: eu.nome, texto: `${nomeDaFurtiva(acao).toLowerCase()}${todos ? ' (todos os outros: −2)' : outro && outro !== eu ? ` (${outro.nome})` : ''}` })
 }
 
 /** O que o algoz faz com este d20. `sorte`: de 0 a 1, quem ele encontra. */

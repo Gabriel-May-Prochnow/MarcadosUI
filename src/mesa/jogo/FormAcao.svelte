@@ -1,6 +1,8 @@
 <script lang="ts">
   // O que um personagem faz na rodada de investigação: a ação, a perícia e como.
-  import { ACOES, LETRAS_COMO, type TipoAcao } from '../../lib/mesa/investigacao'
+  import { ACOES, COM_INTELECTO, LETRAS_COMO, procura, temAlvo, type TipoAcao } from '../../lib/mesa/investigacao'
+  import type { PoderNaCena } from '../../lib/mesa/jogo.svelte'
+  import PoderJunto from './PoderJunto.svelte'
   import EscolherPericia from './EscolherPericia.svelte'
 
   let {
@@ -8,6 +10,9 @@
     aliados,
     pericias,
     bonus = 0,
+    acoes,
+    interrupcao = false,
+    poderes = [],
     enviar,
   }: {
     ficha: { ficha: string; nome: string }
@@ -15,29 +20,38 @@
     pericias?: { chave: string; dados: number; bonus: number; treinada: boolean }[]
     /** O que os outros já prepararam para o próximo teste de procurar pistas. */
     bonus?: number
-    enviar: (a: { ficha: string; tipo: TipoAcao; pericia: string; como: string; alvo: string | null }) => void
+    /** O que dá para fazer agora. */
+    acoes: TipoAcao[]
+    /** O imprevisto a resolver só pede a ação, sem teste. */
+    interrupcao?: boolean
+    poderes?: PoderNaCena[]
+    enviar: (a: { ficha: string; tipo: TipoAcao; pericia: string; como: string; alvo: string | null; poder: boolean }) => void
   } = $props()
 
-  let tipo = $state<TipoAcao>('procurar')
+  let escolhido = $state<TipoAcao>('procurar')
+  const tipo = $derived(acoes.includes(escolhido) ? escolhido : 'procurar')
+  let poder = $state(false)
+  const semPericia = $derived(COM_INTELECTO.includes(tipo) || (tipo === 'resolver' && interrupcao))
   let pericia = $state('')
   let como = $state('')
   let alvo = $state('')
-  const pronto = $derived((tipo === 'outra' || !!pericia) && (tipo !== 'ajudar' || !!alvo) && (tipo !== 'outra' || !!como.trim() || !!pericia))
+  const pronto = $derived((tipo === 'outra' || semPericia || !!pericia) && (!temAlvo(tipo) || !!alvo) && (tipo !== 'outra' || !!como.trim() || !!pericia))
 </script>
 
 <form
   aria-label="Ação de {ficha.nome}"
   onsubmit={(e) => {
     e.preventDefault()
-    enviar({ ficha: ficha.ficha, tipo, pericia, como, alvo: tipo === 'ajudar' ? alvo : null })
+    enviar({ ficha: ficha.ficha, tipo, pericia: semPericia ? '' : pericia, como, alvo: temAlvo(tipo) ? alvo : null, poder: poder && poderes.some((p) => p.acao === `investigar:${tipo}`) })
     como = ''
+    poder = false
   }}
 >
   <div class="acoes" role="group" aria-label="O que {ficha.nome} faz">
-    {#each ACOES.filter((a) => a.chave !== 'ajudar' || aliados.length) as a (a.chave)}<button type="button" aria-pressed={tipo === a.chave} onclick={() => (tipo = a.chave)}>{a.nome}</button>{/each}
+    {#each ACOES.filter((a) => acoes.includes(a.chave)) as a (a.chave)}<button type="button" aria-pressed={tipo === a.chave} onclick={() => (escolhido = a.chave)}>{a.nome}</button>{/each}
   </div>
   <small>{ACOES.find((a) => a.chave === tipo)!.explica}</small>
-  {#if tipo === 'ajudar'}
+  {#if temAlvo(tipo)}
     <label>
       Quem
       <select bind:value={alvo}>
@@ -46,9 +60,10 @@
       </select>
     </label>
   {/if}
-  <EscolherPericia rotulo="Com qual perícia" bind:valor={pericia} vazio={tipo === 'outra' ? 'Sem perícia' : ''} da={pericias} />
+  {#if !semPericia}<EscolherPericia rotulo="Com qual perícia" bind:valor={pericia} vazio={tipo === 'outra' ? 'Sem perícia' : ''} da={pericias} />{/if}
+  <PoderJunto {poderes} acao="investigar:{tipo}" bind:ligado={poder} />
   <label>Como <textarea rows="2" maxlength={LETRAS_COMO} bind:value={como} placeholder="Conte o que o personagem faz"></textarea></label>
-  {#if bonus && tipo === 'procurar'}<small>Com +{bonus} do que os outros prepararam.</small>{/if}
+  {#if bonus && procura(tipo)}<small>Com +{bonus} do que os outros prepararam.</small>{/if}
   <button class="botao-primario" disabled={!pronto}>Mandar ao mestre</button>
 </form>
 

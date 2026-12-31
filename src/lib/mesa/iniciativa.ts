@@ -198,11 +198,11 @@ export function contarTurnoMorrendo(cena: Cena, caindo: (t: Token) => boolean = 
 
 /**
  * O que muda nas condições quando os PV passam de `antes` para `agora`: a 0, cai inconsciente e morrendo; ao
- * recuperar 1 PV, acorda, mas morrendo só acaba com Medicina ou um efeito que diga isso. Null = nada muda.
+ * recuperar 1 PV, acorda, mas morrendo só acaba com Medicina ou um efeito que diga isso. `acordado`: Apego Angustiado não desmaia. Null = nada muda.
  */
-export function condicoesAoMudarPv(condicoes: string[], antes: number, agora: number): string[] | null {
+export function condicoesAoMudarPv(condicoes: string[], antes: number, agora: number, acordado = false): string[] | null {
   if (antes > 0 && agora <= 0) {
-    const faltam = ['inconsciente', 'morrendo'].filter((c) => !condicoes.includes(c))
+    const faltam = [...(acordado ? [] : ['inconsciente']), 'morrendo'].filter((c) => !condicoes.includes(c))
     return faltam.length ? [...condicoes, ...faltam] : null
   }
   if (antes <= 0 && agora > 0 && condicoes.includes('inconsciente')) return condicoes.filter((c) => c !== 'inconsciente')

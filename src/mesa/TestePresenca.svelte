@@ -30,7 +30,8 @@
   {#if jogador.presencaRolando.length}<p class="sem">Rolando…</p>{/if}
   <div role="status">
     {#each jogador.resultadosPresenca as r (chave(r))}
-      <p><strong class={r.passou ? 'passou' : 'falhou'}>{r.nome} {r.passou ? 'passou' : 'falhou'}</strong>: {r.total} contra DT {r.dt}. {r.perda ? `Perdeu ${r.perda} ${r.sigla}.` : 'Não perdeu nada.'}{#if r.resistiu}{' '}A resistência mental segurou {r.resistiu}.{/if}{#if r.aMao && r.perda}{' '}Anote na sua ficha: ela não deixa o mestre mudar.{/if}</p>
+      <p><strong class={r.passou ? 'passou' : 'falhou'}>{r.nome} {r.passou ? 'passou' : 'falhou'}</strong>: {r.total} contra DT {r.dt}. {r.perda ? `Perdeu ${r.perda} ${r.emVida ? 'de Vida' : r.sigla}.` : 'Não perdeu nada.'}{#if r.resistiu}{' '}A resistência mental segurou {r.resistiu}.{/if}{#if r.aMao && r.perda}{' '}Anote na sua ficha: ela não deixa o mestre mudar.{/if}</p>
+      {#if r.vida}<button onclick={() => jogador.sofrerNoCorpo(r)} title="Estigmado">Perder {r.perda} de Vida no lugar</button>{/if}
     {/each}
   </div>
   {#if !jogador.presencas.length && jogador.resultadosPresenca.length}<button onclick={fechar}>Fechar</button>{/if}
