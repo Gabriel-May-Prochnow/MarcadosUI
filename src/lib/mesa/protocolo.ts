@@ -22,6 +22,8 @@ export const LETRAS_BILHETE = 1000
 export const LETRAS_DO_JOGADOR = 20_000
 /** Sons ao mesmo tempo: uma música, um ambiente e alguns efeitos. */
 export const LIMITE_SONS = 6
+/** Além deles, a música da lista e o tema de um personagem. */
+const SONS_DA_MUSICA = 2
 /** Imagens que os jogadores podem rever. */
 export const LIMITE_PISTAS = 40
 /** Mapa animado: vai inteiro para cada jogador, direto do mestre. */
@@ -222,7 +224,26 @@ const doMestre = z.discriminatedUnion('t', [
   /** Imagens já mostradas que os jogadores podem rever, da mais antiga à mais nova. */
   z.object({ t: z.literal('pistas'), pistas: z.array(hash).max(LIMITE_PISTAS) }),
   /** Sons que o mestre está tocando. `ha`: milissegundos desde que começou; `n` muda quando recomeça. */
-  z.object({ t: z.literal('sons'), sons: z.array(z.object({ imagem: hash, n: z.number().int().min(0), repetir: z.boolean(), volume: z.number().min(0).max(1), ha: z.number().min(0) })).max(LIMITE_SONS) }),
+  z.object({
+    t: z.literal('sons'),
+    sons: z.array(z.object({ imagem: hash, n: z.number().int().min(0), repetir: z.boolean(), volume: z.number().min(0).max(1), ha: z.number().min(0), /** Entra e sai aos poucos; com um tema tocando, a música fica baixinha. */ papel: z.enum(['musica', 'tema']).optional() })).max(LIMITE_SONS + SONS_DA_MUSICA),
+    /** A próxima música da lista, para já ir chegando. */
+    proxima: hash.optional(),
+    /** Música do YouTube: cada um a vê e ouve num quadro na própria tela. */
+    video: z
+      .object({
+        video: z.string().regex(/^([\w-]{11})?$/),
+        lista: z.string().regex(/^([\w-]{10,60})?$/),
+        n: z.number().int().min(0),
+        indice: z.number().int().min(0).max(10_000),
+        segundos: z.number().min(0).max(1_000_000),
+        tocando: z.boolean(),
+        volume: z.number().min(0).max(1),
+        ha: z.number().min(0),
+      })
+      .refine((v) => v.video || v.lista)
+      .optional(),
+  }),
   /** Aparências com som ou imagem próprios de quem está na mesa: cada um pede os arquivos que ainda não tem. */
   z.object({ t: z.literal('pelesDosDados'), peles: z.array(peleSchema).max(50) }),
   z.object({ t: z.literal('diario'), texto: z.string().max(LETRAS_DIARIO) }),
@@ -376,7 +397,7 @@ export const LIMITE_FIGURA = 2 * 1024 * 1024
 /** Documento que um jogador põe no quadro do caso. */
 export const LIMITE_DOCUMENTO = 6 * 1024 * 1024
 export const LIMITE_SOM = 25 * 1024 * 1024
-export const TIPOS_SOM = ['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav'] as const
+export const TIPOS_SOM = ['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav', 'audio/webm'] as const
 export const TIPOS_VIDEO = ['video/mp4', 'video/webm'] as const
 /** Só formatos de foto e vídeo: nada que possa levar código (SVG, HTML). */
 export const TIPOS_IMAGEM = ['image/webp', 'image/png', 'image/jpeg'] as const

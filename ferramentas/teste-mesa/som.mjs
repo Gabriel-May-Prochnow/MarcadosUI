@@ -49,6 +49,7 @@ for (const p of [P, A]) p.setDefaultTimeout(5000), await espiar(p)
 const botao = (nome, p = P) => p.getByRole('button', { name: nome, exact: true })
 
 await P.keyboard.press('n')
+await botao('Sons soltos').click()
 await P.getByLabel('Escolher os sons').setInputFiles([
   { name: 'Chuva na mansão.wav', mimeType: 'audio/wav', buffer: wav(60) },
   { name: 'Porta.wav', mimeType: 'audio/x-wav', buffer: wav(2) },

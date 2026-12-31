@@ -7,6 +7,7 @@ import { semPastas, type Pastas } from './biblioteca'
 import { casoSchema, type Caso } from './casos'
 import { consertar, LETRAS_PASTA_TIPO, lerCena, modeloSchema, TOKEN_MAX, TOKEN_MIN, type Cena, type Modelo, type TipoLuz } from './cena'
 import { lerTipos } from './luzes'
+import { lerListas, type ListaMusica } from './musica'
 import { LETRAS_DIARIO, LIMITE_PISTAS, LIMITE_VIDEO, TIPO_GIF, TIPOS_IMAGEM, TIPOS_SOM, TIPOS_VIDEO } from './protocolo'
 
 const MARCA = 'MARCADOS-MESA-1\n'
@@ -22,7 +23,9 @@ const indice = z.object({
   modelos: z.array(z.unknown()).default([]),
   casos: z.array(z.unknown()).default([]),
   tiposDeLuz: z.array(z.unknown()).optional(),
-  cenas: z.array(z.object({ /** Para os pinos que levam a outra cena. */ id: z.string().max(40).optional(), nome: z.string().max(80), pasta: z.string().max(60).optional(), cena: z.unknown() })).max(5000),
+  cenas: z.array(z.object({ /** Para os pinos que levam a outra cena. */ id: z.string().max(40).optional(), nome: z.string().max(80), pasta: z.string().max(60).optional(), musica: z.string().max(40).optional(), cena: z.unknown() })).max(5000),
+  listas: z.array(z.unknown()).default([]),
+  musicaCombate: z.string().max(40).optional(),
   imagens: z
     .array(
       z.object({
@@ -55,11 +58,14 @@ export interface ConteudoCopia {
   /** Tipos de luz que o mestre mudou; sem isto, os prontos. */
   tiposDeLuz?: TipoLuz[]
   pastas?: Pastas
-  cenas: { id?: string; nome: string; pasta?: string; cena: Cena }[]
+  /** Listas de músicas e a do combate. */
+  listas?: ListaMusica[]
+  musicaCombate?: string
+  cenas: { id?: string; nome: string; pasta?: string; musica?: string; cena: Cena }[]
   imagens: ImagemSalva[]
 }
 
-export function montarCopia({ cenas, imagens, diario = '', notas = '', pistas = [], modelos = [], casos = [], tiposDeLuz, pastas = semPastas() }: ConteudoCopia): Blob {
+export function montarCopia({ cenas, imagens, diario = '', notas = '', pistas = [], modelos = [], casos = [], tiposDeLuz, pastas = semPastas(), listas = [], musicaCombate }: ConteudoCopia): Blob {
   const dados = {
     pastas,
     diario,
@@ -68,6 +74,8 @@ export function montarCopia({ cenas, imagens, diario = '', notas = '', pistas = 
     modelos,
     casos,
     tiposDeLuz,
+    listas,
+    musicaCombate,
     cenas,
     imagens: imagens.map(({ blob, ...i }) => ({ ...i, formato: blob.type, tamanho: blob.size })),
   }
@@ -97,7 +105,7 @@ export async function lerCopia(arquivo: Blob): Promise<ConteudoCopia> {
   // Imagem que já faltava quando a cópia foi feita não impede de abrir o resto.
   if (posicao !== arquivo.size) throw invalido()
   const cenas = lido.cenas.map((c) => ({ ...c, cena: lerCena(c.cena).cena }))
-  return { cenas, imagens, diario: lido.diario, notas: lido.notas, pistas: lido.pistas, pastas: lido.pastas, modelos: lido.modelos.flatMap((t) => consertar(modeloSchema, t) ?? []), casos: lido.casos.flatMap((c) => casoSchema.safeParse(c).data ?? []), tiposDeLuz: lido.tiposDeLuz && lerTipos(lido.tiposDeLuz) }
+  return { cenas, imagens, diario: lido.diario, notas: lido.notas, pistas: lido.pistas, pastas: lido.pastas, modelos: lido.modelos.flatMap((t) => consertar(modeloSchema, t) ?? []), casos: lido.casos.flatMap((c) => casoSchema.safeParse(c).data ?? []), tiposDeLuz: lido.tiposDeLuz && lerTipos(lido.tiposDeLuz), listas: lerListas(lido.listas), musicaCombate: lido.musicaCombate }
 }
 
 const DIA = 86_400_000

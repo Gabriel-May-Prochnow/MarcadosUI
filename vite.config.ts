@@ -13,8 +13,8 @@ function semInternet(): Plugin {
     generateBundle(_, arquivos) {
       // Letras de outros alfabetos e o formato antigo delas não são usados aqui: não vale baixar para todos.
       const lista = Object.keys(arquivos)
-        // Os dados 3D, o conversor de mapas e o leitor de PDF só são baixados (e guardados) por quem usa.
-        .filter((a) => a.startsWith('assets/') && !/\.woff$|\.map$|-(cyrillic|vietnamese)|\/(palco3d|leve|pdf)[-.]/.test(a))
+        // Os dados 3D, os conversores de mapa e de música e o leitor de PDF só são baixados (e guardados) por quem usa.
+        .filter((a) => a.startsWith('assets/') && !/\.woff$|\.map$|-(cyrillic|vietnamese)|\/(palco3d|leve|pdf|trecho|midia)[-.]/.test(a))
         .sort()
         .map((a) => `/${a}`)
       const pagina = readFileSync('index.html', 'utf8')
@@ -40,6 +40,7 @@ export default defineConfig({
           groups: [
             { name: 'conta', test: /node_modules[\\/](@?firebase|re2js)[\\/]/ },
             { name: 'base', test: /node_modules[\\/](svelte|zod|idb|esm-env|clsx)[\\/]/ },
+            { name: 'midia', test: /node_modules[\\/]mediabunny[\\/]/ },
             { name: 'simbolos', test: /src[\\/]lib[\\/]simbolos\.ts/ },
           ],
         },

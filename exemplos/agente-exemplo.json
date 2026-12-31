@@ -11,6 +11,7 @@
         "track": "Conduíte",
         "classCalc": "Ocultista"
       },
+      "music": { "name": "", "clip": "", "spotify": "", "youtube": "" },
       "attributes": { "AGI": 1, "FOR": 1, "INT": 3, "PRE": 3, "VIG": 2 },
       "nex": 35,
       "movement": { "meters": 9 },

@@ -792,6 +792,13 @@
           </p>
         {@const id = token.fichaId}
         <button onclick={() => abrirFicha(id)}>Abrir a ficha ao lado</button>
+        {#if sala.fichas.some((f) => f.id === id && f.tema)}
+          {#if sala.musicas.tema?.ficha === id}
+            <button onclick={() => sala.musicas.pararTema()}>Parar o tema</button>
+          {:else}
+            <button onclick={() => sala.musicas.tocarTema(id)}>Tocar o tema para todos</button>
+          {/if}
+        {/if}
       {/if}
       {#if token.jogadorMove && token.soDono}
         <label>

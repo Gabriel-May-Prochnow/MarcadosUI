@@ -302,6 +302,16 @@ export const agenteSchema = z.object({
       stage: z.number().int().min(0).max(5).default(0).catch(0),
     })
     .prefault({}),
+  /** Música tema (`musicaDaFicha.ts`): o trecho vai com a ficha, e os links são só do Spotify e do YouTube. */
+  music: z
+    .object({
+      name: z.string().max(200).default('').catch(''),
+      clip: z.string().regex(/^(data:audio\/|nuvem-imagem:)/).or(z.literal('')).default('').catch(''),
+      spotify: z.string().max(300).regex(/^https:\/\/(open\.spotify\.com|spotify\.link|spotify\.app\.link)\//).or(z.literal('')).default('').catch(''),
+      youtube: z.string().max(300).regex(/^https:\/\/www\.youtube\.com\//).or(z.literal('')).default('').catch(''),
+    })
+    .prefault({})
+    .catch({ name: '', clip: '', spotify: '', youtube: '' }),
   attributes: z
     .object({ AGI: inteiro(1), FOR: inteiro(1), INT: inteiro(1), PRE: inteiro(1), VIG: inteiro(1) })
     .prefault({}),

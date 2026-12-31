@@ -16,6 +16,7 @@
   import FraseSemInternet from '../mesa/FraseSemInternet.svelte'
   import Simbolo from '../componentes/Simbolo.svelte'
   import { tema } from '../lib/tema.svelte'
+  import { calarTemas } from '../lib/temaMusical.svelte'
   import MesaAberta from '../mesa/MesaAberta.svelte'
 
   let { id }: { id: string } = $props()
@@ -39,7 +40,7 @@
   }
 
   onMount(() => {
-    const paradas = [vigiarInternet(), aoMudarInternet((fora) => !fora && estado === 'semInternet' && void abrir())]
+    const paradas = [calarTemas(), vigiarInternet(), aoMudarInternet((fora) => !fora && estado === 'semInternet' && void abrir())]
     void abrir()
     return () => paradas.forEach((p) => p())
   })
