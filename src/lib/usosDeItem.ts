@@ -5,7 +5,7 @@
 import { semAcento } from './agentes'
 import { calcular } from './calculos'
 import { usosDoDrone } from './drones'
-import { achar } from './efeitoRolagem'
+import { achar, vezes } from './efeitoRolagem'
 import { ITENS_DE_AREA, ITENS_NO_ALVO } from './itensNaMesa'
 import { AS_PRESSAS } from './itemNaHora'
 import type { Agente, Item } from './esquema'
@@ -59,10 +59,10 @@ export function dadoDaBateria(item: Item): string {
 }
 
 const LIMITES = (agente: Agente) => agente.peLimitOverride ?? (agente.nex >= 99 ? 20 : Math.max(1, Math.floor(agente.nex / 5)))
-/** "DT Agi": 10, mais o limite de PE por turno, mais o atributo. Perito em Explosivos soma o Intelecto. */
+/** "DT Agi": 10, mais o limite de PE por turno, mais o atributo. Perito em Explosivos soma o Intelecto; Fogo Amigo dá esse poder ou dobra o que ele soma. */
 function dtDe(agente: Agente, atributo: Atributo, explosivo = false): number {
   const { atributos } = calcular(agente)
-  return 10 + LIMITES(agente) + atributos[atributo] + (explosivo && achar(agente, 'perito em explosivos') ? atributos.INT : 0)
+  return 10 + LIMITES(agente) + atributos[atributo] + (explosivo ? atributos.INT * Math.min(2, vezes(agente, 'perito em explosivos') + vezes(agente, 'fogo amigo')) : 0)
 }
 
 /** Os explosivos do livro, que o Perito em Explosivos e o Granadeiro Blaster melhoram. */

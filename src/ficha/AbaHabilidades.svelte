@@ -4,7 +4,7 @@
   import { confirmar } from '../lib/dialogos.svelte'
   import { ficha } from '../lib/estado.svelte'
   import { novaHabilidade, type Habilidade } from '../lib/esquema'
-  import { usarHabilidade } from '../lib/rolagens'
+  import { aprender, usarHabilidade } from '../lib/rolagens'
   import { descreverAutomacao } from '../lib/descreverAutomacao'
   import { custoDaHabilidade, custoSugerido, recursoDoGasto } from '../lib/gasto'
   import { ondeSeUsa } from '../lib/habilidadesClasse'
@@ -15,6 +15,8 @@
   import Icone from '../componentes/Icone.svelte'
   import Modal from '../componentes/Modal.svelte'
   import AcaoDaHabilidade from './AcaoDaHabilidade.svelte'
+  import Aprender from './Aprender.svelte'
+  import { fixosQueFaltam, vagasQueFaltam } from '../lib/aprendizados'
   import EscolhaDaHabilidade from './EscolhaDaHabilidade.svelte'
   import NestaCena from './NestaCena.svelte'
   import Automaticas from './Automaticas.svelte'
@@ -70,7 +72,11 @@
     const copia = $state.snapshot(rascunho) as Habilidade
     const i = agente.abilities.findIndex((h) => h.id === editandoId)
     if (i >= 0) agente.abilities[i] = copia
-    else agente.abilities.push(copia)
+    else {
+      agente.abilities.push(copia)
+      // Rituais, poderes e proficiências que ela dá sem escolher entram junto.
+      if (!copia.temporary && copia.catalogId) aprender(agente.abilities[agente.abilities.length - 1])
+    }
     anotarTreinos(agente)
     rascunho = null
   }
@@ -100,13 +106,15 @@
     {@const automatica = automaticaDe(h)}
     {@const acao = acaoDaHabilidade(agente, h)}
     {@const pedeEscolha = !!automatica?.escolha && !escolhaDe(h)}
+    {@const ensina = fixosQueFaltam(agente, h).length + vagasQueFaltam(agente, h).length}
     {#snippet uso()}
       <div class="usos">
         {#if pedeEscolha}<EscolhaDaHabilidade {h} tipo={automatica!.escolha!} />{/if}
+        {#if ensina}<Aprender {h} />{/if}
         {#if acao}<AcaoDaHabilidade {h} {acao} />{/if}
       </div>
     {/snippet}
-    <Card titulo={h.title} elemento={h.element} resumo={pedeEscolha ? NOMES_ESCOLHA[automatica!.escolha!][1] : ''} dica={acao && !ficha.somenteLeitura ? 'Abra para usar' : ''} uso={(acao || pedeEscolha) && !ficha.somenteLeitura ? uso : undefined}>
+    <Card titulo={h.title} elemento={h.element} resumo={pedeEscolha ? NOMES_ESCOLHA[automatica!.escolha!][1] : ensina ? 'Falta adicionar o que ela ensina' : ''} dica={acao && !ficha.somenteLeitura ? 'Abra para usar' : ''} uso={(acao || pedeEscolha || ensina) && !ficha.somenteLeitura ? uso : undefined}>
       {#snippet cabecalho()}
         {#if h.automation.length || (automatica && h.automatic)}
           <span class="auto" title="Altera números da ficha automaticamente"><Icone nome="raio" tamanho={16} /></span>

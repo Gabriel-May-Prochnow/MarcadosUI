@@ -1,6 +1,7 @@
 <script lang="ts">
   // Catálogo de poderes e habilidades, usado em Habilidades e nas que emprestam um poder por um tempo.
   import { etiquetaPoder, PODERES, type PoderCatalogo } from '../lib/catalogo'
+  import type { SituacaoRequisito } from '../lib/criacao'
   import { descreverAutomacao } from '../lib/descreverAutomacao'
   import Catalogo, { type AbaCatalogo } from './Catalogo.svelte'
 
@@ -12,7 +13,13 @@
     titulo = 'Adicionar habilidade do catálogo',
     verbo,
     so = () => true,
-  }: { aberto: boolean; onfechar: () => void; onadicionar: (p: PoderCatalogo) => void; jaAdicionados: Set<string>; titulo?: string; verbo?: string; /** Quais aparecem. */ so?: (p: PoderCatalogo) => boolean } = $props()
+    requisito,
+  }: { aberto: boolean; onfechar: () => void; onadicionar: (p: PoderCatalogo) => void; jaAdicionados: Set<string>; titulo?: string; verbo?: string; /** Quais aparecem. */ so?: (p: PoderCatalogo) => boolean; /** Confere o pré-requisito, para mostrar ao lado do nome. */ requisito?: (p: PoderCatalogo) => SituacaoRequisito } = $props()
+
+  function etiqueta(p: PoderCatalogo) {
+    const situacao = requisito && p.requisitos ? { ok: 'Pede', falta: 'Falta', conferir: 'Confira' }[requisito(p)] : ''
+    return [etiquetaPoder(p), situacao && `${situacao}: ${p.requisitos}`].filter(Boolean).join(' · ')
+  }
 
   function abaDeClasse(classe: string, nomePoderes: string): AbaCatalogo<PoderCatalogo> {
     const daClasse = PODERES.filter((p) => p.classe === classe)
@@ -48,7 +55,7 @@
     p.trilha ? `1 ${p.trilha} ${String(p.nex ?? p.estagio ?? 0).padStart(2, '0')}` : `0 ${p.nome}`
 </script>
 
-<Catalogo {aberto} {titulo} {verbo} {onfechar} entradas={PODERES.filter(so)} abas={abasCatalogo.filter((a) => PODERES.some((p) => so(p) && a.filtro(p)))} etiqueta={etiquetaPoder} {jaAdicionados} {onadicionar} ordem={ordemPoder}>
+<Catalogo {aberto} {titulo} {verbo} {onfechar} entradas={PODERES.filter(so)} abas={abasCatalogo.filter((a) => PODERES.some((p) => so(p) && a.filtro(p)))} {etiqueta} {jaAdicionados} {onadicionar} ordem={ordemPoder}>
   {#snippet detalhes(p)}
     <dl>
       <dt>Tipo</dt><dd>{etiquetaPoder(p)}</dd>

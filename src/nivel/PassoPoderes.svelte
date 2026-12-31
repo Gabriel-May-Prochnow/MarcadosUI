@@ -2,6 +2,7 @@
   import { NEX_TRILHA } from '../lib/catalogo/criacao'
   import { TRILHA_DE_FORA, circulosPassados, ehSegundaVez, opcoesDeVaga, requisitoDaVaga, temRitual, trilhaDaFicha } from '../lib/nivel'
   import EscolhaAfinidade from '../criacao/EscolhaAfinidade.svelte'
+  import EscolhasEnsinadas from '../criacao/EscolhasEnsinadas.svelte'
   import ListaTrilhas from '../criacao/ListaTrilhas.svelte'
   import RituaisEscolhidos from '../criacao/RituaisEscolhidos.svelte'
   import TextoPoder from '../criacao/TextoPoder.svelte'
@@ -63,6 +64,10 @@
     jaTem={(id) => temRitual(agente, id)}
     mudar={(rituais) => subida.escolher({ rituais })}
   />
+{/if}
+
+{#if subida.ensinadas.length}
+  <EscolhasEnsinadas agente={subida.novo!} abertas={subida.ensinadas} aprendidos={s.aprendidos} mudar={(aprendidos) => subida.escolher({ aprendidos })} />
 {/if}
 
 {#if x.recebidos.length}

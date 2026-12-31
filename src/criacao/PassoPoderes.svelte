@@ -6,12 +6,15 @@
     conferirRequisito,
     cotaRituais,
     criacaoDaClasse,
+    escolhasEnsinadas,
+    montarAgente,
     opcoesDaVaga,
     poderesDaFicha,
     vagasDePoder,
   } from '../lib/criacao'
   import { NEX_AFINIDADE } from '../lib/temas'
   import EscolhaAfinidade from './EscolhaAfinidade.svelte'
+  import EscolhasEnsinadas from './EscolhasEnsinadas.svelte'
   import ListaTrilhas from './ListaTrilhas.svelte'
   import RituaisEscolhidos from './RituaisEscolhidos.svelte'
   import TextoPoder from './TextoPoder.svelte'
@@ -23,6 +26,8 @@
   const vagas = $derived(vagasDePoder(e))
   /** Os da trilha aparecem dentro dela, então não se repetem aqui. */
   const recebidos = $derived(poderesDaFicha(e).filter((p) => !p.vaga && p.poder.tipo !== 'trilha'))
+  const agente = $derived(montarAgente(e))
+  const ensinadas = $derived(escolhasEnsinadas(e))
   const cota = $derived(cotaRituais(e))
 </script>
 
@@ -71,6 +76,10 @@
     circuloMaximo={circuloMaximo(e.nex)}
     mudar={(rituais) => escolher({ rituais })}
   />
+{/if}
+
+{#if ensinadas.length}
+  <EscolhasEnsinadas {agente} abertas={ensinadas} aprendidos={e.aprendidos} mudar={(aprendidos) => escolher({ aprendidos })} />
 {/if}
 
 {#if recebidos.length}

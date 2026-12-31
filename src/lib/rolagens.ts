@@ -11,7 +11,7 @@ import { avisar, ficha, registrarRolagem, type Aviso } from './estado.svelte'
 import { FORMAS_RITUAL, contaDoGasto, custoDaHabilidade, custoDoParanormal, custoDoRitual, dtParaConjurar, nomeDaForma, recursoDoGasto, type AcaoDoItem, type CustoDoParanormal, type FormaRitual } from './gasto'
 import { NOMES_ATRIBUTOS, nomePericia, type Atributo } from './regras'
 import { achar, comEfeitos, nomeDaHabilidade, somarDano, type Efeito } from './efeitoRolagem'
-import { efeitosNoAtaque, nomeBonito } from './habilidadesAutomaticas'
+import { anotarTreinos, efeitosNoAtaque, nomeBonito } from './habilidadesAutomaticas'
 import type { BotaoDaHabilidade, Consequencia } from './acoesDeHabilidade'
 import { desastre, dtParaAprender, pontosPresos, type Desastre, type EfeitoComplexo } from './conjuracaoComplexa'
 import { comCondicao, condicoesDaFicha, mudarCondicaoNaFicha, nomeCondicao } from './condicoes'
@@ -31,6 +31,9 @@ import { lerResistencia } from './mesa/rituais'
 import { areaDoRitual } from './rituaisDeArea'
 import { dadosSoDepois, ritualNoAlvo } from './rituaisNoAlvo'
 import { ritualNoCatalogo } from './ritualNoCatalogo'
+import { aprenderEscolhido, aprenderFixos, vagasQueFaltam } from './aprendizados'
+import { poderPorId, ritualPorId } from './criacao'
+import { descricaoDe } from './descricoes.svelte'
 import { SEM_BATERIA, curaDoRitual, type UsoDoItem } from './usosDeItem'
 import { ITENS_DE_AREA } from './itensNaMesa'
 import { custoNaHora } from './itemNaHora'
@@ -1802,6 +1805,52 @@ function receber({ nome, habilidades = [], ritual }: Emprestado, ate: Ate): Said
     ficha.agente!.abilities = ficha.agente!.abilities.filter((h) => !novas.some((n) => n.id === h.id))
     if (r) ficha.agente!.rituals.list = ficha.agente!.rituals.list.filter((y) => y.id !== r.id)
   } }
+}
+
+// ---------- O que as habilidades ensinam (`aprendizados.ts`) ----------
+
+/** Muda a ficha com `fazer` e avisa. O "Desfazer" tira só o que entrou agora. */
+function ensinar(h: Habilidade, fazer: () => string[]) {
+  const a = ficha.agente!
+  if (ficha.somenteLeitura) return
+  const tinha = new Set([...a.abilities, ...a.rituals.list, ...a.inventory.items].map((x) => x.id))
+  const antes = { learned: [...h.learned], proficiencias: a.proficiencies }
+  const nomes = fazer()
+  anotarTreinos(a)
+  if (!nomes.length) return
+  const depois = a.proficiencies
+  const desfazer = () => {
+    const f = ficha.agente!
+    f.abilities = f.abilities.filter((x) => tinha.has(x.id))
+    f.rituals.list = f.rituals.list.filter((x) => tinha.has(x.id))
+    f.inventory.items = f.inventory.items.filter((x) => tinha.has(x.id))
+    if (f.proficiencies === depois) f.proficiencies = antes.proficiencias
+    const dona = f.abilities.find((x) => x.id === h.id)
+    if (dona) dona.learned = antes.learned
+  }
+  avisar({ tipo: 'info', titulo: nomeBonito(h) || 'Habilidade', ...avisoDe(a.id, [{ texto: `Na ficha: ${nomes.join(', ')}.`, devolver: desfazer }]) }, 15_000)
+}
+
+/** Com `id`, o que a pessoa escolheu; sem ele, o que a habilidade dá sem escolher. */
+export const aprender = (h: Habilidade, id = '') =>
+  ensinar(h, () => {
+    const a = ficha.agente!
+    if (!id) return aprenderFixos(a, [h], descricaoDe)
+    const total = a.abilities.length
+    aprenderEscolhido(a, h, id, descricaoDe)
+    return [ritualPorId(id)?.nome ?? poderPorId(id)?.nome ?? id, ...aprenderFixos(a, a.abilities.slice(total), descricaoDe)]
+  })
+
+/** A pessoa já tinha posto na ficha o que a habilidade ensina: para de perguntar. */
+export function jaAprendido(h: Habilidade) {
+  const vagas = vagasQueFaltam(ficha.agente!, h).length
+  const antes = [...h.learned]
+  h.learned = [...antes, ...Array.from({ length: Math.max(1, vagas) }, () => '')]
+  const id = h.id
+  avisar({ tipo: 'info', titulo: nomeBonito(h) || 'Habilidade', ...avisoDe(ficha.agente!.id, [{ texto: 'Certo: nada mudou na ficha.', devolver: () => {
+    const dona = ficha.agente!.abilities.find((x) => x.id === id)
+    if (dona) dona.learned = antes
+  } }]) }, 10_000)
 }
 
 // ---------- Depois de conjurar (`emprestados.ts`) ----------

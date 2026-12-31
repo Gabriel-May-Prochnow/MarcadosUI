@@ -806,3 +806,8 @@ O usuário escolheu "Todas, nesta ordem" para as levas 15 a 23; a 24 (homebrew) 
   - Transfusão Vital, Dissipar Ritual, Canalizar o Medo, Teletransporte e Milagre Ionizante têm um passo depois de conjurados, no próprio cartão.
   - Dissipar mostra ao mestre os rituais ativos. Os que deixam bônus na ficha não guardam a DT: o mestre confere.
   - Só lembretes: Ruído de Comunicação, Sincronia Conectiva, Conexão Comunicativa, Vontade Sobre-humana e Xeque-Mate. Manipular Entropia rola o dado, e a pessoa troca à mão.
+- [x] Leva 23, escolhas na criação e no nível (teste `aprender.mjs`): 30 habilidades que ensinam rituais, poderes ou proficiências.
+  - Nas fichas que já existem, o cartão mostra o que falta e tem "Já está na ficha", porque o site não sabe o que foi escolhido antes.
+  - Grimório: se o Intelecto subir, abre mais uma vaga (o livro não diz). O ritual lembra a ação completa, mas não a cobra.
+  - Pré-requisito que falta é avisado e não impede.
+  - Os rituais do homebrew que não estão no catálogo (Punho, Marca, Assembleia e Abismo do Medo, Fúria Mortal) ficam para a leva 24, com as respostas do Gabriel.

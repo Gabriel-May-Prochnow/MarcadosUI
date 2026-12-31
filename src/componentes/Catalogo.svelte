@@ -533,7 +533,9 @@
     display: inline-grid;
     place-items: center;
     padding: var(--space-1);
-    width: 32px;
+    /* Com texto ("Escolher"), cresce para ele caber. */
+    width: max-content;
+    min-width: 32px;
     height: 32px;
   }
   .detalhes {
@@ -616,7 +618,7 @@
       display: none;
     }
     .adicionar {
-      width: 44px;
+      min-width: 44px;
       height: 44px;
     }
     .lista {

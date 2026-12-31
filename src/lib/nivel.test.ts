@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { criarAgente } from './agentes'
+import { criarAgente, semAcento } from './agentes'
+import { conheceRitual, ENSINAM, serve, type EscolhaAberta } from './aprendizados'
 import { calcular } from './calculos'
 import { habilidadeDoCatalogo } from './catalogo'
 import {
   arrumar,
   cotaRituais,
+  escolhasEnsinadas,
   montarAgente,
   novasEscolhas,
   opcoesDaVaga,
@@ -19,13 +21,14 @@ import {
   circuloMaximo,
   type Escolhas,
 } from './criacao'
-import { RITUAIS } from './catalogo'
+import { PODERES, RITUAIS } from './catalogo'
 import { CRIACAO_CLASSES } from './catalogo/criacao'
 import type { Agente } from './esquema'
 import {
   TRILHA_DE_FORA,
   arrumarSubida,
   classeDaFicha,
+  escolhasDaSubida,
   faltaDeAntes,
   ganhosDoNex,
   lembretesDaSubida,
@@ -43,6 +46,15 @@ import {
   type Subida,
 } from './nivel'
 import { ATRIBUTOS, CHAVES_PERICIAS, NOMES_CLASSES, OPCOES_NEX, type ClasseCalculo } from './regras'
+
+/** A primeira opção que serve em cada coisa que as habilidades ensinam. */
+const aprenderTudo = (a: Agente, abertas: EscolhaAberta[]) =>
+  Object.fromEntries(
+    abertas.map((x) => [
+      x.chave,
+      x.vagas.map((v) => (v.tipo === 'ritual' ? RITUAIS.find((r) => serve(a, v, r.id) && !conheceRitual(a, r.id))! : PODERES.find((p) => serve(a, v, p.id) && !p.requisitos && !ENSINAM[semAcento(p.nome)])!).id),
+    ]),
+  )
 
 /** Uma ficha completa pelo passo a passo, com tudo o que o NEX dá. */
 function completa(classe: ClasseCalculo, nex: number): Agente {
@@ -64,6 +76,7 @@ function completa(classe: ClasseCalculo, nex: number): Agente {
   if (classe === 'Especialista') e.perito = p.treinadas.filter((x) => x !== 'luta' && x !== 'pontaria').slice(0, 2)
   const cota = cotaRituais(e)
   if (cota) e.rituais = RITUAIS.filter((r) => r.circulo === 1).slice(0, cota.total).map((r) => r.id)
+  e.aprendidos = aprenderTudo(montarAgente(e), escolhasEnsinadas(e))
   expect(pendencias(e).filter((x) => x.passo !== 'equipamento'), `${classe} ${nex}`).toEqual([])
   return montarAgente(e)
 }
@@ -87,6 +100,7 @@ function preencher(agente: Agente, inicio: Subida): Subida {
   const falta = situacaoDe(agente, s).rituais.total
   const nomes = agente.rituals.list.map((r) => r.catalogId)
   com({ rituais: RITUAIS.filter((r) => r.circulo === 1 && !nomes.includes(r.id)).slice(0, falta).map((r) => r.id) })
+  com({ aprendidos: aprenderTudo(passarDeNivel(agente, s), escolhasDaSubida(agente, s)) })
   return s
 }
 
@@ -135,7 +149,7 @@ describe('fichas completas', () => {
       return {
         soma: ATRIBUTOS.reduce((t, k) => t + a.attributes[k], 0),
         atributos: a.attributes,
-        habilidades: a.abilities.length,
+        habilidades: a.abilities.length - a.abilities.flatMap((h) => h.learned.filter((x) => PODERES.some((p) => p.id === x))).length,
         rituais: a.rituals.list.length,
         numeros: [c.pv.max, c.pe.max, c.san.max],
         manual: [c.pv.manual, c.pe.manual, c.san.manual],

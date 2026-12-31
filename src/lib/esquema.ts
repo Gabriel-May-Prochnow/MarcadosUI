@@ -121,6 +121,8 @@ export const habilidadeSchema = z.object({
   choice: texto(),
   /** Nas que treinam uma perícia "ou +2 se já for treinado": true = ela treinou, false = já era. null = pelo treino de agora. */
   trained: z.boolean().nullable().default(null),
+  /** Ids do que ela já ensinou (`aprendizados.ts`). '' = a pessoa disse que já estava na ficha. */
+  learned: z.array(z.string()).default([]),
   /** PE gastos ao usar. null = lido do catálogo ou da descrição (ver `gasto.ts`); 0 = não gasta. */
   cost: z.number().int().min(0).nullable().default(null),
   /** Entrada do catálogo que originou este registro ('' = criado à mão). */
@@ -155,6 +157,8 @@ export const ritualSchema = z.object({
   /** Referência ao livro, ex.: "Livro básico, p. 124". */
   reference: texto(),
   temporary: z.enum(['', 'scene', 'rest', 'once']).default(''),
+  /** Está no grimório, e não na memória: antes de conjurar, uma ação completa. */
+  grimoire: z.boolean().default(false),
 })
 
 /** O catálogo dizia que os +3 PE de Desacelerar Impacto eram da forma verdadeira; no livro são da discente. */
