@@ -16,6 +16,7 @@
   import Ajustes from './Ajustes.svelte'
   import BotaoAtaque from './BotaoAtaque.svelte'
   import CartaoDaVez from './CartaoDaVez.svelte'
+  import Especiais from './Especiais.svelte'
   import Esperar from './Esperar.svelte'
 
   let { mestre, token, ver, abrir, terminar, esperar, fechar }: { mestre: SalaMestre; token: Token; ver: (t: Token) => void; /** O cartão completo do token. */ abrir: () => void; /** Quantos da ordem acabam a vez agora. */ terminar: (quantos: number) => void; esperar: (como: ModoEspera) => void; fechar: () => void } = $props()
@@ -202,6 +203,7 @@
   {:else}
     <p class="sem">Sem ataques prontos. Dá para adicionar no cartão do token.</p>
   {/each}
+  {#if token.ameaca}<Especiais {mestre} {token} {alvo} />{/if}
   {#if alvo && !emGrupo && !token.objeto}
     <details>
       <summary>Manobras</summary>

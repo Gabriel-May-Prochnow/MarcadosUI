@@ -2,6 +2,7 @@
 // Arquivos Secretos 6, p. 76). Só dados de regra, com palavras nossas. Puro, testado no Vitest.
 // O que continua valendo depois do primeiro teste fica em `hazards` do agente, até a pessoa se livrar dele.
 
+import { perigoDoEspecial } from './especiais'
 import { nomeCondicao } from './condicoes'
 import type { Agente } from './esquema'
 import type { Numeros } from './habilidadesAutomaticas'
@@ -173,7 +174,7 @@ export const GRUPOS_DE_PERIGO: { chave: GrupoDePerigo; nome: string }[] = [
 ]
 
 /** O perigo da chave: da tabela ou de um ritual. */
-export const perigoDe = (chave: string): Perigo | undefined => (Object.hasOwn(PERIGOS, chave) ? PERIGOS[chave] : (perigoDoRitual(chave) ?? undefined))
+export const perigoDe = (chave: string): Perigo | undefined => (Object.hasOwn(PERIGOS, chave) ? PERIGOS[chave] : (perigoDoRitual(chave) ?? perigoDoEspecial(chave) ?? undefined))
 
 /** O teste da vez: dos laços, sai-se com Atletismo. */
 export const periciaDoPerigo = (p: Perigo, e?: PerigoNaFicha): string | undefined => (p.conta && e ? 'atletismo' : p.pericia)

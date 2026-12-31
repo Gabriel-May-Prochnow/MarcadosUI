@@ -27,6 +27,7 @@
   import DanoCura from './DanoCura.svelte'
   import BarraDaVez from './BarraDaVez.svelte'
   import PedidoIniciativa from './PedidoIniciativa.svelte'
+  import EspecialNoAlvo from './EspecialNoAlvo.svelte'
   import VezDoInimigo from './VezDoInimigo.svelte'
   import PedirPresenca from './PedirPresenca.svelte'
   import ResultadoPresenca from './ResultadoPresenca.svelte'
@@ -875,6 +876,7 @@
   {#if mestre?.confronto}{#key mestre.confronto}<Confronto {mestre} {selecionados} />{/key}{/if}
   {#if mestre?.danoRolado}{#key mestre.danoRolado}<DanoRolado {mestre} {selecionados} />{/key}{/if}
   {#if mestre?.ritualLancado}{#key mestre.ritualLancado}<RitualNoAlvo {mestre} {selecionados} />{/key}{/if}
+  {#if mestre?.especialUsado}{#key mestre.especialUsado}<EspecialNoAlvo {mestre} {selecionados} />{/key}{/if}
   {#if jogador?.parados && !sala.pausada}<p class="dica">O mestre segurou os tokens por enquanto.</p>{/if}
   {#if pedido && (pedido === pedidoFechado || !nadaPorCima)}
     <button class="preparo sua-vez" onclick={() => ((pedidoFechado = ''), sairDoPainel(), (fichaAberta = null))}>Rolar iniciativa</button>

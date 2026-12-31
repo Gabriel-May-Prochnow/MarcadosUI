@@ -49,6 +49,7 @@
   import AlcanceToken from './AlcanceToken.svelte'
   import CamposAcao from './CamposAcao.svelte'
   import AbasToken from './AbasToken.svelte'
+  import Especiais from './Especiais.svelte'
   import AmeacaDoToken from './AmeacaDoToken.svelte'
   import { CORES } from './cores'
 
@@ -765,6 +766,7 @@
         </div>
       {/if}
       {#if sala.presencaDe(token)}<button onclick={() => sala.prepararPresenca([token.id])} disabled={sala.preparando} title={sala.preparando ? 'Os jogadores não estão nesta cena' : 'Os jogadores fazem o teste de Presença Perturbadora'}>Pedir teste de presença (DT {sala.presencaDe(token)!.dt})</button>{/if}
+      {#if token.ameaca}<Especiais mestre={sala} {token} />{/if}
       {#if token.ameaca || token.criatura}<AmeacaDoToken {token} rolar={(nome, teste) => sala.rolarAcao(token, { id: 'teste', nome, teste, dano: '', alcance: null }, 'teste', acaoSecreta)} />{/if}
       {#if !token.fichaId}
         <label>

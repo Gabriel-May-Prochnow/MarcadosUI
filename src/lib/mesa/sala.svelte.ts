@@ -79,6 +79,7 @@ import { agirAgora, condicoesAoMudarPv, contarTurnoMorrendo, defesaEscolhida, en
 import { fazerMiniatura, fazerPrevia, girarImagem, LADO_DOCUMENTO, LADO_IMAGEM, LADO_TOKEN, prepararImagem, prepararMapa, prepararSom, prepararVideo, temTransparencia } from './imagemMesa'
 import { cenaDeTreino, desenharMapaTreino, ehTreino, NOME_TREINO, type PassoTreino } from './treino'
 import { lerCopia, montarCopia, precisaDeCopia } from './copia'
+import type { Especial } from '../especiais'
 import { acrescentar } from './diario'
 import { cenaDoNome, chegada, chegar, ehPersonagem, mesmoPersonagem, mudarLugares, mudarTurma, quemVai, tirarTokens, type Lugar } from './divisao'
 import {
@@ -646,6 +647,19 @@ export interface PerigoRolado {
   chave: string
   cena: string
   linhas: LinhaDoPerigo[]
+}
+
+export interface EspecialUsado {
+  id: number
+  /** O perigo que ela é (`especiais.ts`). */
+  chave: string
+  titulo: string
+  token: string
+  cena: string
+  alcance?: ChaveAlcance
+  /** Pega todos os personagens no alcance. */
+  todos: boolean
+  alvo?: string
 }
 
 export interface RitualLancado {
@@ -2249,6 +2263,29 @@ export class SalaMestre extends Sala {
   /** Um ritual que faz algo no alvo, à espera de o mestre dizer em quem. */
   ritualLancado = $state.raw<RitualLancado | null>(null)
 
+  /** Habilidade de uma ameaça, à espera de o mestre dizer em quem. */
+  especialUsado = $state.raw<EspecialUsado | null>(null)
+  /** As usadas neste combate, para lembrar das que valem uma vez por rodada ou por cena: não é gravado. */
+  private especiaisUsados = $state.raw<Record<string, number>>({})
+  private marcaDoEspecial = (token: Token, nome: string) => `${this.cenaId}:${token.id}:${nome}`
+
+  jaUsouEspecial(token: Token, e: Especial): boolean {
+    const rodada = this.especiaisUsados[this.marcaDoEspecial(token, e.nome)]
+    return !!e.limite && rodada !== undefined && (e.limite === 'cena' || rodada === (this.cena.iniciativa?.rodada ?? 0))
+  }
+
+  /** Só o mestre vê. A manobra rola na hora; o que atinge alguém espera a escolha dos alvos. */
+  async usarEspecial(token: Token, e: Especial, alvo?: Token): Promise<string> {
+    this.especiaisUsados = { ...this.especiaisUsados, [this.marcaDoEspecial(token, e.nome)]: this.cena.iniciativa?.rodada ?? 0 }
+    if (e.chave) this.especialUsado = { id: ++this.proximoComeco, chave: e.chave, titulo: `${token.nome || 'Token'}: ${e.nome}`, token: token.id, cena: this.cenaId, alcance: e.alcance, todos: e.todos, alvo: alvo?.id }
+    if (e.manobra && alvo) this.manobrar(token, e.manobra.chave, alvo, 0, e.manobra.bonus)
+    if (e.rola) return `Deu ${rolarExpressao(e.rola).total}`
+    if (!e.cura) return ''
+    const cura = rolarExpressao(e.cura).total
+    await this.somarPv([token.id], cura)
+    return `Recuperou ${cura} PV`
+  }
+
   private lancarRitual(r: Pick<RolagemMesa, 'nome' | 'titulo' | 'tokens'> & SoDoMestre, valor: number) {
     this.danoRolado = null
     this.ritualLancado = { id: ++this.proximoComeco, titulo: `${r.nome}: ${r.titulo.replace(/:.*/, '')}`, de: r.tokens, alvos: this.alvosDe(r.nome, r.tokens), cena: this.cenaId, alcance: r.alcance, ritual: r.ritual!, valor }
@@ -2392,11 +2429,11 @@ export class SalaMestre extends Sala {
   }
 
   /** Manobra de um token do mestre. */
-  manobrar(token: Token, chave: string, alvo: Token, aMais = 0) {
+  manobrar(token: Token, chave: string, alvo: Token, aMais = 0, soma = 0) {
     const c = confrontoPor(chave)
     if (!c) return
     const { dados, bonus } = this.testeDoConfronto(token, 'luta', null)
-    const r = rolarTeste(dados + aMais, bonus)
+    const r = rolarTeste(dados + aMais, bonus + soma)
     const cena = this.cenaId
     const nome = token.nome || 'Token'
     const secreta = token.oculto || this.preparando
@@ -3682,6 +3719,7 @@ export class SalaMestre extends Sala {
   /** Acaba o combate: quem não está mais morrendo começa o próximo sem marcas. */
   encerrarCombate() {
     const fichas = this.fichas.filter((f) => f.turnosMorrendo && !f.condicoes.includes('morrendo') && this.cena.tokens.some((t) => t.fichaId === f.id))
+    this.especiaisUsados = {}
     this.alterar(encerrarIniciativa)
     for (const f of fichas) void this.marcarTurnosMorrendo(f, 0)
   }

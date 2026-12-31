@@ -2,6 +2,7 @@
   // O que um perigo ou um ritual faz em cada um, já rolado: o mestre pode trocar quem passou, e um toque aplica.
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import type { AmeacaCatalogo } from '../lib/catalogo/tipos'
+  import { ehEspecial } from '../lib/especiais'
   import { nomeCondicao } from '../lib/condicoes'
   import { casoDaLinha, perdaDoPerigo, sanidadeDoPerigo, type LinhaDoPerigo } from '../lib/mesa/perigo'
   import type { Snippet } from 'svelte'
@@ -14,6 +15,7 @@
   let { mestre, chave, linhas: roladas, titulo, fechar, aoAplicar, children }: { mestre: SalaMestre; chave: string; linhas: LinhaDoPerigo[]; titulo: string; fechar: () => void; aoAplicar?: () => void; children?: Snippet } = $props()
 
   const p = $derived(perigoDe(chave)!)
+  const oque = $derived(ehEspecial(chave) ? 'o efeito' : 'o ritual')
   const fora = new SvelteSet<string>()
   const trocados = new SvelteMap<string, boolean>()
 
@@ -49,8 +51,8 @@
         curou ? 'resiste à doença' : '',
         fica && p.conta ? `${fica.left} ${p.conta.nome}${fica.left === 1 ? '' : 's'}` : fica?.left ? `mais ${fica.left} ${fica.left === 1 ? 'rodada' : 'rodadas'}` : '',
         golpe?.texto?.replace(/\.$/, ''),
-        p.ataque ? `−${-p.ataque}d20 nos ataques` : fica && p.grupo === 'ritual' && !p.conta ? 'o ritual continua nele' : '',
-        l.antes && !fica && p.grupo === 'ritual' ? 'o ritual acaba' : '',
+        p.ataque ? `−${-p.ataque}d20 nos ataques` : fica && p.grupo === 'ritual' && !p.conta ? `${oque} continua nele` : '',
+        l.antes && !fica && p.grupo === 'ritual' ? `${oque} acaba` : '',
       ].filter(Boolean)
       return [{ linha, t, perda, sanidade, faz: faz.join('; ') || 'nada acontece', pode: mestre.podeMudarFicha(t) }]
     }),
@@ -68,7 +70,7 @@
 </script>
 
 {#if linhas.length || children}
-  <div class="perigo" role="status" aria-label="{p.grupo === 'ritual' ? 'Ritual' : 'Perigo'}: {p.nome}">
+  <div class="perigo" role="status" aria-label="{ehEspecial(chave) ? 'Habilidade' : p.grupo === 'ritual' ? 'Ritual' : 'Perigo'}: {p.nome}">
     <div class="topo">
       <strong>{titulo}</strong>
       <button class="botao-icone" onclick={fechar} aria-label="Dispensar este perigo" title="Dispensar"><Icone nome="fechar" tamanho={14} /></button>
