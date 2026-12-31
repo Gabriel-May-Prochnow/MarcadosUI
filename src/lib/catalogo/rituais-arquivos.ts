@@ -16,7 +16,7 @@ export const RITUAIS_ARQUIVOS: RitualCatalogo[] = [
   // ---------- Arquivos Secretos #6 ----------
   { id: 'as06-hesitacao-forcada', nome: 'Hesitação Forçada', elemento: 'Conhecimento', circulo: 1, execucao: 'Padrão', alcance: 'Curto', alvo: '1 pessoa', duracao: 'sustentada', resistencia: 'Vontade parcial', custoExtra: [2, 5], fonte: ['as06', 72] },
   // ---------- Arquivos Secretos #7 ----------
-  { id: 'as07-vampirismo', nome: 'Vampirismo', elemento: 'Sangue', circulo: 2, execucao: 'Completa', alcance: 'Toque', alvo: '1 pessoa', duracao: '1 dia', formas: ['3d8+3', '6d8+6', '9d8+9'], custoExtra: [7, 12], fonte: ['as07', 76] },
+  { id: 'as07-vampirismo', nome: 'Vampirismo', elemento: 'Sangue', circulo: 2, execucao: 'Completa', alcance: 'Toque', alvo: '1 pessoa', duracao: '1 dia', custoExtra: [7, 12], fonte: ['as07', 76] },
   // ---------- Arquivos Secretos #2 ----------
   // Mapa Sanguíneo só tem forma discente.
   { id: 'as02-mapa-sanguineo', nome: 'Mapa Sanguíneo', elemento: 'Sangue', circulo: 2, execucao: 'Padrão', alcance: 'Toque', alvo: '1 superfície', duracao: 'cena', resistencia: 'Vontade evita', custoExtra: [3, 0], fonte: ['as02', 65] },

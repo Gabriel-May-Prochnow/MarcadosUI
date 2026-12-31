@@ -46,6 +46,8 @@ export const ITENS_DE_AREA: Record<string, ItemDeArea> = {
   'faixa-de-pregos': { nome: 'Faixa de pregos', dt: 'AGI', area: { raio: 9, linha: true, cor: LARANJA, fica: true, lembrete: 'Pneus furam: o veículo anda a metade.', botao: { nome: 'Passou aqui', partes: '1d4 Perfuração; fica lento; ref DT anula' } } },
   'amarras-de-elemento': { nome: 'Armadilha de amarras', dt: 'INT', area: { raio: 1.5, cor: '#a463f2', fica: true, lembrete: 'Só criaturas vulneráveis ao elemento. Terreno difícil.', botao: { nome: 'Criatura atravessou', partes: 'fica imovel cena; ref DT anula' } } },
   'mandibula-agonizante': { nome: 'Mandíbula Agonizante', dt: null, area: { raio: 30, cor: '#d9363e', fica: true, lembrete: 'Cobre qualquer outro som até o fim da cena.', botao: { nome: 'Atrair criatura de Sangue', partes: 'von 35 anula', lembrete: 'Quem falha vai até a mandíbula para comê-la.' } } },
+  'as03-gaiola-do-corvo': { nome: 'Gaiola do Corvo', dt: 'VIG', area: { raio: 18, cor: '#4a4652', partes: '3d10 Morte; fort DT metade', fica: true, depois: true, volta: 'comeco', lembrete: 'Terreno difícil. Quem ficar morrendo aqui é levado para dentro da gaiola, e ela se fecha: apague a área.' } },
+  'as07-sal-dourado': { nome: 'Sal Dourado', dt: 20, area: { raio: 1.5, cor: '#e0b64a', fica: true, lembrete: 'Só criaturas de Energia com VD 80 ou menos. Quem passa cruza; quem falha não cruza até o fim da cena.', botao: { nome: 'Tentou cruzar', partes: 'fica enjoado cena; passa fatigado cena; von DT anula' } } },
   'bateria-reversa': { nome: 'Bateria Reversa', dt: null, area: { raio: 3, noAutor: true, cor: '#a463f2', partes: '12d6 Energia' } },
 }
 
@@ -60,8 +62,12 @@ export const ITENS_NO_ALVO: Record<string, ItemNoAlvo> = {
   'camera-obscura': { nome: 'Câmera Obscura', dt: 'PRE', mais: 10, alcance: 'curto', partes: '6d6 Frio; von DT anula', lembrete: 'Só fere criatura que se esconde, some ou é incorpórea. Quem falha perde isso até o fim da cena.' },
   'camera-de-aura-paranormal': { nome: 'Foto reveladora', dt: 'PRE', alcance: 'curto', partes: 'von DT anula', lembrete: 'Quem falha perde a camuflagem e a invisibilidade e fica corpóreo até o fim da cena.' },
   'as01-arpao-do-pescador': { nome: 'Arpão fincado', dt: null, alcance: 'curto', partes: 'fica lento', lembrete: 'Arrancar: ação padrão e Atletismo contra a DT de Força.' },
+  'as02-machado-do-mutilador': { nome: 'Corte do Mutilador', dt: null, partes: 'fica sangrando', lembrete: 'Só se o ataque acertou. Acumula: cada vez a mais tira outro 1d6 por rodada, somado à mão.' },
+  'as02-punhal-x': { nome: 'Cegueira do Punhal X', dt: null, partes: 'fica cego 1', lembrete: 'Só se o ataque com os 2 PE acertou, uma vez por cena em cada alvo.' },
+  'as03-cranio-dominador': { nome: 'Correntes do Crânio', dt: 'PRE', alcance: 'curto', partes: 'fica paralisado cena; ref DT anula', lembrete: 'Até dois alvos. Só sai quem quebrar a corrente: Defesa 10, resistência 10, 20 de Vida.' },
+  'as06-lanca-nitrogenio': { nome: 'Congelamento', dt: 'AGI', partes: 'fica enredado; passa lento; fort DT anula', lembrete: 'Um ataque só contra todos na linha. Uma ação padrão quebra o gelo.' },
   'as01-marreta-transtornada': { nome: 'Osso quebrado', dt: 'FOR', alcance: 'toque', partes: 'fica fraco; fort DT anula', lembrete: 'Só no acerto crítico. Quem já está fraco por ela fica debilitado.' },
 }
 
 /** Trocam o botão de PE que vinha só do custo do catálogo. */
-export const USO_COMPLETO = new Set(['talisma-da-sorte', 'peitoral-da-segunda-chance', 'punhos-enraivecidos', 'relogio-de-arnaldo', 'bateria-reversa', 'amarras-mortais', 'tela-do-pesadelo'])
+export const USO_COMPLETO = new Set(['talisma-da-sorte', 'peitoral-da-segunda-chance', 'punhos-enraivecidos', 'relogio-de-arnaldo', 'bateria-reversa', 'amarras-mortais', 'tela-do-pesadelo', 'as02-machado-do-mutilador', 'as02-faca-predadora', 'as02-punhal-x', 'as03-garra-do-harpia', 'as03-cranio-dominador', 'as03-dupla-obsessiva-maca', 'as06-anel-invertido', 'as09-machado-tatico'])

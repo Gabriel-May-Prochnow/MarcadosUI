@@ -250,6 +250,8 @@ export const itemSchema = z.object({
   usesToday: z.number().int().min(0).default(0),
   /** O que o item guarda: cargas, PV ou PE. */
   charge: z.number().int().min(0).default(0),
+  /** Granada dupla e remédio com emulsificante: o id do catálogo do segundo efeito. */
+  second: texto(),
   /** Feito na hora: some no fim da cena. */
   temporary: z.boolean().default(false),
   /** Não conta no limite de itens da patente (O Crime Compensa). */
@@ -368,6 +370,8 @@ export const agenteSchema = z.object({
       manual: texto(),
       /** Manual aprimorado: +5 na perícia. */
       manualPlus: z.boolean().default(false),
+      /** Ensaio (trilha Performático): margem a mais nos ataques, até o próximo interlúdio. */
+      rehearsal: z.number().int().min(0).max(4).default(0),
     })
     .prefault({}),
   /** Escolhas das habilidades de classe, usadas nas rolagens (ver `habilidadesClasse.ts`). */

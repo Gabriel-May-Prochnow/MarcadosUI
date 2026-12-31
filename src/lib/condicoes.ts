@@ -5,6 +5,7 @@ export const CONDICOES = [
   { chave: 'abalado', nome: 'Abalado' },
   { chave: 'agarrado', nome: 'Agarrado' },
   { chave: 'alquebrado', nome: 'Alquebrado' },
+  { chave: 'apaixonado', nome: 'Apaixonado' },
   { chave: 'apavorado', nome: 'Apavorado' },
   { chave: 'asfixiado', nome: 'Asfixiado' },
   { chave: 'atordoado', nome: 'Atordoado' },
@@ -39,6 +40,7 @@ export const CONDICOES = [
   { chave: 'sangrando', nome: 'Sangrando' },
   { chave: 'surdo', nome: 'Surdo' },
   { chave: 'surpreendido', nome: 'Surpreendido' },
+  { chave: 'tremulo', nome: 'Trêmulo' },
   { chave: 'vulneravel', nome: 'Vulnerável' },
 ] as const
 

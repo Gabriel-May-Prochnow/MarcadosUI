@@ -14,6 +14,7 @@
   const outros = $derived([
     ...(agente.restBonuses.leisure ? [`Lazer: ${agente.restBonuses.leisure > 0 ? '+' : '−'}${Math.abs(agente.restBonuses.leisure)} no máximo de ${recursoDoGasto(agente).sigla}`] : []),
     ...(agente.restBonuses.manual ? [`Manual de ${nomePericia(agente.restBonuses.manual)}, até o próximo interlúdio`] : []),
+    ...(agente.restBonuses.rehearsal ? [`Ensaio: +${agente.restBonuses.rehearsal} na margem dos ataques, até o próximo interlúdio`] : []),
     ...(agente.restBonuses.trouble === 'relacionamento' ? ['Relacionamento com problema: sem relaxar até resolver no interlúdio'] : []),
     ...(agente.restBonuses.trouble === 'trabalho' ? ['Trabalho com problema: em cada interlúdio, role 1d4; no 1, gaste uma ação para resolver'] : []),
   ])

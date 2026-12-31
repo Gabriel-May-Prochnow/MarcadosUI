@@ -28,6 +28,8 @@ export interface OpcaoDeRolagem {
   exclusivo?: string
   /** Só com esta outra marcada. */
   requer?: string
+  /** Paga só se for acerto crítico: sem ele, o PE volta sozinho. */
+  soNoCritico?: boolean
   /** Paga só se o ataque acertar: o aviso tem um botão para devolver. */
   aoAcertar?: boolean
 }
@@ -162,7 +164,23 @@ export const OPCOES: Record<string, Definicao> = {
     dica: 'Uma vez por turno, com a arma de sangue já criada (criar custa 2 PE).',
     opcoes: (c) => se(luta(c), { id: 'arma-de-sangue', rotulo: 'Ataque a mais', custo: 1, texto: '', exclusivo: 'motivo' }),
   },
-  'combater com duas armas': { dica: 'Dois ataques, um com cada arma. Vale para os dois e até o seu próximo turno.', opcoes: (c) => se(!!c.ataque, { id: 'duas-armas', rotulo: '−1d20 no ataque', custo: 0, texto: '−1d20 no ataque', efeito: { dados: -1 } }) },
+  'combater com duas armas': {
+    dica: 'Dois ataques, um com cada arma. Vale para os dois e até o seu próximo turno.',
+    opcoes: (c) => se(!!c.ataque, achar(c.agente, 'ambidestria') ? { id: 'duas-armas', rotulo: 'Sem penalidade', custo: 0, texto: 'sem penalidade, com Ambidestria' } : { id: 'duas-armas', rotulo: '−1d20 no ataque', custo: 0, texto: '−1d20 no ataque', efeito: { dados: -1 } }),
+  },
+  ambidestria: { dica: 'Agredir com duas armas, pelo menos uma leve: dois ataques. Vale até o seu próximo turno.', opcoes: (c) => se(!!c.ataque && !achar(c.agente, 'combater com duas armas'), { id: 'duas-armas', rotulo: '−1d20 no ataque', custo: 0, texto: '−1d20 no ataque', efeito: { dados: -1 } }) },
+  // Trilha Performático (Arquivos Secretos 3, p. 119)
+  'frase de efeito': {
+    dica: 'Se for acerto crítico. Sem ele, o PE volta sozinho.',
+    opcoes: (c) => {
+      const mais = Math.max(1, c.agente.attributes.PRE - (c.ataque?.critMult ?? 2))
+      return se(!!c.ataque, { id: 'frase', rotulo: `Crítico x${(c.ataque?.critMult ?? 2) + mais}`, texto: `multiplicador x${(c.ataque?.critMult ?? 2) + mais} no crítico`, efeito: { multiplicador: mais }, soNoCritico: true })
+    },
+  },
+  'mosh pit': {
+    dica: 'Flanqueando o alvo: 1d6 por aliado em volta dele. Os aliados também somam.',
+    opcoes: (c) => se(!!c.ataque, ...[1, 2, 3, 4, 5].map((n) => ({ id: `mosh-${n}`, rotulo: `+${n}d6`, texto: `+${n}d6 de dano`, efeito: { danoExtra: { dados: `${n}d6` } }, exclusivo: 'mosh' }))),
+  },
   'combate defensivo': { dica: 'Até o seu próximo turno, +5 na Defesa.', opcoes: (c) => se(!!c.ataque, { id: 'defensivo', rotulo: '−1d20 no ataque', custo: 0, texto: '−1d20 no ataque e +5 na Defesa até o próximo turno', efeito: { dados: -1 } }) },
   // Homebrews 1.1
   'modificador paranormal': {
@@ -297,6 +315,13 @@ export const OPCOES: Record<string, Definicao> = {
   },
   'atraves da lente': soma('lente', 5, 'Olhando por uma câmera ou analisando fotos.', (c) => em(c, 'investigacao', 'percepcao')),
   'manual do sobrevivente': soma('manual', 5, 'Resistir a armadilha, clima, doença, fome, sede, fumaça, sono ou veneno.', resistencia),
+  // Arquivos Secretos 1, 3, 4 e 5
+  'entrada triunfal': maisUmDado('entrada', 'Uma vez por sessão: o primeiro teste depois de se anunciar no ambiente.', (c) => c.pericia !== 'furtividade'),
+  'papinho sedutor': soma('papinho', 5, 'Para seduzir. Se passar, a pessoa fica apaixonada por você.', (c) => !c.ataque && c.atributo === 'PRE'),
+  'conhecimento de direcao precognitiva': { dica: 'Para se localizar ou se guiar até um lugar.', opcoes: (c) => { const n = vezes(c.agente, 'conhecimento de direcao precognitiva') > 1 ? 10 : 5; return se(em(c, 'percepcao', 'sobrevivencia'), { id: 'direcao', rotulo: `+${n}`, efeito: { teste: n } }) } },
+  'paralinguistica ampliada': { dica: 'Tirar informação das linguagens do Outro Lado.', opcoes: (c) => { const n = vezes(c.agente, 'paralinguistica ampliada') > 1 ? 10 : 5; return se(!c.ataque && c.atributo === 'INT', { id: 'paralinguistica', rotulo: `+${n}`, efeito: { teste: n } }) } },
+  'catalogo de criaturas ambulante': { dica: 'Identificar criatura, mesmo só por um vestígio.', opcoes: (c) => se(em(c, 'ocultismo'), { id: 'ambulante', rotulo: 'Ação de movimento', texto: 'identificar com ação de movimento, por um vestígio' }) },
+  'sinestesia paranormal': { ...comAtributos('sinestesia', ['AGI', 'FOR', 'INT', 'PRE', 'VIG'], 'Só nas quatro perícias que você trocou de atributo nesta cena.', (c) => c.agente.scene.effects.includes('poder:sinestesia')) },
   'luto habitual': soma('luto', 5, 'Primeiros socorros ou necropsia.', (c) => em(c, 'medicina')),
   'maos no volante': soma('volante', 5, 'Enquanto estiver pilotando.', (c) => em(c, 'pilotagem') || resistencia(c)),
   'maos firmes': maisUmDado('maos-firmes', 'Esconder-se ou manipular um objeto sem ser notado.', (c) => em(c, 'furtividade')),
@@ -361,7 +386,7 @@ export const OPCOES: Record<string, Definicao> = {
 /** Na barra e na lista, o nome sai da ficha; aqui, os que não têm custo no catálogo mas gastam. */
 const CUSTOS: Record<string, number> = { 'segurar o gatilho': 2, eloquencia: 1, 'modificador paranormal': 2, conexoes: 2, 'estalos macabros': 1 }
 /** O PE destas é pago em outro momento: na rolagem, não custam. */
-const SEM_CUSTO = new Set(['assassinar', 'nos olhos do monstro', 'paranoia defensiva', 'magnum opus', 'atraente', 'nao e fantasia, e cosplay!', 'fraternidade gauderia', 'registrar o paranormal'])
+const SEM_CUSTO = new Set(['mosh pit', 'entrada triunfal', 'conhecimento de direcao precognitiva', 'paralinguistica ampliada', 'catalogo de criaturas ambulante', 'sinestesia paranormal', 'assassinar', 'nos olhos do monstro', 'paranoia defensiva', 'magnum opus', 'atraente', 'nao e fantasia, e cosplay!', 'fraternidade gauderia', 'registrar o paranormal'])
 
 const nome = (h: Habilidade) => h.title.replace(/^\s*nex\s*\d+\s*%?\s*[-–—:.]?\s*/i, '').replace(/\s*[(:].*$/, '').trim()
 
@@ -407,7 +432,7 @@ export function opcoesValidas(agente: Agente, pericia: string, ataque: Ataque | 
 }
 
 /** Têm também uma parte paga antes, com o botão da aba Habilidades: analisar o alvo, criar a arma, fazer a manobra. */
-const COM_PREPARO = new Set(['nos olhos do monstro', 'paranoia defensiva', 'assassinar', 'arma de sangue', 'membro fantasma', 'forca opressora', 'fraternidade gauderia', 'registrar o paranormal', 'ruido branco', 'ser amaldicoado', 'ser macabro', 'ser assustador', 'ser testado', 'ser expurgado', 'analise combativa', 'alvo-prioritario'])
+const COM_PREPARO = new Set(['frase de efeito', 'mosh pit', 'entrada triunfal', 'sinestesia paranormal', 'nos olhos do monstro', 'paranoia defensiva', 'assassinar', 'arma de sangue', 'membro fantasma', 'forca opressora', 'fraternidade gauderia', 'registrar o paranormal', 'ruido branco', 'ser amaldicoado', 'ser macabro', 'ser assustador', 'ser testado', 'ser expurgado', 'analise combativa', 'alvo-prioritario'])
 
 /** Onde a habilidade se usa, para a aba Habilidades. */
 export function ondeAparece(titulo: string): 'Combate' | 'Perícias' | null {

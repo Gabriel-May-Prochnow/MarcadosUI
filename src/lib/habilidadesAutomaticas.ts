@@ -8,7 +8,7 @@ import { semAcento } from './texto'
 import type { Agente, Ataque, Habilidade, Item, Ritual } from './esquema'
 import { efeitosEmUso } from './efeitosDeCena'
 import { numerosDoDescanso } from './interludio'
-import { efeitosDosItens } from './itensAutomaticos'
+import { doItemNoAtaque, doItemNoRitual, efeitosDosItens } from './itensAutomaticos'
 import { automaticasDoMonstro } from './monstruoso'
 import { numerosDosPerigos } from './perigos'
 import { ATRIBUTOS, ELEMENTOS, NOMES_ATRIBUTOS, PERICIAS, nomePericia, type Atributo } from './regras'
@@ -71,6 +71,8 @@ export interface NoRitual {
   dt?: number
   /** Soma aos dados de dano ou cura. */
   dano?: number
+  /** Dados a mais iguais aos do ritual. */
+  maisDados?: number
   /** Soma ao limite de PE por turno. */
   limite?: number
 }
@@ -340,6 +342,10 @@ export const AUTOMATICAS: Record<string, Automatica> = {
     cena: true,
     ataque: ({ agente, arma }) => (arma.semArma ? (comAfinidade(agente, 'acido corrosivo') ? { teste: 4, dano: 10 } : { teste: 2, dano: 5 }) : null),
   },
+  // Arquivos Secretos 3
+  'vitalidade sofrida': { resumo: '+4 de Vida e +2 por nível depois do primeiro', numeros: (a) => ({ pv: 4 + 2 * (Math.min(20, Math.max(1, Math.floor(a.nex / 5) + +(a.nex >= 99))) - 1) }) },
+  'ritmo contagiante': { resumo: '+5 na Defesa até o fim do combate, e mais 1 a cada acerto crítico seu', cena: true, numeros: (_a, _h, { forca }) => ({ defesa: 4 + forca }) },
+  'paralinguistica ampliada': { resumo: 'Compreensão Paranormal custa 1 PE a menos, se você já conhecia o ritual', ritual: (_, h, r) => (/^compreensao paranormal/.test(semAcento(r.name).trim()) && !h.learned.includes('compreensao-paranormal') ? { custo: -1 } : null) },
   'poder da amizade': { resumo: '+2 em todas as perícias, perto do seu melhor amigo', cena: true, numeros: () => ({ pericias: todas(2) }) },
 }
 
@@ -411,14 +417,14 @@ export const automaticasPorDecidir = (agente: Agente) => automaticasDaFicha(agen
 
 /** O que as habilidades ligadas mudam num ritual. */
 export function efeitosNoRitual(agente: Agente, ritual: Ritual): Required<NoRitual> & { textos: string[] } {
-  const r = { custo: 0, dt: 0, dano: 0, limite: 0, textos: [] as string[] }
-  for (const { h, a } of ligadas(agente)) {
-    const e = a.ritual?.(agente, h, ritual)
+  const r = { custo: 0, dt: 0, dano: 0, maisDados: 0, limite: 0, textos: [] as string[] }
+  const todos = [...ligadas(agente).map(({ h, a }) => ({ nome: nomeBonito(h), e: a.ritual?.(agente, h, ritual) })), ...doItemNoRitual(agente, ritual)]
+  for (const { nome, e } of todos) {
     if (!e) continue
-    for (const chave of ['custo', 'dt', 'dano', 'limite'] as const) r[chave] += e[chave] ?? 0
+    for (const chave of ['custo', 'dt', 'dano', 'maisDados', 'limite'] as const) r[chave] += e[chave] ?? 0
     const s = (n: number) => (n > 0 ? `+${n}` : `−${-n}`)
-    const muda = [e.custo && `${s(e.custo)} PE`, e.dt && `${s(e.dt)} na DT`, e.dano && `${s(e.dano)} nos dados`, e.limite && `${s(e.limite)} no limite por turno`].filter(Boolean).join(', ')
-    if (muda) r.textos.push(`${nomeBonito(h)} ${muda}`)
+    const muda = [e.custo && `${s(e.custo)} PE`, e.dt && `${s(e.dt)} na DT`, e.dano && `${s(e.dano)} nos dados`, e.maisDados && `${s(e.maisDados)} dado`, e.limite && `${s(e.limite)} no limite por turno`].filter(Boolean).join(', ')
+    if (muda) r.textos.push(`${nome} ${muda}`)
   }
   return r
 }
@@ -439,7 +445,9 @@ export const jaTreinada = (agente: Agente, h: Habilidade) => {
 export function efeitosNoAtaque(agente: Agente, ataque: Ataque): { nome: string; efeito: Efeito }[] {
   const lista = ligadas(agente).filter(({ a }) => a.ataque)
   const daCena = efeitosEmUso(agente).filter(({ efeito }) => efeito.ataque)
-  if (!lista.length && !daCena.length) return []
+  const { rehearsal } = agente.restBonuses
+  const doItem = doItemNoAtaque(agente)
+  if (!lista.length && !daCena.length && !rehearsal && !doItem.length) return []
   const arma = armaDoAtaque(agente, ataque)
   const favorita = ehFavorita(agente, ataque.name)
   return [
@@ -451,6 +459,8 @@ export function efeitosNoAtaque(agente: Agente, ataque: Ataque): { nome: string;
       const efeito = x.ataque!(arma.tipo === 'Corpo a Corpo', forca, agente, { ataque, arma })
       return efeito ? [{ nome: x.nome, efeito }] : []
     }),
+    ...(rehearsal ? [{ nome: 'Ensaio', efeito: { margem: rehearsal } }] : []),
+    ...doItem,
   ]
 }
 

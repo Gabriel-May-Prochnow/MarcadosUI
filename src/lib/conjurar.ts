@@ -25,6 +25,10 @@ export interface OpcaoDoRitual {
   maisDados?: number
   /** Soma à DT de quem resiste. */
   dt?: number
+  /** Um dado somado aos do ritual ou à DT (Catalisador Sofisticado). */
+  dado?: 'dados' | 'dt'
+  /** O ritual fica guardado no item, sem acontecer. */
+  guarda?: boolean
   /** Item gasto ao usar. */
   item?: string
   /** Só uma destas por ritual (duas, nos catalisadores, com Domínio Esotérico). */
@@ -40,6 +44,8 @@ const OPCOES: OpcaoDoRitual[] = [
   { id: 'vida', habilidade: 'poder do flagelo', nome: 'Poder do Flagelo', rotulo: 'Pagar com Vida', dica: '2 de Vida por PE, que só voltam com descanso.', custo: 0, texto: 'Poder do Flagelo' },
   { id: 'vida-falta', habilidade: 'poder do flagelo', nome: 'Poder do Flagelo', rotulo: 'Vida só no que faltar', dica: '2 de Vida por PE, que só voltam com descanso.', custo: 0, texto: 'Poder do Flagelo' },
 ]
+/** Flagelo Bem Aproveitado (Arquivos Secretos 3, p. 108) corta pela metade. */
+const vidaPorPe = (agente: Agente) => (achar(agente, 'flagelo bem aproveitado') ? 1 : 2)
 const EXCLUSIVAS = ['vida', 'vida-falta']
 
 /** O que cada catalisador ritualístico faz. */
@@ -53,7 +59,7 @@ const tipoDoCatalisador = (i: Item) => (/catalisador/.test(semAcento(`${i.catalo
 
 /** As opções da ficha; com o ritual, só as que mudam algo nele. */
 export function opcoesDoRitual(agente: Agente, ritual?: Ritual): OpcaoDoRitual[] {
-  let lista = OPCOES.filter((o) => achar(agente, o.habilidade))
+  let lista = OPCOES.filter((o) => achar(agente, o.habilidade)).map((o) => (o.habilidade === 'poder do flagelo' ? { ...o, dica: o.dica.replace('2 de Vida', `${vidaPorPe(agente)} de Vida`) } : o))
   if (ritual && ritual.circle !== 1) lista = lista.filter((o) => o.id !== 'macula')
   // Ritual de Medo não leva componentes, e nada o fortalece no lugar deles.
   if (ritual && semAcento(ritual.element).trim() === 'medo') return lista
@@ -69,7 +75,23 @@ export function opcoesDoRitual(agente: Agente, ritual?: Ritual): OpcaoDoRitual[]
   const daFe = fe
     ? servem.map((c): OpcaoDoRitual => ({ id: `fe-${c.tipo}`, habilidade: 'parareligiosidade', nome: 'Parareligiosidade', rotulo: c.rotulo, dica: c.dica, custo: custoDaHabilidade(fe) || 2, texto: `Parareligiosidade: ${c.dica.replace(/\.$/, '').toLowerCase()}`, maisDados: c.maisDados, dt: c.dt, exclusivo: 'fe' }))
     : []
-  return [...lista, ...daFe, ...itens]
+  return [...lista, ...daFe, ...itens, ...dosItens(agente, ritual)]
+}
+
+export const SOFISTICADO = 'item:sofisticado'
+export const NA_ANTENA = "N'A Antena"
+/** Catalisador Sofisticado: três dados por cena, um por vez. A Antena: guarda um ritual por vez. */
+function dosItens(agente: Agente, ritual?: Ritual): OpcaoDoRitual[] {
+  const em = (id: string) => agente.inventory.items.find((i) => i.catalogId === id && i.equipped)
+  const r: OpcaoDoRitual[] = []
+  const restam = 3 - agente.scene.effects.filter((x) => x === SOFISTICADO).length
+  if (restam > 0 && agente.inventory.items.some((i) => i.catalogId === 'as02-catalisador-sofisticado-e-horrorizado')) {
+    const base = { habilidade: '', nome: 'Catalisador Sofisticado', custo: 0, dica: `Não é gasto. ${restam === 1 ? 'Resta 1 dado' : `Restam ${restam} dados`} nesta cena.`, exclusivo: 'sofisticado' }
+    if (!ritual || Object.values(ritual.forms).some((f) => /d\d/i.test(f))) r.push({ ...base, id: 'sofisticado-dados', rotulo: '+1d6 nos dados', texto: 'Catalisador Sofisticado: +1d6', dado: 'dados' })
+    if (!ritual || ritual.resistance.trim()) r.push({ ...base, id: 'sofisticado-dt', rotulo: '+1d6 na DT', texto: 'Catalisador Sofisticado: +1d6 na DT', dado: 'dt' })
+  }
+  if (em('as02-a-antena') && !agente.rituals.prepared.some((p) => p.note.startsWith(NA_ANTENA))) r.push({ id: 'antena', habilidade: '', nome: 'A Antena', rotulo: "Guardar n'A Antena", dica: 'O ritual não acontece agora: solte depois, com uma ação padrão, sem gastar PE.', custo: 0, texto: 'Guardado na Antena', guarda: true })
+  return r
 }
 
 /** Quantas do mesmo grupo cabem: Domínio Esotérico junta dois catalisadores; Especialista Esotérico, três. */
@@ -77,7 +99,7 @@ const cabem = (agente: Agente, grupo: string) => (grupo !== 'catalisador' ? 1 : 
 
 export function alternarOpcaoDoRitual(marcadas: string[], id: string, agente?: Agente): string[] {
   if (marcadas.includes(id)) return marcadas.filter((x) => x !== id)
-  const grupoDe = (x: string) => (EXCLUSIVAS.includes(x) ? 'vida' : (/^(fe|catalisador)-/.exec(x)?.[1] ?? x))
+  const grupoDe = (x: string) => (EXCLUSIVAS.includes(x) ? 'vida' : x.startsWith('sofisticado-') ? 'sofisticado' : (/^(fe|catalisador)-/.exec(x)?.[1] ?? x))
   const grupo = grupoDe(id)
   const doGrupo = marcadas.filter((x) => grupoDe(x) === grupo)
   const saem = doGrupo.slice(0, Math.max(0, doGrupo.length + 1 - (agente ? cabem(agente, grupo) : 1)))
@@ -97,6 +119,10 @@ export interface ContaDoRitual {
   dano: number
   /** Dados a mais iguais aos do ritual. */
   maisDados: number
+  /** Dado somado aos do ritual ou à DT, só nesta conjuração. */
+  dado: 'dados' | 'dt' | null
+  /** Fica guardado no item. */
+  guarda: boolean
   /** Soma à DT de quem resiste. */
   dt: number
   /** Soma ao limite de PE por turno, só para rituais. */
@@ -123,10 +149,12 @@ export function contaDoRitual(agente: Agente, ritual: Ritual, forma: FormaRitual
     custo,
     // O ritual dado por Canalizar o Medo já vem com a forma básica paga.
     pe: Math.max(0, custo - comVida - (ritual.temporary === 'once' ? custoDoRitual(ritual, 'normal') : 0)),
-    pv: comVida * 2,
+    pv: comVida * vidaPorPe(agente),
     // Dados que viram vida temporária não são dano.
     dano: vida && !vida.porSer ? 0 : auto.dano,
-    maisDados: usadas.reduce((t, o) => t + (o.maisDados ?? 0), 0),
+    maisDados: vida && !vida.porSer ? usadas.reduce((t, o) => t + (o.maisDados ?? 0), 0) : auto.maisDados + usadas.reduce((t, o) => t + (o.maisDados ?? 0), 0),
+    dado: usadas.find((o) => o.dado)?.dado ?? null,
+    guarda: usadas.some((o) => o.guarda),
     dt: auto.dt + dtAMais,
     dtAMais,
     itens: usadas.flatMap((o) => o.item ?? []),

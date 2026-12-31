@@ -5,7 +5,7 @@ import { COLINHA } from './colinha'
 import { CONDICOES } from './condicoes'
 import { contaDoRitual } from './conjurar'
 import { acaoDaHabilidade } from './acoesDeHabilidade'
-import { chaveDaCanalizacao, chaveDosValores, chaveDoTreino, DA_MENTE, DO_MILAGRE, efeitoEmprestado, maximoDaTransfusao, passoDoRitual, poderesDaTrilha, rituaisParaDar, serveEmprestar, tirarEmprestados, trilhasParaImitar } from './emprestados'
+import { chaveDaCanalizacao, chaveDoCorpo, chaveDoVaso, chaveDosValores, chaveDoTreino, DA_MENTE, DO_MILAGRE, efeitoEmprestado, maximoDaTransfusao, passoDoRitual, poderesDaTrilha, rituaisParaDar, serveEmprestar, tirarEmprestados, trilhasParaImitar } from './emprestados'
 import { agenteSchema, type Agente } from './esquema'
 
 const agente = (mais = {}): Agente => agenteSchema.parse({ nex: 50, attributes: { AGI: 1, FOR: 1, INT: 2, PRE: 3, VIG: 2 }, ...mais })
@@ -64,7 +64,7 @@ describe('condições e passos dos rituais', () => {
     expect(DO_MILAGRE.every((c) => CONDICOES.some((x) => x.chave === c))).toBe(true)
   })
   it('cada ritual com passo existe no catálogo', () => {
-    expect(RITUAIS.filter((r) => passoDoRitual({ name: r.nome, catalogId: r.id })).map((r) => r.id).sort()).toEqual(['canalizar-o-medo', 'dissipar-ritual', 'milagre-ionizante', 'teletransporte', 'transfusao-vital'])
+    expect(RITUAIS.filter((r) => passoDoRitual({ name: r.nome, catalogId: r.id })).map((r) => r.id).sort()).toEqual(['as01-passagem-de-conhecimento', 'as04-backup', 'as07-vampirismo', 'canalizar-o-medo', 'dissipar-ritual', 'milagre-ionizante', 'teletransporte', 'transfusao-vital'])
   })
   it('a Transfusão nunca deixa com menos de 1, nem passa de 100', () => {
     expect([1, 12, 300].map((current) => maximoDaTransfusao(agente({ resources: { pv: { current } } })))).toEqual([0, 11, 100])
@@ -78,5 +78,24 @@ describe('condições e passos dos rituais', () => {
       expect(acaoDaHabilidade(a, a.abilities[0])?.dica.length, title).toBeGreaterThan(20)
       expect(PODERES.some((p) => p.nome === title), title).toBe(true)
     }
+  })
+})
+
+describe('rituais dos Arquivos Secretos com um passo', () => {
+  it('outro corpo troca os atributos físicos, sem mexer nos máximos', () => {
+    const antes = calcular(agente())
+    const depois = comEfeito(chaveDoCorpo(4, 3, 0))
+    expect([depois.atributos.FOR, depois.atributos.AGI, depois.atributos.VIG, depois.atributos.INT]).toEqual([4, 3, 0, 2])
+    expect(depois.pv.max).toBe(antes.pv.max)
+    expect(efeitoEmprestado('corpo:4:x:1')).toBeNull()
+  })
+  it('Vampirismo: o tato treina ou soma, conforme a forma', () => {
+    const luta = (f: number, training: number) => comEfeito(chaveDoVaso('tato', f, 'luta'), { skills: { luta: { training } } }).pericias.luta.bonus
+    expect([luta(0, 0), luta(0, 5), luta(1, 5), luta(1, 10), luta(2, 10)]).toEqual([5, 7, 10, 14, 16])
+    expect(comEfeito(chaveDoVaso('olfato', 1)).pericias.sobrevivencia.bonus).toBe(10)
+    expect([efeitoEmprestado('vamp:tato:nada:0'), efeitoEmprestado('vamp:visao::7')]).toEqual([null, null])
+  })
+  it('o passo vem do catálogo', () => {
+    expect(['Vampirismo', 'Passagem de Conhecimento', 'Backup'].map((name) => passoDoRitual({ name, catalogId: '' }))).toEqual(['vampirismo', 'corpo', 'backup'])
   })
 })

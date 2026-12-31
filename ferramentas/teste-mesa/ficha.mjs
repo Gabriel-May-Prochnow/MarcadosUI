@@ -100,7 +100,7 @@ async function rodar(aparelho, opcoes) {
   await cabe('catalogo')
   await p.locator('.escolha-livros summary').click()
   await botao(/^Homebrews/).click()
-  await p.getByText('10 de 10 ligados').waitFor()
+  await p.getByText(/^(\d+) de \1 ligados/).waitFor()
   await p.keyboard.press('Escape')
   await p.waitForTimeout(700) // o salvamento automático
 

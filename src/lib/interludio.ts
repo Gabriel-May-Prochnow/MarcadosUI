@@ -123,6 +123,8 @@ export interface Interludio {
   municiar: string
   /** Resolve o problema deixado pela folga. */
   resolver: boolean
+  /** Ensaiar combate: a margem a mais que fica; 0 = não ensaia. */
+  ensaio: number
 }
 
 export const novoInterludio = (): Interludio => ({
@@ -148,13 +150,17 @@ export const novoInterludio = (): Interludio => ({
   manualAprimorado: false,
   municiar: '',
   resolver: false,
+  ensaio: 0,
 })
 
 /** Com Gororoba, alimentar-se não gasta ação. */
 export function contarAcoes(i: Interludio, agente?: Agente): number {
   const comer = +(i.alimentar && !(agente && achar(agente, 'gororoba')))
-  return +i.dormir + +i.relaxar + comer + i.exercitar + i.ler + i.manutencao + i.revisar.length + i.aprender.length + +i.meditar + +!!i.manual + +!!i.municiar + +i.resolver + +(i.fraquezas > 0) + (agente ? acoesDeFabricar(agente, i.fabricar) + acoesDeSelar(agente, i.selar.length) : 0)
+  return +i.dormir + +i.relaxar + comer + i.exercitar + i.ler + i.manutencao + i.revisar.length + i.aprender.length + +i.meditar + +!!i.manual + +!!i.municiar + +i.resolver + +(i.fraquezas > 0) + +(i.ensaio > 0) + (agente ? acoesDeFabricar(agente, i.fabricar) + acoesDeSelar(agente, i.selar.length) : 0)
 }
+
+/** Margem que o Ensaio dá, pelo NEX de quem tem a trilha Performático (Arquivos Secretos 3, p. 119). */
+export const margemDoEnsaio = (nex: number) => (nex >= 99 ? 4 : nex >= 65 ? 3 : nex >= 40 ? 2 : 1)
 
 /** Dados de pacotes que Municiador Ambulante prepara. */
 export const dadosDoMuniciador = (agente: Agente) => `${Math.max(1, agente.attributes.INT)}d6`

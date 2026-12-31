@@ -12,6 +12,7 @@ export const DESENHOS: Record<ChaveCondicao, string> = {
   abalado: 'M12 4v10 M12 18.7v.3 M5.5 7v8 M18.5 7v8',
   agarrado: 'M7.5 12V6.5 M11 11V4 M14.5 11V4.5 M18 12V7.5 M7.5 12c-3-2-5 .5-3 3l3.5 5h7c2.5-2 3-5 3-8',
   alquebrado: 'M10 3 4 13h5l-2 8 8-11h-5z M18.5 3.5v6 M15.5 6.5h6',
+  apaixonado: 'M12 20C5 15 3 11.5 3 8.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 9 1.5C21 11.5 19 15 12 20z',
   apavorado: `${ROSTO} M8.5 8.8v1 M15.5 8.8v1 M12 13a2 2.6 0 1 0 .01 0z`,
   asfixiado: `M4 8h8.5A2.5 2.5 0 1 0 10 5.5 M4 12.5h13a2.5 2.5 0 1 1-2.5 2.5 ${RISCO}`,
   atordoado: 'M12 3l2.4 6 6.3.4-4.9 4 1.6 6.3-5.4-3.5-5.4 3.5 1.6-6.3-4.9-4L9.6 9z',
@@ -46,5 +47,6 @@ export const DESENHOS: Record<ChaveCondicao, string> = {
   sangrando: 'M9 3c3.3 4.5 4.8 6.8 4.8 9.2a4.8 4.8 0 0 1-9.6 0C4.2 9.8 5.7 7.5 9 3z M18 12.5c1.7 2.3 2.5 3.5 2.5 4.8a2.5 2.5 0 0 1-5 0c0-1.3.8-2.5 2.5-4.8z',
   surdo: `M6.5 10.5a5.5 5.5 0 0 1 11 0c0 4-4.2 4.5-4.2 7.8a2.7 2.7 0 0 1-5.3.7 ${RISCO}`,
   surpreendido: 'M12 2 22 12 12 22 2 12z M12 7.5v5.5 M12 16.3v.2',
+  tremulo: 'M3 7c1.5-2.5 3-2.5 4.5 0s3 2.5 4.5 0 3-2.5 4.5 0 3 2.5 4.5 0 M8 12v5a4 4 0 0 0 8 0v-5 M4.5 13v5 M19.5 13v5',
   vulneravel: `${ESCUDO} M8.5 12h7`,
 }

@@ -246,7 +246,7 @@ Falta:
 - [x] Testar com a conta logada (emuladores, `ferramentas/teste-mesa/descricoes.mjs`).
 - [ ] Terminar uma ficha num celular de verdade.
 - [x] Quantidades de perícias e rituais de Arcano e Holista (Homebrews 1.1, 25/12/2026).
-- [x] Perícias das origens do Sobrevivendo ao Horror (29/12/2026). O catálogo não tem origens dos Arquivos Secretos.
+- [x] Perícias das origens do Sobrevivendo ao Horror (29/12/2026). As dos Arquivos Secretos entraram em 31/12/2026 (leva 25, Etapa 56).
 
 ## Etapa 10: imagem e tema da campanha (25/12/2026, pedido do usuário)
 
@@ -813,3 +813,12 @@ O usuário escolheu "Todas, nesta ordem" para as levas 15 a 23; a 24 (homebrew) 
   - Grimório: se o Intelecto subir, abre mais uma vaga (o livro não diz). O ritual lembra a ação completa, mas não a cobra.
   - Pré-requisito que falta é avisado e não impede.
   - Os rituais do homebrew que não estão no catálogo (Punho, Marca, Assembleia e Abismo do Medo, Fúria Mortal) ficam para a leva 24, com as respostas do Gabriel.
+- [x] Leva 25, Arquivos Secretos completos (testes `arquivos.mjs`, `arquivos-mesa.mjs` e `criar.mjs`), pedido do Gabriel em 31/12/2026: "especialmente as origens".
+  - Criação: as origens dos Arquivos Secretos trazem as perícias e o poder certos.
+  - Volume 3 no catálogo, que tinha ficado de fora: trilha Performático, poderes, itens, as condições Apaixonado e Trêmulo e 18 ameaças com as habilidades delas.
+  - Performático: o Ensaio é uma ação do interlúdio e vale até o próximo; Frase de Efeito só cobra no crítico.
+  - Itens: lançador de granadas gasta a granada escolhida; a granada Dupla solta dois efeitos de uma vez, e o segundo não gasta outra. A Armadura de Guevara conta as semanas num botão. A Antena guarda um ritual por vez, sem prender PE. O Catalisador Sofisticado tem três dados por cena.
+  - Rituais: os vasos do Vampirismo e a troca de corpo de Passagem de Conhecimento ficam somados na ficha, até tirar em "Nesta cena". Na forma que troca tudo, usar a ficha do corpo novo.
+  - Só lembretes: Acostumado à Maldição e Fruto da Ambição.
+  - Regras opcionais de fora, à espera de alguém usar: veículos, Paixão, reter ritual e limite de dados.
+- [ ] Leva 24, homebrew: espera as respostas do Gabriel.

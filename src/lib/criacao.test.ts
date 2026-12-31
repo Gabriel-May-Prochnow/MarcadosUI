@@ -53,6 +53,9 @@ describe('dados da criação', () => {
     expect(ORIGENS.filter((o) => o.poder.fonte[0] === 'base' && !o.pericias).map((o) => o.nome)).toEqual(['Amnésico'])
     // Do Sobrevivendo ao Horror, o Profetizado escolhe uma.
     expect(ORIGENS.filter((o) => o.poder.fonte[0] === 'sah' && !o.pericias).map((o) => [o.nome, o.fixa])).toEqual([['Profetizado', 'vontade']])
+    // Dos Arquivos Secretos, todas têm as perícias; duas oferecem pares.
+    expect(ORIGENS.filter((o) => o.poder.fonte[0].startsWith('as') && !o.pericias).map((o) => [o.nome, o.pares?.length])).toEqual([['Ferido por Ritual', 3], ['Treinado pela Hell Hunters', 2]])
+    for (const o of ORIGENS) for (const x of o.pares ?? []) for (const p of x.pericias) expect(CHAVES_PERICIAS).toContain(p)
     expect(new Set(ORIGENS.map((o) => o.nome)).size).toBe(ORIGENS.length)
   })
 
@@ -105,6 +108,10 @@ describe('regras da criação', () => {
     expect(periciasDaCriacao(profetizado).origem).toEqual(['vontade'])
     expect(periciasDaCriacao({ ...profetizado, periciasOrigem: ['', 'artes'] }).origem).toEqual(['vontade', 'artes'])
     expect(periciasDaCriacao(com({ origem: 'Artista', classe: 'Ocultista' }))).toMatchObject({ livres: 3 + 1, repetidas: [] })
+    // Origem com pares: só vale um par inteiro.
+    expect(periciasDaCriacao(com({ origem: 'Ferido por Ritual' })).origem).toEqual([])
+    expect(periciasDaCriacao(com({ origem: 'Ferido por Ritual', periciasOrigem: ['ocultismo', 'reflexos'] })).origem).toEqual(['ocultismo', 'reflexos'])
+    expect(periciasDaCriacao(com({ origem: 'Ferido por Ritual', periciasOrigem: ['ocultismo', 'artes'] })).origem).toEqual([])
     const militar = com({ origem: 'Militar', classe: 'Combatente', opcoesClasse: ['pontaria', 'fortitude'] })
     expect(periciasDaCriacao(militar).livres).toBe(1 + 1 + 1)
   })

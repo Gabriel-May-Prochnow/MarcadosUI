@@ -32,7 +32,7 @@ export interface UsoDePericia {
   /** Falha por 5 ou mais. */
   falhaFeia?: string
   /** Efeito que entra na própria ficha até o fim da cena (`efeitosDeCena.ts`). */
-  efeito?: { passa: string; falha?: string }
+  efeito?: { passa: string; falha?: string; /** Quantas vezes o efeito conta, pelo resultado. */ forca?: (total: number, dt: number) => number }
   /** Condição da própria ficha que sai quando passa. */
   tira?: string
   /** Na mesa, o que acontece na ficha do aliado escolhido. */
@@ -142,6 +142,7 @@ export const USOS_DE_PERICIA: Record<string, UsoDePericia[]> = {
   ],
   tatica: [
     { chave: 'terreno', nome: 'Analisar terreno', explica: 'Ação de movimento.', dts: dts(['Analisar', 20]), passa: 'O mestre conta uma vantagem do lugar, se houver', falha: 'Nada de útil' },
+    { chave: 'perigo', nome: 'Analisar perigo', treino: 5, explica: 'Ação de movimento, uma vez por cena. Até o fim do seu próximo turno.', dts: dts(['Analisar', 15]), passa: (total, dt) => `+${2 + Math.floor((total - dt) / 5)} nos testes e na Defesa`, falha: 'Sem efeito', efeito: { passa: 'uso:perigo', forca: (total, dt) => 2 + Math.floor((total - dt) / 5) } },
     { chave: 'plano', nome: 'Plano de ação', treino: 10, explica: 'Ação padrão, um aliado em alcance médio.', dts: dts(['Orientar', 20]), passa: '+5 na Iniciativa do aliado', falha: 'Sem efeito', aliado: 'pericia:plano' },
   ],
   tecnologia: [

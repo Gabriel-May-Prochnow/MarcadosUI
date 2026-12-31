@@ -11,7 +11,7 @@ const ritual = (mais: object = {}) => ritualSchema.parse({ name: 'Decadência', 
 
 describe('contaDoRitual', () => {
   it('sem poderes, é o custo do ritual', () => {
-    expect(contaDoRitual(agente([]), ritual(), 'normal')).toEqual({ custo: 3, pe: 3, pv: 0, dano: 0, maisDados: 0, dt: 0, dtAMais: 0, itens: [], limite: 0, textos: [], automaticos: [] })
+    expect(contaDoRitual(agente([]), ritual(), 'normal')).toEqual({ custo: 3, pe: 3, pv: 0, dano: 0, maisDados: 0, dado: null, guarda: false, dt: 0, dtAMais: 0, itens: [], limite: 0, textos: [], automaticos: [] })
   })
 
   it('soma os descontos, a DT e o Intelecto dos poderes ligados', () => {

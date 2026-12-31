@@ -4,7 +4,7 @@
   import { ficha } from '../lib/estado.svelte'
   import { recursoDoGasto, type AcaoDoItem } from '../lib/gasto'
   import { rolarEfeito, usarDoItem, usarItem } from '../lib/rolagens'
-  import { usosDoItem } from '../lib/usosDeItem'
+  import { pedeSegundo, segundosDoItem, usosDoItem } from '../lib/usosDeItem'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import Icone from '../componentes/Icone.svelte'
 
@@ -13,6 +13,7 @@
   const usos = $derived(ficha.agente ? usosDoItem(ficha.agente, item) : [])
   const naMesa = $derived(usos.find((u) => u.naMesa))
   const porPe = $derived(usos.find((u) => u.porPe)?.porPe ?? 0)
+  const segundos = $derived(pedeSegundo(item) ? segundosDoItem(item) : [])
   let maisDados = $state(0)
   /** Custos escritos na hora, para os que mudam a cada uso. */
   let valores = $state<Record<string, number>>({})
@@ -29,6 +30,14 @@
       {/each}
       {#if porPe}
         <label class="mais">{sigla} a mais, +1 dado cada <CampoNumero bind:valor={() => maisDados, (v) => (maisDados = v ?? 0)} min={0} max={porPe} /></label>
+      {/if}
+      {#if segundos.length}
+        <label class="mais segundo">Segundo efeito
+          <select value={item.second} disabled={ficha.somenteLeitura} onchange={(e) => (item.second = e.currentTarget.value)} aria-label="Segundo efeito de {item.name}">
+            <option value="">Falta escolher</option>
+            {#each segundos as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}
+          </select>
+        </label>
       {/if}
       {#if naMesa}<small>{naMesa.naMesa!.resiste}. {naMesa.dica}{naMesa.dica ? '.' : ''}</small>{/if}
     </div>
@@ -75,6 +84,11 @@
     justify-content: space-between;
     gap: var(--space-2);
     padding: 0 var(--space-1);
+  }
+  .segundo select {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
   }
   .mais :global(input) {
     width: 3.6em;

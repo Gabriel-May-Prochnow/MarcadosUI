@@ -31,6 +31,8 @@ export interface Efeito {
   multiplicador?: number
   /** No crítico, os dados de dano saem no máximo. */
   maximoNoCritico?: boolean
+  /** Só metade do dano. */
+  metade?: boolean
   /** Troca o atributo do teste. */
   atributo?: Atributo
   /** Troca a perícia do teste. */
@@ -53,13 +55,16 @@ export interface ArmaDoAtaque {
   semArma: boolean
 }
 
+/** As Manoplas do Colosso valem como golpe sem arma, e também como arma. */
+const COMO_SEM_ARMA = 'as02-manoplas-do-colosso'
 const SEM_ARMA = /\b(desarmad\w*|socos?|chutes?|punhos?|cabecada|cotovelada|joelhada)\b/
 
 /** A arma por trás do ataque: a do inventário ou, sem ela, a do catálogo com o mesmo nome; por fim, a perícia. */
 export function armaDoAtaque(agente: Agente, ataque: Ataque): ArmaDoAtaque {
   const nome = semAcento(ataque.name).trim()
-  const w = agente.inventory.items.find((i) => i.id === ataque.itemId)?.weapon
-  if (w) return { tipo: w.weaponType as TipoArma, proficiencia: w.proficiency, municao: w.ammunition, semArma: false }
+  const item = agente.inventory.items.find((i) => i.id === ataque.itemId)
+  const w = item?.weapon
+  if (w) return { tipo: w.weaponType as TipoArma, proficiencia: w.proficiency, municao: w.ammunition, semArma: item.catalogId === COMO_SEM_ARMA }
   const semArma = SEM_ARMA.test(nome)
   const c = semArma ? undefined : ITENS.find((i) => i.arma && semAcento(i.nome) === nome)?.arma
   if (c) return { tipo: c.tipoArma as TipoArma, proficiencia: c.proficiencia, municao: c.municao ?? '', semArma: false }

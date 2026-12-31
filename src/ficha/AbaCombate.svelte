@@ -16,6 +16,7 @@
   import Modal from '../componentes/Modal.svelte'
   import CampoNumero from '../componentes/CampoNumero.svelte'
   import AcoesItem from './AcoesItem.svelte'
+  import { usosDoItem } from '../lib/usosDeItem'
   import Manobras from './Manobras.svelte'
   import NestaCena from './NestaCena.svelte'
   import BonusGuardados from './BonusGuardados.svelte'
@@ -162,16 +163,17 @@
     {@const veneno = agente.scene.poisons.find((v) => v.attack === ataque.id && PERIGOS[v.key])}
     {@const arma = ataque.itemId ? agente.inventory.items.find((i) => i.id === ataque.itemId) : undefined}
     {@const acoesDaArma = arma ? acoesDoItem(arma) : []}
+    {@const usosDaArma = arma ? usosDoItem(agente, arma) : []}
     {@const usos = nomesDoUso(agente, ataque.skill, ataque)}
     {@const automaticos = efeitosNoAtaque(agente, ataque)}
     {@const pronto = comEfeitos(ataque, automaticos.map((a) => a.efeito))}
     {#snippet uso()}
       <div class="usos">
         {#if usos.length}<UsarNaRolagem pericia={ataque.skill} {ataque} />{/if}
-        {#if acoesDaArma.length}<AcoesItem item={arma!} acoes={acoesDaArma} />{/if}
+        {#if acoesDaArma.length || usosDaArma.length}<AcoesItem item={arma!} acoes={acoesDaArma} />{/if}
       </div>
     {/snippet}
-    <Card uso={acoesDaArma.length || usos.length ? uso : undefined} dica={[...usos, ...acoesDaArma.map((a) => a.nome)].join(', ')} titulo={ataque.name} resumo="Dano {textoDano(pronto)}{fixo(automaticos)} · Crítico {pronto.critMargin < 20 ? `${pronto.critMargin}/` : ''}x{pronto.critMult}{veneno ? ` · Veneno: ${PERIGOS[veneno.key].nome}` : ''}">
+    <Card uso={acoesDaArma.length || usosDaArma.length || usos.length ? uso : undefined} dica={[...usos, ...acoesDaArma.map((a) => a.nome), ...usosDaArma.map((u) => u.rotulo)].join(', ')} titulo={ataque.name} resumo="Dano {textoDano(pronto)}{fixo(automaticos)} · Crítico {pronto.critMargin < 20 ? `${pronto.critMargin}/` : ''}x{pronto.critMult}{veneno ? ` · Veneno: ${PERIGOS[veneno.key].nome}` : ''}">
       {#snippet cabecalho()}
         {@const alcance = alcanceDoAtaque(ataque)}
         {#if mesa?.noMapa && alcance}

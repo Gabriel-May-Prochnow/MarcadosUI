@@ -39,6 +39,7 @@ export const COLINHA: Record<ChaveCondicao, Explicacao> = {
   abalado: { tipo: 'medo', efeitos: ['−1 dado em todos os testes'], piora: 'apavorado' },
   agarrado: { tipo: 'paralisia', efeitos: ['−1 dado nos ataques, e só com armas leves', DESPREVENIDO, 'Não sai do lugar', 'Quem atira em um dos dois tem 50% de chance de acertar o outro'], inclui: ['desprevenido', 'imovel'] },
   alquebrado: { tipo: 'mental', efeitos: ['Habilidades e rituais custam +1 PE'] },
+  apaixonado: { efeitos: ['Penalidade nos testes contra a pessoa amada', 'O tanto é a soma dos PV e PE que a relação já deu', 'Só com a regra opcional da Paixão (Arquivos Secretos 3)'] },
   apavorado: { tipo: 'medo', efeitos: ['−2 dados nas perícias', 'Precisa fugir do que causa o medo, até não ver mais ou passar do alcance médio', 'Sem ter como fugir, pode agir, mas não chega mais perto por vontade própria'] },
   asfixiado: { efeitos: ['Prende a respiração por um número de rodadas igual ao Vigor', 'Depois, Fortitude a cada rodada: DT 5, e +5 por teste já feito', 'Se falhar, cai inconsciente e perde 1d6 PV por rodada'], acaba: 'ao voltar a respirar', urgente: true },
   atordoado: { tipo: 'mental', efeitos: [SEM_ACOES, DESPREVENIDO], inclui: ['desprevenido'] },
@@ -73,6 +74,7 @@ export const COLINHA: Record<ChaveCondicao, Explicacao> = {
   sangrando: { efeitos: ['No começo de cada vez, teste de Vigor (DT 20)', 'Se falhar, perde 1d6 PV e continua sangrando'], acaba: 'ao passar no teste', urgente: true },
   surdo: { tipo: 'sentidos', efeitos: ['−2 dados em Iniciativa', 'Não faz Percepção para ouvir', 'Conjurar rituais conta como condição ruim'] },
   surpreendido: { efeitos: [SEM_ACOES, DESPREVENIDO], inclui: ['desprevenido'] },
+  tremulo: { efeitos: ['−1 dado nos testes de Força e Vigor'], acaba: 'depois de 3 rodadas' },
   vulneravel: { efeitos: ['−2 na Defesa'] },
 }
 

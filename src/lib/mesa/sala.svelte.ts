@@ -3658,6 +3658,10 @@ export class SalaMestre extends Sala {
     if (faz === 'cura') return this.curarAliado(alvos[0], titulo, forca)
     if (faz === 'limpa') return this.limparAliado(alvos[0], titulo, umaSo ? tira!.filter((c) => c === chave) : tira!)
     if (faz === 'poder' || faz === 'empresta') return this.emprestarAoAliado(alvos[0], titulo, faz, chave ?? '')
+    if (faz === 'vasos') {
+      if (!chave) return this.curarAliado(alvos[0], titulo, forca)
+      return chave.startsWith('vamp:') && efeitoEmprestado(chave) ? this.somarNaCena(alvos[0], titulo, chave) : undefined
+    }
     if (faz === 'treino') {
       const [, pericia = '', grau = ''] = (chave ?? '').split(':')
       if (!efeitoEmprestado(chaveDoTreino(pericia, Number(grau))) || (autor.pericias[pericia]?.treino ?? 0) < Number(grau)) return

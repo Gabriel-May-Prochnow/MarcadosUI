@@ -48,10 +48,13 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   'item:amolada': { nome: 'Arma amolada', resumo: '+1d4 de dano com armas de corte ou perfuração, corpo a corpo', ataque: (perto) => (perto ? { danoExtra: { dados: '1d4' } } : null) },
   'item:lodo': { nome: 'Injeção de Lodo', resumo: 'Ao chegar a 0 de Vida, fica com 1; vulnerável a dano balístico e de Energia' },
   'item:praga': { nome: "Dose d'A Praga", resumo: 'Arma de Sangue, Sangue de Ferro e Sangue Vivo: marque o que valer à mão', aoFim: { texto: "Dose d'A Praga: na falha, 2d4 de dano mental. A DT sobe 5 por dose no dia", teste: { pericia: 'fortitude', dt: 20 } } },
+  'item:skate': { nome: 'Skate como escudo', resumo: '+5 na Defesa', numeros: () => ({ defesa: 5 }) },
+  'item:sofisticado': { nome: 'Catalisador Sofisticado', resumo: 'Dados já usados nesta cena, de três' },
   'item:enxame': { nome: 'Enxame Fantasmagórico', resumo: 'Invisível; 1 de dano mental no começo de cada turno, que nada segura' },
   ...Object.fromEntries(['Sangue', 'Morte', 'Conhecimento', 'Energia'].map((e): [string, EfeitoDeCena] => [`prato:${e.toLowerCase()}`, { nome: `Prato de ${e}`, resumo: `Resistência a ${e} 10, se o prato deu certo. Vale até o fim da próxima cena`, numeros: () => ({ resiste: { [e]: 10 } }) }])),
   'estudo:fraqueza': { nome: 'Fraquezas estudadas', resumo: '+1 por pista contra o ser estudado, escolhido ao rolar. Tire no fim da missão', dia: true },
   // Da mesa: outra pessoa usou em você.
+  'ajuda:ritmo': { nome: 'Ritmo Contagiante', resumo: '+5 na Defesa, e mais 1 a cada acerto crítico de quem ajuda', numeros: (forca) => ({ defesa: 4 + forca }) },
   'ajuda:discurso': { nome: 'Discurso Motivador', resumo: 'Dados a mais nos testes de perícia', numeros: (forca) => ({ dados: forca }) },
   'ajuda:resgate': { nome: 'Resgate', resumo: '+5 na Defesa, até o próximo turno de quem ajudou', numeros: () => ({ defesa: 5 }) },
   'ajuda:cobertura': { nome: 'Parede de Carne', resumo: '+5 na Defesa, enquanto estiver ao lado de quem protege', numeros: () => ({ defesa: 5 }) },
@@ -72,7 +75,9 @@ export const EFEITOS_DE_CENA: Record<string, EfeitoDeCena> = {
   'mestre:sangue': { nome: 'Grão-Mestre em Sangue', resumo: '+2d4 de dano de Sangue', ataque: () => ({ danoExtra: { dados: '2d4', tipo: 'Sangue' } }) },
   'mestre:conhecimento': { nome: 'Grão-Mestre em Conhecimento', resumo: '+2 em todas as perícias', numeros: () => ({ pericias: Object.fromEntries(PERICIAS.map((p) => [p.chave, 2])) }) },
   'acao:investida': { nome: 'Investida', resumo: '−5 na Defesa até o seu próximo turno: tire quando ele chegar', numeros: () => ({ defesa: -5 }) },
+  'poder:sinestesia': { nome: 'Sinestesia Paranormal', resumo: 'Quatro perícias com o atributo trocado: escolha ao rolar' },
   // Usos de perícia (`usosDePericia.ts`).
+  'uso:perigo': { nome: 'Analisar Perigo', resumo: 'Bônus nos testes e na Defesa, até o fim do seu próximo turno: tire daqui depois', numeros: (forca) => ({ defesa: forca, pericias: Object.fromEntries(PERICIAS.map((p) => [p.chave, forca])) }) },
   'uso:blindar': { nome: 'Blindar a mente', resumo: '+5 no próximo teste de Vontade: tire daqui depois dele', numeros: () => ({ pericias: { vontade: 5 } }) },
   'uso:impressionou': { nome: 'Impressionou', resumo: '+2 nos testes de Presença, só com quem você impressionou', numeros: () => ({ pericias: dePresenca(2) }) },
   'uso:decepcionou': { nome: 'Decepcionou', resumo: '−2 nos testes de Presença, só com quem viu', numeros: () => ({ pericias: dePresenca(-2) }) },

@@ -28,6 +28,7 @@ const noAtaque: Regra = { dados: 1, vale: (t) => !!t.ataque }
 const GRUPOS: Record<string, Regra>[] = [
   { apavorado: { dados: 2, vale: (t) => !!t.pericia }, abalado: { dados: 1, vale: () => true } },
   { exausto: fisico(2), debilitado: fisico(2), fatigado: fisico(1), fraco: fisico(1) },
+  { tremulo: { dados: 1, vale: (t) => t.atributo === 'FOR' || t.atributo === 'VIG' } },
   { esmorecido: mental(2), frustrado: mental(1) },
   // As três vêm da mesma falta de reação; indefeso falha sozinho em Reflexos, e quem joga vê o aviso.
   { indefeso: reflexos, desprevenido: reflexos, surpreendido: reflexos },
@@ -71,6 +72,7 @@ const RESUMOS: Record<string, string> = {
   agarrado: '−1 dado nos ataques',
   enredado: '−1 dado nos ataques',
   caido: '−2 dados nos ataques corpo a corpo',
+  tremulo: '−1 dado em Força e Vigor',
   alquebrado: '+1 PE em habilidades e rituais',
 }
 export const resumoDaCondicao = (chave: string): string => RESUMOS[chave] ?? ''

@@ -207,7 +207,7 @@
     <h3>Guardados</h3>
     {#each agente.rituals.prepared as r (r.id)}
       <div>
-        <span><strong>{r.name}</strong><small>{[r.dice, `${r.cost} ${sigla} ${r.cost === 1 ? 'preso' : 'presos'}`, r.inWeapon ? 'na arma' : 'solta com uma reação'].filter(Boolean).join(' · ')}</small></span>
+        <span><strong>{r.name}</strong><small>{[r.dice, r.cost ? `${r.cost} ${sigla} ${r.cost === 1 ? 'preso' : 'presos'}` : '', r.inWeapon ? 'na arma' : 'solta com uma reação'].filter(Boolean).join(' · ')}</small></span>
         <button disabled={ficha.somenteLeitura} onclick={() => soltarRitual($state.snapshot(r))} aria-label="Soltar {r.name}">Soltar</button>
       </div>
     {/each}
