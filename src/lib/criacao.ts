@@ -25,6 +25,7 @@ import {
   NEX_PODER,
   NEX_TRILHA,
   NEX_VERSATILIDADE,
+  PARES_ORIGEM,
   PERICIA_FIXA_ORIGEM,
   PERICIAS_ORIGEM,
   type CriacaoDaClasse,
@@ -120,10 +121,12 @@ export interface Origem {
   pericias: [string, string] | null
   /** Perícia certa quando só a outra é à escolha (guardada em `periciasOrigem[1]`). */
   fixa?: string
+  /** Pares entre os quais se escolhe um. */
+  pares?: { pericias: [string, string]; quando?: string }[]
 }
 
 export const ORIGENS: Origem[] = PODERES.filter((p) => p.tipo === 'origem' && p.origem)
-  .map((p) => ({ nome: p.origem!, poder: p, pericias: PERICIAS_ORIGEM[p.origem!] ?? null, fixa: PERICIA_FIXA_ORIGEM[p.origem!] }))
+  .map((p) => ({ nome: p.origem!, poder: p, pericias: PERICIAS_ORIGEM[p.origem!] ?? null, fixa: PERICIA_FIXA_ORIGEM[p.origem!], pares: PARES_ORIGEM[p.origem!] }))
   .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
 
 export const origemDe = (e: Escolhas): Origem | undefined => ORIGENS.find((o) => o.nome === e.origem)
@@ -189,11 +192,14 @@ export interface PericiasDaCriacao {
   treinadas: string[]
 }
 
+/** O par marcado, nas origens que oferecem pares. */
+export const parEscolhido = (o: Origem, e: Pick<Escolhas, 'periciasOrigem'>) => o.pares?.find((x) => x.pericias.every((p) => e.periciasOrigem.includes(p)))?.pericias
+
 export const ehTreinamento = (id: string) => id.endsWith('-treinamento-em-pericia')
 
 export function periciasDaCriacao(e: Escolhas): PericiasDaCriacao {
   const o = origemDe(e)
-  const origem = o ? [...new Set((o.pericias ?? (o.fixa ? [o.fixa, e.periciasOrigem[1]] : e.periciasOrigem)).filter((p) => CHAVES_PERICIAS.includes(p)))].slice(0, 2) : []
+  const origem = o ? [...new Set((o.pericias ?? parEscolhido(o, e) ?? (o.pares ? [] : o.fixa ? [o.fixa, e.periciasOrigem[1]] : e.periciasOrigem)).filter((p) => CHAVES_PERICIAS.includes(p)))].slice(0, 2) : []
   const c = criacaoDaClasse(e)
   const classe = c ? [...c.fixas, ...c.opcoes.map((par, i) => par.find((p) => p === e.opcoesClasse[i]) ?? '').filter(Boolean)] : []
   const int = atributosFinais(e).INT

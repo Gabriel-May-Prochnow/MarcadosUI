@@ -6,8 +6,8 @@ import type { Atributo, ClasseCalculo } from '../regras'
 
 /**
  * Perícias treinadas de cada origem: tabela 1.1 do livro básico (p. 19) e tabela 1.1 do
- * Sobrevivendo ao Horror 1.3 (p. 12). Fora desta lista, alguém escolhe: as duas no Amnésico
- * (o mestre) e uma no Profetizado (`PERICIA_FIXA_ORIGEM`).
+ * Sobrevivendo ao Horror 1.3 (p. 12), e as dos Arquivos Secretos. Fora desta lista, alguém escolhe: as duas no Amnésico
+ * (o mestre), uma no Profetizado (`PERICIA_FIXA_ORIGEM`) e um par em `PARES_ORIGEM`.
  */
 export const PERICIAS_ORIGEM: Record<string, [string, string]> = {
   Acadêmico: ['ciencias', 'investigacao'],
@@ -55,6 +55,29 @@ export const PERICIAS_ORIGEM: Record<string, [string, string]> = {
   'Nerd Entusiasta': ['ciencias', 'tecnologia'],
   Psicólogo: ['intuicao', 'profissao'],
   'Repórter Investigativo': ['atualidades', 'investigacao'],
+  // Arquivos Secretos 1, 4, 5, 6, 7, 9 e 11
+  'Transtornado Arrependido': ['luta', 'ocultismo'],
+  'Caçador de Recompensas': ['crime', 'investigacao'],
+  'Influencer Paranormal': ['enganacao', 'tecnologia'],
+  'Funcionário de Beira de Estrada': ['fortitude', 'intuicao'],
+  Ufólogo: ['ciencias', 'ocultismo'],
+  'Cientista Ex-Panacea': ['atualidades', 'ciencias'],
+  'Cobaia Sobrevivente': ['fortitude', 'vontade'],
+  'Segurança Ex-Panacea': ['luta', 'pontaria'],
+  Exorcizado: ['fortitude', 'ocultismo'],
+  'Sensitivo Rebelde': ['intuicao', 'vontade'],
+  'Veterano de Conflito Armado': ['luta', 'pontaria'],
+  'Gaudério Abutre': ['luta', 'pilotagem'],
+}
+
+/** Origens em que se escolhe um par de perícias. `quando`: do que o par depende. */
+export const PARES_ORIGEM: Record<string, { pericias: [string, string]; quando?: string }[]> = {
+  'Ferido por Ritual': [
+    { pericias: ['ocultismo', 'fortitude'], quando: 'Ritual de Sangue' },
+    { pericias: ['ocultismo', 'vontade'], quando: 'Ritual de Morte ou de Conhecimento' },
+    { pericias: ['ocultismo', 'reflexos'], quando: 'Ritual de Energia' },
+  ],
+  'Treinado pela Hell Hunters': [{ pericias: ['luta', 'fortitude'] }, { pericias: ['pontaria', 'reflexos'] }],
 }
 
 /** Origem que dá uma perícia certa e deixa a outra à escolha do jogador. */

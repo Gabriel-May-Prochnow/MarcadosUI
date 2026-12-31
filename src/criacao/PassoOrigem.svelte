@@ -1,7 +1,7 @@
 <script lang="ts">
   import { contemTexto } from '../lib/agentes'
   import { textoFonte } from '../lib/catalogo'
-  import { ORIGENS, periciasDaCriacao, type Origem } from '../lib/criacao'
+  import { ORIGENS, parEscolhido, periciasDaCriacao, type Origem } from '../lib/criacao'
   import { PERICIAS, nomePericia } from '../lib/regras'
   import Icone from '../componentes/Icone.svelte'
   import TextoPoder from './TextoPoder.svelte'
@@ -19,7 +19,15 @@
     { chave: 'suplementos', nome: 'Suplementos' },
   ] as const
 
-  const textoPericias = (o: Origem) => (o.pericias ? o.pericias.map(nomePericia).join(' e ') : o.fixa ? `${nomePericia(o.fixa)} e uma à escolha` : 'Duas perícias à escolha')
+  const nomes = (p: string[]) => p.map(nomePericia).join(' e ')
+  /** Ocultismo e Fortitude, Vontade ou Reflexos; ou os pares inteiros, quando nenhuma se repete. */
+  function nomesDosPares(o: Origem) {
+    const pares = o.pares!.map((x) => x.pericias)
+    if (!pares.every((p) => p[0] === pares[0][0])) return pares.map(nomes).join(' ou ')
+    const outras = pares.map((p) => nomePericia(p[1]))
+    return `${nomePericia(pares[0][0])} e ${outras.slice(0, -1).join(', ')} ou ${outras.at(-1)}`
+  }
+  const textoPericias = (o: Origem) => (o.pericias ? o.pericias.map(nomePericia).join(' e ') : o.pares ? nomesDosPares(o) : o.fixa ? `${nomePericia(o.fixa)} e uma à escolha` : 'Duas perícias à escolha')
   const visiveis = $derived(
     ORIGENS.filter(
       (o) =>
@@ -66,7 +74,18 @@
       </button>
       {#if escolhida}
         <div class="detalhe">
-          {#if !o.pericias}
+          {#if o.pares}
+            <p>Escolha as perícias:</p>
+            <div class="escolhas" role="group" aria-label="Perícias da origem">
+              {#each o.pares as par (par.pericias.join())}
+                {@const usada = parEscolhido(o, e) === par.pericias}
+                <button type="button" class="par" class:ativo={usada} aria-pressed={usada} onclick={() => escolher({ periciasOrigem: [...par.pericias] })}>
+                  <strong>{nomes(par.pericias)}</strong>
+                  {#if par.quando}<small>{par.quando}</small>{/if}
+                </button>
+              {/each}
+            </div>
+          {:else if !o.pericias}
             <p>
               {#if o.nome === 'Amnésico'}
                 Nesta origem, quem escolhe as duas perícias é o mestre.
@@ -184,6 +203,15 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     margin-bottom: var(--space-3);
+  }
+  .par {
+    display: grid;
+    min-height: 44px;
+    text-align: left;
+  }
+  .par.ativo {
+    border-color: var(--destaque);
+    color: var(--destaque-forte);
   }
   .escolhas select {
     min-height: 38px;
